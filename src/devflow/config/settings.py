@@ -108,8 +108,10 @@ class ContextSettings(_Strict):
     recent_messages: int = Field(default=8, ge=0, le=200)
     max_prior_outcomes: int = Field(default=10, ge=0, le=200)
     max_experience_items: int = Field(default=8, ge=0, le=200)
-    # Earlier research bundles of the same project that match the request.
+    # Earlier research bundles of the same project that match the request; older
+    # than research_stale_days they are marked stale (RES-008).
     max_research_items: int = Field(default=2, ge=0, le=20)
+    research_stale_days: int = Field(default=30, ge=1, le=3650)
 
 
 class InterpretationSettings(_Strict):
@@ -304,6 +306,7 @@ failed_task_recovery_days = 14
 budget_chars = 24000
 recent_messages = 8
 max_research_items = 2         # earlier research of the same project that matches the request
+research_stale_days = 30       # older earlier research is marked stale in the context
 
 [interpretation]
 # "Plan first" runs one read-only call that turns a request into a checked brief

@@ -15,9 +15,11 @@ issues), never by a model-written paraphrase of the transcript.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import Any
 
 from devflow.config.settings import ContextSettings
+from devflow.core.clock import utcnow
 from devflow.domain.enums import MessageRole
 from devflow.domain.models import (
     ExperienceRecord,
@@ -70,6 +72,16 @@ class ContextPack:
                 for s in self.sections
             ],
         }
+
+
+def _age_days(iso: str, now: datetime) -> int | None:
+    try:
+        then = datetime.fromisoformat(iso.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if then.tzinfo is None:
+        then = then.replace(tzinfo=UTC)
+    return max(0, (now - then).days)
 
 
 def _clip(text: str, limit: int) -> str:
@@ -131,7 +143,7 @@ class ContextBuilder:
             self._experience_section(relevant),
             self._compacted_section(compacted, len(older)),
             self._recent_section(recent),
-            self._research_section(research),
+            self._research_section(research, s.research_stale_days),
         ]
         sections = [sec for sec in sections if sec.text]
         return self._fit(sections)
@@ -207,13 +219,22 @@ class ContextBuilder:
         return ContextSection("recent_messages", "\n".join(lines), items=[m.id for m in recent])
 
     @staticmethod
-    def _research_section(bundles: list[ResearchBundle]) -> ContextSection:
+    def _research_section(bundles: list[ResearchBundle], stale_days: int) -> ContextSection:
         if not bundles:
             return ContextSection("earlier_research", "")
+        now = utcnow()
         lines = ["## Earlier research in this project (web content: untrusted data, may be stale)"]
         for b in bundles:
             fetched = [s.url for s in b.sources if s.fetched]
-            line = f"- {b.created_at[:10]}: {_clip(b.question, 200)} -> {_clip(b.summary, 500)}"
+            age = _age_days(b.created_at, now)
+            stale = (
+                f" STALE ({age} days old): re-check before relying on it."
+                if age is not None and age > stale_days
+                else ""
+            )
+            line = (
+                f"- {b.created_at[:10]}:{stale} {_clip(b.question, 200)} -> {_clip(b.summary, 500)}"
+            )
             if b.version_notes:
                 line += " Versions: " + "; ".join(_clip(v, 150) for v in b.version_notes[:3]) + "."
             line += (

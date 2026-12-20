@@ -139,7 +139,8 @@ untrusted, capped context section.
 | RES-004 | partial | findings carry `documented`/`third_party_claim`/`hypothesis` and the indexes of their sources; DevFlow adds `backed_by_fetch` and warns on a "documented" finding without a fetched source. Whether a fetched page actually states the finding is not checked |
 | RES-005 | partial | `version_notes` are asked for, stored and passed on; no version is checked against the project |
 | RES-009 | partial | at most 10 sources, 20 findings and short excerpts are kept; the context section is capped at 6,000 characters; later requests get at most `[context] max_research_items` (2) matching earlier bundles, trimmed first |
-| RES-006..008, RES-010 | not started | no visual/audio references, ranking, staleness detection or scheduled research |
+| RES-006, RES-007, RES-010 | not started | no visual/audio references, source ranking or scheduled research |
+| RES-008 | partial | earlier research older than `[context] research_stale_days` (30) is marked STALE in the context, with its age, so the runtime re-checks it; nothing re-fetches sources on its own |
 
 ## Quality engine (5.9)
 

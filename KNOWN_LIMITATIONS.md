@@ -144,11 +144,12 @@
   inline structured results (the Claude CLI). The cloud routine runtime cannot
   research. A network policy that blocks a site shows up as a failed fetch, so the
   source stays unverified.
-- **No refresh or ranking.** Nothing detects that a stored finding is stale,
-  re-checks a source later, or ranks sources (RES-007, RES-008, RES-010). Earlier
-  research of the same project comes back into a later request's context by keyword
-  match only, with its date, at the lowest precedence; an outdated bundle can still
-  match.
+- **No refresh or ranking.** Staleness is judged by age alone: a bundle older than
+  `[context] research_stale_days` is marked STALE in the context, but nothing
+  re-checks its sources or ranks them (RES-007, RES-008, RES-010). Earlier research
+  of the same project comes back into a later request's context by keyword match
+  only, with its date, at the lowest precedence; a younger bundle can still be
+  outdated.
 - **Research uses plan usage.** Each research call is a runtime call on your plan;
   set `[research] model` and `effort` to keep it small, or `in_plan = false` to stop
   plan-first research.

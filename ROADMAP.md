@@ -47,8 +47,8 @@ Dependency-ordered. Each milestone ends with passing tests and updated status do
 ## Next
 
 1. **M7e Re-planning**
-   - Re-interpret and re-plan when a plan review asks for changes; mark stale
-     research and offer to refresh it.
+   - Re-interpret and re-plan when a plan review asks for changes. (Marking stale
+     earlier research by age is done.)
 2. **M8 Roblox workflows**
    - Roblox project detection, Luau validation (selene/stylua where installed),
      Rojo-based sync, Roblox Studio MCP integration when available on the host.

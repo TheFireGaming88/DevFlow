@@ -14,7 +14,9 @@ from devflow.storage.repositories import research as research_repo
 NOW = "2026-12-20T10:00:00Z"
 
 
-def _bundle(task_id: str, project_id: str | None, bundle_id: str, question: str) -> ResearchBundle:
+def _bundle(
+    task_id: str, project_id: str | None, bundle_id: str, question: str, created_at: str = NOW
+) -> ResearchBundle:
     return ResearchBundle(
         id=bundle_id,
         task_id=task_id,
@@ -43,7 +45,7 @@ def _bundle(task_id: str, project_id: str | None, bundle_id: str, question: str)
         ],
         version_notes=["SQLite 3.37.0 and later"],
         runtime="claude-cli",
-        created_at=NOW,
+        created_at=created_at,
     )
 
 
@@ -95,3 +97,25 @@ def test_research_is_trimmed_before_higher_precedence_context(home: Path) -> Non
     assert "Use Luau strict mode." in names["project"].text  # clipped, not dropped
     assert names["earlier_research"].text == ""
     assert pack.truncated
+
+
+def test_old_research_is_marked_stale(home: Path) -> None:
+    ctx = initialize(home)[0]
+    with ctx.db.transaction() as conn:
+        project = projects_repo.create(conn, name="p")
+    task = ctx.tasks.submit("strict tables", project="p")
+    with ctx.db.transaction() as conn:
+        research_repo.insert(
+            conn,
+            _bundle(task.id, project.id, "rsb_old", "STRICT tables?", "2020-01-01T00:00:00Z"),
+        )
+    builder = ContextBuilder(ctx.db, ContextSettings(research_stale_days=30))
+    pack = builder.build("strict tables", project_id=project.id, conversation_id=None)
+    text = next(s for s in pack.sections if s.name == "earlier_research").text
+    assert "- 2020-01-01: STALE (" in text
+    assert "days old): re-check before relying on it. STRICT tables?" in text
+
+    lenient = ContextBuilder(ctx.db, ContextSettings(research_stale_days=3650))
+    pack = lenient.build("strict tables", project_id=project.id, conversation_id=None)
+    text = next(s for s in pack.sections if s.name == "earlier_research").text
+    assert "STALE" not in text
