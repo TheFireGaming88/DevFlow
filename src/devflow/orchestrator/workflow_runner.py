@@ -922,7 +922,8 @@ class _Run:
 
     def _step_prompt(self, step: WorkflowStep) -> str:
         parts: list[str] = []
-        if self.session_id is None:
+        fresh = self.session_id is None
+        if fresh:
             task = self.x.tasks.get(self.task_id)
             parts.append(self.x.runner._prompt(task, self.context_text))  # with all research
             inputs = self.info.get("inputs") or {}
@@ -941,7 +942,8 @@ class _Run:
                 "DevFlow runs these checks itself afterwards:\n"
                 + "\n".join(f"- `{' '.join(c.command or [])}`" for c in checks)
             )
-        elif self.new_research:
+        if not fresh and self.new_research:
+            # A continued session has not seen research done after its last call.
             with self.x.db.read() as conn:
                 found = [research_repo.get(conn, b) for b in self.new_research]
             section = research_section(found)

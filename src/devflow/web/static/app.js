@@ -72,7 +72,17 @@ async function loadStatus() {
   const effort = $("effort");
   effort.replaceChildren(el("option", { value: "" }, "default effort"),
     ...state.status.models.effort_levels.map((e) => el("option", { value: e }, e)));
+  $("stepwise").checked = Boolean(state.status.planning?.stepwise);
+  $("review-plan").checked = Boolean(state.status.planning?.review);
+  updatePlanOptions();
   updateOptionNote();
+}
+
+function updatePlanOptions() {
+  const plan = $("plan-first").checked;
+  $("review-plan").disabled = !plan;
+  // A request runs either a registered workflow or a step-by-step plan.
+  $("stepwise").disabled = !plan || Boolean($("workflow").value);
 }
 
 function selectedRuntime() {
@@ -223,6 +233,7 @@ function describeEvent(event) {
     case "research.started": return `researching: ${(p.question || "").slice(0, 200)}`;
     case "research.bundle": return `research: ${p.sources} source(s), ${p.fetched} fetched, ${p.findings} finding(s)`;
     case "research.failed": return ["err", `research gave nothing usable: ${(p.reasons || []).join("; ")}`];
+    case "plan.created": return `plan: ${(p.steps || []).length} step(s) from the brief`;
     case "workflow.started": return `workflow ${p.workflow_id} v${p.version}: ${(p.order || []).join(" -> ")}`;
     case "workflow.step": return [p.status === "failed" ? "err" : "", `step ${p.step} ${p.status}${p.detail ? `: ${p.detail}` : ""}`];
     case "workflow.paused": return `paused at ${p.step}: ${p.detail}`;
@@ -298,6 +309,8 @@ async function send(event) {
         text, runtime: $("runtime").value, model: $("model").value || null,
         effort: $("effort").value || null, plan: $("plan-first").checked,
         workflow: $("workflow").value || null, inputs: parseInputs($("workflow-inputs").value),
+        stepwise: $("plan-first").checked && !$("workflow").value ? $("stepwise").checked : null,
+        review: $("plan-first").checked ? $("review-plan").checked : null,
       },
     });
     $("prompt").value = "";
@@ -582,7 +595,8 @@ function init() {
   $("project-filter").addEventListener("change", (e) => { state.project = e.target.value; loadConversations(); });
   $("runtime").addEventListener("change", updateOptionNote);
   $("runtime").addEventListener("change", () => loadWorkflows().catch((err) => toast(err.message)));
-  $("workflow").addEventListener("change", updateWorkflowInputs);
+  $("workflow").addEventListener("change", () => { updateWorkflowInputs(); updatePlanOptions(); });
+  $("plan-first").addEventListener("change", updatePlanOptions);
   $("model").addEventListener("change", updateOptionNote);
   $("effort").addEventListener("change", updateOptionNote);
   $("open-sidebar").addEventListener("click", () => $("sidebar").classList.add("open"));

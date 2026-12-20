@@ -33,11 +33,16 @@ Dependency-ordered. Each milestone ends with passing tests and updated status do
   marks a source fetched only when it saw the fetch; used by `research ask`,
   plan-first research questions and the workflow `research` step.
 
+- **M7b Plans from briefs**: "step by step" runs the brief's subtasks as a
+  generated, versioned workflow in one session; "review plan" waits for the user's
+  go-ahead before anything runs.
+
 ## Next
 
-1. **M7b Planning**
-   - Run brief subtasks as dependent steps; plan review in the chat before
-     execution; research bundles retrievable across tasks of a project.
+1. **M7c Plan quality**
+   - Add checks to generated plans when the project defines a test command;
+     research bundles retrievable across tasks of a project; re-plan on requested
+     changes.
 2. **M8 Roblox workflows**
    - Roblox project detection, Luau validation (selene/stylua where installed),
      Rojo-based sync, Roblox Studio MCP integration when available on the host.

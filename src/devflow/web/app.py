@@ -41,6 +41,7 @@ from devflow.errors import (
     ValidationError,
 )
 from devflow.orchestrator.collector import result_branch
+from devflow.orchestrator.planner import is_plan
 from devflow.orchestrator.workflow_runner import STARTED_EVENT as WORKFLOW_STARTED
 from devflow.runtimes import model_catalog
 from devflow.runtimes.base import CancelToken
@@ -131,6 +132,10 @@ class MessageIn(BaseModel):
     workflow: str | None = Field(default=None, max_length=128)  # a registered workflow id
     workflow_version: int | None = Field(default=None, ge=1)
     inputs: dict[str, str] = Field(default_factory=dict)
+    # With plan: run the brief's subtasks step by step / wait for a plan review.
+    # None uses the [planning] defaults.
+    stepwise: bool | None = None
+    review: bool | None = None
 
 
 class CollectIn(BaseModel):
@@ -213,6 +218,7 @@ def create_app(
                 "date": model_catalog.CATALOG_DATE,
             },
             "active_tasks": runs.active(),
+            "planning": ctx.settings.planning.model_dump(mode="json"),
         }
 
     @app.get("/api/models/check")
@@ -354,6 +360,8 @@ def create_app(
             workflow=body.workflow or None,
             workflow_version=body.workflow_version,
             inputs=body.inputs or None,
+            stepwise=body.stepwise,
+            review=body.review,
         )
         out: dict[str, Any] = {
             "task": turn.task.model_dump(mode="json"),
@@ -394,6 +402,8 @@ def create_app(
                 latest[record.workflow_id] = record
             out = []
             for record in latest.values():
+                if is_plan(record.workflow_id):
+                    continue  # generated from one task's brief; not offered for new requests
                 # Inputs are supplied in the composer, so check with placeholders.
                 wf = parse_workflow(record.definition, record.workflow_id)
                 placeholders = {i.name: "x" for i in wf.inputs}

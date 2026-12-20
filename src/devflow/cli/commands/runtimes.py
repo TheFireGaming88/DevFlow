@@ -16,8 +16,16 @@ from devflow.cli.live import (
     report_interpretation,
 )
 from devflow.cli.output import emit_json, kv, table
+from devflow.cli.plan import add_plan_flags, run_stepwise
 from devflow.domain.enums import TaskState
-from devflow.errors import DevFlowError
+from devflow.errors import DevFlowError, ValidationError
+from devflow.orchestrator.planner import (
+    REVIEW_QUESTION,
+    PlanOptions,
+    build_plan,
+    plan_steps_message,
+    record_options,
+)
 from devflow.runtimes import model_catalog
 from devflow.runtimes.base import CancelToken
 from devflow.runtimes.claude_cli import NAME as CLAUDE_CLI
@@ -54,6 +62,7 @@ def register(sub: Any) -> None:
         action="store_true",
         help="interpret the request into a brief first; stop to ask if anything blocks it",
     )
+    add_plan_flags(r)
     r.set_defaults(handler=cmd_run)
 
 
@@ -142,6 +151,8 @@ def cmd_models(args: argparse.Namespace) -> int:
 def cmd_run(args: argparse.Namespace) -> int:
     ctx = open_app(args.home)
     cwd = Path(args.cwd).expanduser().resolve() if args.cwd else None
+    if not args.plan and (args.stepwise or args.review):
+        raise ValidationError("--stepwise and --review need --plan")
     ctx.runner.check_options(args.runtime, model=args.model, effort=args.effort, cwd=cwd)
     task = ctx.tasks.submit(
         args.request,
@@ -151,7 +162,13 @@ def cmd_run(args: argparse.Namespace) -> int:
         effort=args.effort,
     )
     printer = None if args.quiet else EventPrinter()
+    planning = ctx.settings.planning
+    options = PlanOptions(
+        stepwise=planning.stepwise if args.stepwise is None else args.stepwise,
+        review=planning.review if args.review is None else args.review,
+    )
     if args.plan:
+        record_options(ctx.tasks, task.id, options)
         settings = ctx.settings.interpretation
         if not args.quiet:
             print(f"task {task.id} submitted; interpreting on {settings.runtime}")
@@ -163,6 +180,7 @@ def cmd_run(args: argparse.Namespace) -> int:
                 effort=settings.effort,
                 cancel=CancelToken(),
                 timeout_seconds=settings.timeout_seconds,
+                cwd=cwd,
             )
         except DevFlowError as exc:
             if ctx.tasks.get(task.id).state != TaskState.RECEIVED:
@@ -177,10 +195,19 @@ def cmd_run(args: argparse.Namespace) -> int:
                 report_interpretation(interpreted)
                 print(f'\nanswer with `devflow task answer {task.id} "..."`')
                 return EXIT_AWAITING_INPUT
-            if not args.quiet:
+            if not args.quiet or (brief is not None and options.review):
                 report_interpretation(interpreted)
             if interpreted.task.state == TaskState.CANCELLED:
                 return EXIT_CANCELLED
+            if brief is not None and options.review:
+                ctx.tasks.mark_awaiting_input(task.id, [REVIEW_QUESTION])
+                if options.stepwise:
+                    definition, _ = build_plan(ctx.tasks.get(task.id), brief)
+                    if definition is not None:
+                        print("\n" + plan_steps_message(definition))
+                print(f"\n{REVIEW_QUESTION}")
+                print(f'answer with `devflow task answer {task.id} "go ahead"`')
+                return EXIT_AWAITING_INPUT
             if brief is not None:
                 decision = ctx.runner.route_task(
                     task.id, runtime=args.runtime, model=args.model, effort=args.effort
@@ -191,6 +218,20 @@ def cmd_run(args: argparse.Namespace) -> int:
     if not args.quiet:
         done = "planned" if args.plan else "submitted"
         print(f"task {task.id} {done}; running on {args.runtime} (Ctrl+C cancels)")
+    if args.plan and options.stepwise and ctx.tasks.get(task.id).brief is not None:
+        code = run_stepwise(
+            ctx,
+            task.id,
+            runtime=args.runtime,
+            model=args.model,
+            effort=args.effort,
+            cwd=cwd,
+            timeout_seconds=args.timeout,
+            printer=printer,
+            quiet=args.quiet,
+        )
+        if code is not None:
+            return code
     summary = ctx.runner.run_task(
         task.id,
         runtime=args.runtime,

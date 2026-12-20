@@ -21,13 +21,22 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from devflow.config.settings import InterpretationSettings
+from devflow.config.settings import InterpretationSettings, PlanningSettings
 from devflow.context.builder import ContextBuilder, ContextPack
 from devflow.core.logging_setup import get_logger
 from devflow.domain.enums import MessageRole, StepState, TaskState
 from devflow.domain.models import Conversation, Message, Task, TaskBrief
 from devflow.errors import DevFlowError, ValidationError
 from devflow.orchestrator.interpreter import plan_message, questions_message
+from devflow.orchestrator.planner import (
+    OPTIONS_EVENT,
+    REVIEW_QUESTION,
+    PlanOptions,
+    build_plan,
+    ensure_plan,
+    plan_options,
+    plan_steps_message,
+)
 from devflow.orchestrator.runner import (
     EventCallback,
     ExecutionRunner,
@@ -114,8 +123,10 @@ class ChatService:
         interpretation: InterpretationSettings | None = None,
         workflows: WorkflowExecutor | None = None,
         research: ResearchService | None = None,
+        planning: PlanningSettings | None = None,
     ) -> None:
         self.db = db
+        self.planning = planning or PlanningSettings()
         self.tasks = tasks
         self.runner = runner
         self.context = context
@@ -182,6 +193,8 @@ class ChatService:
         workflow: str | None = None,
         workflow_version: int | None = None,
         inputs: dict[str, str] | None = None,
+        stepwise: bool | None = None,
+        review: bool | None = None,
     ) -> PreparedTurn | QueuedTurn:
         """Record a user message and either prepare it to run now or queue it (CHAT-008).
 
@@ -198,6 +211,9 @@ class ChatService:
         ``workflow`` runs a registered workflow for the request. It is checked before
         anything is written, and the version is pinned, so a queued request runs the
         version that was checked.
+
+        With ``plan``, ``stepwise`` and ``review`` (None: the ``[planning]`` defaults)
+        are recorded on the task, so its answer and its resume follow them.
         """
         conversation = self.get_conversation(conversation_id)
         if not text.strip():
@@ -205,6 +221,7 @@ class ChatService:
         # Reject unsupported runtime/model/effort before anything is written (CHAT-004).
         self.runner.check_options(runtime, model=model, effort=effort, cwd=cwd)
         pinned = self._check_workflow(workflow, workflow_version, inputs, runtime)
+        options = self._plan_choice(plan, stepwise, review, pinned)
         position, behind = 0, ""
         with self.db.transaction() as conn:
             busy = _busy_task(conn, conversation.id)
@@ -253,8 +270,20 @@ class ChatService:
                         "queued": queued,
                         "plan": plan,
                         **({"workflow": pinned} if pinned else {}),
+                        **(
+                            {"stepwise": options.stepwise, "review": options.review}
+                            if options
+                            else {}
+                        ),
                     },
                 )
+                if options is not None:
+                    events_repo.append(
+                        conn,
+                        OPTIONS_EVENT,
+                        {"stepwise": options.stepwise, "review": options.review},
+                        task_id=task.id,
+                    )
                 if conversation.title == DEFAULT_TITLE:
                     conversations_repo.rename(conn, conversation.id, make_title(text, 60))
                 if queued:
@@ -294,6 +323,8 @@ class ChatService:
         workflow: str | None = None,
         workflow_version: int | None = None,
         inputs: dict[str, str] | None = None,
+        stepwise: bool | None = None,
+        review: bool | None = None,
     ) -> PreparedTurn:
         """``submit`` that refuses instead of queueing when the conversation is busy."""
         turn = self.submit(
@@ -308,6 +339,8 @@ class ChatService:
             workflow=workflow,
             workflow_version=workflow_version,
             inputs=inputs,
+            stepwise=stepwise,
+            review=review,
         )
         assert isinstance(turn, PreparedTurn)
         return turn
@@ -436,6 +469,12 @@ class ChatService:
             )
             model, effort = decision.model, decision.effort
             routing = decision.payload() if decision.rule else None
+        if (
+            prepared.workflow is None
+            and self.workflows is not None
+            and plan_options(self.tasks, prepared.task.id).stepwise
+        ):
+            prepared.workflow = self._stepwise_plan(prepared)
         if prepared.workflow is not None:
             return self._run_workflow(
                 prepared, model, effort, routing, interpretation, on_event, cancel, timeout_seconds
@@ -490,6 +529,7 @@ class ChatService:
                 on_event=on_event,
                 cancel=cancel,
                 timeout_seconds=settings.timeout_seconds,
+                cwd=prepared.cwd,
             )
         except DevFlowError as exc:
             task = self.tasks.get(task_id)
@@ -531,6 +571,29 @@ class ChatService:
                     "task_state": task.state.value,
                     "awaiting_input": True,
                     "questions": brief.blocking_questions,
+                    "brief_source": brief.source,
+                },
+            )
+            return ChatTurn(task, prepared.user_message, message, None, interpreted), interpreted
+        options = plan_options(self.tasks, task_id)
+        if brief is not None and options.review:
+            # Plan review: wait for "go ahead" (or changes) before anything runs.
+            self.tasks.mark_awaiting_input(task_id, [REVIEW_QUESTION])
+            parts = [plan_message(brief)]
+            if options.stepwise:
+                definition, _ = build_plan(task, brief)
+                if definition is not None:
+                    parts.append(plan_steps_message(definition))
+            parts.append(REVIEW_QUESTION)
+            message = self._add_reply(
+                conversation_id,
+                task_id,
+                "\n\n".join(parts),
+                {
+                    "task_state": task.state.value,
+                    "awaiting_input": True,
+                    "review": True,
+                    "questions": [REVIEW_QUESTION],
                     "brief_source": brief.source,
                 },
             )
@@ -617,6 +680,8 @@ class ChatService:
         plan: bool = False,
         workflow: str | None = None,
         inputs: dict[str, str] | None = None,
+        stepwise: bool | None = None,
+        review: bool | None = None,
         on_event: EventCallback | None = None,
         cancel: CancelToken | None = None,
         timeout_seconds: int | None = None,
@@ -631,6 +696,8 @@ class ChatService:
             plan=plan,
             workflow=workflow,
             inputs=inputs,
+            stepwise=stepwise,
+            review=review,
         )
         return self.execute(
             prepared, on_event=on_event, cancel=cancel, timeout_seconds=timeout_seconds
@@ -694,6 +761,56 @@ class ChatService:
             task.conversation_id, task_id, render_reply(summary), reply_metadata(summary)
         )
         return ChatTurn(summary.task, None, message, summary)
+
+    def _plan_choice(
+        self,
+        plan: bool,
+        stepwise: bool | None,
+        review: bool | None,
+        workflow: dict[str, Any] | None,
+    ) -> PlanOptions | None:
+        if not plan:
+            if stepwise or review:
+                raise ValidationError("step by step and plan review need plan first")
+            return None
+        if stepwise and workflow is not None:
+            raise ValidationError(
+                "a request runs either a registered workflow or a step-by-step plan, not both"
+            )
+        return PlanOptions(
+            stepwise=(self.planning.stepwise if stepwise is None else stepwise)
+            and workflow is None,
+            review=self.planning.review if review is None else review,
+        )
+
+    def _stepwise_plan(self, prepared: PreparedTurn) -> dict[str, Any] | None:
+        """Register the brief's plan and pin it; None (with a note) to run as one call."""
+        assert self.workflows is not None
+        task_id, conversation_id = prepared.task.id, prepared.conversation.id
+        record, warnings = ensure_plan(self.db, self.tasks, task_id)
+        reasons = warnings
+        if record is not None:
+            _, wf, reasons = self.workflows.check(
+                record.workflow_id, version=record.version, runtime=prepared.runtime
+            )
+        state = self.tasks.get(task_id).state.value
+        if record is None or reasons:
+            self._add_reply(
+                conversation_id,
+                task_id,
+                "Not running step by step: " + "; ".join(reasons) + ". Running as one call.",
+                {"task_state": state, "stepwise": "skipped"},
+                role=MessageRole.SYSTEM,
+            )
+            return None
+        self._add_reply(
+            conversation_id,
+            task_id,
+            plan_steps_message(wf),
+            {"task_state": state, "plan_workflow": record.workflow_id},
+            role=MessageRole.SYSTEM,
+        )
+        return {"id": record.workflow_id, "version": record.version, "inputs": {}}
 
     def _check_workflow(
         self,

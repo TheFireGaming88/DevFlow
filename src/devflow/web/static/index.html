@@ -55,6 +55,12 @@
             <label class="check" title="DevFlow interprets the request into a brief first and asks if something blocks it">
               <input type="checkbox" id="plan-first"> Plan first
             </label>
+            <label class="check" title="With Plan first: run the brief's subtasks one checkpointed step at a time">
+              <input type="checkbox" id="stepwise" disabled> Step by step
+            </label>
+            <label class="check" title="With Plan first: show the plan and wait for your go-ahead before running">
+              <input type="checkbox" id="review-plan" disabled> Review plan
+            </label>
             <select id="workflow" aria-label="Workflow"><option value="">no workflow</option></select>
             <input id="workflow-inputs" class="inputs" hidden aria-label="Workflow inputs" placeholder="name=value; name=value">
             <span id="option-note" class="note"></span>

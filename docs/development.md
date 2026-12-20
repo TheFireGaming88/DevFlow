@@ -33,7 +33,8 @@ src/devflow/
   domain/        enums, pydantic records, task/session state machines, workflow schema
   storage/       SQLite (WAL) with versioned SQL migrations, repositories, FTS helpers
   orchestrator/  TaskService (states, leases, recovery), ExecutionRunner (run,
-                 resume, collect), outcome schema, git result collector
+                 resume, collect), outcome schema, git result collector,
+                 interpreter (briefs), planner (plans from briefs), WorkflowExecutor
   policy/        approval categories and decisions
   runtimes/      adapter interface, Claude CLI adapter + stream parser, routine
                  adapter, model/effort table, registry

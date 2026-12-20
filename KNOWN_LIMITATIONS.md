@@ -109,10 +109,24 @@
   not time waiting for approvals, and also caps each runtime call's timeout.
   `outputs`, `checkpoint: false` and `require_approval_for_external_install` are
   stored but not enforced: every step is checkpointed.
-- **Workflows are chosen explicitly.** A chat turn runs a workflow only when you
-  pick one (`--workflow`, or the composer's selector); DevFlow does not pick one from
-  the brief yet. The web UI shows step events and the step list in the reply, not a
+- **Workflows are chosen explicitly.** A chat turn runs a registered workflow only
+  when you pick one (`--workflow`, or the composer's selector); DevFlow does not pick
+  one from the brief yet (it only builds a plan from the brief's subtasks when asked
+  to run step by step). The web UI shows step events and the step list in the reply, not a
   live step diagram.
+
+## Planning
+
+- **Plans contain runtime steps only.** A step-by-step plan does not add checks,
+  research, approval gates or validation it could choose for the task (WFE-002);
+  acceptance criteria stay unverified unless a registered workflow checks them.
+- **Changes in a plan review do not re-plan.** "Change X" is kept as a
+  clarification the runtime sees; the subtask list and the generated steps stay as
+  they were. To change the steps, send a new request.
+- **Answering questions is the go-ahead.** When the brief has blocking questions,
+  the answer runs the task; the plan is not shown again for review.
+- **More runtime calls.** Step by step makes one runtime call per subtask (plus the
+  interpretation call), each on your plan's usage.
 
 ## Research
 

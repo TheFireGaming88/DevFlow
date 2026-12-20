@@ -1,6 +1,6 @@
 # Implementation status
 
-Updated 2026-12-20 (after M7a), version 0.1.0, branch `claude/festive-bohr-5x42ss`.
+Updated 2026-12-20 (after M7b), version 0.1.0, branch `claude/festive-bohr-5x42ss`.
 Status values: **done** (implemented and tested), **partial** (the named part is
 implemented and tested, the rest is not), **not started**. Nothing listed as done
 relies on simulated behaviour; where a test uses a double (the fake `claude`
@@ -10,14 +10,15 @@ executable, a local HTTP server) that is stated.
 
 | Check | Result |
 |---|---|
-| `pytest -q` | 362 passed, 4 skipped (live tests, opt-in) |
+| `pytest -q` | 374 passed, 4 skipped (live tests, opt-in) |
 | `DEVFLOW_LIVE_CLAUDE=1 pytest tests/live` | 2 passed against Claude Code 2.1.353 (real CLI, `haiku`, effort `low`); the workflow test (3rd) passed in a separate run: one real runtime step wrote `ok.txt`, DevFlow's own check verified its content, task completed; the research test (4th) passed in its own run: one real call used WebSearch and WebFetch, DevFlow recorded the fetched python.org page as fetched (HTTP 200) and kept the cited bundle |
 | `ruff check src tests`, `ruff format` | clean |
-| `mypy src` (strict) | no issues in 86 source files |
+| `mypy src` (strict) | no issues in 88 source files |
 | Live MCP policy | real CLI: a plain `claude -p` started a project `.mcp.json` server unasked; with `--strict-mcp-config --mcp-config` only the passed server loaded; a `devflow run` in a project with one approved and one unapproved server loaded only the approved one (`source: dynamic`) |
 | Live interpretation | `devflow task interpret --model haiku --effort low` on the real CLI: brief schema accepted with `--tools Read,Glob,Grep`, brief parsed with no warnings, defaults assumed instead of questions asked |
 | Live research | `devflow research ask` on the real CLI (`haiku`, `low`, from a minimal environment): one WebSearch and one WebFetch, 2 sources cited, the fetched sqlite.org page marked fetched, the cited but unfetched release-log page marked not fetched and listed as unverified, task completed. The research events were not checked in a browser |
-| Manual browser check | `devflow serve` + Playwright: a chat message on `haiku`/`low` ran the real CLI, created the requested file in the project folder, reply and metadata shown; desktop and 390 px mobile layouts checked. Follow-up queue checked the same way with the fake CLI: queued badge and Remove shown, second request ran after the first completed, no console errors. Plan first checked the same way: question shown, label "Waiting for your answer", the reply ran the same task to completion, no console errors. Projects view: Scan listed both MCP servers with command, package and env/header names, Approve enabled one, no console errors. Workflow turn (fake CLI, real check command): the selector listed the runnable workflow and greyed out the Roblox example, a missing input was refused (422), the gate paused the turn with its question, Approve then Resume task in the Approvals view ran the build and the check, and the reply listed each step; the only console error was the intended 422 |
+| Live stepwise plan | `devflow run --plan --stepwise` on the real CLI (`haiku`, `low`): the brief had 2 subtasks, the generated plan ran them as 2 runtime steps in one session (same session id); the first step paused on a Bash call the policy blocked, deny then `task resume` continued in the same session, both files had the exact content, task completed. This run found that `--cwd` was not used for the interpretation call (fixed, `test_plan_stepwise.py`) |
+| Manual browser check | `devflow serve` + Playwright: a chat message on `haiku`/`low` ran the real CLI, created the requested file in the project folder, reply and metadata shown; desktop and 390 px mobile layouts checked. Follow-up queue checked the same way with the fake CLI: queued badge and Remove shown, second request ran after the first completed, no console errors. Plan first checked the same way: question shown, label "Waiting for your answer", the reply ran the same task to completion, no console errors. Projects view: Scan listed both MCP servers with command, package and env/header names, Approve enabled one, no console errors. Workflow turn (fake CLI, real check command): the selector listed the runnable workflow and greyed out the Roblox example, a missing input was refused (422), the gate paused the turn with its question, Approve then Resume task in the Approvals view ran the build and the check, and the reply listed each step; the only console error was the intended 422. Plan review and step by step (fake CLI): both boxes disabled until Plan first is ticked, the review message listed the generated steps and the review question with "Waiting for your answer", "go ahead" ran the three steps and the reply listed them, no console errors |
 
 Live CLI behaviour recorded (sanitized) in `tests/fixtures/claude_cli/`: structured
 output, permission denial, resume with an allow rule, invalid model, and the exact
@@ -100,7 +101,8 @@ a clone that pushes the result branch), not against a real cloud session.
 | WFE-003 | done | versioned workflow definitions, validation, registration |
 | WFE-005 | partial | `devflow workflow run` executes `runtime_execution` (a runtime call; later steps continue the same session), `deterministic_validation` (an argv command DevFlow runs itself, no shell; exit 0 passes), `conditional_refinement` (continues the session with the failed output, re-runs the failed checks, bounded by `max_refinement_cycles`), `human_approval` (pauses on a `workflow_gate` approval, `workflow resume` continues), and `context`/`learning`/`cleanup`. Also from the chat: `chat send --workflow ID [--input k=v]` and the web composer's workflow selector; the workflow is checked before the message is written, its version is pinned for queued turns, the first runtime call gets the conversation's context, an answer to plan-first questions continues on the same workflow, and the reply lists each step (`test_chat_workflows.py`, `test_web.py`). Each step is checkpointed (`wf.<id>` in `task_steps`), so a paused or interrupted run continues after its last finished step. `research` runs one research call (planning -> researching -> planning before any runtime step) and its bundle goes into the next runtime call's prompt, also when that call continues the session. Any other step type and any `integration` is refused before a task is created (`test_workflow_runner.py`, `test_cli_workflows.py`, live test) |
 | WFE-006 | partial | per-step `success_criteria` go into the runtime prompt; a check's command, exit code and output tail are recorded and become DevFlow-verified lines in the outcome, apart from runtime claims; `outputs` are not checked |
-| other WFE | not started | no plan is built from the brief (WFE-001), nothing is selected automatically (WFE-002), steps run one at a time (WFE-007), no adaptation or rollback |
+| WFE-001 | partial | with "plan first" and step by step, a brief with 2 to 12 subtasks becomes a workflow built by code (`plan.<task id>`, registered with provenance `brief`): one runtime step per subtask in dependency order, the subtask's acceptance criteria as its success criteria, one continued session, checkpoints and resume as for any workflow (`test_planner.py`, `test_plan_stepwise.py`, live). The plan has runtime steps only: no checks, research or gates are added |
+| other WFE | not started | nothing is selected automatically (WFE-002), steps run one at a time (WFE-007), no adaptation or rollback |
 
 ## Intent interpreter (5.2)
 
@@ -112,10 +114,10 @@ does the understanding, so the quality of a brief is not something DevFlow verif
 |---|---|---|
 | INT-001 | done | domain, intended output, style, constraints, likely tools (`test_interpreter.py`, live run) |
 | INT-002 | done | `explicit_requirements` and `inferred_assumptions` kept apart and shown apart |
-| INT-003 | done | blocking questions pause the task; the next chat message (or `task answer`) is the answer (`test_chat_plan.py`, `test_cli_plan.py`) |
+| INT-003 | done | blocking questions pause the task; the next chat message (or `task answer`) is the answer (`test_chat_plan.py`, `test_cli_plan.py`). Plan review (`--review`, the composer's "Review plan") uses the same pause: the plan waits for "go ahead" or changes, which are kept as a clarification (`test_plan_stepwise.py`) |
 | INT-004 | partial | the interpreter is told to put questions documentation can answer in `research_questions` (at most 3) and keep `blocking_questions` for what only the user knows; with "plan first", DevFlow researches those questions before asking or running (`run --plan`, chat, `test_research.py`, `test_cli_research.py`). Whether the model sorts a question correctly is not checked |
 | INT-005 | done | subtasks with keys and acceptance criteria; bad keys dropped with warnings |
-| INT-006 | partial | dependencies by key between subtasks; subtasks are not run separately yet |
+| INT-006 | partial | dependencies by key between subtasks; with step by step each subtask runs as its own step after the ones it depends on. Art, code, UI and other kinds of work are not told apart |
 | INT-007 | done | brief and acceptance criteria added to the run prompt; criteria listed as unverified in the outcome |
 | INT-008 | partial | the instructions ask the model to keep the user's terms; not checked by DevFlow |
 

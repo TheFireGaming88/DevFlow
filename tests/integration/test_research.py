@@ -25,7 +25,7 @@ from devflow.storage.repositories import workflows as workflows_repo
 from tests.conftest import CLAUDE_FIXTURES, FakeClaude
 from tests.integration.test_chat_service import GOOD
 from tests.integration.test_interpreter import BRIEF
-from tests.integration.test_workflow_runner import RUN, flow, structured
+from tests.integration.test_workflow_runner import CHECK, RUN, flow, structured
 
 FINDINGS: dict[str, Any] = {
     "summary": "Python 3.15.3 is the latest stable release.",
@@ -190,7 +190,10 @@ def test_workflow_research_step_feeds_the_first_runtime_call(env: Env) -> None:
     assert SECTION in str(build_call["stdin"])
 
 
-def test_research_after_a_runtime_step_goes_into_the_resumed_call(env: Env) -> None:
+@pytest.mark.parametrize("with_check", [False, True])
+def test_research_after_a_runtime_step_goes_into_the_resumed_call(
+    env: Env, with_check: bool
+) -> None:
     env.use(env.good, env.research_fixture, env.good)
     second = {
         "id": "finish",
@@ -198,7 +201,9 @@ def test_research_after_a_runtime_step_goes_into_the_resumed_call(env: Env) -> N
         "depends_on": ["look"],
         "prompt": "Use the research.",
     }
-    _register(env, flow(RUN, {**LOOK, "depends_on": ["build"]}, second))
+    check = {**CHECK, "depends_on": ["finish"], "required": False}
+    steps = [RUN, {**LOOK, "depends_on": ["build"]}, second, *([check] if with_check else [])]
+    _register(env, flow(*steps))
     summary = env.workflows.start("test.flow", "make ok.txt", runtime="claude-cli", cwd=env.workdir)
 
     assert summary.task.state == TaskState.COMPLETED

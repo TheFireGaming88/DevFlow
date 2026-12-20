@@ -19,6 +19,7 @@ from devflow.cli.output import emit_json, table
 from devflow.domain.enums import TaskState
 from devflow.domain.workflow import load_workflow_file, workflow_json_schema
 from devflow.errors import ValidationError
+from devflow.orchestrator.planner import is_plan
 from devflow.orchestrator.workflow_runner import STEP_PREFIX, WorkflowSummary, run_info
 from devflow.runtimes import model_catalog
 from devflow.runtimes.base import CancelToken
@@ -44,6 +45,9 @@ def register(sub: Any) -> None:
     r.set_defaults(handler=cmd_register)
 
     ls = wsub.add_parser("list", help="list stored workflow versions")
+    ls.add_argument(
+        "--all", action="store_true", help="include plans generated from task briefs (plan.*)"
+    )
     ls.add_argument("--json", action="store_true")
     ls.set_defaults(handler=cmd_list)
 
@@ -117,6 +121,8 @@ def cmd_list(args: argparse.Namespace) -> int:
     ctx = open_app(args.home)
     with ctx.db.read() as conn:
         items = workflows_repo.list_versions(conn)
+    if not args.all:
+        items = [w for w in items if not is_plan(w.workflow_id)]
     if args.json:
         emit_json(items)
     else:

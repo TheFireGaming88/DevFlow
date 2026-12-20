@@ -440,6 +440,7 @@ class ExecutionRunner:
         on_event: EventCallback | None = None,
         cancel: CancelToken | None = None,
         timeout_seconds: int | None = None,
+        cwd: Path | None = None,
     ) -> InterpretSummary:
         """Turn a new task's request into a checked TaskBrief (spec 5.2).
 
@@ -461,7 +462,7 @@ class ExecutionRunner:
             )
         request = RunRequest(
             prompt=interpretation_prompt(task, context_text),
-            cwd=self._project_root(task),
+            cwd=cwd or self._project_root(task),  # where the work will run
             model=model,
             effort=effort,
             output_schema=BRIEF_SCHEMA,

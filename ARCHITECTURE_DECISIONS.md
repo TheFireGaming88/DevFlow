@@ -275,7 +275,41 @@ resumed as the task's session or used for learning.
 - **Failures do not block work.** A research call that cannot run or returns nothing
   usable is recorded and the task goes on without it; only `research ask` fails.
 
-Rejected: a separate search API or HTTP fetcher in DevFlow (a new dependency and
+Rejected (research): a separate search API or HTTP fetcher in DevFlow (a new dependency and
 network surface when the signed-in runtime already has web tools); trusting the
 runtime's "I read this" (no evidence); asking the user before researching what
 documentation can answer (INT-004).
+
+## ADR-023: A plan is a workflow built by code from the brief
+
+Status: accepted (M7b).
+
+WFE-001 asks for a structured execution plan from the task brief. DevFlow already
+has a versioned workflow format and an executor with checkpoints, budgets,
+approvals and resume, so a plan is not a new structure: it is a workflow definition
+that code builds from the brief's subtasks (MOD-004), one `runtime_execution` step
+per subtask, in dependency order, each with the subtask's acceptance criteria as
+success criteria. It is registered as `plan.<task id>` v1 with provenance
+`{"source": "brief", "task_id": ...}` and hidden from workflow lists and the
+composer's selector, since it belongs to one task.
+
+- **Opt-in.** "Step by step" runs the plan; without it the brief still goes into
+  one call. Each step is a runtime call on the user's plan, so the default stays
+  one call (`[planning] stepwise = false`). A brief with fewer than 2 or more than
+  12 subtasks, or a runtime that cannot continue a session, runs as one call with a
+  note saying why.
+- **One session.** Steps continue one session, as in ADR-021: the runtime keeps its
+  working memory, and the step that runs last is told to report on the whole task.
+- **Plan review reuses questions.** "Review plan" marks the task as waiting for the
+  user's answer with a fixed review question, so the existing answer path (chat
+  message, `task answer`, web) carries "go ahead" or the requested changes. Changes
+  are kept as a clarification and reach the run's prompt; the subtasks themselves
+  are not re-planned.
+- **Choices recorded on the task.** Step by step and review are recorded as a
+  `plan.options` event when the request is sent, so an answer, a queued start or a
+  resume follows them without the caller repeating them.
+
+Rejected: asking a model to write the workflow (its output would need the same
+checks, and the brief already holds the structure); a separate plan table (the
+workflow registry already versions, validates and runs definitions); running
+subtasks in parallel (WFE-007 needs isolated workspaces first).

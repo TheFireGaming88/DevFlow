@@ -18,6 +18,7 @@ from devflow.cli.live import (
     print_summary,
 )
 from devflow.cli.output import emit_json, kv, table
+from devflow.cli.plan import add_plan_flags
 from devflow.domain.enums import KnowledgeStatus, Scope
 from devflow.runtimes import model_catalog
 from devflow.runtimes.base import CancelToken
@@ -64,6 +65,7 @@ def register(sub: Any) -> None:
         action="store_true",
         help="interpret the request into a brief first; stop to ask if anything blocks it",
     )
+    add_plan_flags(s)
     s.add_argument("--workflow", help="run this registered workflow for the request")
     s.add_argument("--workflow-version", type=int, help="workflow version (default: latest)")
     s.add_argument("--input", action="append", default=[], metavar="NAME=VALUE")
@@ -181,6 +183,8 @@ def cmd_send(args: argparse.Namespace) -> int:
         workflow=args.workflow,
         workflow_version=args.workflow_version,
         inputs=parse_inputs(args.input),
+        stepwise=args.stepwise,
+        review=args.review,
     )
     if isinstance(turn, QueuedTurn):
         print(

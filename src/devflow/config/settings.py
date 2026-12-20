@@ -165,6 +165,19 @@ class RoutingSettings(_Strict):
     rules: list[RoutingRule] = Field(default_factory=list)
 
 
+class PlanningSettings(_Strict):
+    """What "plan first" does once the brief is ready (spec 5.5, WFE-001).
+
+    ``stepwise``: run a brief with several subtasks as a generated workflow, one
+    checkpointed runtime step per subtask in one continued session.
+    ``review``: show the plan and wait for "go ahead" (or changes) before running.
+    Both are defaults; a message can turn either on or off.
+    """
+
+    stepwise: bool = False
+    review: bool = False
+
+
 class Settings(_Strict):
     home: Path
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
@@ -175,6 +188,7 @@ class Settings(_Strict):
     context: ContextSettings = Field(default_factory=ContextSettings)
     interpretation: InterpretationSettings = Field(default_factory=InterpretationSettings)
     research: ResearchSettings = Field(default_factory=ResearchSettings)
+    planning: PlanningSettings = Field(default_factory=PlanningSettings)
     routing: RoutingSettings = Field(default_factory=RoutingSettings)
 
     @property
@@ -302,6 +316,12 @@ runtime = "claude-cli"
 # effort = "low"
 timeout_seconds = 600
 in_plan = true                 # research the brief's research questions before the work
+
+[planning]
+# After "plan first": run several subtasks step by step (one checkpointed runtime
+# call each, same session), and/or wait for your "go ahead" before running.
+stepwise = false
+review = false
 
 # Routing: after "plan first", pick model and effort from the brief. The first
 # matching rule wins; a model or effort you chose for the message always wins.

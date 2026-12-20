@@ -17,9 +17,11 @@ from devflow.cli.live import (
     report_interpretation,
 )
 from devflow.cli.output import emit_json, kv, table
+from devflow.cli.plan import run_stepwise
 from devflow.domain.enums import TaskState
 from devflow.errors import ValidationError
 from devflow.orchestrator.collector import result_branch
+from devflow.orchestrator.planner import plan_options
 from devflow.orchestrator.workflow_runner import STARTED_EVENT as WORKFLOW_STARTED
 from devflow.runtimes import model_catalog
 from devflow.runtimes.base import CancelToken
@@ -265,12 +267,27 @@ def cmd_answer(args: argparse.Namespace) -> int:
         if decision.rule:
             print(f"routing: {'; '.join(decision.reasons)}")
         print(f"answer recorded; running task {task.id} on {task.runtime} (Ctrl+C cancels)")
+    cwd = Path(args.cwd).expanduser().resolve() if args.cwd else None
+    if plan_options(ctx.tasks, task.id).stepwise:
+        code = run_stepwise(
+            ctx,
+            task.id,
+            runtime=task.runtime,
+            model=decision.model,
+            effort=decision.effort,
+            cwd=cwd,
+            timeout_seconds=args.timeout,
+            printer=printer,
+            quiet=args.quiet,
+        )
+        if code is not None:
+            return code
     summary = ctx.runner.run_task(
         task.id,
         runtime=task.runtime,
         model=decision.model,
         effort=decision.effort,
-        cwd=Path(args.cwd).expanduser().resolve() if args.cwd else None,
+        cwd=cwd,
         on_event=printer,
         cancel=CancelToken(),
         timeout_seconds=args.timeout,
