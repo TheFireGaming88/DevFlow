@@ -23,6 +23,7 @@ so a paused run continues after its last finished step.
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import time
 from dataclasses import dataclass, field
@@ -939,7 +940,8 @@ class _Run:
         checks = [s for s in self.wf.steps if s.type == StepType.DETERMINISTIC_VALIDATION]
         if checks:
             lines.append(
-                "DevFlow runs these checks itself afterwards:\n"
+                "DevFlow runs these checks itself afterwards and tells you if one fails; "
+                "do not run them yourself:\n"
                 + "\n".join(f"- `{' '.join(c.command or [])}`" for c in checks)
             )
         if not fresh and self.new_research:
@@ -1151,6 +1153,22 @@ def _check_line(step: WorkflowStep, output: dict[str, Any], *, with_id: bool = T
     prefix = f"{step.id}: " if with_id else ""
     if output.get("passed"):
         return f"{prefix}`{cmd}` passed"
-    tail = str(output.get("output") or "").strip().splitlines()
-    last = f": {tail[-1][:200]}" if tail else ""
+    line = telling_line(str(output.get("output") or ""))
+    last = f": {line[:200]}" if line else ""
     return f"{prefix}`{cmd}` failed (exit {output.get('exit_code')}){last}"
+
+
+# A line that names the problem: "error: ...", "error[rule]: ...", pytest's "FAILED ...",
+# StyLua's "Diff in <file>:". Not counts such as "0 errors" or "1 failed in 0.2s".
+_TELLING = re.compile(r"(?i)(^|[\s:])error(\[|:|\b(?!s))|^FAILED\b|^Diff in ")
+
+
+def telling_line(output: str) -> str | None:
+    """The first output line that names an error, else the last line."""
+    lines = [ln.strip() for ln in output.strip().splitlines() if ln.strip()]
+    if not lines:
+        return None
+    for ln in lines:
+        if _TELLING.search(ln):
+            return ln
+    return lines[-1]

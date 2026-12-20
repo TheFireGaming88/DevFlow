@@ -169,7 +169,10 @@
 - **selene's Roblox standard library needs a download.** With `std = "roblox"`,
   selene fetches Roblox's API dump the first time; on a network that blocks it (as
   this cloud environment does) the selene check fails with "Could not collect
-  standard library". Generating it once with network access fixes that.
+  standard library". Generating it once with network access fixes that. Offline,
+  a small custom standard library file (selene's YAML format, `base: lua51`,
+  `lua_versions: [luau]`, the Roblox globals the code uses) works, as in the live
+  Luau test, but it does not know Roblox's API.
 - **Suggested checks are set one by one.** `project inspect` prints a
   `set-check --name ...` line per suggested check; nothing sets them for you. No
   `rojo build` check is suggested (it writes a place file).
@@ -178,6 +181,15 @@
   as unreadable. Other ecosystems get only git and manifest names.
 
 ## Task changes and revert
+
+- **A blocked command pauses the task even when the model did not need it.** In the
+  first live Luau task the model tried to run the linters itself; the policy
+  blocked Bash and the task waited for an approval although the edit was done.
+  The step prompt now says not to run DevFlow's checks, and a later run did not
+  try, but nothing stops a model from trying.
+- **A fix round can touch files the request did not name** (in the live test it
+  removed a line from another script to make selene pass). `task changes` shows
+  it; nothing limits a fix to the task's own files.
 
 - **Git work trees only.** A run in a folder that is not in a git work tree is not
   tracked; `task changes` says so. Ignored files are never part of a task's changes,

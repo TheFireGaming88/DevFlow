@@ -54,16 +54,19 @@ Dependency-ordered. Each milestone ends with passing tests and updated status do
 - **M8b Named checks**: several checks per project (for example StyLua and
   selene) run after the work; one bounded fix round re-runs the failing ones.
 
-- **M8c part 1 Reviewable, reversible changes**: each task's changes in a git
-  project are recorded as tree snapshots, listed with their diff (CLI, API, chat)
-  and reverted on request, refusing to overwrite later edits.
+- **M8c Reviewable, reversible changes and a live Luau task**: each task's changes
+  in a git project are recorded as tree snapshots, listed with their diff (CLI,
+  API, chat) and reverted on request, refusing to overwrite later edits. Live:
+  bounded Luau tasks in a Rojo test repository with real StyLua and selene checks,
+  one with a fix round (Phase 5 exit criteria, without Roblox Studio).
 
 ## Next
 
-1. **M8c Roblox code workflow**
-   - A bounded Luau task in a test repository with StyLua and selene checks,
-     fixes, and its changes reviewed and reverted (Phase 5 exit criteria); Rojo
-     build check; Roblox Studio MCP integration when available on the host.
+1. **M8d Roblox build and tests**
+   - A `rojo build` check into a temporary file (never the project), a runner for
+     `*.spec.luau` tests where the project has one, fixes limited to the task's
+     files unless the user allows more; Roblox Studio MCP integration when it is
+     available on the host.
 2. **M9 Mobile companion**
    - Threat model, device pairing, authenticated remote API, notifications,
      approvals from the phone that obey desktop policy (MOB-001..007).

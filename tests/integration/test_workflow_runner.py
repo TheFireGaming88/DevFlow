@@ -139,6 +139,7 @@ def test_runtime_step_then_devflow_check_passes(env: Env) -> None:
     stdin = str(call["stdin"])
     assert "# Workflow test.flow v1, step build" in stdin and "Create ok.txt." in stdin
     assert "DevFlow runs these checks itself afterwards" in stdin
+    assert "do not run them yourself" in stdin
     assert call["cwd"] == str(env.workdir)
     steps = env.steps(summary.task.id)
     assert steps["has_ok"].output["exit_code"] == 0
