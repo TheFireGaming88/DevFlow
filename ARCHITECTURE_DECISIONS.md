@@ -209,3 +209,37 @@ own configuration. The cost is that servers added to Claude Code at user or loca
 scope stop loading in DevFlow runs; `mcp = "claude_config"` restores Claude Code's
 behaviour for users who accept it.
 
+## ADR-021: Workflow execution runs only steps that are real today
+
+Registered workflows (WFE-003) now execute, but only step types
+DevFlow can carry out without simulation: a runtime call, a check command DevFlow
+runs itself, a bounded refinement that continues the runtime session with the
+failed check's output, an approval gate, and the built-in context, learning and
+cleanup phases. Everything else, including any `integration`, is refused before a
+task is created, with the reasons listed, rather than skipped or faked.
+
+- **One session per run.** The first runtime step starts a session with the task's
+  request and context; later runtime and refinement steps continue it with
+  `--resume`, so the runtime keeps its own working memory and DevFlow does not
+  replay history.
+- **Checks are DevFlow's, not the runtime's.** A `deterministic_validation` step's
+  argv command runs in the project folder with no shell; exit code 0 passes. Its
+  result is a DevFlow-verified line in the outcome, kept apart from what the runtime
+  claims (MOD-008). A required check that still fails after refinement fails the
+  task, with its outcome recorded.
+- **Checkpoints in `task_steps`.** Each step is a row keyed `wf.<id>`; the run's
+  definition and options are pinned in the `workflow.started` event. Resume skips
+  finished steps and restores the session id and the last runtime outcome from their
+  outputs, so it works after a pause and after an interruption (the interrupted
+  runtime step is told to check the workspace first, as in ADR-017).
+- **Order.** Steps run in dependency order; among ready steps, gates and runtime
+  work go before checks, so a gate never has to follow validation (the task state
+  machine does not allow validating -> awaiting approval). Gates that depend on a
+  check are refused.
+- **Budgets.** `max_runtime_calls`, `max_refinement_cycles` and
+  `max_duration_seconds` are enforced; each stop is recorded with its reason.
+
+Rejected: running steps in parallel now (conflicting edits in one workspace, WFE-007
+needs isolation first); a new step state for "paused" (the step stays `running` with
+its approvals in its output, which the existing schema already holds); letting the
+runtime run the check commands (its report would be a claim, not a verification).

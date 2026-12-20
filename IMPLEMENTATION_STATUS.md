@@ -1,6 +1,6 @@
 # Implementation status
 
-Updated 2026-12-20 (after M5c), version 0.1.0, branch `claude/festive-bohr-5x42ss`.
+Updated 2026-12-20 (after M6a), version 0.1.0, branch `claude/festive-bohr-5x42ss`.
 Status values: **done** (implemented and tested), **partial** (the named part is
 implemented and tested, the rest is not), **not started**. Nothing listed as done
 relies on simulated behaviour; where a test uses a double (the fake `claude`
@@ -10,10 +10,10 @@ executable, a local HTTP server) that is stated.
 
 | Check | Result |
 |---|---|
-| `pytest -q` | 317 passed, 2 skipped (live tests, opt-in) |
-| `DEVFLOW_LIVE_CLAUDE=1 pytest tests/live` | 2 passed against Claude Code 2.1.353 (real CLI, `haiku`, effort `low`) |
+| `pytest -q` | 336 passed, 3 skipped (live tests, opt-in) |
+| `DEVFLOW_LIVE_CLAUDE=1 pytest tests/live` | 2 passed against Claude Code 2.1.353 (real CLI, `haiku`, effort `low`); the workflow test (3rd) passed in a separate run: one real runtime step wrote `ok.txt`, DevFlow's own check verified its content, task completed |
 | `ruff check src tests`, `ruff format` | clean |
-| `mypy src` (strict) | no issues in 80 source files |
+| `mypy src` (strict) | no issues in 81 source files |
 | Live MCP policy | real CLI: a plain `claude -p` started a project `.mcp.json` server unasked; with `--strict-mcp-config --mcp-config` only the passed server loaded; a `devflow run` in a project with one approved and one unapproved server loaded only the approved one (`source: dynamic`) |
 | Live interpretation | `devflow task interpret --model haiku --effort low` on the real CLI: brief schema accepted with `--tools Read,Glob,Grep`, brief parsed with no warnings, defaults assumed instead of questions asked |
 | Manual browser check | `devflow serve` + Playwright: a chat message on `haiku`/`low` ran the real CLI, created the requested file in the project folder, reply and metadata shown; desktop and 390 px mobile layouts checked. Follow-up queue checked the same way with the fake CLI: queued badge and Remove shown, second request ran after the first completed, no console errors. Plan first checked the same way: question shown, label "Waiting for your answer", the reply ran the same task to completion, no console errors. Projects view: Scan listed both MCP servers with command, package and env/header names, Approve enabled one, no console errors |
@@ -97,7 +97,9 @@ a clone that pushes the result branch), not against a real cloud session.
 | MOD-008 | done | runtime claims kept apart from DevFlow-verified checks |
 | other MOD | not started | |
 | WFE-003 | done | versioned workflow definitions, validation, registration |
-| other WFE | not started | workflows are not executed yet |
+| WFE-005 | partial | `devflow workflow run` executes `runtime_execution` (a runtime call; later steps continue the same session), `deterministic_validation` (an argv command DevFlow runs itself, no shell; exit 0 passes), `conditional_refinement` (continues the session with the failed output, re-runs the failed checks, bounded by `max_refinement_cycles`), `human_approval` (pauses on a `workflow_gate` approval, `workflow resume` continues), and `context`/`learning`/`cleanup`. Each step is checkpointed (`wf.<id>` in `task_steps`), so a paused or interrupted run continues after its last finished step. Any other step type and any `integration` is refused before a task is created (`test_workflow_runner.py`, `test_cli_workflows.py`, live test) |
+| WFE-006 | partial | per-step `success_criteria` go into the runtime prompt; a check's command, exit code and output tail are recorded and become DevFlow-verified lines in the outcome, apart from runtime claims; `outputs` are not checked |
+| other WFE | not started | no plan is built from the brief (WFE-001), nothing is selected automatically (WFE-002), steps run one at a time (WFE-007), no adaptation or rollback |
 
 ## Intent interpreter (5.2)
 

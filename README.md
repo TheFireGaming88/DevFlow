@@ -25,8 +25,12 @@ Version 0.1.0, early. Working today:
   project instructions, validated lessons and compacted history, a local web chat
   with live activity, approvals and lesson review.
 
-Not built yet: research engine, workflow execution engine, MCP and Roblox
-integrations, phone access. See [`ROADMAP.md`](ROADMAP.md) and
+- **Workflows**: registered workflow definitions run step by step: runtime steps,
+  checks DevFlow runs itself (your test command), bounded fix-and-recheck loops,
+  approval gates, resume after a pause.
+
+Not built yet: research engine, Roblox and Maya integrations, DevFlow's own MCP
+server, phone access. See [`ROADMAP.md`](ROADMAP.md) and
 [`KNOWN_LIMITATIONS.md`](KNOWN_LIMITATIONS.md).
 
 ## How Claude is used
@@ -75,6 +79,13 @@ devflow run "Make a low-poly dog" --project mygame --plan   # then: devflow task
 devflow capability scan mygame
 devflow capability show <id>          # what it would run; env/header names only
 devflow capability approve <id>       # pinned to this definition
+
+# Workflows: a change, your tests run by DevFlow, fixes until they pass (max 3):
+devflow workflow register examples/workflows/general.change_with_tests.yaml
+devflow workflow check general.change_with_tests      # can it run here?
+devflow workflow run general.change_with_tests "Add a slugify helper" --project mygame
+devflow workflow steps <task-id>
+devflow workflow resume <task-id>     # after an approval gate or an interruption
 
 # Local web chat on http://127.0.0.1:8765/
 devflow serve --open

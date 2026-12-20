@@ -21,12 +21,16 @@ Dependency-ordered. Each milestone ends with passing tests and updated status do
 - **M5c MCP approval and capability registry**: project `.mcp.json` servers are
   registered, reviewed and approved per project; CLI runs use
   `--strict-mcp-config` with only approved, unchanged definitions.
+- **M6a Workflow execution**: registered workflows run step by step with
+  checkpoints: runtime steps in one continued session, checks DevFlow runs itself,
+  bounded refinement when a check fails, approval gates, budgets, resume after a
+  pause or an interruption. Unsupported steps are refused, not simulated.
 
 ## Next
 
-1. **M6 Workflow execution**
-   - Run registered workflow definitions step by step with checkpoints, conditions,
-     retries and human-approval steps (WFE-001..006).
+1. **M6b Workflows from the chat**
+   - Pick a registered workflow for a chat turn (explicitly, then by domain), show
+     step progress in the web UI, and run chat follow-ups after a workflow task.
 2. **M7 Planning and research**
    - Run brief subtasks as dependent steps; research step before asking (INT-004,
      RES); plan review in the chat before execution.

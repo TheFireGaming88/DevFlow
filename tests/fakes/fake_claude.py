@@ -5,6 +5,9 @@ records its argv, selected environment variables, and stdin, then replays a reco
 stream-json fixture. Behaviour is chosen through FAKE_CLAUDE_* environment variables
 because DevFlow passes its own environment through to the child.
 FAKE_CLAUDE_SEQUENCE (comma-separated fixtures) replays a different fixture per run.
+FAKE_CLAUDE_WRITES (JSON: {"<call number>": {"<relative path>": "<content>"}}) writes
+files into the working directory on that call, standing in for the edits a real run
+makes, so DevFlow's own checks have something real to check.
 """
 
 import json
@@ -141,6 +144,13 @@ def main() -> int:
         deadline = time.time() + 30
         while not os.path.exists(gate) and time.time() < deadline:
             time.sleep(0.02)
+    writes = os.environ.get("FAKE_CLAUDE_WRITES")
+    if writes and record:
+        with open(record, encoding="utf-8") as fh:
+            call = sum(1 for _ in fh)
+        for rel, content in json.loads(writes).get(str(call), {}).items():
+            with open(os.path.join(os.getcwd(), rel), "w", encoding="utf-8") as out:
+                out.write(content)
     sequence = os.environ.get("FAKE_CLAUDE_SEQUENCE")
     if sequence and record:
         # One fixture per run, in order (the last repeats): the n-th recorded call

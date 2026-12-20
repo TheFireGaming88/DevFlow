@@ -13,6 +13,7 @@ from devflow.core.logging_setup import configure_logging
 from devflow.experience.service import ExperienceService
 from devflow.orchestrator.runner import ExecutionRunner
 from devflow.orchestrator.task_service import TaskService
+from devflow.orchestrator.workflow_runner import WorkflowExecutor
 from devflow.policy.approvals import ApprovalService
 from devflow.runtimes.registry import RuntimeRegistry
 from devflow.storage.db import Database
@@ -30,6 +31,7 @@ class AppContext:
     context: ContextBuilder
     chat: ChatService
     capabilities: CapabilityService
+    workflows: WorkflowExecutor
 
 
 def initialize(home: str | Path | None = None) -> tuple[AppContext, list[int], bool]:
@@ -80,4 +82,5 @@ def _context(settings: Settings, db: Database) -> AppContext:
         context=context,
         chat=ChatService(db, tasks, runner, context, settings.interpretation),
         capabilities=capabilities,
+        workflows=WorkflowExecutor(db, tasks, runner, approvals, context),
     )

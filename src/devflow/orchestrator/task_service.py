@@ -273,6 +273,13 @@ class TaskService:
         with self.db.read() as conn:
             return awaiting_input(conn, task_id)
 
+    def has_event(self, task_id: str, kind: str) -> bool:
+        with self.db.read() as conn:
+            row = conn.execute(
+                "SELECT 1 FROM events WHERE task_id = ? AND kind = ? LIMIT 1", (task_id, kind)
+            ).fetchone()
+        return row is not None
+
     def is_interrupted(self, task_id: str) -> bool:
         """Whether the task's last run was marked interrupted and has not restarted since."""
         with self.db.read() as conn:

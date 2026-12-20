@@ -79,6 +79,21 @@ class WorkflowStep(_Model):
     on_failure: Literal["fail_task", "continue"] = "fail_task"
     success_criteria: list[str] = Field(default_factory=list)
     outputs: list[str] = Field(default_factory=list)
+    # runtime_execution / conditional_refinement: instructions for this step;
+    # human_approval: the question shown to the user.
+    prompt: str | None = Field(default=None, max_length=20_000)
+    # deterministic_validation: the program and arguments DevFlow runs itself, in the
+    # project folder, without a shell. Exit code 0 passes.
+    command: list[str] | None = Field(default=None, min_length=1, max_length=100)
+    timeout_seconds: int = Field(default=600, ge=1, le=24 * 3600)
+
+    @model_validator(mode="after")
+    def _check_fields(self) -> WorkflowStep:
+        if self.command is not None and self.type != StepType.DETERMINISTIC_VALIDATION:
+            raise ValueError(f"step {self.id!r}: only deterministic_validation steps run a command")
+        if self.command is not None and not all(a.strip() for a in self.command[:1]):
+            raise ValueError(f"step {self.id!r}: the command needs a program name")
+        return self
 
 
 class WorkflowBudgets(_Model):

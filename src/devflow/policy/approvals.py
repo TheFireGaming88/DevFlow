@@ -37,6 +37,7 @@ CATEGORY_CONSEQUENCES: dict[ActionCategory, str] = {
     ActionCategory.RUNTIME_TOOL_PERMISSION: (
         "The execution runtime will be allowed to run this tool call when the task resumes."
     ),
+    ActionCategory.WORKFLOW_GATE: "The workflow continues past this checkpoint when resumed.",
 }
 
 

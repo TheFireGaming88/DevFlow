@@ -88,6 +88,29 @@
   a network; remote and phone access are not implemented.
 - Messages are shown as plain text (no Markdown rendering).
 
+## Workflows
+
+- **Only some step types run.** `research`, `capability_discovery`, `tool`, `model`,
+  `model_and_tool` and `multimodal_evaluation` steps, and any step with an
+  `integration`, are refused with the reason (`devflow workflow check`). The Roblox
+  example is a schema example and cannot run yet.
+- **Checks run with your permissions.** A `deterministic_validation` command runs as
+  an argv list (no shell) in the project folder with the DevFlow process's
+  environment. Register only workflows whose commands you have read; registering is
+  the review step, there is no separate approval per command.
+- **One step at a time, one runtime per run.** Steps never run in parallel. All
+  runtime steps use the run's runtime, model and effort, and continue one session;
+  the cloud routine runtime cannot run workflows (it returns no result inline).
+- **Approval gates must come before the checks** (a task cannot go back from
+  validating to awaiting approval). DevFlow refuses workflows that need it.
+- **A refinement that hits a blocked tool call stops.** It is recorded as failed
+  with the reason; approving the tool and re-running starts a new run.
+- **`max_duration_seconds`** counts time spent in steps (runtime calls and checks),
+  not time waiting for approvals, and also caps each runtime call's timeout.
+  `outputs`, `checkpoint: false` and `require_approval_for_external_install` are
+  stored but not enforced: every step is checkpointed.
+- **Workflows are not available from the chat or the web UI yet**; use the CLI.
+
 ## Platform
 
 - Tests use a POSIX shell wrapper for the fake CLI, so the adapter integration tests

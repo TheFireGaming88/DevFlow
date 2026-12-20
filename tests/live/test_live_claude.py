@@ -75,3 +75,55 @@ def test_live_run_end_to_end(home: Path, tmp_path: Path) -> None:
     outcome = ctx.tasks.outcome(task.id)
     assert outcome is not None
     assert "structured outcome matches the DevFlow schema" in outcome.validation.checks_passed
+
+
+def test_live_workflow_with_a_devflow_check(home: Path, tmp_path: Path) -> None:
+    """One real runtime step writes a file; DevFlow's own check verifies it."""
+    import sys
+
+    from devflow.domain.workflow import parse_workflow
+    from devflow.orchestrator.workflow_runner import WorkflowExecutor
+    from devflow.storage.repositories import workflows as workflows_repo
+
+    ctx, _, _ = initialize(home)
+    runner = ExecutionRunner(ctx.db, ctx.tasks, ctx.approvals, RuntimeRegistry([_adapter()]))
+    check = "import pathlib,sys; sys.exit(pathlib.Path('ok.txt').read_text().strip() != 'ok')"
+    wf = parse_workflow(
+        {
+            "id": "live.write_ok",
+            "version": 1,
+            "domain": "general",
+            "steps": [
+                {
+                    "id": "write",
+                    "type": "runtime_execution",
+                    "prompt": "Create the file ok.txt containing exactly: ok",
+                },
+                {
+                    "id": "check",
+                    "type": "deterministic_validation",
+                    "depends_on": ["write"],
+                    "command": [sys.executable, "-c", check],
+                },
+            ],
+            "budgets": {"max_runtime_calls": 1},
+        }
+    )
+    with ctx.db.transaction() as conn:
+        workflows_repo.register_version(conn, wf, provenance={"source": "live test"})
+    executor = WorkflowExecutor(ctx.db, ctx.tasks, runner, ctx.approvals)
+    summary = executor.start(
+        "live.write_ok",
+        "Write ok.txt",
+        runtime="claude-cli",
+        model="haiku",
+        effort="low",
+        cwd=tmp_path,
+        timeout_seconds=180,
+    )
+    assert summary.task.state == TaskState.COMPLETED, summary.steps
+    assert (tmp_path / "ok.txt").read_text().strip() == "ok"
+    assert summary.outcome is not None
+    assert any(
+        p.startswith("DevFlow check check:") for p in summary.outcome.validation.checks_passed
+    )

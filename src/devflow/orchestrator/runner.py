@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import threading
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -290,6 +290,10 @@ class ExecutionRunner:
         same workspace at once.
         """
         task = self.tasks.get(task_id)
+        if self.tasks.has_event(task_id, "workflow.started"):
+            raise InvalidTransitionError(
+                f"task {task_id} runs a workflow; continue it with `devflow workflow resume`"
+            )
         if task.state != TaskState.AWAITING_APPROVAL:
             return self._resume_interrupted(
                 task,
@@ -318,7 +322,7 @@ class ExecutionRunner:
             for a in task_approvals
             if a.state == ApprovalState.APPROVED and a.resolution_hint.get("allow_rule")
         )
-        prompt = _resume_prompt(latest)
+        prompt = resume_prompt(latest)
         request = RunRequest(
             prompt=prompt,
             cwd=self._session_cwd(previous) or self._project_root(task),
@@ -380,7 +384,7 @@ class ExecutionRunner:
         with self.db.read() as conn:
             sessions = sessions_repo.list_for_task(conn, task.id)
         if not force:
-            _refuse_if_orphan_running(sessions)
+            refuse_if_orphan_running(sessions)
         previous = next((s for s in reversed(sessions) if _resumable_session(s)), None)
         approved_rules = _unique(
             str(a.resolution_hint["allow_rule"])
@@ -688,6 +692,56 @@ class ExecutionRunner:
                 raise
             return self._settle(task_id, session_id, adapter, run, result)
 
+    # --- primitives for multi-step runs (workflows) -----------------------------
+
+    def lease(self, task_id: str) -> AbstractContextManager[str]:
+        """Hold the task's lease (renewed in the background) for a multi-step run."""
+        return self._lease(task_id)
+
+    def run_session(
+        self,
+        task_id: str,
+        adapter: RuntimeAdapter,
+        request: RunRequest,
+        *,
+        on_event: EventCallback | None = None,
+        cancel: CancelToken | None = None,
+    ) -> tuple[ExecutionSession, ValidatedRun, RunResult]:
+        """One runtime call as a step of a larger run. The caller holds the lease and
+        owns the task's state; this records the session, the reply and the cleanup."""
+        validated = adapter.validate(request)
+        session_id = self._open_session(task_id, adapter, validated, purpose="execute")
+        try:
+            result = adapter.execute(validated, self._sink(task_id, session_id, on_event), cancel)
+        except Exception:
+            self._finish_session(session_id, SessionState.FAILED, None)
+            raise
+        state = {
+            "succeeded": SessionState.COMPLETED,
+            "cancelled": SessionState.CANCELLED,
+        }.get(result.status, SessionState.FAILED)
+        self._finish_session(session_id, state, result)
+        if result.status == "succeeded":
+            self._emit_response(task_id, session_id, result)
+        report = adapter.cleanup(result)
+        with self.db.transaction() as conn:
+            sessions_repo.set_cleanup(conn, session_id, CleanupState.DONE, report.model_dump())
+        self.tasks.add_event(task_id, "session.cleanup", report.model_dump(), session_id=session_id)
+        with self.db.read() as conn:
+            session = sessions_repo.get(conn, session_id)
+        return session, validated, result
+
+    def request_approvals(
+        self, task_id: str, session_id: str, adapter: RuntimeAdapter, result: RunResult
+    ) -> list[Approval]:
+        return self._request_approvals(task_id, session_id, adapter, result)
+
+    def learn(self, task_id: str, session_id: str, outcome: TaskOutcome) -> None:
+        self._learn(task_id, session_id, outcome)
+
+    def mcp_servers_for(self, task: Task, adapter: RuntimeAdapter) -> dict[str, dict[str, Any]]:
+        return self._mcp_servers(task, adapter)
+
     def _open_session(
         self, task_id: str, adapter: RuntimeAdapter, run: ValidatedRun, *, purpose: str = "execute"
     ) -> str:
@@ -988,7 +1042,7 @@ def describe_denial(denial: PermissionDenial) -> str:
     return redact_text(text)[:500]
 
 
-def _resume_prompt(latest: list[Approval]) -> str:
+def resume_prompt(latest: list[Approval]) -> str:
     approved = [a for a in latest if a.state == ApprovalState.APPROVED]
     denied = [a for a in latest if a.state != ApprovalState.APPROVED]
     lines = ["DevFlow: the user reviewed the actions that were blocked in this session."]
@@ -1010,7 +1064,7 @@ def _resumable_session(session: ExecutionSession) -> bool:
     return bool(session.external_handle) and session.metadata.get("purpose", "execute") == "execute"
 
 
-def _refuse_if_orphan_running(sessions: list[ExecutionSession]) -> None:
+def refuse_if_orphan_running(sessions: list[ExecutionSession]) -> None:
     for session in sessions:
         pid = session.metadata.get("pid")
         if not isinstance(pid, int) or not session.metadata.get("interrupted_at"):
