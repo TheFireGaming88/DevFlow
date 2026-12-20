@@ -1,0 +1,63 @@
+# Example definition adapted from DEVFLOW_MASTER_SPEC.md section 13.
+# This is a schema example only: the Maya integration it names is not implemented yet,
+# so DevFlow validates and stores this workflow but cannot execute it.
+id: roblox.organic_character
+version: 1
+domain: three_d_art
+description: Create an organic stylized character for Roblox.
+
+inputs:
+  - name: character_description
+    required: true
+  - name: style
+    required: true
+
+steps:
+  - id: research
+    type: research
+  - id: inspect_capabilities
+    type: capability_discovery
+    depends_on: [research]
+  - id: prepare_scene
+    type: tool
+    integration: maya
+    depends_on: [inspect_capabilities]
+  - id: create_mesh
+    type: model_and_tool
+    integration: maya
+    depends_on: [prepare_scene]
+    retry: {max_attempts: 2}
+  - id: materials_and_textures
+    type: model_and_tool
+    integration: maya
+    depends_on: [create_mesh]
+  - id: technical_validation
+    type: deterministic_validation
+    depends_on: [materials_and_textures]
+    success_criteria: [acceptable_topology, materials_applied]
+  - id: visual_review
+    type: multimodal_evaluation
+    depends_on: [technical_validation]
+    on_failure: continue
+    success_criteria: [organic_silhouette, style_match]
+  - id: refine
+    type: conditional_refinement
+    required: false
+    depends_on: [visual_review]
+    condition: {step: visual_review, status: [failed]}
+  - id: export
+    type: tool
+    integration: maya
+    depends_on: [visual_review, refine]
+    success_criteria: [export_verified]
+
+acceptance:
+  - organic_silhouette
+  - style_match
+  - acceptable_topology
+  - materials_applied
+  - export_verified
+
+budgets:
+  max_refinement_cycles: 3
+  require_approval_for_external_install: true

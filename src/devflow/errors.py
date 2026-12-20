@@ -1,0 +1,72 @@
+"""DevFlow error hierarchy.
+
+Every error raised deliberately by DevFlow derives from :class:`DevFlowError` so the
+CLI and web layers can present a concise message instead of a traceback. Messages
+must never contain secrets; callers pass already-redacted text.
+"""
+
+from __future__ import annotations
+
+
+class DevFlowError(Exception):
+    """Base class for expected, user-presentable DevFlow failures."""
+
+    exit_code = 1
+
+
+class ConfigError(DevFlowError):
+    """Configuration is missing, malformed, or inconsistent."""
+
+    exit_code = 2
+
+
+class StorageError(DevFlowError):
+    """The persistent store cannot be opened, migrated, or written."""
+
+    exit_code = 3
+
+
+class NotFoundError(DevFlowError):
+    """A requested record does not exist."""
+
+    exit_code = 4
+
+
+class InvalidTransitionError(DevFlowError):
+    """A lifecycle transition is not allowed by the state machine."""
+
+    exit_code = 5
+
+
+class ValidationError(DevFlowError):
+    """Input failed DevFlow's own validation (distinct from pydantic's)."""
+
+    exit_code = 6
+
+
+class PolicyError(DevFlowError):
+    """An action is blocked by policy or requires an approval that is missing."""
+
+    exit_code = 7
+
+
+class RuntimeUnavailableError(DevFlowError):
+    """An execution runtime is not installed, not configured, or not authenticated."""
+
+    exit_code = 8
+
+
+class UnsupportedOptionError(DevFlowError):
+    """A requested model, effort, or option is not supported by the selected runtime.
+
+    DevFlow raises this instead of silently substituting a different configuration
+    (spec CHAT-004).
+    """
+
+    exit_code = 9
+
+
+class RuntimeExecutionError(DevFlowError):
+    """An execution runtime started but failed."""
+
+    exit_code = 10

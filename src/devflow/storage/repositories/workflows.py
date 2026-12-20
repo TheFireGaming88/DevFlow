@@ -1,0 +1,101 @@
+from __future__ import annotations
+
+import sqlite3
+from typing import Any
+
+from devflow.core.clock import utcnow_iso
+from devflow.core.ids import new_id
+from devflow.domain.enums import KnowledgeStatus
+from devflow.domain.models import WorkflowVersionRecord
+from devflow.domain.workflow import WorkflowDefinition
+from devflow.errors import NotFoundError, ValidationError
+from devflow.storage.db import dumps, loads
+
+
+def _row(row: sqlite3.Row) -> WorkflowVersionRecord:
+    data = dict(row)
+    return WorkflowVersionRecord(
+        id=data["id"],
+        workflow_id=data["workflow_id"],
+        version=data["version"],
+        definition=loads(data["definition_json"]),
+        status=KnowledgeStatus(data["status"]),
+        provenance=loads(data["provenance_json"]) or {},
+        created_at=data["created_at"],
+    )
+
+
+def register_version(
+    conn: sqlite3.Connection,
+    definition: WorkflowDefinition,
+    *,
+    status: KnowledgeStatus = KnowledgeStatus.CANDIDATE,
+    provenance: dict[str, Any] | None = None,
+) -> WorkflowVersionRecord:
+    """Store an immutable workflow version. Re-registering a version is rejected."""
+    now = utcnow_iso()
+    if not conn.execute("SELECT 1 FROM workflows WHERE id = ?", (definition.id,)).fetchone():
+        conn.execute(
+            "INSERT INTO workflows(id, domain, description, created_at) VALUES (?,?,?,?)",
+            (definition.id, definition.domain, definition.description, now),
+        )
+    existing = conn.execute(
+        "SELECT definition_json FROM workflow_versions WHERE workflow_id = ? AND version = ?",
+        (definition.id, definition.version),
+    ).fetchone()
+    payload = definition.model_dump(mode="json")
+    if existing:
+        if loads(existing["definition_json"]) == payload:
+            return get_version(conn, definition.id, definition.version)
+        raise ValidationError(
+            f"workflow {definition.id} v{definition.version} already exists with different"
+            " content; bump the version"
+        )
+    conn.execute(
+        "INSERT INTO workflow_versions(id, workflow_id, version, definition_json, status,"
+        " provenance_json, created_at) VALUES (?,?,?,?,?,?,?)",
+        (
+            new_id("wfv"),
+            definition.id,
+            definition.version,
+            dumps(payload),
+            status.value,
+            dumps(provenance or {}),
+            now,
+        ),
+    )
+    return get_version(conn, definition.id, definition.version)
+
+
+def get_version(conn: sqlite3.Connection, workflow_id: str, version: int) -> WorkflowVersionRecord:
+    row = conn.execute(
+        "SELECT * FROM workflow_versions WHERE workflow_id = ? AND version = ?",
+        (workflow_id, version),
+    ).fetchone()
+    if row is None:
+        raise NotFoundError(f"workflow {workflow_id} v{version} not found")
+    return _row(row)
+
+
+def list_versions(
+    conn: sqlite3.Connection, workflow_id: str | None = None
+) -> list[WorkflowVersionRecord]:
+    if workflow_id:
+        rows = conn.execute(
+            "SELECT * FROM workflow_versions WHERE workflow_id = ? ORDER BY version",
+            (workflow_id,),
+        )
+    else:
+        rows = conn.execute("SELECT * FROM workflow_versions ORDER BY workflow_id, version")
+    return [_row(r) for r in rows]
+
+
+def set_status(
+    conn: sqlite3.Connection, workflow_id: str, version: int, status: KnowledgeStatus
+) -> WorkflowVersionRecord:
+    get_version(conn, workflow_id, version)
+    conn.execute(
+        "UPDATE workflow_versions SET status = ? WHERE workflow_id = ? AND version = ?",
+        (status.value, workflow_id, version),
+    )
+    return get_version(conn, workflow_id, version)

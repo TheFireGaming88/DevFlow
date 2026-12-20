@@ -1,0 +1,207 @@
+"""Core domain records.
+
+These pydantic models are the typed boundary between storage, services, runtimes,
+and interfaces. They are serializable (spec 11.1) and carry no behavior beyond
+validation.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from devflow.domain.enums import (
+    ActionCategory,
+    ApprovalState,
+    CleanupState,
+    KnowledgeStatus,
+    LearningState,
+    MessageRole,
+    Scope,
+    SessionState,
+    StepState,
+    TaskState,
+    ValidationStatus,
+)
+
+
+class Record(BaseModel):
+    model_config = ConfigDict(extra="forbid", validate_assignment=True)
+
+
+class Project(Record):
+    id: str
+    name: str
+    root_path: str | None = None
+    description: str = ""
+    instructions: str = ""
+    created_at: str
+    updated_at: str
+
+
+class TaskBrief(Record):
+    """Structured interpretation of a request (spec INT-001, INT-002, INT-007).
+
+    ``explicit_requirements`` hold what the user actually said; ``inferred_assumptions``
+    hold anything DevFlow or a model filled in, so the two are never confused.
+    """
+
+    summary: str = ""
+    domain: str | None = None
+    explicit_requirements: list[str] = Field(default_factory=list)
+    inferred_assumptions: list[str] = Field(default_factory=list)
+    blocking_questions: list[str] = Field(default_factory=list)
+    acceptance_criteria: list[str] = Field(default_factory=list)
+
+
+class Task(Record):
+    id: str
+    project_id: str | None = None
+    conversation_id: str | None = None
+    parent_task_id: str | None = None
+    title: str
+    request_text: str
+    state: TaskState
+    brief: TaskBrief | None = None
+    runtime: str | None = None
+    requested_model: str | None = None
+    requested_effort: str | None = None
+    error: dict[str, Any] | None = None
+    lease_owner: str | None = None
+    lease_expires_at: str | None = None
+    created_at: str
+    updated_at: str
+    completed_at: str | None = None
+
+
+class TaskStep(Record):
+    id: str
+    task_id: str
+    step_key: str
+    step_type: str
+    state: StepState
+    attempt: int = 1
+    output: dict[str, Any] | None = None
+    error: dict[str, Any] | None = None
+    started_at: str | None = None
+    finished_at: str | None = None
+
+
+class ExecutionEvent(Record):
+    """Append-only, redacted event (spec ORC-005). ``id`` is monotonically increasing."""
+
+    id: int
+    task_id: str | None = None
+    session_id: str | None = None
+    kind: str
+    payload: dict[str, Any] = Field(default_factory=dict)
+    created_at: str
+
+
+class Approval(Record):
+    id: str
+    task_id: str | None = None
+    session_id: str | None = None
+    category: ActionCategory
+    target: str
+    description: str
+    consequences: str = ""
+    # Machine-readable detail used when the approval is acted on, for example the
+    # Claude Code permission rule to allow on resume.
+    resolution_hint: dict[str, Any] = Field(default_factory=dict)
+    state: ApprovalState = ApprovalState.PENDING
+    requested_at: str
+    decided_at: str | None = None
+    decided_by: str | None = None
+    channel: str | None = None
+    decision_note: str | None = None
+
+
+class ExecutionSession(Record):
+    """A bounded runtime session. Never stores provider secrets (spec 10.2A)."""
+
+    id: str
+    task_id: str
+    runtime: str
+    model: str | None = None
+    effort: str | None = None
+    effective_model: str | None = None
+    external_handle: str | None = None
+    external_url: str | None = None
+    state: SessionState = SessionState.CREATED
+    learning_state: LearningState = LearningState.PENDING
+    cleanup_state: CleanupState = CleanupState.PENDING
+    cleanup_report: dict[str, Any] | None = None
+    metadata: dict[str, Any] = Field(default_factory=dict)
+    started_at: str
+    ended_at: str | None = None
+
+
+class ValidationRecord(Record):
+    status: ValidationStatus
+    checks_passed: list[str] = Field(default_factory=list)
+    checks_failed: list[str] = Field(default_factory=list)
+    unverified: list[str] = Field(default_factory=list)
+
+
+class TaskOutcome(Record):
+    """Concise structured result of a task (spec 10.2A TaskOutcome)."""
+
+    task_id: str
+    summary: str
+    validation: ValidationRecord
+    changed_files: list[str] = Field(default_factory=list)
+    artifacts: list[str] = Field(default_factory=list)
+    decisions: list[str] = Field(default_factory=list)
+    open_issues: list[str] = Field(default_factory=list)
+    metrics: dict[str, Any] = Field(default_factory=dict)
+    created_at: str
+
+
+class WorkflowVersionRecord(Record):
+    id: str
+    workflow_id: str
+    version: int
+    definition: dict[str, Any]
+    status: KnowledgeStatus
+    provenance: dict[str, Any] = Field(default_factory=dict)
+    created_at: str
+
+
+class Conversation(Record):
+    id: str
+    project_id: str | None = None
+    title: str
+    created_at: str
+    updated_at: str
+
+
+class Message(Record):
+    id: str
+    conversation_id: str
+    role: MessageRole
+    content: str
+    task_id: str | None = None
+    metadata: dict[str, Any] = Field(default_factory=dict)
+    created_at: str
+
+
+class ExperienceRecord(Record):
+    """A lesson or fact with provenance (spec 4.3 selective learning, 10.4).
+
+    Candidates are not used to influence later work until a person validates them.
+    """
+
+    id: str
+    project_id: str | None = None
+    scope: Scope
+    status: KnowledgeStatus
+    kind: str
+    statement: str
+    evidence: list[str] = Field(default_factory=list)
+    confidence: float = Field(ge=0.0, le=1.0)
+    provenance: dict[str, Any] = Field(default_factory=dict)
+    created_at: str
+    updated_at: str
+    invalidated_reason: str | None = None

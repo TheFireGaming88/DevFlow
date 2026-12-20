@@ -1,0 +1,278 @@
+"""Task intake, state transitions, cancellation, outcomes, and crash recovery.
+
+The orchestrator owns task state (spec 4.2). Every change goes through
+:class:`TaskService`, which enforces the lifecycle table, records an event for each
+transition (spec ORC-005), and refuses to mark a task completed without a persisted
+outcome that carries a validation record (spec section 20).
+"""
+
+from __future__ import annotations
+
+import os
+import socket
+from datetime import timedelta
+from typing import Any
+
+from devflow.core.clock import utcnow, utcnow_iso
+from devflow.core.logging_setup import get_logger
+from devflow.core.redaction import redact_text
+from devflow.domain.enums import ApprovalState, SessionState, TaskState
+from devflow.domain.lifecycle import check_task_transition, is_terminal
+from devflow.domain.models import ExecutionEvent, Task, TaskOutcome
+from devflow.errors import InvalidTransitionError, ValidationError
+from devflow.storage.db import Database
+from devflow.storage.repositories import approvals as approvals_repo
+from devflow.storage.repositories import events as events_repo
+from devflow.storage.repositories import outcomes as outcomes_repo
+from devflow.storage.repositories import projects as projects_repo
+from devflow.storage.repositories import sessions as sessions_repo
+from devflow.storage.repositories import tasks as tasks_repo
+
+log = get_logger("orchestrator")
+
+ACTIVE_STATES = [
+    TaskState.INTERPRETING,
+    TaskState.RESEARCHING,
+    TaskState.PLANNING,
+    TaskState.EXECUTING,
+    TaskState.VALIDATING,
+]
+
+MAX_REQUEST_CHARS = 200_000
+LEASE_SECONDS = 60
+
+
+def default_lease_owner() -> str:
+    return f"{socket.gethostname()}:{os.getpid()}"
+
+
+def make_title(request_text: str, limit: int = 80) -> str:
+    first = request_text.strip().splitlines()[0] if request_text.strip() else "Untitled task"
+    first = " ".join(first.split())
+    return first if len(first) <= limit else first[: limit - 1].rstrip() + "\u2026"
+
+
+class TaskService:
+    def __init__(self, db: Database) -> None:
+        self.db = db
+
+    # --- intake ----------------------------------------------------------------
+
+    def submit(
+        self,
+        request_text: str,
+        *,
+        project: str | None = None,
+        title: str | None = None,
+        conversation_id: str | None = None,
+        parent_task_id: str | None = None,
+        runtime: str | None = None,
+        model: str | None = None,
+        effort: str | None = None,
+    ) -> Task:
+        """Persist a natural-language request as a new task (spec ORC-001)."""
+        text = request_text.strip()
+        if not text:
+            raise ValidationError("the request is empty")
+        if len(text) > MAX_REQUEST_CHARS:
+            raise ValidationError(f"the request exceeds {MAX_REQUEST_CHARS} characters")
+        with self.db.transaction() as conn:
+            project_id = projects_repo.find(conn, project).id if project else None
+            if parent_task_id:
+                tasks_repo.get(conn, parent_task_id)
+            task = tasks_repo.insert(
+                conn,
+                title=title or make_title(text),
+                request_text=text,
+                project_id=project_id,
+                conversation_id=conversation_id,
+                parent_task_id=parent_task_id,
+                runtime=runtime,
+                requested_model=model,
+                requested_effort=effort,
+            )
+            events_repo.append(
+                conn,
+                "task.received",
+                {"title": task.title, "project_id": project_id, "runtime": runtime},
+                task_id=task.id,
+            )
+        log.info("task %s received", task.id)
+        return task
+
+    # --- queries ---------------------------------------------------------------
+
+    def get(self, task_id: str) -> Task:
+        with self.db.read() as conn:
+            return tasks_repo.get(conn, task_id)
+
+    def list_tasks(
+        self,
+        *,
+        project: str | None = None,
+        conversation_id: str | None = None,
+        states: list[TaskState] | None = None,
+        limit: int = 50,
+    ) -> list[Task]:
+        with self.db.read() as conn:
+            project_id = projects_repo.find(conn, project).id if project else None
+            return tasks_repo.list_tasks(
+                conn,
+                project_id=project_id,
+                conversation_id=conversation_id,
+                states=states,
+                limit=limit,
+            )
+
+    def events(self, task_id: str, after_id: int = 0) -> list[ExecutionEvent]:
+        with self.db.read() as conn:
+            tasks_repo.get(conn, task_id)
+            return events_repo.list_for_task(conn, task_id, after_id=after_id)
+
+    def outcome(self, task_id: str) -> TaskOutcome | None:
+        with self.db.read() as conn:
+            return outcomes_repo.get(conn, task_id)
+
+    # --- transitions -----------------------------------------------------------
+
+    def transition(
+        self,
+        task_id: str,
+        new_state: TaskState,
+        *,
+        reason: str | None = None,
+        error: dict[str, Any] | None = None,
+    ) -> Task:
+        with self.db.transaction() as conn:
+            task = tasks_repo.get(conn, task_id)
+            check_task_transition(task.state, new_state)
+            if new_state == TaskState.COMPLETED:
+                outcome = outcomes_repo.get(conn, task_id)
+                if outcome is None:
+                    raise InvalidTransitionError(
+                        "a task cannot be completed without a recorded outcome and validation"
+                    )
+            tasks_repo.set_state(
+                conn,
+                task_id,
+                new_state,
+                error=error,
+                completed=is_terminal(new_state),
+            )
+            payload: dict[str, Any] = {"from": task.state.value, "to": new_state.value}
+            if reason:
+                payload["reason"] = redact_text(reason)
+            if error:
+                payload["error"] = error
+            events_repo.append(conn, "task.state_changed", payload, task_id=task_id)
+            if is_terminal(new_state):
+                self._expire_pending_approvals(conn, task_id)
+            return tasks_repo.get(conn, task_id)
+
+    def fail(self, task_id: str, message: str, *, details: dict[str, Any] | None = None) -> Task:
+        error = {"message": redact_text(message), **(details or {})}
+        return self.transition(task_id, TaskState.FAILED, reason=message, error=error)
+
+    def cancel(self, task_id: str, reason: str = "cancelled by user") -> Task:
+        task = self.get(task_id)
+        if is_terminal(task.state):
+            raise InvalidTransitionError(f"task {task_id} is already {task.state.value}")
+        return self.transition(task_id, TaskState.CANCELLED, reason=reason)
+
+    def record_outcome(self, outcome: TaskOutcome) -> TaskOutcome:
+        with self.db.transaction() as conn:
+            tasks_repo.get(conn, outcome.task_id)
+            stored = outcomes_repo.upsert(conn, outcome)
+            events_repo.append(
+                conn,
+                "task.outcome_recorded",
+                {
+                    "validation": stored.validation.status.value,
+                    "unverified": stored.validation.unverified,
+                    "changed_files": len(stored.changed_files),
+                },
+                task_id=outcome.task_id,
+            )
+            return stored
+
+    def add_event(
+        self,
+        task_id: str | None,
+        kind: str,
+        payload: dict[str, Any] | None = None,
+        *,
+        session_id: str | None = None,
+    ) -> ExecutionEvent:
+        with self.db.transaction() as conn:
+            return events_repo.append(
+                conn, kind, payload or {}, task_id=task_id, session_id=session_id
+            )
+
+    # --- leases and recovery (spec ORC-004) ------------------------------------
+
+    def acquire_lease(self, task_id: str, owner: str | None = None) -> str:
+        owner = owner or default_lease_owner()
+        expires = (utcnow() + timedelta(seconds=LEASE_SECONDS)).isoformat(timespec="milliseconds")
+        with self.db.transaction() as conn:
+            tasks_repo.get(conn, task_id)
+            if not tasks_repo.acquire_lease(conn, task_id, owner, expires):
+                raise InvalidTransitionError(f"task {task_id} is being run by another process")
+        return owner
+
+    def renew_lease(self, task_id: str, owner: str) -> bool:
+        expires = (utcnow() + timedelta(seconds=LEASE_SECONDS)).isoformat(timespec="milliseconds")
+        with self.db.transaction() as conn:
+            return tasks_repo.renew_lease(conn, task_id, owner, expires)
+
+    def release_lease(self, task_id: str, owner: str) -> None:
+        with self.db.transaction() as conn:
+            tasks_repo.release_lease(conn, task_id, owner)
+
+    def recover_interrupted(self) -> list[Task]:
+        """Find active tasks whose runner is gone and mark their sessions interrupted.
+
+        Tasks keep their state so they can be resumed from their last checkpoint;
+        nothing is retried automatically.
+        """
+        recovered: list[Task] = []
+        with self.db.transaction() as conn:
+            for task in tasks_repo.list_unleased_active(conn, ACTIVE_STATES):
+                last = conn.execute(
+                    "SELECT kind FROM events WHERE task_id = ? ORDER BY id DESC LIMIT 1",
+                    (task.id,),
+                ).fetchone()
+                if last is not None and last["kind"] == "task.interrupted":
+                    recovered.append(task)
+                    continue
+                interrupted_sessions = []
+                for session in sessions_repo.list_for_task(conn, task.id):
+                    if session.state in (SessionState.CREATED, SessionState.RUNNING):
+                        sessions_repo.update_runtime_info(
+                            conn, session.id, metadata={"interrupted_at": utcnow_iso()}
+                        )
+                        sessions_repo.set_state(conn, session.id, SessionState.FAILED)
+                        interrupted_sessions.append(session.id)
+                events_repo.append(
+                    conn,
+                    "task.interrupted",
+                    {"state": task.state.value, "sessions": interrupted_sessions},
+                    task_id=task.id,
+                )
+                recovered.append(task)
+        return recovered
+
+    # --- internals -------------------------------------------------------------
+
+    @staticmethod
+    def _expire_pending_approvals(conn: Any, task_id: str) -> None:
+        for approval in approvals_repo.list_approvals(
+            conn, state=ApprovalState.PENDING, task_id=task_id
+        ):
+            approvals_repo.decide(
+                conn,
+                approval.id,
+                ApprovalState.EXPIRED,
+                decided_by="devflow",
+                channel="system",
+                note="task reached a terminal state",
+            )

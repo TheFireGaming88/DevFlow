@@ -1,0 +1,50 @@
+"""Composition root: wires settings, storage, and services for an entry point."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+
+from devflow.config.settings import Settings, load_settings, write_default_config
+from devflow.core.logging_setup import configure_logging
+from devflow.orchestrator.task_service import TaskService
+from devflow.policy.approvals import ApprovalService
+from devflow.storage.db import Database
+
+
+@dataclass
+class AppContext:
+    settings: Settings
+    db: Database
+    tasks: TaskService
+    approvals: ApprovalService
+
+
+def initialize(home: str | Path | None = None) -> tuple[AppContext, list[int], bool]:
+    """Create the data directory, default config, and schema. Idempotent."""
+    settings = load_settings(home)
+    settings.home.mkdir(parents=True, exist_ok=True)
+    wrote_config = write_default_config(settings.config_path)
+    settings = load_settings(settings.home)
+    configure_logging(settings.log_level, settings.log_dir)
+    db = Database(settings.db_path)
+    applied = db.migrate()
+    return _context(settings, db), applied, wrote_config
+
+
+def open_app(home: str | Path | None = None, *, require_ready: bool = True) -> AppContext:
+    settings = load_settings(home)
+    configure_logging(settings.log_level, settings.log_dir if settings.home.exists() else None)
+    db = Database(settings.db_path)
+    if require_ready:
+        db.check_ready()
+    return _context(settings, db)
+
+
+def _context(settings: Settings, db: Database) -> AppContext:
+    return AppContext(
+        settings=settings,
+        db=db,
+        tasks=TaskService(db),
+        approvals=ApprovalService(db),
+    )

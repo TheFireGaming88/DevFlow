@@ -1,0 +1,50 @@
+from __future__ import annotations
+
+import sqlite3
+from typing import Any
+
+from devflow.core.clock import utcnow_iso
+from devflow.domain.models import ExecutionEvent
+from devflow.storage.db import dumps, loads
+
+
+def _row(row: sqlite3.Row) -> ExecutionEvent:
+    data = dict(row)
+    payload = loads(data.pop("payload_json")) or {}
+    return ExecutionEvent(**data, payload=payload)
+
+
+def append(
+    conn: sqlite3.Connection,
+    kind: str,
+    payload: dict[str, Any] | None = None,
+    *,
+    task_id: str | None = None,
+    session_id: str | None = None,
+) -> ExecutionEvent:
+    """Append a redacted event and return it with its assigned id."""
+    created = utcnow_iso()
+    cursor = conn.execute(
+        "INSERT INTO events(task_id, session_id, kind, payload_json, created_at)"
+        " VALUES (?,?,?,?,?)",
+        (task_id, session_id, kind, dumps(payload or {}), created),
+    )
+    row = conn.execute("SELECT * FROM events WHERE id = ?", (cursor.lastrowid,)).fetchone()
+    return _row(row)
+
+
+def list_for_task(
+    conn: sqlite3.Connection, task_id: str, *, after_id: int = 0, limit: int = 1000
+) -> list[ExecutionEvent]:
+    rows = conn.execute(
+        "SELECT * FROM events WHERE task_id = ? AND id > ? ORDER BY id LIMIT ?",
+        (task_id, after_id, limit),
+    )
+    return [_row(r) for r in rows]
+
+
+def list_after(
+    conn: sqlite3.Connection, after_id: int = 0, limit: int = 1000
+) -> list[ExecutionEvent]:
+    rows = conn.execute("SELECT * FROM events WHERE id > ? ORDER BY id LIMIT ?", (after_id, limit))
+    return [_row(r) for r in rows]

@@ -1,0 +1,231 @@
+"""Typed DevFlow settings.
+
+Sources, lowest to highest precedence:
+
+1. Built-in defaults (this module).
+2. ``<home>/config.toml``.
+3. ``DEVFLOW_*`` environment variables for a small set of operational overrides.
+
+The config file holds no secret values, only secret references (see
+:mod:`devflow.config.secrets`).
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import tomllib
+from collections.abc import Mapping
+from pathlib import Path
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+
+from devflow.config.paths import resolve_home
+from devflow.errors import ConfigError
+
+# Permission modes accepted by Claude Code 2.1.x (`claude --help`, --permission-mode).
+PermissionMode = Literal["acceptEdits", "auto", "bypassPermissions", "manual", "dontAsk", "plan"]
+
+
+class _Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class ClaudeCliSettings(_Strict):
+    """Local Claude Code CLI runtime (``claude -p``)."""
+
+    enabled: bool = True
+    executable: str = "claude"
+    default_model: str | None = None
+    default_effort: str | None = None
+    # acceptEdits: file edits in the workspace run without prompts; other actions that
+    # would prompt are denied and surfaced to DevFlow as approval requests.
+    permission_mode: PermissionMode = "acceptEdits"
+    allowed_tools: list[str] = Field(default_factory=list)
+    disallowed_tools: list[str] = Field(default_factory=list)
+    timeout_seconds: int = Field(default=1800, ge=10, le=24 * 3600)
+    # "subscription": strip API-key variables from the child environment so the CLI
+    # uses the user's own Claude login. "api_key": the user explicitly opts into API
+    # billing; DevFlow passes the environment through unchanged.
+    billing_mode: Literal["subscription", "api_key"] = "subscription"
+    allow_bypass_permissions: bool = False
+
+
+class RoutineProfile(_Strict):
+    """A Claude Code cloud scheduled task (formerly "routine") with an API trigger.
+
+    Model, effort, repository, and environment are configured on claude.ai and cannot
+    be read through the trigger token, so the ``declared_*`` fields are the user's own
+    description and are shown to the user as unverified.
+    """
+
+    name: str = Field(min_length=1, max_length=64)
+    routine_id: str
+    token_ref: str
+    declared_model: str | None = None
+    declared_effort: str | None = None
+    repository: str | None = None
+    api_base: str = "https://api.anthropic.com"
+    anthropic_version: str = "2026-10-21"
+    timeout_seconds: int = Field(default=30, ge=1, le=300)
+
+    @field_validator("routine_id")
+    @classmethod
+    def _check_routine_id(cls, value: str) -> str:
+        if not re.fullmatch(r"trig_[A-Za-z0-9]+", value):
+            raise ValueError("routine_id must look like 'trig_...' (copy it from the fire URL)")
+        return value
+
+    @field_validator("name")
+    @classmethod
+    def _check_name(cls, value: str) -> str:
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", value):
+            raise ValueError("name may contain letters, digits, '.', '_' and '-'")
+        return value
+
+
+class WebSettings(_Strict):
+    host: str = "127.0.0.1"
+    port: int = Field(default=8765, ge=1, le=65535)
+
+
+class RetentionSettings(_Strict):
+    # How long DevFlow keeps raw execution artifacts it created for failed or
+    # cancelled tasks before cleanup may remove them.
+    failed_task_recovery_days: int = Field(default=14, ge=0, le=3650)
+    # DevFlow never deletes Claude Code's own transcripts in this release; the value is
+    # recorded so cleanup reports state the policy explicitly.
+    claude_transcripts: Literal["retain"] = "retain"
+
+
+class ContextSettings(_Strict):
+    budget_chars: int = Field(default=24_000, ge=2_000, le=2_000_000)
+    recent_messages: int = Field(default=8, ge=0, le=200)
+    max_prior_outcomes: int = Field(default=10, ge=0, le=200)
+    max_experience_items: int = Field(default=8, ge=0, le=200)
+
+
+class Settings(_Strict):
+    home: Path
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+    claude_cli: ClaudeCliSettings = Field(default_factory=ClaudeCliSettings)
+    routines: list[RoutineProfile] = Field(default_factory=list)
+    web: WebSettings = Field(default_factory=WebSettings)
+    retention: RetentionSettings = Field(default_factory=RetentionSettings)
+    context: ContextSettings = Field(default_factory=ContextSettings)
+
+    @property
+    def config_path(self) -> Path:
+        return self.home / "config.toml"
+
+    @property
+    def db_path(self) -> Path:
+        return self.home / "devflow.db"
+
+    @property
+    def log_dir(self) -> Path:
+        return self.home / "logs"
+
+    def routine(self, name: str) -> RoutineProfile | None:
+        return next((r for r in self.routines if r.name == name), None)
+
+
+_ENV_OVERRIDES = {
+    "DEVFLOW_LOG_LEVEL": ("log_level",),
+    "DEVFLOW_CLAUDE_EXECUTABLE": ("claude_cli", "executable"),
+    "DEVFLOW_WEB_PORT": ("web", "port"),
+}
+
+
+def _apply_env(data: dict[str, object], env: Mapping[str, str]) -> None:
+    for var, path in _ENV_OVERRIDES.items():
+        if var not in env or env[var] == "":
+            continue
+        target: dict[str, object] = data
+        for key in path[:-1]:
+            nested = target.setdefault(key, {})
+            if not isinstance(nested, dict):
+                raise ConfigError(f"config section {key!r} must be a table")
+            target = nested
+        target[path[-1]] = env[var]
+
+
+def load_settings(home: str | Path | None = None, env: Mapping[str, str] | None = None) -> Settings:
+    env = os.environ if env is None else env
+    home_path = resolve_home(home, env)
+    config_file = home_path / "config.toml"
+    data: dict[str, object] = {}
+    if config_file.exists():
+        try:
+            data = tomllib.loads(config_file.read_text(encoding="utf-8"))
+        except tomllib.TOMLDecodeError as exc:
+            raise ConfigError(f"{config_file}: invalid TOML: {exc}") from exc
+    if "home" in data:
+        raise ConfigError(f"{config_file}: 'home' cannot be set in the config file")
+    _apply_env(data, env)
+    data["home"] = home_path
+    try:
+        settings = Settings.model_validate(data)
+    except ValidationError as exc:
+        problems = "; ".join(
+            f"{'.'.join(str(p) for p in err['loc'])}: {err['msg']}" for err in exc.errors()
+        )
+        raise ConfigError(f"{config_file}: {problems}") from exc
+    names = [r.name for r in settings.routines]
+    if len(names) != len(set(names)):
+        raise ConfigError(f"{config_file}: routine profile names must be unique")
+    return settings
+
+
+DEFAULT_CONFIG_TOML = """\
+# DevFlow configuration. This file never contains secret values.
+# Secrets are referenced as "env:VAR_NAME" or "keyring:SERVICE/USER".
+
+log_level = "INFO"
+
+[claude_cli]
+# Local Claude Code CLI (`claude -p`). Sign in with `claude auth login` yourself;
+# DevFlow never reads or stores Claude credentials.
+enabled = true
+executable = "claude"
+# default_model = "sonnet"     # alias or full model name; validated before each run
+# default_effort = "medium"    # low | medium | high | xhigh | max (model dependent)
+permission_mode = "acceptEdits"
+allowed_tools = []
+disallowed_tools = []
+timeout_seconds = 1800
+# "subscription" removes ANTHROPIC_API_KEY / ANTHROPIC_AUTH_TOKEN from the CLI's
+# environment so runs use your Claude plan, never API billing by accident.
+billing_mode = "subscription"
+
+# Cloud scheduled task (API trigger) profiles. Create the task and its API trigger
+# at https://claude.ai/code/routines, then reference the token here.
+# [[routines]]
+# name = "devflow-cloud"
+# routine_id = "trig_..."
+# token_ref = "env:DEVFLOW_ROUTINE_TOKEN"
+# declared_model = "opus"       # what you selected on claude.ai (not verifiable)
+# declared_effort = "high"
+# repository = "owner/repo"
+
+[web]
+host = "127.0.0.1"
+port = 8765
+
+[retention]
+failed_task_recovery_days = 14
+
+[context]
+budget_chars = 24000
+recent_messages = 8
+"""
+
+
+def write_default_config(path: Path) -> bool:
+    """Write the default config if none exists. Returns True when a file was written."""
+    if path.exists():
+        return False
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(DEFAULT_CONFIG_TOML, encoding="utf-8")
+    return True
