@@ -271,7 +271,9 @@ resumed as the task's session or used for learning.
   questions are asked. A workflow `research` step does the same inside a run.
 - **How it is used.** Bundles go into later runtime prompts as a labelled, capped
   section: in full for a new session, only the new bundles when a session is
-  continued.
+  continued. Later requests in the same project get matching earlier bundles
+  (keyword index, M7d) as the lowest-precedence context section, dated and labelled
+  untrusted, so it is the first thing cut when the budget is tight.
 - **Failures do not block work.** A research call that cannot run or returns nothing
   usable is recorded and the task goes on without it; only `research ask` fails.
 

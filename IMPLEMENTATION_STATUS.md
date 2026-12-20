@@ -1,6 +1,6 @@
 # Implementation status
 
-Updated 2026-12-20 (after M7c), version 0.1.0, branch `claude/festive-bohr-5x42ss`.
+Updated 2026-12-20 (after M7d), version 0.1.0, branch `claude/festive-bohr-5x42ss`.
 Status values: **done** (implemented and tested), **partial** (the named part is
 implemented and tested, the rest is not), **not started**. Nothing listed as done
 relies on simulated behaviour; where a test uses a double (the fake `claude`
@@ -10,7 +10,7 @@ executable, a local HTTP server) that is stated.
 
 | Check | Result |
 |---|---|
-| `pytest -q` | 382 passed, 4 skipped (live tests, opt-in) |
+| `pytest -q` | 384 passed, 4 skipped (live tests, opt-in) |
 | `DEVFLOW_LIVE_CLAUDE=1 pytest tests/live` | 2 passed against Claude Code 2.1.353 (real CLI, `haiku`, effort `low`); the workflow test (3rd) passed in a separate run: one real runtime step wrote `ok.txt`, DevFlow's own check verified its content, task completed; the research test (4th) passed in its own run: one real call used WebSearch and WebFetch, DevFlow recorded the fetched python.org page as fetched (HTTP 200) and kept the cited bundle |
 | `ruff check src tests`, `ruff format` | clean |
 | `mypy src` (strict) | no issues in 88 source files |
@@ -79,12 +79,12 @@ a clone that pushes the result branch), not against a real cloud session.
 | ID | Status | Notes |
 |---|---|---|
 | CTX-001 | partial | project and task scope; no domain/global context store beyond experience records |
-| CTX-002 | partial | FTS keyword retrieval of validated lessons |
+| CTX-002 | partial | FTS keyword retrieval of validated lessons and of earlier research bundles of the same project (never other projects', never the task's own, which its prompt already has) (`test_context_research.py`) |
 | CTX-003 | done | deterministic compaction from task outcomes |
 | CTX-004 | not started | no project file indexing |
-| CTX-005 | partial | provenance and timestamps on experience records |
+| CTX-005 | partial | provenance and timestamps on experience records; earlier research is shown with its date and the URLs fetched then |
 | CTX-006 | partial | keyword only, no semantic retrieval |
-| CTX-007 | partial | precedence order applied; no conflict detection |
+| CTX-007 | partial | precedence order applied: once a section is trimmed to fit the budget, every lower-precedence section is left out, and a long line is clipped rather than dropped; no conflict detection |
 | CTX-008 | partial | character budget, not per-model tokens |
 | CTX-009 | partial | context section stats stored per task; usefulness not tracked |
 | EXP-002, EXP-003 | done | candidates from outcomes, project scope by default, explicit global promotion |
@@ -138,7 +138,7 @@ untrusted, capped context section.
 | RES-003 | done | URL, title, retrieval time (only when DevFlow saw the fetch), excerpt or summary, HTTP status, and whether the URL appeared in search results (`test_research_bundle.py`) |
 | RES-004 | partial | findings carry `documented`/`third_party_claim`/`hypothesis` and the indexes of their sources; DevFlow adds `backed_by_fetch` and warns on a "documented" finding without a fetched source. Whether a fetched page actually states the finding is not checked |
 | RES-005 | partial | `version_notes` are asked for, stored and passed on; no version is checked against the project |
-| RES-009 | partial | at most 10 sources, 20 findings and short excerpts are kept; the context section is capped at 6,000 characters |
+| RES-009 | partial | at most 10 sources, 20 findings and short excerpts are kept; the context section is capped at 6,000 characters; later requests get at most `[context] max_research_items` (2) matching earlier bundles, trimmed first |
 | RES-006..008, RES-010 | not started | no visual/audio references, ranking, staleness detection or scheduled research |
 
 ## Quality engine (5.9)

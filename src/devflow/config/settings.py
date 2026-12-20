@@ -108,6 +108,8 @@ class ContextSettings(_Strict):
     recent_messages: int = Field(default=8, ge=0, le=200)
     max_prior_outcomes: int = Field(default=10, ge=0, le=200)
     max_experience_items: int = Field(default=8, ge=0, le=200)
+    # Earlier research bundles of the same project that match the request.
+    max_research_items: int = Field(default=2, ge=0, le=20)
 
 
 class InterpretationSettings(_Strict):
@@ -301,6 +303,7 @@ failed_task_recovery_days = 14
 [context]
 budget_chars = 24000
 recent_messages = 8
+max_research_items = 2         # earlier research of the same project that matches the request
 
 [interpretation]
 # "Plan first" runs one read-only call that turns a request into a checked brief

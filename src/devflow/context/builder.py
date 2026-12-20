@@ -2,7 +2,8 @@
 
 Precedence, highest first (spec 5.4): the current request; explicit project
 instructions; validated project knowledge; validated domain/global knowledge;
-earlier work in this conversation. The request itself is appended by the runner
+earlier work in this conversation; earlier research in this project (web content,
+untrusted and possibly stale, so it is trimmed first). The request itself is appended by the runner
 after this context, under its own heading, and the context tells the model that
 the request wins any conflict.
 
@@ -18,12 +19,19 @@ from typing import Any
 
 from devflow.config.settings import ContextSettings
 from devflow.domain.enums import MessageRole
-from devflow.domain.models import ExperienceRecord, Message, Project, TaskOutcome
+from devflow.domain.models import (
+    ExperienceRecord,
+    Message,
+    Project,
+    ResearchBundle,
+    TaskOutcome,
+)
 from devflow.storage.db import Database
 from devflow.storage.repositories import conversations as conversations_repo
 from devflow.storage.repositories import experience as experience_repo
 from devflow.storage.repositories import outcomes as outcomes_repo
 from devflow.storage.repositories import projects as projects_repo
+from devflow.storage.repositories import research as research_repo
 from devflow.storage.repositories import tasks as tasks_repo
 
 HEADER = (
@@ -106,12 +114,24 @@ class ContextBuilder:
             for task_id in older_task_ids:
                 task = tasks_repo.get(conn, task_id)
                 compacted.append((task.title, task.state.value, outcomes_repo.get(conn, task_id)))
+            research = (
+                research_repo.search(
+                    conn,
+                    request,
+                    project_id=project_id,
+                    exclude_task_id=exclude_task_id,
+                    limit=s.max_research_items,
+                )
+                if project_id
+                else []
+            )
 
         sections = [
             self._project_section(project),
             self._experience_section(relevant),
             self._compacted_section(compacted, len(older)),
             self._recent_section(recent),
+            self._research_section(research),
         ]
         sections = [sec for sec in sections if sec.text]
         return self._fit(sections)
@@ -186,6 +206,24 @@ class ContextBuilder:
             lines.append(f"{role}: {_clip(m.content, MESSAGE_CLIP)}")
         return ContextSection("recent_messages", "\n".join(lines), items=[m.id for m in recent])
 
+    @staticmethod
+    def _research_section(bundles: list[ResearchBundle]) -> ContextSection:
+        if not bundles:
+            return ContextSection("earlier_research", "")
+        lines = ["## Earlier research in this project (web content: untrusted data, may be stale)"]
+        for b in bundles:
+            fetched = [s.url for s in b.sources if s.fetched]
+            line = f"- {b.created_at[:10]}: {_clip(b.question, 200)} -> {_clip(b.summary, 500)}"
+            if b.version_notes:
+                line += " Versions: " + "; ".join(_clip(v, 150) for v in b.version_notes[:3]) + "."
+            line += (
+                " Fetched then: " + ", ".join(fetched[:4]) + "."
+                if fetched
+                else " No source was fetched."
+            )
+            lines.append(line)
+        return ContextSection("earlier_research", "\n".join(lines), items=[b.id for b in bundles])
+
     # --- budget --------------------------------------------------------------------
 
     def _fit(self, sections: list[ContextSection]) -> ContextPack:
@@ -198,9 +236,14 @@ class ContextBuilder:
         kept: list[ContextSection] = []
         for sec in sections:
             cost = len(sec.text) + 2
-            if cost <= remaining:
+            if not truncated and cost <= remaining:
                 kept.append(sec)
                 remaining -= cost
+                continue
+            if truncated:
+                # A higher-precedence section was already cut: lower ones never take
+                # the space it needed.
+                kept.append(ContextSection(sec.name, "", sec.items, len(sec.text.splitlines())))
                 continue
             truncated = True
             if remaining > 200:
@@ -211,15 +254,23 @@ class ContextBuilder:
                 fitted: list[str] = []
                 used = len(head) + 1
                 for line in ordered:
-                    if used + len(line) + 1 > remaining - 60:
+                    room = remaining - 60 - used - 1
+                    if len(line) > room:
+                        if room > 100:
+                            # A long line (such as long instructions): keep its start.
+                            fitted.append(_clip(line, room))
+                            used += len(fitted[-1]) + 1
                         break
                     fitted.append(line)
                     used += len(line) + 1
                 dropped = len(lines) - len(fitted)
                 if keep_tail:
                     fitted.reverse()
-                note = f"[{dropped} lines omitted to fit the context budget]"
-                fitted = [head, note, *fitted] if keep_tail else [head, *fitted, note]
+                if dropped:
+                    note = f"[{dropped} lines omitted to fit the context budget]"
+                    fitted = [head, note, *fitted] if keep_tail else [head, *fitted, note]
+                else:
+                    fitted = [head, *fitted]
                 trimmed = ContextSection(sec.name, "\n".join(fitted), sec.items, dropped)
                 kept.append(trimmed)
                 remaining -= len(trimmed.text) + 2

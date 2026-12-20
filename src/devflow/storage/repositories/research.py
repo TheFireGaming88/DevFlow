@@ -7,6 +7,7 @@ import sqlite3
 from devflow.domain.models import ResearchBundle, ResearchFinding, ResearchSource
 from devflow.errors import NotFoundError
 from devflow.storage.db import dumps, loads
+from devflow.storage.fts import match_query
 
 
 def insert(conn: sqlite3.Connection, bundle: ResearchBundle) -> ResearchBundle:
@@ -28,6 +29,14 @@ def insert(conn: sqlite3.Connection, bundle: ResearchBundle) -> ResearchBundle:
             bundle.runtime,
             bundle.model,
             bundle.created_at,
+        ),
+    )
+    conn.execute(
+        "INSERT INTO research_fts(bundle_id, project_id, text) VALUES (?,?,?)",
+        (
+            bundle.id,
+            bundle.project_id,
+            " ".join([bundle.question, bundle.summary, *[f.statement for f in bundle.findings]]),
         ),
     )
     for source in bundle.sources:
@@ -116,3 +125,24 @@ def list_sources(
     sql += " ORDER BY created_at DESC, position LIMIT ?"
     params.append(limit)
     return [_source(r) for r in conn.execute(sql, params)]
+
+
+def search(
+    conn: sqlite3.Connection,
+    text: str,
+    *,
+    project_id: str,
+    exclude_task_id: str | None = None,
+    limit: int = 2,
+) -> list[ResearchBundle]:
+    """Earlier bundles of this project relevant to ``text`` (never other projects')."""
+    query = match_query(text)
+    if query is None or limit <= 0:
+        return []
+    rows = conn.execute(
+        "SELECT f.bundle_id FROM research_fts f JOIN research_bundles b ON b.id = f.bundle_id"
+        " WHERE research_fts MATCH ? AND f.project_id = ? AND b.task_id IS NOT ?"
+        " ORDER BY bm25(research_fts) LIMIT ?",
+        (query, project_id, exclude_task_id, limit),
+    )
+    return [get(conn, r["bundle_id"]) for r in rows]
