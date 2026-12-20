@@ -56,7 +56,14 @@ def _context(settings: Settings, db: Database) -> AppContext:
     approvals = ApprovalService(db)
     runtimes = RuntimeRegistry.from_settings(settings)
     experience = ExperienceService(db)
-    runner = ExecutionRunner(db, tasks, approvals, runtimes, learner=experience.learner)
+    runner = ExecutionRunner(
+        db,
+        tasks,
+        approvals,
+        runtimes,
+        learner=experience.learner,
+        routing_rules=settings.routing.rules,
+    )
     context = ContextBuilder(db, settings.context)
     return AppContext(
         settings=settings,

@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from devflow.chat.service import ChatService, PreparedTurn, QueuedTurn
-from devflow.config.settings import InterpretationSettings
+from devflow.config.settings import InterpretationSettings, RoutingRule
 from devflow.context.builder import ContextBuilder
 from devflow.domain.enums import MessageRole, TaskState
 from devflow.errors import InvalidTransitionError
@@ -176,3 +176,56 @@ def test_brief_events_are_redacted(home: Path, fake_claude: FakeClaude, tmp_path
     turn = env.chat.execute(_plan(env, conv.id, "make a dog"))
     assert secret not in turn.assistant_message.content
     assert secret not in json.dumps([e.payload for e in env.ctx.tasks.events(turn.task.id)])
+
+
+def _flag(argv: object, name: str) -> str | None:
+    assert isinstance(argv, list)
+    return argv[argv.index(name) + 1] if name in argv else None
+
+
+def test_routing_rules_pick_model_and_effort_from_the_brief(
+    home: Path, fake_claude: FakeClaude, tmp_path: Path
+) -> None:
+    env = _env(home, fake_claude, tmp_path, BRIEF)  # domain 3d_art, complexity medium
+    env.runner.routing_rules = [
+        RoutingRule(name="code", domains=["code"], model="opus"),
+        RoutingRule(
+            name="art", domains=["3d_art"], complexity=["medium"], model="sonnet", effort="high"
+        ),
+    ]
+    conv = env.chat.create_conversation()
+    turn = env.chat.execute(_plan(env, conv.id, "make a dog"))
+    assert turn.task.state == TaskState.COMPLETED
+    interpret_call, run_call = env.fake.calls()
+    assert _flag(interpret_call["argv"], "--model") is None
+    assert _flag(run_call["argv"], "--model") == "sonnet"
+    assert _flag(run_call["argv"], "--effort") == "high"
+    routed = [e.payload for e in env.ctx.tasks.events(turn.task.id) if e.kind == "task.routed"]
+    assert routed == [
+        {"rule": "art", "model": "sonnet", "effort": "high", "reasons": ["rule 'art' matched"]}
+    ]
+    assert turn.assistant_message.metadata["routing"]["rule"] == "art"
+
+
+def test_routing_keeps_the_users_choice_and_skips_unsupported_options(
+    home: Path, fake_claude: FakeClaude, tmp_path: Path
+) -> None:
+    env = _env(home, fake_claude, tmp_path, BRIEF)
+    env.runner.routing_rules = [
+        RoutingRule(name="art", domains=["3d_art"], model="opus", effort="xhigh")
+    ]
+    conv = env.chat.create_conversation()
+    # Opus 4.6 has no xhigh: the rule's effort cannot apply to the user's model.
+    prepared = env.chat.submit(
+        conv.id, "make a dog", runtime="claude-cli", model="claude-opus-4-6", plan=True
+    )
+    assert isinstance(prepared, PreparedTurn)
+    turn = env.chat.execute(prepared)
+    assert turn.task.state == TaskState.COMPLETED
+    routed = next(e.payload for e in env.ctx.tasks.events(turn.task.id) if e.kind == "task.routed")
+    assert (routed["model"], routed["effort"]) == ("claude-opus-4-6", None)
+    assert any("kept your model claude-opus-4-6" in r for r in routed["reasons"])
+    assert any(r.startswith("not applied:") for r in routed["reasons"])
+    run_call = env.fake.calls()[1]
+    assert _flag(run_call["argv"], "--model") == "claude-opus-4-6"
+    assert _flag(run_call["argv"], "--effort") is None

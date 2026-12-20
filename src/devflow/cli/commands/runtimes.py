@@ -178,6 +178,13 @@ def cmd_run(args: argparse.Namespace) -> int:
                 report_interpretation(interpreted)
             if interpreted.task.state == TaskState.CANCELLED:
                 return EXIT_CANCELLED
+            if brief is not None:
+                decision = ctx.runner.route_task(
+                    task.id, runtime=args.runtime, model=args.model, effort=args.effort
+                )
+                args.model, args.effort = decision.model, decision.effort
+                if decision.rule and not args.quiet:
+                    print(f"routing: {'; '.join(decision.reasons)}")
     if not args.quiet:
         done = "planned" if args.plan else "submitted"
         print(f"task {task.id} {done}; running on {args.runtime} (Ctrl+C cancels)")

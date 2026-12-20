@@ -60,6 +60,11 @@
   keeps stated requirements apart from assumptions, but cannot check that the
   reading is right; acceptance criteria are reported as unverified unless a check
   covers them.
+- **Routing is rule-based and needs a brief.** Rules match only the brief's domain
+  and complexity, so they apply after "plan first" (or `task answer`), not to plain
+  messages. The runtime is never changed by a rule, only model and effort. The web
+  chat sends the runtime selected in the composer, which DevFlow cannot tell apart
+  from a default, so rules do not choose runtimes yet.
 - Context budget is measured in characters, not tokens. Retrieval is keyword (FTS5)
   only. Project files are not indexed.
 - Lessons are proposed by the model in its structured outcome and filtered by

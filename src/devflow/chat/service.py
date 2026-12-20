@@ -378,12 +378,20 @@ class ChatService:
             stopped, interpretation = self._interpret(prepared, on_event, cancel)
             if stopped is not None:
                 return stopped
+        model, effort = prepared.model, prepared.effort
+        routing: dict[str, Any] | None = None
+        if self.tasks.get(prepared.task.id).brief is not None:
+            decision = self.runner.route_task(
+                prepared.task.id, runtime=prepared.runtime, model=model, effort=effort
+            )
+            model, effort = decision.model, decision.effort
+            routing = decision.payload() if decision.rule else None
         try:
             summary = self.runner.run_task(
                 prepared.task.id,
                 runtime=prepared.runtime,
-                model=prepared.model,
-                effort=prepared.effort,
+                model=model,
+                effort=effort,
                 cwd=prepared.cwd,
                 context_text=prepared.context.text or None,
                 on_event=on_event,
@@ -400,11 +408,11 @@ class ChatService:
                 role=MessageRole.SYSTEM,
             )
             return ChatTurn(task, prepared.user_message, message, None, interpretation)
+        metadata = reply_metadata(summary)
+        if routing is not None:
+            metadata["routing"] = routing
         message = self._add_reply(
-            prepared.conversation.id,
-            summary.task.id,
-            render_reply(summary),
-            reply_metadata(summary),
+            prepared.conversation.id, summary.task.id, render_reply(summary), metadata
         )
         return ChatTurn(summary.task, prepared.user_message, message, summary, interpretation)
 

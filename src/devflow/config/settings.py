@@ -119,6 +119,34 @@ class InterpretationSettings(_Strict):
     timeout_seconds: int = Field(default=300, ge=10, le=3600)
 
 
+Complexity = Literal["low", "medium", "high"]
+Effort = Literal["low", "medium", "high", "xhigh", "max"]
+
+
+class RoutingRule(_Strict):
+    """Pick a model and effort from the task brief (spec MOD-003, MOD-004).
+
+    A rule matches when every condition it sets matches: ``domains`` against the
+    brief's domain, ``complexity`` against its complexity. A rule with no conditions
+    never matches (defaults belong in the runtime's settings). The first match wins.
+    """
+
+    name: str = Field(min_length=1, max_length=100)
+    domains: list[str] = Field(default_factory=list)
+    complexity: list[Complexity] = Field(default_factory=list)
+    model: str | None = None
+    effort: Effort | None = None
+
+    @field_validator("domains")
+    @classmethod
+    def _lower(cls, value: list[str]) -> list[str]:
+        return [d.strip().lower() for d in value if d.strip()]
+
+
+class RoutingSettings(_Strict):
+    rules: list[RoutingRule] = Field(default_factory=list)
+
+
 class Settings(_Strict):
     home: Path
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
@@ -128,6 +156,7 @@ class Settings(_Strict):
     retention: RetentionSettings = Field(default_factory=RetentionSettings)
     context: ContextSettings = Field(default_factory=ContextSettings)
     interpretation: InterpretationSettings = Field(default_factory=InterpretationSettings)
+    routing: RoutingSettings = Field(default_factory=RoutingSettings)
 
     @property
     def config_path(self) -> Path:
@@ -241,6 +270,15 @@ runtime = "claude-cli"
 # model = "haiku"              # unset: the runtime's default model
 # effort = "low"
 timeout_seconds = 300
+
+# Routing: after "plan first", pick model and effort from the brief. The first
+# matching rule wins; a model or effort you chose for the message always wins.
+# [[routing.rules]]
+# name = "hard art"
+# domains = ["3d_art", "animation"]
+# complexity = ["high"]
+# model = "opus"
+# effort = "high"
 """
 
 

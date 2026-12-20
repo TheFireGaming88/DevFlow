@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from devflow.config.settings import RoutingRule
 from devflow.core.clock import utcnow_iso
 from devflow.core.logging_setup import get_logger
 from devflow.core.processes import process_running
@@ -47,6 +48,7 @@ from devflow.errors import (
     DevFlowError,
     InvalidTransitionError,
     RuntimeUnavailableError,
+    UnsupportedOptionError,
     ValidationError,
 )
 from devflow.orchestrator.collector import (
@@ -70,6 +72,7 @@ from devflow.orchestrator.outcome_schema import (
     proposed_lessons,
     str_list,
 )
+from devflow.orchestrator.routing import RouteDecision, route
 from devflow.orchestrator.task_service import TaskService
 from devflow.policy.approvals import ApprovalService
 from devflow.runtimes import model_catalog
@@ -148,12 +151,14 @@ class ExecutionRunner:
         approvals: ApprovalService,
         registry: RuntimeRegistry,
         learner: Learner | None = None,
+        routing_rules: list[RoutingRule] | None = None,
     ) -> None:
         self.db = db
         self.tasks = tasks
         self.approvals = approvals
         self.registry = registry
         self.learner = learner
+        self.routing_rules = routing_rules or []
 
     # --- option checks ---------------------------------------------------------
 
@@ -170,6 +175,33 @@ class ExecutionRunner:
         return adapter.validate(
             RunRequest(prompt="(option check)", model=model, effort=effort, cwd=cwd)
         )
+
+    # --- routing ---------------------------------------------------------------
+
+    def route_task(
+        self, task_id: str, *, runtime: str, model: str | None, effort: str | None
+    ) -> RouteDecision:
+        """Fill the model and effort the user left open from the brief's rules.
+
+        ``model``/``effort`` are the user's explicit choices and always win. A routed
+        option the runtime rejects is dropped (the user's choice stays) and the reason
+        is recorded. Emits ``task.routed`` when any rule is configured.
+        """
+        task = self.tasks.get(task_id)
+        decision = route(self.routing_rules, task.brief, model=model, effort=effort)
+        if decision.rule is not None and (decision.model, decision.effort) != (model, effort):
+            try:
+                self.check_options(runtime, model=decision.model, effort=decision.effort)
+            except (UnsupportedOptionError, ValidationError) as exc:
+                decision = RouteDecision(
+                    decision.rule,
+                    model,
+                    effort,
+                    [*decision.reasons, f"not applied: {exc}"],
+                )
+        if self.routing_rules:
+            self.tasks.add_event(task_id, "task.routed", decision.payload())
+        return decision
 
     # --- run -------------------------------------------------------------------
 

@@ -180,3 +180,15 @@ becoming a new one. The interpretation runtime, model and effort are configured
 separately (`[interpretation]`), so a small model can do this step. It is opt-in
 because it costs one more call per request.
 
+## ADR-019: Deterministic routing rules, user choice first
+
+Model and effort routing (spec MOD-003) is a first-match list of rules in
+config.toml, matched on the brief's domain and complexity, not a model call: the
+decision is cheap, repeatable and explainable. Routing only fills what the user left
+open; a model or effort chosen with the message is kept and the rule's alternative
+is noted. A routed option is checked against the runtime first and dropped, with
+the reason, if the runtime rejects it, so a stale rule cannot fail a run. Every
+decision is stored as a `task.routed` event and in the reply's metadata. Cost,
+latency and measured quality are not inputs yet; they need usage data DevFlow does
+not collect, and the spec rules out building a telemetry product to get it.
+

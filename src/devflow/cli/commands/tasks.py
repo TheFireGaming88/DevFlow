@@ -254,13 +254,18 @@ def cmd_answer(args: argparse.Namespace) -> int:
     if task.runtime is None:
         raise ValidationError(f"task {task.id} has no runtime to run on")
     printer = None if args.quiet else EventPrinter()
+    decision = ctx.runner.route_task(
+        task.id, runtime=task.runtime, model=task.requested_model, effort=task.requested_effort
+    )
     if not args.quiet:
+        if decision.rule:
+            print(f"routing: {'; '.join(decision.reasons)}")
         print(f"answer recorded; running task {task.id} on {task.runtime} (Ctrl+C cancels)")
     summary = ctx.runner.run_task(
         task.id,
         runtime=task.runtime,
-        model=task.requested_model,
-        effort=task.requested_effort,
+        model=decision.model,
+        effort=decision.effort,
         cwd=Path(args.cwd).expanduser().resolve() if args.cwd else None,
         on_event=printer,
         cancel=CancelToken(),

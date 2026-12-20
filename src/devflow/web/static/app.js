@@ -217,6 +217,7 @@ function describeEvent(event) {
     case "interpretation.failed": return ["err", `no usable brief: ${(p.reasons || []).join("; ")}`];
     case "task.awaiting_input": return "waiting for your answer";
     case "task.input_received": return "answer received; continuing";
+    case "task.routed": return p.rule ? `routing: ${(p.reasons || []).join("; ")}` : null;
     case "task.dequeued": return "starting the next queued request";
     case "task.interrupted": return ["err", "interrupted: DevFlow stopped during this run"];
     case "task.resume": return `resumed${p.after === "interrupted" ? ` after interruption (${p.mode})` : ""}`;

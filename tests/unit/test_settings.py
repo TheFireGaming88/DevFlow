@@ -89,3 +89,31 @@ def test_secret_refs() -> None:
     # Resolved secrets are registered for redaction.
     assert "routine-secret-value" not in redact_text("leak routine-secret-value")
     assert resolve_secret("env:MISSING", env={}) is None
+
+
+def test_routing_and_interpretation_sections_parse(home: Path) -> None:
+    home.mkdir(parents=True, exist_ok=True)
+    (home / "config.toml").write_text(
+        """
+[interpretation]
+model = "haiku"
+effort = "low"
+
+[[routing.rules]]
+name = "hard art"
+domains = ["3D_Art", " "]
+complexity = ["high"]
+model = "opus"
+effort = "high"
+""",
+        encoding="utf-8",
+    )
+    settings = load_settings(home)
+    assert (settings.interpretation.model, settings.interpretation.effort) == ("haiku", "low")
+    (rule,) = settings.routing.rules
+    assert rule.domains == ["3d_art"] and rule.complexity == ["high"]
+    (home / "config.toml").write_text(
+        '[[routing.rules]]\nname = "x"\ncomplexity = ["huge"]\n', encoding="utf-8"
+    )
+    with pytest.raises(ConfigError):
+        load_settings(home)

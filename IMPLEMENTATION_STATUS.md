@@ -1,6 +1,6 @@
 # Implementation status
 
-Updated 2026-12-20 (after M5a), version 0.1.0, branch `claude/festive-bohr-5x42ss`.
+Updated 2026-12-20 (after M5b), version 0.1.0, branch `claude/festive-bohr-5x42ss`.
 Status values: **done** (implemented and tested), **partial** (the named part is
 implemented and tested, the rest is not), **not started**. Nothing listed as done
 relies on simulated behaviour; where a test uses a double (the fake `claude`
@@ -10,10 +10,10 @@ executable, a local HTTP server) that is stated.
 
 | Check | Result |
 |---|---|
-| `pytest -q` | 300 passed, 2 skipped (live tests, opt-in) |
+| `pytest -q` | 306 passed, 2 skipped (live tests, opt-in) |
 | `DEVFLOW_LIVE_CLAUDE=1 pytest tests/live` | 2 passed against Claude Code 2.1.353 (real CLI, `haiku`, effort `low`) |
 | `ruff check src tests`, `ruff format` | clean |
-| `mypy src` (strict) | no issues in 74 source files |
+| `mypy src` (strict) | no issues in 75 source files |
 | Live interpretation | `devflow task interpret --model haiku --effort low` on the real CLI: brief schema accepted with `--tools Read,Glob,Grep`, brief parsed with no warnings, defaults assumed instead of questions asked |
 | Manual browser check | `devflow serve` + Playwright: a chat message on `haiku`/`low` ran the real CLI, created the requested file in the project folder, reply and metadata shown; desktop and 390 px mobile layouts checked. Follow-up queue checked the same way with the fake CLI: queued badge and Remove shown, second request ran after the first completed, no console errors. Plan first checked the same way: question shown, label "Waiting for your answer", the reply ran the same task to completion, no console errors |
 
@@ -91,7 +91,8 @@ a clone that pushes the result branch), not against a real cloud session.
 | MOD-001 | done | `RuntimeAdapter` interface with two adapters |
 | MOD-002 | partial | runtime capability flags; no modality metadata |
 | MOD-005 | partial | model requested and reported, effort requested, turns, duration; token counts not stored |
-| MOD-006 | partial | default model/effort in config |
+| MOD-003 | partial | `[[routing.rules]]` pick model and effort from the brief's domain and complexity; the user's explicit choice wins; options the runtime rejects are not applied; each decision recorded as `task.routed` (`test_routing.py`, `test_chat_plan.py`). Cost, latency and quality are not inputs yet, and whole tasks are routed, not subtasks |
+| MOD-006 | done | default model/effort per runtime, interpretation model/effort, routing rules, all in config.toml |
 | MOD-008 | done | runtime claims kept apart from DevFlow-verified checks |
 | other MOD | not started | |
 | WFE-003 | done | versioned workflow definitions, validation, registration |
