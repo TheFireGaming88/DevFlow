@@ -109,7 +109,10 @@
   not time waiting for approvals, and also caps each runtime call's timeout.
   `outputs`, `checkpoint: false` and `require_approval_for_external_install` are
   stored but not enforced: every step is checkpointed.
-- **Workflows are not available from the chat or the web UI yet**; use the CLI.
+- **Workflows are chosen explicitly.** A chat turn runs a workflow only when you
+  pick one (`--workflow`, or the composer's selector); DevFlow does not pick one from
+  the brief yet. The web UI shows step events and the step list in the reply, not a
+  live step diagram.
 
 ## Platform
 

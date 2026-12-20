@@ -29,6 +29,7 @@ from devflow.chat.service import PreparedTurn, QueuedTurn
 from devflow.core.logging_setup import get_logger
 from devflow.domain.enums import ApprovalState, KnowledgeStatus, Scope, TaskState
 from devflow.domain.lifecycle import is_terminal
+from devflow.domain.workflow import parse_workflow
 from devflow.errors import (
     DevFlowError,
     GitError,
@@ -40,12 +41,14 @@ from devflow.errors import (
     ValidationError,
 )
 from devflow.orchestrator.collector import result_branch
+from devflow.orchestrator.workflow_runner import STARTED_EVENT as WORKFLOW_STARTED
 from devflow.runtimes import model_catalog
 from devflow.runtimes.base import CancelToken
 from devflow.runtimes.claude_cli import NAME as CLAUDE_CLI
 from devflow.storage.repositories import events as events_repo
 from devflow.storage.repositories import projects as projects_repo
 from devflow.storage.repositories import sessions as sessions_repo
+from devflow.storage.repositories import workflows as workflows_repo
 from devflow.web.runs import RunManager
 
 log = get_logger("web")
@@ -125,6 +128,9 @@ class MessageIn(BaseModel):
     effort: str | None = None
     queue: bool = True  # queue behind a busy conversation instead of refusing
     plan: bool = False  # interpret into a brief first; may stop to ask questions
+    workflow: str | None = Field(default=None, max_length=128)  # a registered workflow id
+    workflow_version: int | None = Field(default=None, ge=1)
+    inputs: dict[str, str] = Field(default_factory=dict)
 
 
 class CollectIn(BaseModel):
@@ -345,6 +351,9 @@ def create_app(
             effort=body.effort or None,
             queue_if_busy=body.queue,
             plan=body.plan,
+            workflow=body.workflow or None,
+            workflow_version=body.workflow_version,
+            inputs=body.inputs or None,
         )
         out: dict[str, Any] = {
             "task": turn.task.model_dump(mode="json"),
@@ -358,6 +367,7 @@ def create_app(
             "queued": False,
             "answer": turn.answer,
             "plan": turn.plan,
+            "workflow": turn.workflow,
             "context": turn.context.stats(),
         }
 
@@ -371,6 +381,43 @@ def create_app(
                     f"task {active.id} is still {active.state.value}; the queue runs after it"
                 )
         return {"conversation_id": conversation_id, "started": started}
+
+    @app.get("/api/workflows")
+    async def list_workflows(runtime: str = CLAUDE_CLI) -> list[dict[str, Any]]:
+        """The latest version of each registered workflow and whether it can run here."""
+
+        def q() -> list[dict[str, Any]]:
+            with ctx.db.read() as conn:
+                versions = workflows_repo.list_versions(conn)
+            latest: dict[str, Any] = {}
+            for record in versions:
+                latest[record.workflow_id] = record
+            out = []
+            for record in latest.values():
+                # Inputs are supplied in the composer, so check with placeholders.
+                wf = parse_workflow(record.definition, record.workflow_id)
+                placeholders = {i.name: "x" for i in wf.inputs}
+                _, _, issues = ctx.workflows.check(
+                    record.workflow_id,
+                    version=record.version,
+                    inputs=placeholders,
+                    runtime=runtime,
+                )
+                out.append(
+                    {
+                        "id": wf.id,
+                        "version": wf.version,
+                        "status": record.status.value,
+                        "description": wf.description,
+                        "inputs": [i.model_dump() for i in wf.inputs],
+                        "steps": [{"id": s.id, "type": s.type.value} for s in wf.steps],
+                        "runnable": not issues,
+                        "issues": issues,
+                    }
+                )
+            return out
+
+        return await call(q)
 
     @app.get("/api/search")
     async def search(
@@ -426,6 +473,8 @@ def create_app(
                     start_next(conversation_id)
 
             runs.start(task_id, job)
+        elif await call(ctx.tasks.has_event, task_id, WORKFLOW_STARTED):
+            runs.start(task_id, lambda token: ctx.workflows.resume(task_id, cancel=token))
         else:
             runs.start(task_id, lambda token: ctx.runner.resume_task(task_id, cancel=token))
         return {"task_id": task_id, "resume": "started"}

@@ -48,7 +48,13 @@ from devflow.domain.models import (
     WorkflowVersionRecord,
 )
 from devflow.domain.workflow import StepType, WorkflowDefinition, WorkflowStep, parse_workflow
-from devflow.errors import InvalidTransitionError, NotFoundError, ValidationError
+from devflow.errors import (
+    DevFlowError,
+    InvalidTransitionError,
+    NotFoundError,
+    RuntimeUnavailableError,
+    ValidationError,
+)
 from devflow.orchestrator.outcome_schema import OUTCOME_SCHEMA
 from devflow.orchestrator.runner import (
     INTERRUPTED_RESTART_NOTE,
@@ -111,6 +117,7 @@ class WorkflowSummary:
     paused: bool = False
     approvals: list[Approval] = field(default_factory=list)
     outcome: TaskOutcome | None = None
+    response: str | None = None  # the runtime's latest reply to the user
 
 
 def execution_order(wf: WorkflowDefinition) -> list[str]:
@@ -249,7 +256,87 @@ class WorkflowExecutor:
         on_event: EventCallback | None = None,
         cancel: CancelToken | None = None,
     ) -> WorkflowSummary:
-        inputs = inputs or {}
+        record, wf = self._runnable(workflow_id, version, inputs or {}, runtime, model, effort, cwd)
+        task = self.tasks.submit(
+            request_text, project=project, runtime=runtime, model=model, effort=effort
+        )
+        return self._begin(
+            task.id,
+            record,
+            wf,
+            inputs=inputs or {},
+            runtime=runtime,
+            model=model,
+            effort=effort,
+            cwd=cwd,
+            timeout_seconds=timeout_seconds,
+            context_text=None,
+            on_event=on_event,
+            cancel=cancel,
+        )
+
+    def run_task(
+        self,
+        task_id: str,
+        workflow_id: str,
+        *,
+        version: int | None = None,
+        inputs: dict[str, str] | None = None,
+        runtime: str,
+        model: str | None = None,
+        effort: str | None = None,
+        cwd: Path | None = None,
+        timeout_seconds: int | None = None,
+        context_text: str | None = None,
+        on_event: EventCallback | None = None,
+        cancel: CancelToken | None = None,
+    ) -> WorkflowSummary:
+        """Run a workflow on a task that already exists (a chat turn).
+
+        ``context_text`` is the context the caller built (the conversation's); the
+        first runtime call receives it, and a ``context`` step records it instead of
+        building its own.
+        """
+        task = self.tasks.get(task_id)
+        if task.state not in (TaskState.RECEIVED, TaskState.PLANNING):
+            raise InvalidTransitionError(
+                f"task {task_id} is {task.state.value}; only new tasks can start a workflow"
+            )
+        if self.tasks.has_event(task_id, STARTED_EVENT):
+            raise InvalidTransitionError(f"task {task_id} already runs a workflow")
+        try:
+            record, wf = self._runnable(
+                workflow_id, version, inputs or {}, runtime, model, effort, cwd
+            )
+        except DevFlowError as exc:
+            self.tasks.fail(task_id, f"workflow {workflow_id} cannot run: {exc}")
+            raise
+        return self._begin(
+            task_id,
+            record,
+            wf,
+            inputs=inputs or {},
+            runtime=runtime,
+            model=model,
+            effort=effort,
+            cwd=cwd,
+            timeout_seconds=timeout_seconds,
+            context_text=context_text,
+            on_event=on_event,
+            cancel=cancel,
+        )
+
+    def _runnable(
+        self,
+        workflow_id: str,
+        version: int | None,
+        inputs: dict[str, str],
+        runtime: str,
+        model: str | None,
+        effort: str | None,
+        cwd: Path | None,
+    ) -> tuple[WorkflowVersionRecord, WorkflowDefinition]:
+        """The version to run, after every check that needs no task."""
         record, wf, issues = self.check(
             workflow_id, version=version, inputs=inputs, runtime=runtime
         )
@@ -259,17 +346,33 @@ class WorkflowExecutor:
             )
         if record.status == KnowledgeStatus.REJECTED:
             raise ValidationError(f"workflow {wf.id} v{wf.version} was rejected")
-        validated = self.runner.check_options(runtime, model=model, effort=effort, cwd=cwd)
+        self.runner.check_options(runtime, model=model, effort=effort, cwd=cwd)
         status = self.runner.registry.get(runtime).describe()
         if not status.available:
-            raise ValidationError(f"runtime {runtime} unavailable: {status.detail}")
-        task = self.tasks.submit(
-            request_text, project=project, runtime=runtime, model=model, effort=effort
-        )
+            raise RuntimeUnavailableError(f"{runtime}: {status.detail}")
+        return record, wf
+
+    def _begin(
+        self,
+        task_id: str,
+        record: WorkflowVersionRecord,
+        wf: WorkflowDefinition,
+        *,
+        inputs: dict[str, str],
+        runtime: str,
+        model: str | None,
+        effort: str | None,
+        cwd: Path | None,
+        timeout_seconds: int | None,
+        context_text: str | None,
+        on_event: EventCallback | None,
+        cancel: CancelToken | None,
+    ) -> WorkflowSummary:
+        validated = self.runner.check_options(runtime, model=model, effort=effort, cwd=cwd)
         with self.db.transaction() as conn:
-            tasks_repo.set_runtime(conn, task.id, runtime, validated.model, validated.effort)
+            tasks_repo.set_runtime(conn, task_id, runtime, validated.model, validated.effort)
         self.tasks.add_event(
-            task.id,
+            task_id,
             STARTED_EVENT,
             {
                 "workflow_id": wf.id,
@@ -282,10 +385,14 @@ class WorkflowExecutor:
                 "cwd": str(cwd) if cwd else None,
                 "timeout_seconds": timeout_seconds,
                 "order": execution_order(wf),
+                "context_text": context_text,
             },
         )
-        self.tasks.transition(task.id, TaskState.PLANNING, reason=f"workflow {wf.id} v{wf.version}")
-        return self._run(task.id, on_event, cancel)
+        if self.tasks.get(task_id).state == TaskState.RECEIVED:
+            self.tasks.transition(
+                task_id, TaskState.PLANNING, reason=f"workflow {wf.id} v{wf.version}"
+            )
+        return self._run(task_id, on_event, cancel)
 
     def resume(
         self,
@@ -359,6 +466,7 @@ class WorkflowExecutor:
             paused=task.state == TaskState.AWAITING_APPROVAL,
             approvals=run.new_approvals,
             outcome=self.tasks.outcome(task_id),
+            response=_latest_response(self.db, task_id),
         )
 
     def _version(self, workflow_id: str, version: int | None) -> WorkflowVersionRecord:
@@ -397,7 +505,9 @@ class _Run:
         self.session_id: str | None = None  # the runtime's session id, for --resume
         self.session_row: str | None = None  # DevFlow's session record of the last call
         self.outcome: TaskOutcome | None = None  # runtime part of the last call's outcome
-        self.context_text: str | None = None
+        given = info.get("context_text")
+        self.context_text: str | None = given if isinstance(given, str) and given else None
+        self.context_given = self.context_text is not None
         self.runtime_calls = 0
         self.seconds = 0.0
         self.started = time.monotonic()
@@ -511,11 +621,14 @@ class _Run:
             self._start(step)
             check = self._check_with_retries(step)
             state = StepState.COMPLETED if check["passed"] else StepState.FAILED
-            self._finish(step, state, check, detail=_check_line(step, check))
+            self._finish(step, state, check, detail=_check_line(step, check, with_id=False))
             return "done"
         return self._refine(step)
 
     def _build_context(self) -> dict[str, Any]:
+        if self.context_given:
+            assert self.context_text is not None
+            return {"source": "conversation", "chars": len(self.context_text)}
         if self.x.context is None:
             return {"note": "no context builder configured", "chars": 0}
         task = self.x.tasks.get(self.task_id)
@@ -826,7 +939,7 @@ class _Run:
             tasks_repo.start_step(conn, self.task_id, STEP_PREFIX + step.id, step.type.value)
             tasks_repo.finish_step(conn, self.task_id, STEP_PREFIX + step.id, state, output=output)
         self.status[step.id] = state.value
-        detail = _check_line(step, output)
+        detail = _check_line(step, output, with_id=False)
         self.reports.append(StepReport(step.id, step.type.value, state.value, f"re-run: {detail}"))
         self.x.tasks.add_event(
             self.task_id,
@@ -940,10 +1053,24 @@ class _Run:
             self.x.runner.learn(self.task_id, self.session_row, recorded)
 
 
-def _check_line(step: WorkflowStep, output: dict[str, Any]) -> str:
+def _latest_response(db: Database, task_id: str) -> str | None:
+    with db.read() as conn:
+        row = conn.execute(
+            "SELECT payload_json FROM events WHERE task_id = ? AND kind = 'task.response'"
+            " ORDER BY id DESC LIMIT 1",
+            (task_id,),
+        ).fetchone()
+    if row is None:
+        return None
+    text = json.loads(row["payload_json"]).get("text")
+    return text if isinstance(text, str) and text.strip() else None
+
+
+def _check_line(step: WorkflowStep, output: dict[str, Any], *, with_id: bool = True) -> str:
     cmd = " ".join(step.command or [])
+    prefix = f"{step.id}: " if with_id else ""
     if output.get("passed"):
-        return f"{step.id}: `{cmd}` passed"
+        return f"{prefix}`{cmd}` passed"
     tail = str(output.get("output") or "").strip().splitlines()
     last = f": {tail[-1][:200]}" if tail else ""
-    return f"{step.id}: `{cmd}` failed (exit {output.get('exit_code')}){last}"
+    return f"{prefix}`{cmd}` failed (exit {output.get('exit_code')}){last}"

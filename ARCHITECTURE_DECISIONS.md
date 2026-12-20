@@ -239,6 +239,11 @@ task is created, with the reasons listed, rather than skipped or faked.
 - **Budgets.** `max_runtime_calls`, `max_refinement_cycles` and
   `max_duration_seconds` are enforced; each stop is recorded with its reason.
 
+- **From the chat.** A chat turn names its workflow explicitly. The choice is checked
+  before the message is written and pinned (id, version, inputs) in the message, so
+  a queued turn runs what was checked. The conversation's context replaces the
+  workflow's own `context` step, and the reply lists the steps.
+
 Rejected: running steps in parallel now (conflicting edits in one workspace, WFE-007
 needs isolation first); a new step state for "paused" (the step stays `running` with
 its approvals in its output, which the existing schema already holds); letting the

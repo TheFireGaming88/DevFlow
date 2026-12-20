@@ -147,6 +147,8 @@ function renderMessages(messages) {
     if (meta.effective_models?.length) bits.push(`model ${meta.effective_models.join(", ")}`);
     if (meta.requested_effort) bits.push(`effort ${meta.requested_effort} (requested)`);
     if (meta.validation) bits.push(`validation ${meta.validation}`);
+    if (typeof meta.workflow === "string") bits.push(`workflow ${meta.workflow}`);
+    else if (meta.workflow?.id) bits.push(`workflow ${meta.workflow.id} v${meta.workflow.version}`);
     if (meta.awaiting_input) bits.push("question");
     if (meta.answer) bits.push("answer");
     const node = el("div", { class: `msg ${m.role}${meta.awaiting_input ? " question" : ""}` },
@@ -218,6 +220,10 @@ function describeEvent(event) {
     case "task.awaiting_input": return "waiting for your answer";
     case "task.input_received": return "answer received; continuing";
     case "task.routed": return p.rule ? `routing: ${(p.reasons || []).join("; ")}` : null;
+    case "workflow.started": return `workflow ${p.workflow_id} v${p.version}: ${(p.order || []).join(" -> ")}`;
+    case "workflow.step": return [p.status === "failed" ? "err" : "", `step ${p.step} ${p.status}${p.detail ? `: ${p.detail}` : ""}`];
+    case "workflow.paused": return `paused at ${p.step}: ${p.detail}`;
+    case "workflow.resumed": return "workflow resumed after an interruption";
     case "task.dequeued": return "starting the next queued request";
     case "task.interrupted": return ["err", "interrupted: DevFlow stopped during this run"];
     case "task.resume": return `resumed${p.after === "interrupted" ? ` after interruption (${p.mode})` : ""}`;
@@ -246,7 +252,7 @@ function connectStream(after) {
       $("activity-log").append(el("li", { class: cls }, text));
       $("activity").scrollTop = $("activity").scrollHeight;
     }
-    if (["task.state_changed", "approval.requested", "task.response", "task.interrupted", "task.resume", "task.queued", "task.dequeued", "task.brief", "task.awaiting_input", "task.input_received"].includes(event.kind)) {
+    if (["task.state_changed", "approval.requested", "task.response", "workflow.paused", "task.interrupted", "task.resume", "task.queued", "task.dequeued", "task.brief", "task.awaiting_input", "task.input_received"].includes(event.kind)) {
       refreshConversation();
     }
   };
@@ -288,6 +294,7 @@ async function send(event) {
       body: {
         text, runtime: $("runtime").value, model: $("model").value || null,
         effort: $("effort").value || null, plan: $("plan-first").checked,
+        workflow: $("workflow").value || null, inputs: parseInputs($("workflow-inputs").value),
       },
     });
     $("prompt").value = "";
@@ -299,6 +306,38 @@ async function send(event) {
   } catch (err) {
     toast(err.message);
   }
+}
+
+function parseInputs(text) {
+  const inputs = {};
+  for (const part of text.split(";")) {
+    const at = part.indexOf("=");
+    if (at > 0) inputs[part.slice(0, at).trim()] = part.slice(at + 1).trim();
+  }
+  return inputs;
+}
+
+async function loadWorkflows() {
+  const select = $("workflow");
+  const items = await api(`/api/workflows?runtime=${encodeURIComponent($("runtime").value || "claude-cli")}`);
+  state.workflows = Object.fromEntries(items.map((w) => [w.id, w]));
+  const current = select.value;
+  select.replaceChildren(el("option", { value: "" }, "no workflow"), ...items.map((w) =>
+    el("option", { value: w.id, disabled: w.runnable ? null : "disabled",
+      title: w.runnable ? w.description : `cannot run: ${w.issues.join("; ")}` },
+      `${w.id} v${w.version}${w.runnable ? "" : " (cannot run)"}`)));
+  if (state.workflows[current]?.runnable) select.value = current;
+  updateWorkflowInputs();
+}
+
+function updateWorkflowInputs() {
+  const wf = state.workflows?.[$("workflow").value];
+  const field = $("workflow-inputs");
+  field.hidden = !wf || !wf.inputs.length;
+  if (wf && wf.inputs.length) {
+    field.placeholder = wf.inputs.map((i) => `${i.name}=...`).join("; ");
+    field.title = wf.inputs.map((i) => `${i.name}${i.required ? " (required)" : ""}: ${i.description || ""}`).join("\n");
+  } else field.value = "";
 }
 
 async function resumeTask() {
@@ -539,12 +578,15 @@ function init() {
   });
   $("project-filter").addEventListener("change", (e) => { state.project = e.target.value; loadConversations(); });
   $("runtime").addEventListener("change", updateOptionNote);
+  $("runtime").addEventListener("change", () => loadWorkflows().catch((err) => toast(err.message)));
+  $("workflow").addEventListener("change", updateWorkflowInputs);
   $("model").addEventListener("change", updateOptionNote);
   $("effort").addEventListener("change", updateOptionNote);
   $("open-sidebar").addEventListener("click", () => $("sidebar").classList.add("open"));
   $("close-sidebar").addEventListener("click", () => $("sidebar").classList.remove("open"));
   document.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => show(b.dataset.view)));
   Promise.all([loadStatus(), loadProjects()]).then(async () => {
+    await loadWorkflows().catch((err) => toast(err.message));
     await loadConversations();
     updateApprovalCount();
     const id = location.hash.slice(1);

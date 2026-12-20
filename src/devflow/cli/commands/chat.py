@@ -8,6 +8,7 @@ from typing import Any
 
 from devflow.app_context import AppContext, open_app
 from devflow.chat.service import PreparedTurn, QueuedTurn
+from devflow.cli.commands.workflows import parse_inputs, print_workflow_summary
 from devflow.cli.live import (
     EXIT_AWAITING_INPUT,
     EXIT_COMPLETED,
@@ -63,6 +64,9 @@ def register(sub: Any) -> None:
         action="store_true",
         help="interpret the request into a brief first; stop to ask if anything blocks it",
     )
+    s.add_argument("--workflow", help="run this registered workflow for the request")
+    s.add_argument("--workflow-version", type=int, help="workflow version (default: latest)")
+    s.add_argument("--input", action="append", default=[], metavar="NAME=VALUE")
     s.set_defaults(handler=cmd_send)
 
     rq = csub.add_parser("run-queued", help="run the conversation's queued requests now")
@@ -174,6 +178,9 @@ def cmd_send(args: argparse.Namespace) -> int:
         cwd=cwd,
         queue_if_busy=not args.no_queue,
         plan=args.plan,
+        workflow=args.workflow,
+        workflow_version=args.workflow_version,
+        inputs=parse_inputs(args.input),
     )
     if isinstance(turn, QueuedTurn):
         print(
@@ -226,6 +233,8 @@ def _run_turn(
             f"with `devflow task cancel {turn.task.id}`"
         )
         return EXIT_AWAITING_INPUT
+    if turn.workflow is not None:
+        return print_workflow_summary(turn.workflow)
     if turn.summary is None:
         print(turn.assistant_message.content)
         return EXIT_FAILED

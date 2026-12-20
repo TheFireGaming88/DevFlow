@@ -25,19 +25,19 @@ Dependency-ordered. Each milestone ends with passing tests and updated status do
   checkpoints: runtime steps in one continued session, checks DevFlow runs itself,
   bounded refinement when a check fails, approval gates, budgets, resume after a
   pause or an interruption. Unsupported steps are refused, not simulated.
+- **M6b Workflows from the chat**: a chat turn (CLI or web) can run a registered
+  workflow with the conversation's context; approvals, resume and the follow-up
+  queue work as for single runs.
 
 ## Next
 
-1. **M6b Workflows from the chat**
-   - Pick a registered workflow for a chat turn (explicitly, then by domain), show
-     step progress in the web UI, and run chat follow-ups after a workflow task.
-2. **M7 Planning and research**
+1. **M7 Planning and research**
    - Run brief subtasks as dependent steps; research step before asking (INT-004,
      RES); plan review in the chat before execution.
-3. **M8 Roblox workflows**
+2. **M8 Roblox workflows**
    - Roblox project detection, Luau validation (selene/stylua where installed),
      Rojo-based sync, Roblox Studio MCP integration when available on the host.
-4. **M9 Mobile companion**
+3. **M9 Mobile companion**
    - Threat model, device pairing, authenticated remote API, notifications,
      approvals from the phone that obey desktop policy (MOB-001..007).
 

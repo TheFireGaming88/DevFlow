@@ -41,6 +41,8 @@ from devflow.orchestrator.task_service import (
     make_title,
     record_input,
 )
+from devflow.orchestrator.workflow_runner import STARTED_EVENT as WORKFLOW_STARTED
+from devflow.orchestrator.workflow_runner import WorkflowExecutor, WorkflowSummary
 from devflow.runtimes.base import CancelToken
 from devflow.storage.db import Database
 from devflow.storage.repositories import conversations as conversations_repo
@@ -69,6 +71,9 @@ class PreparedTurn:
     cwd: Path | None
     plan: bool = False  # interpret into a brief before running
     answer: bool = False  # the message answered the task's questions
+    # A registered workflow to run instead of one runtime call:
+    # {"id": ..., "version": ..., "inputs": {...}}, pinned when the message was sent.
+    workflow: dict[str, Any] | None = None
 
 
 @dataclass
@@ -89,6 +94,7 @@ class ChatTurn:
     assistant_message: Message
     summary: RunSummary | None
     interpretation: InterpretSummary | None = None
+    workflow: WorkflowSummary | None = None
 
     @property
     def awaiting_input(self) -> bool:
@@ -104,12 +110,14 @@ class ChatService:
         runner: ExecutionRunner,
         context: ContextBuilder,
         interpretation: InterpretationSettings | None = None,
+        workflows: WorkflowExecutor | None = None,
     ) -> None:
         self.db = db
         self.tasks = tasks
         self.runner = runner
         self.context = context
         self.interpretation = interpretation or InterpretationSettings()
+        self.workflows = workflows
 
     # --- conversations -------------------------------------------------------------
 
@@ -167,6 +175,9 @@ class ChatService:
         cwd: Path | None = None,
         queue_if_busy: bool = True,
         plan: bool = False,
+        workflow: str | None = None,
+        workflow_version: int | None = None,
+        inputs: dict[str, str] | None = None,
     ) -> PreparedTurn | QueuedTurn:
         """Record a user message and either prepare it to run now or queue it (CHAT-008).
 
@@ -179,12 +190,17 @@ class ChatService:
         When the task holding the conversation is waiting for the user's answers, the
         message is that answer: it joins the waiting task, which then runs on the
         options chosen when it was sent, instead of becoming a new task.
+
+        ``workflow`` runs a registered workflow for the request. It is checked before
+        anything is written, and the version is pinned, so a queued request runs the
+        version that was checked.
         """
         conversation = self.get_conversation(conversation_id)
         if not text.strip():
             raise ValidationError("the message is empty")
         # Reject unsupported runtime/model/effort before anything is written (CHAT-004).
         self.runner.check_options(runtime, model=model, effort=effort, cwd=cwd)
+        pinned = self._check_workflow(workflow, workflow_version, inputs, runtime)
         position, behind = 0, ""
         with self.db.transaction() as conn:
             busy = _busy_task(conn, conversation.id)
@@ -232,6 +248,7 @@ class ChatService:
                         "effort": effort,
                         "queued": queued,
                         "plan": plan,
+                        **({"workflow": pinned} if pinned else {}),
                     },
                 )
                 if conversation.title == DEFAULT_TITLE:
@@ -250,7 +267,15 @@ class ChatService:
                     )
         if queued:
             return QueuedTurn(conversation, task, user_message, position, behind)
-        return self._prepared(conversation, task, user_message, cwd, plan=plan, answer=answered)
+        return self._prepared(
+            conversation,
+            task,
+            user_message,
+            cwd,
+            plan=plan,
+            answer=answered,
+            workflow=None if answered else pinned,
+        )
 
     def prepare(
         self,
@@ -262,6 +287,9 @@ class ChatService:
         effort: str | None = None,
         cwd: Path | None = None,
         plan: bool = False,
+        workflow: str | None = None,
+        workflow_version: int | None = None,
+        inputs: dict[str, str] | None = None,
     ) -> PreparedTurn:
         """``submit`` that refuses instead of queueing when the conversation is busy."""
         turn = self.submit(
@@ -273,6 +301,9 @@ class ChatService:
             cwd=cwd,
             queue_if_busy=False,
             plan=plan,
+            workflow=workflow,
+            workflow_version=workflow_version,
+            inputs=inputs,
         )
         assert isinstance(turn, PreparedTurn)
         return turn
@@ -302,6 +333,7 @@ class ChatService:
             user_message,
             Path(cwd) if cwd else None,
             plan=bool(user_message.metadata.get("plan")),
+            workflow=user_message.metadata.get("workflow"),
         )
 
     def run_queued(
@@ -338,7 +370,20 @@ class ChatService:
         *,
         plan: bool = False,
         answer: bool = False,
+        workflow: dict[str, Any] | None = None,
     ) -> PreparedTurn:
+        if answer and workflow is None:
+            # The answer continues the task it answers, on that task's workflow, if any.
+            with self.db.read() as conn:
+                first = next(
+                    (
+                        m
+                        for m in conversations_repo.messages_for_task(conn, task.id)
+                        if m.role == MessageRole.USER and not m.metadata.get("answer")
+                    ),
+                    None,
+                )
+            workflow = first.metadata.get("workflow") if first else None
         pack = self.context.build(
             task.request_text,
             project_id=conversation.project_id,
@@ -363,6 +408,7 @@ class ChatService:
             cwd,
             plan=plan,
             answer=answer,
+            workflow=workflow,
         )
 
     def execute(
@@ -386,6 +432,10 @@ class ChatService:
             )
             model, effort = decision.model, decision.effort
             routing = decision.payload() if decision.rule else None
+        if prepared.workflow is not None:
+            return self._run_workflow(
+                prepared, model, effort, routing, interpretation, on_event, cancel, timeout_seconds
+            )
         try:
             summary = self.runner.run_task(
                 prepared.task.id,
@@ -501,12 +551,22 @@ class ChatService:
         effort: str | None = None,
         cwd: Path | None = None,
         plan: bool = False,
+        workflow: str | None = None,
+        inputs: dict[str, str] | None = None,
         on_event: EventCallback | None = None,
         cancel: CancelToken | None = None,
         timeout_seconds: int | None = None,
     ) -> ChatTurn:
         prepared = self.prepare(
-            conversation_id, text, runtime=runtime, model=model, effort=effort, cwd=cwd, plan=plan
+            conversation_id,
+            text,
+            runtime=runtime,
+            model=model,
+            effort=effort,
+            cwd=cwd,
+            plan=plan,
+            workflow=workflow,
+            inputs=inputs,
         )
         return self.execute(
             prepared, on_event=on_event, cancel=cancel, timeout_seconds=timeout_seconds
@@ -522,6 +582,14 @@ class ChatService:
         force: bool = False,
     ) -> ChatTurn:
         task = self.tasks.get(task_id)
+        if self.workflows is not None and self.tasks.has_event(task_id, WORKFLOW_STARTED):
+            if task.conversation_id is None:
+                raise ValidationError(f"task {task_id} does not belong to a conversation")
+            ws = self.workflows.resume(task_id, on_event=on_event, cancel=cancel, force=force)
+            message = self._add_reply(
+                task.conversation_id, task_id, render_workflow_reply(ws), workflow_metadata(ws)
+            )
+            return ChatTurn(ws.task, None, message, None, workflow=ws)
         context_text = None
         if task.state != TaskState.AWAITING_APPROVAL and task.conversation_id:
             # Used only if an interrupted run has to start over.
@@ -562,6 +630,74 @@ class ChatService:
             task.conversation_id, task_id, render_reply(summary), reply_metadata(summary)
         )
         return ChatTurn(summary.task, None, message, summary)
+
+    def _check_workflow(
+        self,
+        workflow: str | None,
+        version: int | None,
+        inputs: dict[str, str] | None,
+        runtime: str,
+    ) -> dict[str, Any] | None:
+        if workflow is None:
+            if inputs:
+                raise ValidationError("workflow inputs were given without a workflow")
+            return None
+        if self.workflows is None:
+            raise ValidationError("workflows are not available in this chat service")
+        record, wf, issues = self.workflows.check(
+            workflow, version=version, inputs=inputs or {}, runtime=runtime
+        )
+        if issues:
+            raise ValidationError(
+                f"workflow {wf.id} v{wf.version} cannot run: " + "; ".join(issues)
+            )
+        return {"id": wf.id, "version": record.version, "inputs": dict(inputs or {})}
+
+    def _run_workflow(
+        self,
+        prepared: PreparedTurn,
+        model: str | None,
+        effort: str | None,
+        routing: dict[str, Any] | None,
+        interpretation: InterpretSummary | None,
+        on_event: EventCallback | None,
+        cancel: CancelToken | None,
+        timeout_seconds: int | None,
+    ) -> ChatTurn:
+        assert self.workflows is not None and prepared.workflow is not None
+        spec = prepared.workflow
+        try:
+            ws = self.workflows.run_task(
+                prepared.task.id,
+                str(spec["id"]),
+                version=int(spec["version"]),
+                inputs=dict(spec.get("inputs") or {}),
+                runtime=prepared.runtime,
+                model=model,
+                effort=effort,
+                cwd=prepared.cwd,
+                timeout_seconds=timeout_seconds,
+                context_text=prepared.context.text or None,
+                on_event=on_event,
+                cancel=cancel,
+            )
+        except DevFlowError as exc:
+            task = self.tasks.get(prepared.task.id)
+            message = self._add_reply(
+                prepared.conversation.id,
+                task.id,
+                f"The workflow could not run: {exc}",
+                {"task_state": task.state.value, "error": str(exc), "workflow": spec},
+                role=MessageRole.SYSTEM,
+            )
+            return ChatTurn(task, prepared.user_message, message, None, interpretation)
+        metadata = workflow_metadata(ws)
+        if routing is not None:
+            metadata["routing"] = routing
+        message = self._add_reply(
+            prepared.conversation.id, ws.task.id, render_workflow_reply(ws), metadata
+        )
+        return ChatTurn(ws.task, prepared.user_message, message, None, interpretation, workflow=ws)
 
     def _add_reply(
         self,
@@ -629,4 +765,47 @@ def reply_metadata(summary: RunSummary) -> dict[str, Any]:
         "approvals": [a.id for a in summary.approvals],
         "external_url": result.external_url,
         "warnings": result.warnings,
+    }
+
+
+def render_workflow_reply(ws: WorkflowSummary) -> str:
+    """The runtime's reply, then what each step did and what DevFlow checked."""
+    task = ws.task
+    lines = [f"Workflow {ws.workflow}:"]
+    for step in ws.steps:
+        if step.status == "done earlier":
+            continue
+        detail = f": {step.detail}" if step.detail else ""
+        lines.append(f"- {step.id} {step.status}{detail}")
+    if ws.outcome is not None:
+        v = ws.outcome.validation
+        # DevFlow's checks are the step lines above; add what else failed validation.
+        lines += [f"- failed: {c}" for c in v.checks_failed if not c.startswith("DevFlow check")]
+    steps = "\n".join(lines)
+    response = (ws.response or "").strip()
+    if task.state == TaskState.AWAITING_APPROVAL:
+        waiting = "The workflow is paused and needs your approval to continue:\n" + "\n".join(
+            f"- {a.description} ({a.id})" for a in ws.approvals
+        )
+        return "\n\n".join(p for p in (response, steps, waiting) if p)
+    if task.state == TaskState.CANCELLED:
+        return "\n\n".join(p for p in ("Cancelled.", steps) if p)
+    if task.state == TaskState.FAILED:
+        reason = (task.error or {}).get("message") or "unknown error"
+        return "\n\n".join(p for p in (f"The workflow failed: {reason}", steps, response) if p)
+    return "\n\n".join(p for p in (response or "(the workflow finished without a reply)", steps))
+
+
+def workflow_metadata(ws: WorkflowSummary) -> dict[str, Any]:
+    return {
+        "task_state": ws.task.state.value,
+        "workflow": ws.workflow,
+        "steps": [
+            {"id": s.id, "type": s.type, "status": s.status, "detail": s.detail} for s in ws.steps
+        ],
+        "validation": ws.outcome.validation.status.value if ws.outcome else None,
+        "approvals": [a.id for a in ws.approvals],
+        "runtime": ws.task.runtime,
+        "requested_model": ws.task.requested_model,
+        "requested_effort": ws.task.requested_effort,
     }

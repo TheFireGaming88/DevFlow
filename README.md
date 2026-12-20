@@ -85,7 +85,8 @@ devflow workflow register examples/workflows/general.change_with_tests.yaml
 devflow workflow check general.change_with_tests      # can it run here?
 devflow workflow run general.change_with_tests "Add a slugify helper" --project mygame
 devflow workflow steps <task-id>
-devflow workflow resume <task-id>     # after an approval gate or an interruption
+devflow task resume <task-id>         # after an approval gate or an interruption
+devflow chat send <conversation-id> "Add a slugify helper" --workflow general.change_with_tests
 
 # Local web chat on http://127.0.0.1:8765/
 devflow serve --open

@@ -71,6 +71,7 @@ def _context(settings: Settings, db: Database) -> AppContext:
         capabilities=capabilities,
     )
     context = ContextBuilder(db, settings.context)
+    workflows = WorkflowExecutor(db, tasks, runner, approvals, context)
     return AppContext(
         settings=settings,
         db=db,
@@ -80,7 +81,7 @@ def _context(settings: Settings, db: Database) -> AppContext:
         runner=runner,
         experience=experience,
         context=context,
-        chat=ChatService(db, tasks, runner, context, settings.interpretation),
+        chat=ChatService(db, tasks, runner, context, settings.interpretation, workflows),
         capabilities=capabilities,
-        workflows=WorkflowExecutor(db, tasks, runner, approvals, context),
+        workflows=workflows,
     )

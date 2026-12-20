@@ -49,7 +49,7 @@ def test_run_with_refinement_then_steps(
         capsys, "workflow", "run", "test.flow", "make ok.txt", "--cwd", str(work), "--quiet"
     )
     assert code == 0, out + err
-    assert "failed       has_ok" in out and "re-run: has_ok" in out
+    assert "failed       has_ok" in out and "re-run: `" in out
     assert "passed: DevFlow check has_ok" in out
     task_id = out.split("task      ")[1].split()[0]
 
@@ -76,12 +76,12 @@ def test_gate_exits_75_then_resume_completes(
     work.mkdir()
 
     code, out, _ = run(capsys, "workflow", "run", "test.flow", "x", "--cwd", str(work), "--quiet")
-    assert code == 75 and "devflow workflow resume" in out
+    assert code == 75 and "devflow task resume" in out
     task_id = out.split("task      ")[1].split()[0]
     approval_id = out.split("approval  ")[1].split(":")[0]
     code, _, err = run(capsys, "task", "resume", task_id)
-    assert code != 0 and "workflow resume" in err
+    assert code != 0 and "pending approvals" in err
     assert run(capsys, "approvals", "approve", approval_id)[0] == 0
-    code, out, _ = run(capsys, "workflow", "resume", task_id, "--quiet")
+    code, out, _ = run(capsys, "task", "resume", task_id, "--quiet")
     assert code == 0 and "completed" in out
     assert len(configured.calls()) == 1

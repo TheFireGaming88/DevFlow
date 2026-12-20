@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from devflow.app_context import open_app
+from devflow.cli.commands.workflows import resume_workflow
 from devflow.cli.live import (
     EXIT_AWAITING_INPUT,
     EXIT_NOT_READY,
@@ -19,6 +20,7 @@ from devflow.cli.output import emit_json, kv, table
 from devflow.domain.enums import TaskState
 from devflow.errors import ValidationError
 from devflow.orchestrator.collector import result_branch
+from devflow.orchestrator.workflow_runner import STARTED_EVENT as WORKFLOW_STARTED
 from devflow.runtimes import model_catalog
 from devflow.runtimes.base import CancelToken
 
@@ -173,6 +175,8 @@ def cmd_resume(args: argparse.Namespace) -> int:
     ctx = open_app(args.home)
     printer = None if args.quiet else EventPrinter()
     cancel = CancelToken()
+    if ctx.tasks.has_event(args.task_id, WORKFLOW_STARTED):
+        return resume_workflow(ctx, args.task_id, printer, force=args.force)
     if ctx.tasks.get(args.task_id).conversation_id:
         # Chat tasks also get the reply recorded in their conversation.
         turn = ctx.chat.resume(

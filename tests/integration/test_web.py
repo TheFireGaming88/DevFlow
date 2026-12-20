@@ -15,6 +15,7 @@ from devflow.config.settings import ClaudeCliSettings
 from devflow.context.builder import ContextBuilder
 from devflow.experience.service import ExperienceService
 from devflow.orchestrator.runner import ExecutionRunner
+from devflow.orchestrator.workflow_runner import WorkflowExecutor
 from devflow.runtimes.claude_cli import ClaudeCliAdapter
 from devflow.runtimes.registry import RuntimeRegistry
 from devflow.web.app import CLIENT_HEADER, create_app
@@ -34,8 +35,10 @@ def _ctx(home: Path, fake: FakeClaude, fixture: str, **kw: str) -> AppContext:
     ctx.runner = ExecutionRunner(
         ctx.db, ctx.tasks, ctx.approvals, ctx.runtimes, learner=ctx.experience.learner
     )
+    context = ContextBuilder(ctx.db, ctx.settings.context)
+    ctx.workflows = WorkflowExecutor(ctx.db, ctx.tasks, ctx.runner, ctx.approvals, context)
     ctx.chat = ChatService(
-        ctx.db, ctx.tasks, ctx.runner, ContextBuilder(ctx.db, ctx.settings.context)
+        ctx.db, ctx.tasks, ctx.runner, context, ctx.settings.interpretation, ctx.workflows
     )
     return ctx
 
@@ -303,3 +306,54 @@ def test_capability_review_over_the_api(client_factory, tmp_path: Path) -> None:
     assert r.json()["status"] == "rejected"
     r = client.post("/api/projects/nope/capabilities/scan", headers=H)
     assert r.status_code == 404
+
+
+def test_workflow_turn_over_the_api_with_a_gate(client_factory, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+    from devflow.domain.workflow import load_workflow_file, parse_workflow
+    from devflow.storage.repositories import workflows as workflows_repo
+    from tests.conftest import REPO_ROOT
+    from tests.integration.test_workflow_runner import CHECK, RUN, flow, structured
+
+    good = structured(tmp_path, "structured_success.jsonl", "good.jsonl")
+    client, runs, ctx = client_factory(good, FAKE_CLAUDE_WRITES=json.dumps({"1": {"ok.txt": "x"}}))
+    gate = {"id": "go", "type": "human_approval", "prompt": "Build now?"}
+    example = load_workflow_file(REPO_ROOT / "examples/workflows/roblox.organic_character.yaml")
+    with ctx.db.transaction() as conn:
+        workflows_repo.register_version(
+            conn, parse_workflow(flow(gate, {**RUN, "depends_on": ["go"]}, CHECK)), provenance={}
+        )
+        workflows_repo.register_version(conn, example, provenance={})
+    listed = {w["id"]: w for w in client.get("/api/workflows").json()}
+    assert listed["test.flow"]["runnable"] is True
+    assert listed["roblox.organic_character"]["runnable"] is False
+    # Inputs are filled in the composer, so they are not reported as missing here.
+    assert not any("missing inputs" in i for i in listed["roblox.organic_character"]["issues"])
+
+    work = tmp_path / "work"
+    work.mkdir()
+    project = client.post("/api/projects", json={"name": "w", "path": str(work)}, headers=H).json()
+    conv = client.post("/api/conversations", json={"project": project["id"]}, headers=H).json()
+    url = f"/api/conversations/{conv['id']}/messages"
+    bad = client.post(url, json={"text": "x", "workflow": "roblox.organic_character"}, headers=H)
+    assert bad.status_code == 422 and "cannot run" in bad.json()["error"]
+    r = client.post(url, json={"text": "build it", "workflow": "test.flow"}, headers=H)
+    assert r.status_code == 202, r.json()
+    assert r.json()["workflow"] == {"id": "test.flow", "version": 1, "inputs": {}}
+    task_id = r.json()["task"]["id"]
+    _wait_task(client, runs, task_id)
+
+    data = client.get(f"/api/conversations/{conv['id']}").json()
+    assert data["active_task"]["state"] == "awaiting_approval"
+    reply = data["messages"][-1]
+    assert "Build now?" in reply["content"] and reply["metadata"]["workflow"] == "test.flow v1"
+    approval_id = reply["metadata"]["approvals"][0]
+    decided = client.post(
+        f"/api/approvals/{approval_id}/decision", json={"approve": True}, headers=H
+    )
+    assert decided.status_code == 200, decided.json()
+    assert client.post(f"/api/tasks/{task_id}/resume", headers=H).status_code == 202
+    info = _wait_task(client, runs, task_id)
+    assert info["task"]["state"] == "completed"  # type: ignore[index]
+    last = client.get(f"/api/conversations/{conv['id']}").json()["messages"][-1]
+    assert "- has_ok completed: `" in last["content"]
+    assert (work / "ok.txt").exists()

@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from devflow.app_context import open_app
+from devflow.app_context import AppContext, open_app
 from devflow.cli.live import (
     EXIT_AWAITING_APPROVAL,
     EXIT_CANCELLED,
@@ -127,7 +127,7 @@ def cmd_list(args: argparse.Namespace) -> int:
     return 0
 
 
-def _inputs(values: list[str]) -> dict[str, str]:
+def parse_inputs(values: list[str]) -> dict[str, str]:
     inputs: dict[str, str] = {}
     for item in values:
         name, sep, value = item.partition("=")
@@ -140,7 +140,10 @@ def _inputs(values: list[str]) -> dict[str, str]:
 def cmd_check(args: argparse.Namespace) -> int:
     ctx = open_app(args.home)
     record, wf, issues = ctx.workflows.check(
-        args.workflow_id, version=args.version, inputs=_inputs(args.input), runtime=args.runtime
+        args.workflow_id,
+        version=args.version,
+        inputs=parse_inputs(args.input),
+        runtime=args.runtime,
     )
     print(f"{wf.id} v{wf.version} ({record.status.value}), {len(wf.steps)} steps")
     if not issues:
@@ -163,7 +166,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         args.request,
         version=args.version,
         project=args.project,
-        inputs=_inputs(args.input),
+        inputs=parse_inputs(args.input),
         runtime=args.runtime,
         model=args.model,
         effort=args.effort,
@@ -178,9 +181,18 @@ def cmd_run(args: argparse.Namespace) -> int:
 def cmd_resume(args: argparse.Namespace) -> int:
     ctx = open_app(args.home)
     printer = None if args.quiet else EventPrinter()
-    summary = ctx.workflows.resume(
-        args.task_id, on_event=printer, cancel=CancelToken(), force=args.force
-    )
+    return resume_workflow(ctx, args.task_id, printer, force=args.force)
+
+
+def resume_workflow(
+    ctx: AppContext, task_id: str, printer: EventPrinter | None, *, force: bool = False
+) -> int:
+    """Continue a workflow run; a chat task also gets the reply in its conversation."""
+    if ctx.tasks.get(task_id).conversation_id:
+        turn = ctx.chat.resume(task_id, on_event=printer, cancel=CancelToken(), force=force)
+        assert turn.workflow is not None
+        return print_workflow_summary(turn.workflow)
+    summary = ctx.workflows.resume(task_id, on_event=printer, cancel=CancelToken(), force=force)
     return print_workflow_summary(summary)
 
 
@@ -239,7 +251,7 @@ def print_workflow_summary(summary: WorkflowSummary) -> int:
     if summary.paused:
         print(
             "decide with `devflow approvals approve|deny <id>`, then "
-            f"`devflow workflow resume {task.id}`"
+            f"`devflow task resume {task.id}`"
         )
         return EXIT_AWAITING_APPROVAL
     if task.state == TaskState.COMPLETED:
