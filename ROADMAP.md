@@ -51,13 +51,15 @@ Dependency-ordered. Each milestone ends with passing tests and updated status do
   `.luaurc` read from the project's files; Luau conventions and host tools in the
   context; suggested StyLua/selene checks, verified with the real tools.
 
+- **M8b Named checks**: several checks per project (for example StyLua and
+  selene) run after the work; one bounded fix round re-runs the failing ones.
+
 ## Next
 
-1. **M8b Roblox code workflow**
-   - Several named checks per project (StyLua and selene together), a Luau change
-     workflow, and a bounded Luau task in a test repository with checks and fixes
-     (Phase 5 exit criteria); Rojo build check; Roblox Studio MCP integration when
-     available on the host.
+1. **M8c Roblox code workflow**
+   - A Luau change workflow and a bounded Luau task in a test repository with
+     checks and fixes (Phase 5 exit criteria); Rojo build check; Roblox Studio MCP
+     integration when available on the host.
 2. **M9 Mobile companion**
    - Threat model, device pairing, authenticated remote API, notifications,
      approvals from the phone that obey desktop policy (MOB-001..007).

@@ -164,9 +164,14 @@ def test_named_checks_run_after_the_work_and_one_fix_handles_both(
 
     assert turn.task.state == TaskState.COMPLETED, turn.workflow
     assert turn.workflow is not None
-    assert [s.id for s in turn.workflow.steps] == ["work", "project_check", "check_lint", "fix"]
-    statuses = {s.id: s.status for s in turn.workflow.steps}
-    assert statuses["fix"] == "completed"
+    # A re-check after the fix is listed after the first, failed run.
+    assert [(s.id, s.status) for s in turn.workflow.steps] == [
+        ("work", "completed"),
+        ("project_check", "completed"),
+        ("check_lint", "failed"),
+        ("check_lint", "completed"),
+        ("fix", "completed"),
+    ]
     _, fix = env.fake.calls()
     assert "--resume" in fix["argv"]  # type: ignore[operator]
     assert (
@@ -195,3 +200,28 @@ def test_migration_moves_the_single_check(tmp_path: Path) -> None:
     assert [(c.name, c.command, c.timeout_seconds) for c in project.checks] == [
         ("check", ["make", "test"], 42)
     ]
+
+
+def test_cli_named_checks(capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
+    work = tmp_path / "work"
+    work.mkdir()
+    assert run(capsys, "init")[0] == 0
+    assert run(capsys, "project", "add", "game", "--path", str(work))[0] == 0
+    code, out, err = run(capsys, "project", "set-check", "game", "--name", "style", "--", "true")
+    assert code == 0, err
+    code, out, err = run(
+        capsys, "project", "set-check", "game", "--name", "lint", "--timeout", "9", "--", "false"
+    )
+    assert code == 0, err
+    assert "style: `true` (timeout 600s); lint: `false` (timeout 9s)" in out
+    code, out, _ = run(capsys, "project", "show", "game")
+    assert "style: `true`" in out and "lint: `false`" in out
+    code, out, err = run(capsys, "project", "clear-check", "game", "--name", "style")
+    assert code == 0 and "check style removed; still runs lint: `false`" in out
+    code, _, err = run(capsys, "project", "clear-check", "game", "--name", "nope")
+    assert code != 0 and "no check named 'nope'" in err
+    code, _, err = run(capsys, "project", "set-check", "game", "--name", "Bad!", "--", "true")
+    assert code != 0 and "check name" in err
+    assert run(capsys, "project", "clear-check", "game")[0] == 0
+    code, out, _ = run(capsys, "project", "show", "game", "--json")
+    assert json.loads(out)["checks"] == []

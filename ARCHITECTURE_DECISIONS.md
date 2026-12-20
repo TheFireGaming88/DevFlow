@@ -319,13 +319,17 @@ subtasks in parallel (WFE-007 needs isolated workspaces first).
 
 Status: accepted (M7c).
 
-A project can name one check command (`devflow project set-check <project> --
-python -m pytest -q`), stored as an argv list with a timeout. When it is set, every
-run in the project goes through a generated plan (ADR-023): the work (one runtime
-step, or one per subtask with step by step), then the check, then at most
-`[planning] fix_cycles` rounds of "fix in the same session, check again". The
+A project can name check commands (`devflow project set-check <project> [--name
+lint] -- python -m pytest -q`), each stored as an argv list with a name and a
+timeout. When any is set, every run in the project goes through a generated plan
+(ADR-023): the work (one runtime step, or one per subtask with step by step), then
+each check (all run, in the order added, even if an earlier one fails), then at most
+`[planning] fix_cycles` rounds of "fix in the same session, re-run the failing
+checks". The fix step's condition names every check step (a workflow condition may
+name several steps; it holds when any of them ended in the given status). Each
 check's result is a DevFlow-verified line in the outcome; a check that still fails
-fails the task with its outcome recorded.
+fails the task with its outcome recorded. The unnamed check keeps the step id
+`project_check`, so plans made before names existed read the same (M8b).
 
 - **Who sets it.** Only the user, from the CLI. The web API cannot set it and a
   runtime never can: the command runs with the user's permissions, so it is

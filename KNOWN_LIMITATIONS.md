@@ -117,14 +117,14 @@
 
 ## Planning
 
-- **Plans add only the project check.** A generated plan adds the project's check
-  command when one is set, and no research, approval gates or other validation
+- **Plans add only the project checks.** A generated plan adds the project's check
+  commands when any are set, and no research, approval gates or other validation
   chosen for the task (WFE-002); acceptance criteria stay unverified unless a check
   covers them.
-- **The project check runs with your permissions,** in the project folder, as an
-  argument list (no shell), after every run in that project. It is set and cleared
-  only from the CLI. A slow test suite makes every run in the project slower; a
-  check that needs a tool the host lacks fails every run.
+- **Project checks run with your permissions,** in the project folder, as argument
+  lists (no shell), after every run in that project, at most 10 per project. They
+  are set and cleared only from the CLI. A slow test suite makes every run in the
+  project slower; a check that needs a tool the host lacks fails every run.
 - **Approval is a fixed list of words.** In a plan review only a whole answer such
   as "go ahead", "ok", "yes" or "procedi" runs the plan; anything longer, even "go
   ahead, thanks", revises it instead (one more runtime call on your plan). Other
@@ -170,9 +170,9 @@
   selene fetches Roblox's API dump the first time; on a network that blocks it (as
   this cloud environment does) the selene check fails with "Could not collect
   standard library". Generating it once with network access fixes that.
-- **One check command per project.** StyLua and selene are suggested separately; to
-  run both, use a script or a registered workflow with two check steps. No `rojo
-  build` check is suggested (it writes a place file).
+- **Suggested checks are set one by one.** `project inspect` prints a
+  `set-check --name ...` line per suggested check; nothing sets them for you. No
+  `rojo build` check is suggested (it writes a place file).
 - **Known formats only.** Rojo, Rokit, Aftman, Foreman, Wally, StyLua, selene and
   `.luaurc` are recognized; a `.luaurc` with comments or trailing commas is reported
   as unreadable. Other ecosystems get only git and manifest names.
