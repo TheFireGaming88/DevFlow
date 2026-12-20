@@ -1,6 +1,6 @@
 # Implementation status
 
-Updated 2026-12-20 (after M5b), version 0.1.0, branch `claude/festive-bohr-5x42ss`.
+Updated 2026-12-20 (after M5c), version 0.1.0, branch `claude/festive-bohr-5x42ss`.
 Status values: **done** (implemented and tested), **partial** (the named part is
 implemented and tested, the rest is not), **not started**. Nothing listed as done
 relies on simulated behaviour; where a test uses a double (the fake `claude`
@@ -10,12 +10,13 @@ executable, a local HTTP server) that is stated.
 
 | Check | Result |
 |---|---|
-| `pytest -q` | 306 passed, 2 skipped (live tests, opt-in) |
+| `pytest -q` | 317 passed, 2 skipped (live tests, opt-in) |
 | `DEVFLOW_LIVE_CLAUDE=1 pytest tests/live` | 2 passed against Claude Code 2.1.353 (real CLI, `haiku`, effort `low`) |
 | `ruff check src tests`, `ruff format` | clean |
-| `mypy src` (strict) | no issues in 75 source files |
+| `mypy src` (strict) | no issues in 80 source files |
+| Live MCP policy | real CLI: a plain `claude -p` started a project `.mcp.json` server unasked; with `--strict-mcp-config --mcp-config` only the passed server loaded; a `devflow run` in a project with one approved and one unapproved server loaded only the approved one (`source: dynamic`) |
 | Live interpretation | `devflow task interpret --model haiku --effort low` on the real CLI: brief schema accepted with `--tools Read,Glob,Grep`, brief parsed with no warnings, defaults assumed instead of questions asked |
-| Manual browser check | `devflow serve` + Playwright: a chat message on `haiku`/`low` ran the real CLI, created the requested file in the project folder, reply and metadata shown; desktop and 390 px mobile layouts checked. Follow-up queue checked the same way with the fake CLI: queued badge and Remove shown, second request ran after the first completed, no console errors. Plan first checked the same way: question shown, label "Waiting for your answer", the reply ran the same task to completion, no console errors |
+| Manual browser check | `devflow serve` + Playwright: a chat message on `haiku`/`low` ran the real CLI, created the requested file in the project folder, reply and metadata shown; desktop and 390 px mobile layouts checked. Follow-up queue checked the same way with the fake CLI: queued badge and Remove shown, second request ran after the first completed, no console errors. Plan first checked the same way: question shown, label "Waiting for your answer", the reply ran the same task to completion, no console errors. Projects view: Scan listed both MCP servers with command, package and env/header names, Approve enabled one, no console errors |
 
 Live CLI behaviour recorded (sanitized) in `tests/fixtures/claude_cli/`: structured
 output, permission denial, resume with an allow rule, invalid model, and the exact
@@ -115,10 +116,22 @@ does the understanding, so the quality of a brief is not something DevFlow verif
 | INT-007 | done | brief and acceptance criteria added to the run prompt; criteria listed as unverified in the outcome |
 | INT-008 | partial | the instructions ask the model to keep the user's terms; not checked by DevFlow |
 
+## Skills and capabilities (5.7)
+
+| ID | Status | Notes |
+|---|---|---|
+| SKL-001 | partial | registry of MCP servers found in a project's `.mcp.json` (`devflow capability scan`); skills, plugins and CLI tools are not registered yet |
+| SKL-002, SKL-003 | not started | no inference of needed capabilities from the brief |
+| SKL-004 | partial | transport, command and arguments or URL, resolved executable, package and whether it is pinned, env/header names (never values), source file, fingerprint; no publisher or signature data (none in `.mcp.json`) |
+| SKL-005 | done | nothing runs until approved; the CLI runs with `--strict-mcp-config` by default; approvals are pinned to the definition's fingerprint; a run that still loads an unapproved configured server is stopped (`test_capabilities.py`, `test_claude_cli_mcp.py`, live) |
+| SKL-006 | partial | approve, disable, reject per project; no per-task activation yet |
+| SKL-007..SKL-009 | not started | |
+| SKL-010 | partial | records carry a kind and say whether the server runs a local program; only MCP servers are recorded |
+
 ## Not started
 
-Research (RES), skills and capabilities (SKL),
-quality engine (QLT), MCP client, Roblox and Maya integrations, mobile companion
+Research (RES), skills beyond MCP servers,
+quality engine (QLT), DevFlow's own MCP client and server, Roblox and Maya integrations, mobile companion
 (MOB), benchmarks. The architecture keeps room for mobile: approvals record a
 channel, and the event log can be replayed by any client.
 

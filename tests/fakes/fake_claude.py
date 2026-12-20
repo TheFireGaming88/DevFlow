@@ -17,7 +17,7 @@ HELP = """Usage: claude [options] [command] [prompt]
   -p, --print  --output-format <format>  --verbose  --model <model>  --effort <level>
   --permission-mode <mode>  --permission-prompts <target>  --allowedTools <tools...>
   --disallowedTools <tools...>  --resume <session-id>  --json-schema <schema>
-  --append-system-prompt <prompt>
+  --append-system-prompt <prompt>  --strict-mcp-config  --mcp-config <configs...>
 """
 
 ENV_KEYS = [
@@ -27,6 +27,16 @@ ENV_KEYS = [
     "CLAUDE_CODE_USE_BEDROCK",
     "KEEP_ME",
 ]
+
+
+def _mcp_config(args):
+    """The --mcp-config file as the run saw it (content and permission bits)."""
+    if "--mcp-config" not in args:
+        return None
+    path = args[args.index("--mcp-config") + 1]
+    with open(path, encoding="utf-8") as fh:
+        content = json.load(fh)
+    return {"path": path, "mode": oct(os.stat(path).st_mode & 0o777), "content": content}
 
 
 def main() -> int:
@@ -61,6 +71,7 @@ def main() -> int:
                         "stdin": stdin,
                         "cwd": os.getcwd(),
                         "env": {k: os.environ.get(k) for k in ENV_KEYS},
+                        "mcp_config": _mcp_config(args),
                     }
                 )
                 + "\n"

@@ -463,9 +463,44 @@ async function renderProjects() {
       renderProjects();
     } catch (err) { toast(err.message); }
   } }, el("h3", {}, "Add project"), name, path, instructions, el("button", { class: "primary", type: "submit" }, "Add"));
+  const caps = await api("/api/capabilities");
   view.replaceChildren(form, ...projects.map((p) => el("div", { class: "card" },
     el("h3", {}, p.name), el("div", { class: "muted" }, p.root_path || "no folder"),
-    p.instructions ? el("pre", {}, p.instructions) : null)));
+    p.instructions ? el("pre", {}, p.instructions) : null,
+    renderCapabilities(p, caps.filter((c) => c.project_id === p.id)))));
+}
+
+// MCP servers from the project's .mcp.json. Nothing runs until approved here or
+// with `devflow capability approve`; an edited definition needs approval again.
+function renderCapabilities(project, caps) {
+  const act = (path, body) => async () => {
+    try { await api(path, { method: "POST", body }); renderProjects(); } catch (err) { toast(err.message); }
+  };
+  const box = el("div", { class: "caps" }, el("h4", {}, "MCP servers"));
+  if (project.root_path) {
+    box.append(el("button", { class: "small", onclick: act(`/api/projects/${project.id}/capabilities/scan`) }, "Scan .mcp.json"));
+  }
+  if (!caps.length) box.append(el("div", { class: "muted" }, "none recorded"));
+  for (const c of caps) {
+    const s = c.summary || {};
+    const what = s.command ? [s.command, ...(s.args || [])].join(" ") : (s.url || c.transport);
+    const state = !c.present ? `${c.status} (missing)` : c.enabled ? "approved (enabled)" : c.status;
+    const details = [`${c.transport}${s.executable ? ", runs a local program" : ""}`];
+    if (s.package) details.push(`package ${s.package}${s.package_pinned ? "" : " (not pinned)"}`);
+    if (s.env_names?.length) details.push(`env: ${s.env_names.join(", ")}`);
+    if (s.header_names?.length) details.push(`headers: ${s.header_names.join(", ")}`);
+    if (c.status_reason) details.push(c.status_reason);
+    const buttons = [];
+    if (c.present && !c.enabled) buttons.push(el("button", { class: "small primary", onclick: act(`/api/capabilities/${c.id}/approve`, {}) }, "Approve"));
+    if (c.enabled) buttons.push(el("button", { class: "small", onclick: act(`/api/capabilities/${c.id}/disable`, {}) }, "Disable"));
+    if (c.status !== "rejected") buttons.push(el("button", { class: "small danger", onclick: act(`/api/capabilities/${c.id}/reject`, { reason: "rejected in the web UI" }) }, "Reject"));
+    box.append(el("div", { class: "cap" },
+      el("div", {}, el("strong", {}, c.name), ` - ${state}`),
+      el("code", {}, what),
+      el("div", { class: "muted" }, details.join("; ")),
+      el("div", { class: "actions" }, ...buttons)));
+  }
+  return box;
 }
 
 async function renderRuntimes() {

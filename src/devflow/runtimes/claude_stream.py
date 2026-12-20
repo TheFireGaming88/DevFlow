@@ -60,6 +60,7 @@ class StreamState:
     result: dict[str, Any] | None = None
     api_error: dict[str, Any] | None = None
     rate_limit: dict[str, Any] | None = None
+    mcp_servers: list[dict[str, Any]] = field(default_factory=list)
     unknown_types: dict[str, int] = field(default_factory=dict)
     invalid_lines: int = 0
 
@@ -126,6 +127,12 @@ def _translate(msg: dict[str, Any], state: StreamState) -> list[RuntimeEvent]:
         state.permission_mode = msg.get("permissionMode")
         state.claude_code_version = msg.get("claude_code_version")
         state.api_key_source = msg.get("apiKeySource")
+        servers = msg.get("mcp_servers")
+        state.mcp_servers = [
+            {k: s.get(k) for k in ("name", "status", "source")}
+            for s in (servers if isinstance(servers, list) else [])
+            if isinstance(s, dict)
+        ]
         return [
             RuntimeEvent(
                 kind=EventKind.STARTED,
@@ -135,6 +142,7 @@ def _translate(msg: dict[str, Any], state: StreamState) -> list[RuntimeEvent]:
                     "permission_mode": state.permission_mode,
                     "claude_code_version": state.claude_code_version,
                     "api_key_source": state.api_key_source,
+                    "mcp_servers": state.mcp_servers,
                 },
             )
         ]

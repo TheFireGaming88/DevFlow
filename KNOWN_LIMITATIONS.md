@@ -27,6 +27,15 @@
 - **Approvals are deny-and-resume, not inline.** A blocked action ends the turn; the
   task continues only after the user decides and resumes. Approving a non-Bash tool
   allows all calls of that tool for the resumed session.
+- **MCP servers run only when approved in DevFlow.** With the default
+  `mcp = "approved"`, runs use `--strict-mcp-config`, which also skips MCP servers you
+  added to Claude Code itself (user or local scope in `~/.claude.json`). DevFlow does
+  not read that file, so such servers cannot be approved in DevFlow yet: declare them
+  in the project's `.mcp.json`, or set `mcp = "claude_config"`, which brings back
+  Claude Code's behaviour of starting project servers in print mode without asking.
+  Only `.mcp.json` servers are registered; skills, plugins and hooks that Claude Code
+  loads from the project are not controlled by DevFlow. Tool calls of an approved
+  server still go through Claude Code's permissions (deny-and-resume).
 - **`acceptEdits` lets Claude edit files inside the project folder without asking.**
   That is Claude Code's own permission mode; anything else that would prompt is
   blocked and becomes an approval request.

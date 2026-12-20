@@ -45,6 +45,10 @@ class ClaudeCliSettings(_Strict):
     allowed_tools: list[str] = Field(default_factory=list)
     disallowed_tools: list[str] = Field(default_factory=list)
     timeout_seconds: int = Field(default=1800, ge=10, le=24 * 3600)
+    # "approved": only MCP servers approved in DevFlow run (`--strict-mcp-config`);
+    # in `claude -p` Claude Code would otherwise start a project's .mcp.json servers
+    # without asking. "claude_config": leave MCP to Claude Code's own configuration.
+    mcp: Literal["approved", "claude_config"] = "approved"
     # "subscription": strip API-key variables from the child environment so the CLI
     # uses the user's own Claude login. "api_key": the user explicitly opts into API
     # billing; DevFlow passes the environment through unchanged.
@@ -241,6 +245,10 @@ timeout_seconds = 1800
 # "subscription" removes ANTHROPIC_API_KEY / ANTHROPIC_AUTH_TOKEN from the CLI's
 # environment so runs use your Claude plan, never API billing by accident.
 billing_mode = "subscription"
+# "approved" runs only the MCP servers you approved with `devflow capability approve`
+# (Claude Code's --strict-mcp-config). In `claude -p` Claude Code would otherwise
+# start every server in a project's .mcp.json without asking.
+mcp = "approved"
 
 # Cloud scheduled task (API trigger) profiles. Create the task and its API trigger
 # at https://claude.ai/code/routines, then reference the token here.

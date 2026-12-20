@@ -9,6 +9,7 @@ from collections.abc import Sequence
 from devflow import __version__
 from devflow.cli.commands import (
     approvals,
+    capabilities,
     chat,
     core,
     projects,
@@ -20,7 +21,17 @@ from devflow.cli.commands import (
 from devflow.core.redaction import redact_text
 from devflow.errors import DevFlowError
 
-COMMAND_MODULES = [core, projects, chat, tasks, runtimes, approvals, workflows, serve]
+COMMAND_MODULES = [
+    core,
+    projects,
+    chat,
+    tasks,
+    runtimes,
+    approvals,
+    capabilities,
+    workflows,
+    serve,
+]
 
 
 def build_parser() -> argparse.ArgumentParser:

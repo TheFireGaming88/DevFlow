@@ -147,6 +147,10 @@ class ReasonIn(BaseModel):
     reason: str = Field(min_length=1, max_length=2_000)
 
 
+class NoteIn(BaseModel):
+    note: str | None = Field(default=None, max_length=2_000)
+
+
 def allowed_hosts_for(host: str, port: int) -> set[str]:
     names = {host, "127.0.0.1", "localhost", "[::1]"}
     return {f"{n}:{port}" for n in names} | names
@@ -249,6 +253,35 @@ def create_app(
                 ).model_dump(mode="json")
 
         return await call(create)
+
+    # --- capabilities (MCP servers) ------------------------------------------------------
+
+    @app.post("/api/projects/{project}/capabilities/scan")
+    async def scan_capabilities(project: str) -> dict[str, Any]:
+        report = await call(ctx.capabilities.scan, project)
+        return dict(report.__dict__)
+
+    @app.get("/api/capabilities")
+    async def list_capabilities(project: str | None = None) -> list[dict[str, Any]]:
+        caps = await call(ctx.capabilities.list_capabilities, project=project)
+        return [{**c.model_dump(mode="json"), "enabled": c.enabled} for c in caps]
+
+    @app.post("/api/capabilities/{capability_id}/approve")
+    async def approve_capability(capability_id: str, body: NoteIn | None = None) -> dict[str, Any]:
+        cap = await call(ctx.capabilities.approve, capability_id, note=body.note if body else None)
+        return {**cap.model_dump(mode="json"), "enabled": cap.enabled}
+
+    @app.post("/api/capabilities/{capability_id}/disable")
+    async def disable_capability(capability_id: str, body: NoteIn | None = None) -> dict[str, Any]:
+        cap = await call(
+            ctx.capabilities.disable, capability_id, reason=body.note if body else None
+        )
+        return {**cap.model_dump(mode="json"), "enabled": cap.enabled}
+
+    @app.post("/api/capabilities/{capability_id}/reject")
+    async def reject_capability(capability_id: str, body: ReasonIn) -> dict[str, Any]:
+        cap = await call(ctx.capabilities.reject, capability_id, reason=body.reason)
+        return {**cap.model_dump(mode="json"), "enabled": cap.enabled}
 
     # --- conversations ----------------------------------------------------------------
 

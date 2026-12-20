@@ -71,6 +71,11 @@ devflow chat run-queued <conversation-id>      # run waiting follow-ups now
 devflow chat send <conversation-id> "Make a low-poly dog" --plan
 devflow run "Make a low-poly dog" --project mygame --plan   # then: devflow task answer <id> "..."
 
+# MCP servers from the project's .mcp.json run only after you approve them:
+devflow capability scan mygame
+devflow capability show <id>          # what it would run; env/header names only
+devflow capability approve <id>       # pinned to this definition
+
 # Local web chat on http://127.0.0.1:8765/
 devflow serve --open
 ```

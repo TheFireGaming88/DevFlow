@@ -1,0 +1,151 @@
+"""``devflow capability ...``: review and approve a project's MCP servers."""
+
+from __future__ import annotations
+
+import argparse
+from typing import Any
+
+from devflow.app_context import open_app
+from devflow.cli.output import emit_json, kv, table
+from devflow.domain.enums import CapabilityStatus
+from devflow.domain.models import Capability
+
+
+def register(sub: Any) -> None:
+    p = sub.add_parser("capability", help="review and approve a project's MCP servers")
+    csub = p.add_subparsers(dest="capability_command", metavar="<action>", required=True)
+
+    sc = csub.add_parser("scan", help="read the project's .mcp.json (enables nothing)")
+    sc.add_argument("project", help="project id or name")
+    sc.add_argument("--json", action="store_true")
+    sc.set_defaults(handler=cmd_scan)
+
+    ls = csub.add_parser("list", help="list known capabilities")
+    ls.add_argument("--project")
+    ls.add_argument("--status", choices=[s.value for s in CapabilityStatus])
+    ls.add_argument("--json", action="store_true")
+    ls.set_defaults(handler=cmd_list)
+
+    sh = csub.add_parser("show", help="what a capability would run, before you approve it")
+    sh.add_argument("capability_id")
+    sh.add_argument("--json", action="store_true")
+    sh.set_defaults(handler=cmd_show)
+
+    ap = csub.add_parser("approve", help="enable it for the project's runs as defined now")
+    ap.add_argument("capability_id")
+    ap.add_argument("--note")
+    ap.set_defaults(handler=cmd_approve)
+
+    di = csub.add_parser("disable", help="stop passing it to runs")
+    di.add_argument("capability_id")
+    di.add_argument("--reason")
+    di.set_defaults(handler=cmd_disable)
+
+    rj = csub.add_parser("reject", help="mark it as not to be used")
+    rj.add_argument("capability_id")
+    rj.add_argument("--reason", required=True)
+    rj.set_defaults(handler=cmd_reject)
+
+
+def _state(cap: Capability) -> str:
+    if not cap.present:
+        return f"{cap.status.value} (missing)"
+    if cap.enabled:
+        return "approved (enabled)"
+    return cap.status.value
+
+
+def cmd_scan(args: argparse.Namespace) -> int:
+    ctx = open_app(args.home)
+    report = ctx.capabilities.scan(args.project)
+    if args.json:
+        emit_json(report.__dict__)
+        return 0
+    print(f"scanned {report.source}")
+    for label, names in (
+        ("new", report.added),
+        ("changed (needs approval again)", report.changed),
+        ("unchanged", report.unchanged),
+        ("no longer listed", report.missing),
+    ):
+        if names:
+            print(f"  {label}: {', '.join(names)}")
+    for warning in report.warnings:
+        print(f"  warning: {warning}")
+    if not (report.added or report.changed or report.unchanged):
+        print("  no MCP servers found")
+    print("nothing is enabled until you run `devflow capability approve <id>`")
+    return 0
+
+
+def cmd_list(args: argparse.Namespace) -> int:
+    ctx = open_app(args.home)
+    caps = ctx.capabilities.list_capabilities(
+        project=args.project, status=CapabilityStatus(args.status) if args.status else None
+    )
+    if args.json:
+        emit_json(caps)
+    else:
+        table(
+            ["ID", "PROJECT", "NAME", "TRANSPORT", "STATE"],
+            [(c.id, c.project_id, c.name, c.transport, _state(c)) for c in caps],
+        )
+    return 0
+
+
+def cmd_show(args: argparse.Namespace) -> int:
+    ctx = open_app(args.home)
+    cap = ctx.capabilities.get(args.capability_id)
+    if args.json:
+        emit_json(cap)
+        return 0
+    s = cap.summary
+    rows: list[tuple[str, Any]] = [
+        ("id", cap.id),
+        ("name", cap.name),
+        ("kind", cap.kind.value),
+        ("state", _state(cap)),
+        ("reason", cap.status_reason or "-"),
+        ("source", cap.source),
+        ("transport", cap.transport),
+        ("runs a local program", "yes" if s.get("executable") else "no"),
+    ]
+    if "command" in s:
+        rows.append(("command", " ".join([s["command"], *s.get("args", [])])))
+        rows.append(("resolves to", s.get("resolved_command") or "(not found on PATH)"))
+    if "package" in s:
+        pinned = "pinned" if s.get("package_pinned") else "NOT pinned to a version"
+        rows.append(("package", f"{s['package']} ({pinned})"))
+    if "url" in s:
+        rows.append(("url", s["url"]))
+    for key, label in (("env_names", "env vars"), ("header_names", "headers")):
+        if s.get(key):
+            rows.append((label, ", ".join(s[key]) + " (values not shown)"))
+    if s.get("other_keys"):
+        rows.append(("other settings", ", ".join(s["other_keys"])))
+    rows.append(("fingerprint", cap.fingerprint))
+    kv(rows)
+    return 0
+
+
+def cmd_approve(args: argparse.Namespace) -> int:
+    ctx = open_app(args.home)
+    cap = ctx.capabilities.approve(args.capability_id, note=args.note)
+    print(f"{cap.name} approved for project {cap.project_id} (fingerprint {cap.fingerprint[:12]})")
+    if cap.summary.get("executable"):
+        print("it runs a local program on this machine when a task in this project starts")
+    return 0
+
+
+def cmd_disable(args: argparse.Namespace) -> int:
+    ctx = open_app(args.home)
+    cap = ctx.capabilities.disable(args.capability_id, reason=args.reason)
+    print(f"{cap.name} {cap.status.value}")
+    return 0
+
+
+def cmd_reject(args: argparse.Namespace) -> int:
+    ctx = open_app(args.home)
+    cap = ctx.capabilities.reject(args.capability_id, reason=args.reason)
+    print(f"{cap.name} {cap.status.value}")
+    return 0

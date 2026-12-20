@@ -62,6 +62,9 @@ class Capabilities(_Model):
     cancel: bool
     result_retrieval: Literal["inline", "external"]
     billing: str
+    # "devflow": DevFlow decides which MCP servers run (approved ones only);
+    # "runtime": the runtime's own configuration decides (DevFlow passes nothing).
+    mcp: Literal["devflow", "runtime"] = "runtime"
     notes: list[str] = Field(default_factory=list)
 
 
@@ -88,6 +91,9 @@ class RunRequest(_Model):
     timeout_seconds: int | None = Field(default=None, ge=1)
     # Restrict the runtime's built-in tools to these (None: the runtime's default set).
     tools: list[str] | None = None
+    # MCP servers the user approved in DevFlow, by name, as Claude Code's
+    # ``mcpServers`` entries. Under the default policy nothing else is loaded.
+    mcp_servers: dict[str, dict[str, Any]] = Field(default_factory=dict)
 
 
 class ValidatedRun(_Model):

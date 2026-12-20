@@ -13,6 +13,11 @@ paths) were replaced or removed. Nothing else was edited.
 | `resume_approved.jsonl` | `--resume <id of the run above> --allowedTools 'Bash(python3 -c *)'` | the same session id; the previously denied command now runs |
 | `invalid_model.jsonl` (+ `.stderr`) | `--model not-a-real-model-xyz` | API error message, result with `is_error: true` while `subtype` is still `success`, exit code 1 |
 | `outcome_schema_success.jsonl` | the exact command DevFlow builds (DevFlow outcome schema, worker note, prompt on stdin) | structured outcome with `response` and `summary` |
+| `mcp_project_loaded.jsonl` | `--tools ""` in a folder whose `.mcp.json` defines server `probe` (`/bin/true`) | init lists `probe` with `source: "project"`: print mode starts project servers without approval |
+| `mcp_strict_dynamic.jsonl` | the same folder with `--strict-mcp-config --mcp-config <file defining "approved">` | init lists only `approved`, `source: "dynamic"` |
+
+The two MCP files keep only the init, assistant text and result events (hook and
+stream events of the recording container were dropped).
 
 Tests replay these through `tests/fakes/fake_claude.py`, a test double that is never
 used as a runtime.

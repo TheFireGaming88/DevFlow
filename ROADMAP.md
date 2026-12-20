@@ -18,27 +18,30 @@ Dependency-ordered. Each milestone ends with passing tests and updated status do
   to the waiting task.
 - **M5b Rule-based routing**: `[[routing.rules]]` choose model and effort from the
   brief; explicit user choices win; decisions recorded with reasons.
+- **M5c MCP approval and capability registry**: project `.mcp.json` servers are
+  registered, reviewed and approved per project; CLI runs use
+  `--strict-mcp-config` with only approved, unchanged definitions.
 
 ## Next
 
-1. **M5c Capability registry and MCP client**
-   - Discover MCP servers configured for a project; capability records with
-     provenance and trust; approval before enabling (spec 5.7, 9.1).
-   - Pass approved MCP configuration to the CLI runtime.
-2. **M6 Workflow execution**
+1. **M6 Workflow execution**
    - Run registered workflow definitions step by step with checkpoints, conditions,
      retries and human-approval steps (WFE-001..006).
-3. **M7 Planning and research**
+2. **M7 Planning and research**
    - Run brief subtasks as dependent steps; research step before asking (INT-004,
      RES); plan review in the chat before execution.
-4. **M8 Roblox workflows**
+3. **M8 Roblox workflows**
    - Roblox project detection, Luau validation (selene/stylua where installed),
      Rojo-based sync, Roblox Studio MCP integration when available on the host.
-5. **M9 Mobile companion**
+4. **M9 Mobile companion**
    - Threat model, device pairing, authenticated remote API, notifications,
      approvals from the phone that obey desktop policy (MOB-001..007).
 
 ## Later
+
+Capabilities beyond MCP servers (skills, CLI tools such as selene and Rojo, per-task
+activation, inferring needed capabilities from the brief, SKL-002/003/006..009);
+DevFlow as an MCP server for other clients.
 
 Retention settings for failed-task artifacts (CONV-008), research engine with source
 provenance, quality engine and multimodal evaluation,

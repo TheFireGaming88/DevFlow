@@ -50,12 +50,16 @@ What DevFlow does on each run:
    `CLAUDE_CODE_USE_VERTEX`; when an effort is requested it removes
    `CLAUDE_CODE_EFFORT_LEVEL`, which would otherwise override `--effort`.
    It never passes `--bare` (bare mode authenticates only with an API key).
-4. Runs `claude --print --output-format stream-json --verbose --model ... --effort ...
+4. Runs `claude --print --output-format stream-json --verbose --strict-mcp-config
+   [--mcp-config <private file>] --model ... --effort ...
    --permission-mode acceptEdits --permission-prompts none [--resume ID]
    --json-schema <DevFlow outcome schema> --append-system-prompt <worker note>
    [--allowedTools ...]` in the project folder, with the prompt on stdin.
 5. Streams events into the DevFlow event log. If the `init` event reports an
    `apiKeySource` other than `none` in subscription mode, DevFlow interrupts the run.
+   It also records the MCP servers `init` lists and interrupts the run if one comes
+   from Claude Code's own configuration (source `project`, `local` or `user`) under
+   the default MCP policy (see below).
 6. After the run, compares the requested model with the model the CLI reports
    (`init.model`, `modelUsage`). The effective effort level is not reported by the
    CLI, so it is always listed as unverified.
@@ -78,6 +82,35 @@ Observed facts used by the parser (fixtures in `tests/fixtures/claude_cli/`):
   to stdin.
 - `rate_limit_event` carries plan utilization windows (`five_hour`, `seven_day`);
   DevFlow stores them with the run and shows a status line only when a limit is hit.
+
+### MCP servers
+
+The MCP docs say that in `claude -p` runs Claude Code "loads project-scoped servers
+without asking". Verified with 2.1.353 (`mcp_project_loaded.jsonl`): in a folder
+whose `.mcp.json` defines a server, a plain print-mode run started it (`source:
+"project"`) with no approval step. A repository's `.mcp.json` can therefore run
+programs on the DevFlow host as soon as a task runs in it.
+
+DevFlow's default (`[claude_cli] mcp = "approved"`) closes that gap:
+
+- every run gets `--strict-mcp-config`, which per the CLI's help uses "only built-in
+  MCP servers and those from --mcp-config, ignoring all other MCP configurations"
+  (so user- and local-scope servers from `~/.claude.json` are not loaded either);
+- servers approved with `devflow capability approve` (or in the web UI's Projects
+  view) are written to a private temporary file (mode 0600, removed after the run)
+  and passed with `--mcp-config`. Verified live (`mcp_strict_dynamic.jsonl`, and a
+  DevFlow run with one approved and one unapproved server): only the passed server
+  loaded, reported as `source: "dynamic"`;
+- an approval is pinned to a SHA-256 fingerprint of the server's full definition.
+  DevFlow re-reads `.mcp.json` before each run and leaves out any approved server
+  whose definition changed; it then needs approval again;
+- DevFlow stores only a summary for review (transport, command and arguments or URL,
+  the names of environment variables and headers), never their values.
+
+`mcp = "claude_config"` turns this off and leaves MCP entirely to Claude Code's own
+configuration, including the unapproved loading described above. Cloud routines use
+the MCP connectors configured for their environment on claude.ai; DevFlow passes
+nothing to them.
 
 Cleanup: DevFlow records that the CLI process exited and that Claude Code's own
 transcript is retained in the CLI's local data (retention policy `retain`). It does

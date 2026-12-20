@@ -14,6 +14,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from devflow.domain.enums import (
     ActionCategory,
     ApprovalState,
+    CapabilityKind,
+    CapabilityStatus,
     CleanupState,
     KnowledgeStatus,
     LearningState,
@@ -38,6 +40,40 @@ class Project(Record):
     instructions: str = ""
     created_at: str
     updated_at: str
+
+
+class Capability(Record):
+    """A capability found for a project (spec 5.7).
+
+    ``summary`` is what the user reviews before approving: transport, command and
+    arguments or URL, and the names (never the values) of environment variables and
+    headers. ``fingerprint`` covers the full definition; approval holds only while
+    the definition still matches ``approved_fingerprint``.
+    """
+
+    id: str
+    project_id: str
+    kind: CapabilityKind
+    name: str
+    source: str
+    transport: str
+    summary: dict[str, Any] = Field(default_factory=dict)
+    fingerprint: str
+    status: CapabilityStatus
+    status_reason: str | None = None
+    approved_fingerprint: str | None = None
+    present: bool = True
+    decided_at: str | None = None
+    created_at: str
+    updated_at: str
+
+    @property
+    def enabled(self) -> bool:
+        return (
+            self.status == CapabilityStatus.APPROVED
+            and self.present
+            and self.approved_fingerprint == self.fingerprint
+        )
 
 
 class SubtaskBrief(Record):

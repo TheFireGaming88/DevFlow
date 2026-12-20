@@ -278,3 +278,28 @@ def test_plan_first_question_then_answer(client_factory, tmp_path: Path) -> None
     data = client.get(f"/api/conversations/{conv['id']}").json()
     assert data["active_task"] is None and data["active_task_awaiting_input"] is False
     assert data["messages"][-1]["content"] == GOOD["response"]
+
+
+def test_capability_review_over_the_api(client_factory, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+    from tests.integration.test_capabilities import SECRET, SERVERS, _write
+
+    client, _, _ = client_factory("structured_success.jsonl")
+    root = tmp_path / "proj"
+    root.mkdir()
+    _write(root, SERVERS)
+    project = client.post("/api/projects", json={"name": "p", "path": str(root)}, headers=H).json()
+    r = client.post(f"/api/projects/{project['id']}/capabilities/scan", headers=H)
+    assert r.status_code == 200 and sorted(r.json()["added"]) == ["files", "search"]
+    caps = client.get("/api/capabilities", params={"project": "p"}).json()
+    assert SECRET not in json.dumps(caps)
+    files = next(c for c in caps if c["name"] == "files")
+    assert files["enabled"] is False and files["summary"]["env_names"] == ["FILES_TOKEN"]
+    assert client.post(f"/api/capabilities/{files['id']}/approve", json={}).status_code == 403
+    r = client.post(f"/api/capabilities/{files['id']}/approve", json={}, headers=H)
+    assert r.status_code == 200 and r.json()["enabled"] is True
+    r = client.post(f"/api/capabilities/{files['id']}/disable", json={}, headers=H)
+    assert r.json()["status"] == "disabled" and r.json()["enabled"] is False
+    r = client.post(f"/api/capabilities/{files['id']}/reject", json={"reason": "no"}, headers=H)
+    assert r.json()["status"] == "rejected"
+    r = client.post("/api/projects/nope/capabilities/scan", headers=H)
+    assert r.status_code == 404

@@ -38,6 +38,10 @@ main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 #composer .row { display: flex; gap: 8px; }
 #composer .check { display: inline-flex; gap: 4px; align-items: center; font-size: 0.9em; }
 .msg.question { border-left: 3px solid var(--accent); }
+.caps { margin-top: 10px; display: grid; gap: 8px; }
+.caps .cap { border: 1px solid var(--line); border-radius: 6px; padding: 8px; display: grid; gap: 4px; }
+.caps code { word-break: break-all; }
+.caps > button { justify-self: start; }
 textarea { flex: 1; resize: vertical; font: inherit; padding: 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
 select, input[type=text], input[type=number] { font: inherit; padding: 6px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
 button { font: inherit; cursor: pointer; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }

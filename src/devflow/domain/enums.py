@@ -102,3 +102,16 @@ class MessageRole(StrEnum):
     USER = "user"
     ASSISTANT = "assistant"
     SYSTEM = "system"
+
+
+class CapabilityKind(StrEnum):
+    """What a capability is (spec SKL-010). Only MCP servers are discovered so far."""
+
+    MCP_SERVER = "mcp_server"  # executable or remote tool server
+
+
+class CapabilityStatus(StrEnum):
+    DISCOVERED = "discovered"  # found, not approved: never enabled
+    APPROVED = "approved"  # enabled for runs while its definition is unchanged
+    DISABLED = "disabled"  # approved before, switched off by the user
+    REJECTED = "rejected"

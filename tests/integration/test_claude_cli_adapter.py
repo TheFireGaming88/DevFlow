@@ -91,7 +91,15 @@ def test_successful_structured_run(fake_claude: FakeClaude, tmp_path: Path) -> N
     call = fake_claude.calls()[0]
     argv = call["argv"]
     assert isinstance(argv, list)
-    assert argv[:5] == ["--print", "--output-format", "stream-json", "--verbose", "--model"]
+    assert argv[:6] == [
+        "--print",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--strict-mcp-config",
+        "--model",
+    ]
+    assert "--mcp-config" not in argv  # nothing approved: no MCP servers at all
     assert argv[argv.index("--model") + 1] == "haiku"
     assert argv[argv.index("--effort") + 1] == "low"
     assert argv[argv.index("--permission-mode") + 1] == "acceptEdits"

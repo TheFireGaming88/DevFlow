@@ -165,6 +165,10 @@ class ClaudeRoutineAdapter:
             raise UnsupportedOptionError(
                 f"{self.name}: tools are fixed by the routine's environment on claude.ai"
             )
+        if request.mcp_servers:
+            raise UnsupportedOptionError(
+                f"{self.name}: MCP servers come from the routine's environment on claude.ai"
+            )
         if request.output_schema is not None:
             raise UnsupportedOptionError(
                 f"{self.name}: structured output cannot be requested through the trigger"

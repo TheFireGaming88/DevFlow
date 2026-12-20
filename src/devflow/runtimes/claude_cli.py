@@ -6,6 +6,11 @@ Claude credentials; the user signs in to the CLI with Anthropic's own flow, and 
 CLI uses that login. In ``subscription`` billing mode DevFlow removes API-key
 variables from the child environment and stops any run whose CLI reports that it is
 using an API key, so a run is never silently billed to the API.
+
+MCP: in print mode Claude Code starts a project's ``.mcp.json`` servers without
+asking (verified with 2.1.353). Under the default ``mcp = "approved"`` policy DevFlow
+passes ``--strict-mcp-config`` and only the servers approved in DevFlow, and stops a
+run whose init still lists a server from project, local or user configuration.
 """
 
 from __future__ import annotations
@@ -17,6 +22,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from collections import deque
@@ -63,6 +69,11 @@ REQUIRED_FLAGS = (
     "--json-schema",
     "--append-system-prompt",
 )
+# Needed for the default MCP policy (mcp = "approved").
+MCP_FLAGS = ("--strict-mcp-config", "--mcp-config")
+# Claude Code's MCP configuration scopes (https://code.claude.com/docs/en/mcp).
+# Servers passed with --mcp-config report source "dynamic".
+MCP_CONFIG_SOURCES = ("project", "local", "user")
 
 # Variables that make the CLI bill an API account or another provider instead of the
 # user's Claude login.
@@ -118,6 +129,7 @@ class ClaudeCliAdapter:
             cancel=True,
             result_retrieval="inline",
             billing=billing,
+            mcp="devflow" if self.settings.mcp == "approved" else "runtime",
             notes=[
                 "Runs on the machine where DevFlow runs; the CLI must be installed and "
                 "signed in there.",
@@ -188,7 +200,8 @@ class ClaudeCliAdapter:
             return self._status
         match = _VERSION_RE.search(version_proc.stdout or "")
         version = match.group(1) if match else None
-        missing = [f for f in REQUIRED_FLAGS if f not in (help_proc.stdout or "")]
+        required = REQUIRED_FLAGS + (MCP_FLAGS if self.settings.mcp == "approved" else ())
+        missing = [f for f in required if f not in (help_proc.stdout or "")]
         auth = _parse_auth(auth_proc.stdout)
         available = True
         detail = "ready"
@@ -270,6 +283,11 @@ class ClaudeCliAdapter:
             raise UnsupportedOptionError(f"working directory {request.cwd} does not exist")
         if request.output_schema is not None and request.output_schema.get("type") != "object":
             raise UnsupportedOptionError("output schema must be a JSON Schema of type 'object'")
+        if request.mcp_servers and self.settings.mcp == "claude_config":
+            warnings.append(
+                'mcp = "claude_config": the servers approved in DevFlow are not passed; '
+                "Claude Code uses its own MCP configuration"
+            )
         return ValidatedRun(
             request=request,
             model=model,
@@ -290,9 +308,15 @@ class ClaudeCliAdapter:
             env.pop(EFFORT_ENV_VAR, None)
         return env
 
-    def build_command(self, run: ValidatedRun, exe: str) -> list[str]:
+    def build_command(
+        self, run: ValidatedRun, exe: str, mcp_config_path: Path | None = None
+    ) -> list[str]:
         req = run.request
         cmd = [exe, "--print", "--output-format", "stream-json", "--verbose"]
+        if self.settings.mcp == "approved":
+            cmd.append("--strict-mcp-config")
+            if mcp_config_path is not None:
+                cmd += ["--mcp-config", str(mcp_config_path)]
         if run.model:
             cmd += ["--model", run.model]
         if run.effort:
@@ -324,10 +348,31 @@ class ClaudeCliAdapter:
         cancel = cancel or CancelToken()
         req = run.request
         timeout = req.timeout_seconds or self.settings.timeout_seconds
-        cmd = self.build_command(run, exe)
-        env = self.child_env(effort_requested=run.effort is not None)
         for warning in run.warnings:
             on_event(RuntimeEvent(kind=EventKind.WARNING, data={"message": warning}))
+        if self.settings.mcp != "approved" or not req.mcp_servers:
+            return self._execute(run, exe, None, on_event, cancel, timeout)
+        # A private file, not a command-line argument: definitions may hold values
+        # that must not show up in the process list.
+        with tempfile.TemporaryDirectory(prefix="devflow-mcp-") as tmp:
+            path = Path(tmp) / "mcp.json"
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                json.dump({"mcpServers": req.mcp_servers}, fh)
+            return self._execute(run, exe, path, on_event, cancel, timeout)
+
+    def _execute(
+        self,
+        run: ValidatedRun,
+        exe: str,
+        mcp_config_path: Path | None,
+        on_event: EventSink,
+        cancel: CancelToken,
+        timeout: int,
+    ) -> RunResult:
+        req = run.request
+        cmd = self.build_command(run, exe, mcp_config_path)
+        env = self.child_env(effort_requested=run.effort is not None)
 
         popen_kwargs: dict[str, Any] = {}
         if sys.platform == "win32":
@@ -358,7 +403,12 @@ class ClaudeCliAdapter:
 
         state = StreamState()
         stderr_tail: deque[str] = deque(maxlen=STDERR_TAIL_LINES)
-        outcome = {"timed_out": False, "billing_stop": False, "interrupted": False}
+        outcome = {
+            "timed_out": False,
+            "billing_stop": False,
+            "mcp_stop": False,
+            "interrupted": False,
+        }
         done = threading.Event()
 
         def interrupt(reason: str) -> None:
@@ -409,6 +459,11 @@ class ClaudeCliAdapter:
                     ):
                         outcome["billing_stop"] = True
                         cancel.cancel("CLI reported API-key authentication")
+                    if event.kind == EventKind.STARTED and self.settings.mcp == "approved":
+                        stray = _unapproved_servers(state.mcp_servers, req.mcp_servers)
+                        if stray:
+                            outcome["mcp_stop"] = True
+                            cancel.cancel(f"unapproved MCP servers loaded: {', '.join(stray)}")
                     on_event(event)
             proc.wait()
         except KeyboardInterrupt:
@@ -489,6 +544,17 @@ class ClaudeCliAdapter:
                 error_type="billing_guard",
                 **base,
             )
+        if outcome["mcp_stop"]:
+            return RunResult(
+                status="failed",
+                error=(
+                    f"stopped: {cancel.reason}. DevFlow passed --strict-mcp-config, so this "
+                    "Claude Code version did not honour it; approve the servers with "
+                    '`devflow capability approve` or set mcp = "claude_config" knowingly.'
+                ),
+                error_type="mcp_guard",
+                **base,
+            )
         if outcome["timed_out"]:
             return RunResult(
                 status="timed_out", error="run exceeded its timeout", error_type="timeout", **base
@@ -553,3 +619,12 @@ def _send_interrupt(proc: subprocess.Popen[str]) -> None:
             os.killpg(proc.pid, signal.SIGINT)
     except (ProcessLookupError, OSError):
         pass
+
+
+def _unapproved_servers(loaded: list[dict[str, Any]], approved: Mapping[str, Any]) -> list[str]:
+    """Servers the CLI loaded from its own configuration that DevFlow did not pass."""
+    return [
+        str(s.get("name"))
+        for s in loaded
+        if s.get("source") in MCP_CONFIG_SOURCES and s.get("name") not in approved
+    ]

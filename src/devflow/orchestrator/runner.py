@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from devflow.capabilities.service import CapabilityService
 from devflow.config.settings import RoutingRule
 from devflow.core.clock import utcnow_iso
 from devflow.core.logging_setup import get_logger
@@ -152,6 +153,7 @@ class ExecutionRunner:
         registry: RuntimeRegistry,
         learner: Learner | None = None,
         routing_rules: list[RoutingRule] | None = None,
+        capabilities: CapabilityService | None = None,
     ) -> None:
         self.db = db
         self.tasks = tasks
@@ -159,6 +161,7 @@ class ExecutionRunner:
         self.registry = registry
         self.learner = learner
         self.routing_rules = routing_rules or []
+        self.capabilities = capabilities
 
     # --- option checks ---------------------------------------------------------
 
@@ -239,6 +242,7 @@ class ExecutionRunner:
             output_schema=OUTCOME_SCHEMA if adapter.capabilities().structured_output else None,
             append_system_prompt=WORKER_NOTE.format(task_id=task.id),
             timeout_seconds=timeout_seconds,
+            mcp_servers=self._mcp_servers(task, adapter),
         )
         validated = adapter.validate(request)
         status = adapter.describe()
@@ -325,6 +329,7 @@ class ExecutionRunner:
             extra_allowed_tools=approved_rules,
             append_system_prompt=WORKER_NOTE.format(task_id=task.id),
             timeout_seconds=timeout_seconds,
+            mcp_servers=self._mcp_servers(task, adapter),
         )
         validated = adapter.validate(request)
         self.tasks.add_event(
@@ -400,6 +405,7 @@ class ExecutionRunner:
             extra_allowed_tools=approved_rules,
             append_system_prompt=WORKER_NOTE.format(task_id=task.id),
             timeout_seconds=timeout_seconds,
+            mcp_servers=self._mcp_servers(task, adapter),
         )
         validated = adapter.validate(request)
         status = adapter.describe()
@@ -912,6 +918,26 @@ class ExecutionRunner:
                     return
             except Exception:  # pragma: no cover - logged, never fatal to the run
                 log.exception("lease renewal failed for task %s", task_id)
+
+    def _mcp_servers(self, task: Task, adapter: RuntimeAdapter) -> dict[str, dict[str, Any]]:
+        """Approved MCP servers for the task's project, if the runtime takes them."""
+        if self.capabilities is None or task.project_id is None:
+            return {}
+        enabled = self.capabilities.enabled_servers(task.project_id)
+        if not enabled.servers and not enabled.notes:
+            return {}
+        passed = adapter.capabilities().mcp == "devflow"
+        notes = list(enabled.notes)
+        if not passed and enabled.servers:
+            notes.append(
+                f"{adapter.name} uses its own MCP configuration; approved servers not passed"
+            )
+        self.tasks.add_event(
+            task.id,
+            "mcp.config",
+            {"servers": sorted(enabled.servers) if passed else [], "notes": notes},
+        )
+        return enabled.servers if passed else {}
 
     def _project_root(self, task: Task) -> Path | None:
         if not task.project_id:

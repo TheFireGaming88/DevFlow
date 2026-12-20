@@ -192,3 +192,20 @@ decision is stored as a `task.routed` event and in the reply's metadata. Cost,
 latency and measured quality are not inputs yet; they need usage data DevFlow does
 not collect, and the spec rules out building a telemetry product to get it.
 
+## ADR-020: DevFlow decides which MCP servers run
+
+Claude Code starts a project's `.mcp.json` servers without asking in print mode
+(documented, and verified with 2.1.353), so any repository DevFlow works in could
+run programs on the host. By default the CLI adapter therefore passes
+`--strict-mcp-config` on every run and adds only servers the user approved in
+DevFlow, through a private temporary `--mcp-config` file rather than the command
+line. Approval is per project and pinned to a SHA-256 fingerprint of the full
+definition; `.mcp.json` is read again before each run, so an edit after approval
+takes the server out until it is approved again. The registry keeps a reviewable
+summary (transport, command, arguments, URL, env and header names) and never the
+configured values; Claude Code expands `${VAR}` references itself. As defence in
+depth the adapter stops a run whose `init` still lists a server from Claude Code's
+own configuration. The cost is that servers added to Claude Code at user or local
+scope stop loading in DevFlow runs; `mcp = "claude_config"` restores Claude Code's
+behaviour for users who accept it.
+
