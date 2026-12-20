@@ -1,0 +1,237 @@
+"""Web API and SSE stream with the fake Claude CLI."""
+
+from __future__ import annotations
+
+import json
+import time
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from devflow.app_context import AppContext, initialize
+from devflow.chat.service import ChatService
+from devflow.config.settings import ClaudeCliSettings
+from devflow.context.builder import ContextBuilder
+from devflow.experience.service import ExperienceService
+from devflow.orchestrator.runner import ExecutionRunner
+from devflow.runtimes.claude_cli import ClaudeCliAdapter
+from devflow.runtimes.registry import RuntimeRegistry
+from devflow.web.app import CLIENT_HEADER, create_app
+from devflow.web.runs import RunManager
+from tests.conftest import FakeClaude
+
+H = {CLIENT_HEADER: "test"}
+
+
+def _ctx(home: Path, fake: FakeClaude, fixture: str, **kw: str) -> AppContext:
+    ctx, _, _ = initialize(home)
+    adapter = ClaudeCliAdapter(
+        ClaudeCliSettings(executable=str(fake.path)), base_env=fake.env(fixture, **kw)
+    )  # type: ignore[arg-type]
+    ctx.runtimes = RuntimeRegistry([adapter])
+    ctx.experience = ExperienceService(ctx.db)
+    ctx.runner = ExecutionRunner(
+        ctx.db, ctx.tasks, ctx.approvals, ctx.runtimes, learner=ctx.experience.learner
+    )
+    ctx.chat = ChatService(
+        ctx.db, ctx.tasks, ctx.runner, ContextBuilder(ctx.db, ctx.settings.context)
+    )
+    return ctx
+
+
+@pytest.fixture
+def client_factory(home: Path, fake_claude: FakeClaude):  # type: ignore[no-untyped-def]
+    clients: list[TestClient] = []
+
+    def make(fixture: str, **kw: str) -> tuple[TestClient, RunManager, AppContext]:
+        ctx = _ctx(home, fake_claude, fixture, **kw)
+        runs = RunManager()
+        app = create_app(ctx, allowed_hosts={"testserver"}, runs=runs)
+        client = TestClient(app)
+        client.__enter__()
+        clients.append(client)
+        return client, runs, ctx
+
+    yield make
+    for c in clients:
+        c.__exit__(None, None, None)
+
+
+def _wait_task(client: TestClient, runs: RunManager, task_id: str) -> dict[str, object]:
+    runs.wait(task_id, timeout=20)
+    deadline = time.time() + 10
+    while time.time() < deadline:
+        info = client.get(f"/api/tasks/{task_id}").json()
+        if not info["running_here"]:
+            return info  # type: ignore[no-any-return]
+        time.sleep(0.05)
+    raise AssertionError("task did not finish")
+
+
+def test_guard_rejects_foreign_host_and_missing_header(client_factory) -> None:  # type: ignore[no-untyped-def]
+    client, _, _ = client_factory("structured_success.jsonl")
+    assert client.get("/api/status", headers={"host": "evil.example"}).status_code == 421
+    r = client.post("/api/conversations", json={})
+    assert r.status_code == 403 and CLIENT_HEADER in r.json()["error"]
+    assert client.get("/").status_code == 200
+    assert "DevFlow" in client.get("/").text
+    assert client.get("/static/app.js").status_code == 200
+
+
+def test_chat_round_trip_with_stream(client_factory, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+    client, runs, _ = client_factory("outcome_schema_success.jsonl")
+    status = client.get("/api/status").json()
+    assert status["runtimes"][0]["available"] is True
+    assert "haiku" in status["models"]["aliases"]
+
+    r = client.post("/api/projects", json={"name": "obby", "path": str(tmp_path)}, headers=H)
+    assert r.status_code == 201
+    conv = client.post("/api/conversations", json={"project": "obby"}, headers=H).json()
+    r = client.post(
+        f"/api/conversations/{conv['id']}/messages",
+        json={"text": "Reply with ok", "model": "haiku", "effort": "low"},
+        headers=H,
+    )
+    assert r.status_code == 202, r.text
+    task_id = r.json()["task"]["id"]
+    info = _wait_task(client, runs, task_id)
+    assert info["task"]["state"] == "completed"  # type: ignore[index]
+
+    data = client.get(f"/api/conversations/{conv['id']}").json()
+    assert [m["role"] for m in data["messages"]] == ["user", "assistant"]
+    assert data["messages"][1]["content"] == "ok"
+    assert data["conversation"]["title"] == "Reply with ok"
+    assert data["active_task"] is None
+
+    with client.stream("GET", f"/api/stream?conversation_id={conv['id']}&once=true") as s:
+        body = "".join(s.iter_text())
+    events = [json.loads(line[6:]) for line in body.splitlines() if line.startswith("data: ")]
+    kinds = [e["kind"] for e in events]
+    assert kinds[0] == "task.received" and "runtime.started" in kinds and "task.response" in kinds
+    # Replay from an event id returns only later events (reconnect, CONV-007).
+    middle = events[len(events) // 2]["id"]
+    with client.stream(
+        "GET", f"/api/stream?task_id={task_id}&once=true", headers={"Last-Event-ID": str(middle)}
+    ) as s:
+        later = [
+            json.loads(line[6:])
+            for line in "".join(s.iter_text()).splitlines()
+            if line.startswith("data: ")
+        ]
+    assert later and all(e["id"] > middle for e in later)
+    # A task stream ends by itself once the task is finished.
+    with client.stream("GET", f"/api/stream?task_id={task_id}&after={events[-1]['id']}") as s:
+        assert "stream.end" in "".join(s.iter_text())
+
+    hits = client.get("/api/search", params={"q": "reply"}).json()
+    assert hits
+
+
+def test_bad_options_and_busy_conversation(client_factory) -> None:  # type: ignore[no-untyped-def]
+    client, runs, ctx = client_factory("structured_success.jsonl", FAKE_CLAUDE_MODE="hang")
+    conv = client.post("/api/conversations", json={}, headers=H).json()
+    r = client.post(
+        f"/api/conversations/{conv['id']}/messages",
+        json={"text": "x", "model": "claude-opus-4-6", "effort": "xhigh"},
+        headers=H,
+    )
+    assert r.status_code == 422 and "does not support effort" in r.json()["error"]
+    check = client.get("/api/models/check", params={"model": "claude-opus-4-6", "effort": "max"})
+    assert check.status_code == 200 and check.json()["effort_status"] == "requested"
+
+    r = client.post(
+        f"/api/conversations/{conv['id']}/messages", json={"text": "long job"}, headers=H
+    )
+    task_id = r.json()["task"]["id"]
+    busy = client.post(
+        f"/api/conversations/{conv['id']}/messages", json={"text": "again"}, headers=H
+    )
+    assert busy.status_code == 422 and "still" in busy.json()["error"]
+    deadline = time.time() + 10
+    while ctx.tasks.get(task_id).state.value != "executing" and time.time() < deadline:
+        time.sleep(0.05)
+    assert client.post(f"/api/tasks/{task_id}/cancel", headers=H).json()["cancel"] == "requested"
+    info = _wait_task(client, runs, task_id)
+    assert info["task"]["state"] == "cancelled"  # type: ignore[index]
+
+
+def test_approvals_and_resume_over_http(client_factory, fake_claude: FakeClaude) -> None:  # type: ignore[no-untyped-def]
+    client, runs, ctx = client_factory("permission_denied.jsonl")
+    conv = client.post("/api/conversations", json={}, headers=H).json()
+    task_id = client.post(
+        f"/api/conversations/{conv['id']}/messages", json={"text": "print 41+1"}, headers=H
+    ).json()["task"]["id"]
+    _wait_task(client, runs, task_id)
+    pending = client.get("/api/approvals").json()
+    assert len(pending) == 1 and pending[0]["task_id"] == task_id
+    r = client.post(
+        f"/api/approvals/{pending[0]['id']}/decision", json={"approve": True}, headers=H
+    )
+    assert r.json()["channel"] == "web"
+    # Switch the fake to the recorded resume stream, then resume through the API.
+    adapter = ClaudeCliAdapter(
+        ClaudeCliSettings(executable=str(fake_claude.path)),
+        base_env=fake_claude.env("resume_approved.jsonl"),
+    )
+    ctx.runner.registry = RuntimeRegistry([adapter])
+    assert client.post(f"/api/tasks/{task_id}/resume", headers=H).status_code == 202
+    info = _wait_task(client, runs, task_id)
+    assert info["task"]["state"] == "completed"  # type: ignore[index]
+    messages = client.get(f"/api/conversations/{conv['id']}").json()["messages"]
+    assert messages[-1]["content"] == "The command printed `42`."
+    assert (
+        client.post(
+            f"/api/approvals/{pending[0]['id']}/decision", json={"approve": False}, headers=H
+        ).status_code
+        == 409
+    )
+
+
+def test_experience_review_over_http(client_factory, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+    client, _, ctx = client_factory("structured_success.jsonl")
+    from devflow.core.clock import utcnow_iso
+    from devflow.domain.enums import ValidationStatus
+    from devflow.domain.models import TaskOutcome, ValidationRecord
+
+    task = ctx.tasks.submit("x")
+    ctx.experience.extract_from_outcome(
+        task,
+        TaskOutcome(
+            task_id=task.id,
+            summary="s",
+            validation=ValidationRecord(status=ValidationStatus.PASSED),
+            metrics={
+                "lessons": [
+                    {
+                        "statement": "Use attributes instead of value objects",
+                        "evidence": "simpler replication",
+                    }
+                ]
+            },
+            created_at=utcnow_iso(),
+        ),
+    )
+    candidates = client.get("/api/experience").json()
+    assert len(candidates) == 1
+    rid = candidates[0]["id"]
+    r = client.post(f"/api/experience/{rid}/promote", json={"scope": "global"}, headers=H)
+    assert r.json()["status"] == "validated" and r.json()["provenance"]["validated_via"] == "web"
+    r = client.post(f"/api/experience/{rid}/reject", json={"reason": "x"}, headers=H)
+    assert r.status_code == 409
+    r = client.post(f"/api/experience/{rid}/invalidate", json={"reason": "outdated"}, headers=H)
+    assert r.json()["status"] == "superseded"
+    assert client.get("/api/experience/nope").status_code in (404, 405)
+    assert client.get("/api/tasks/task_missing").status_code == 404
+
+
+def test_serve_refuses_non_loopback(capsys: pytest.CaptureFixture[str]) -> None:
+    from devflow.cli.commands.serve import is_loopback
+    from devflow.cli.main import main
+
+    assert is_loopback("127.0.0.1") and is_loopback("::1") and is_loopback("localhost")
+    assert not is_loopback("0.0.0.0") and not is_loopback("192.168.1.5")
+    assert main(["init"]) == 0
+    capsys.readouterr()
+    assert main(["serve", "--host", "0.0.0.0"]) == 2
+    assert "only listens on loopback" in capsys.readouterr().err

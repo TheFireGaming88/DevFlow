@@ -33,5 +33,5 @@ class RuntimeRegistry:
             known = ", ".join(self._adapters) or "none"
             raise NotFoundError(f"runtime {name!r} not configured (available: {known})") from None
 
-    def statuses(self) -> list[RuntimeStatus]:
-        return [a.describe() for a in self._adapters.values()]
+    def statuses(self, *, refresh: bool = False) -> list[RuntimeStatus]:
+        return [a.describe(refresh=refresh) for a in self._adapters.values()]

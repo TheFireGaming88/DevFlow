@@ -128,8 +128,16 @@ def cmd_cancel(args: argparse.Namespace) -> int:
 def cmd_resume(args: argparse.Namespace) -> int:
     ctx = open_app(args.home)
     printer = None if args.quiet else EventPrinter()
+    cancel = CancelToken()
+    if ctx.tasks.get(args.task_id).conversation_id:
+        # Chat tasks also get the reply recorded in their conversation.
+        turn = ctx.chat.resume(
+            args.task_id, on_event=printer, cancel=cancel, timeout_seconds=args.timeout
+        )
+        assert turn.summary is not None
+        return print_summary(turn.summary, printer)
     summary = ctx.runner.resume_task(
-        args.task_id, on_event=printer, cancel=CancelToken(), timeout_seconds=args.timeout
+        args.task_id, on_event=printer, cancel=cancel, timeout_seconds=args.timeout
     )
     return print_summary(summary, printer)
 

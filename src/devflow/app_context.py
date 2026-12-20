@@ -5,8 +5,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
+from devflow.chat.service import ChatService
 from devflow.config.settings import Settings, load_settings, write_default_config
+from devflow.context.builder import ContextBuilder
 from devflow.core.logging_setup import configure_logging
+from devflow.experience.service import ExperienceService
 from devflow.orchestrator.runner import ExecutionRunner
 from devflow.orchestrator.task_service import TaskService
 from devflow.policy.approvals import ApprovalService
@@ -22,6 +25,9 @@ class AppContext:
     approvals: ApprovalService
     runtimes: RuntimeRegistry
     runner: ExecutionRunner
+    experience: ExperienceService
+    context: ContextBuilder
+    chat: ChatService
 
 
 def initialize(home: str | Path | None = None) -> tuple[AppContext, list[int], bool]:
@@ -49,11 +55,17 @@ def _context(settings: Settings, db: Database) -> AppContext:
     tasks = TaskService(db)
     approvals = ApprovalService(db)
     runtimes = RuntimeRegistry.from_settings(settings)
+    experience = ExperienceService(db)
+    runner = ExecutionRunner(db, tasks, approvals, runtimes, learner=experience.learner)
+    context = ContextBuilder(db, settings.context)
     return AppContext(
         settings=settings,
         db=db,
         tasks=tasks,
         approvals=approvals,
         runtimes=runtimes,
-        runner=ExecutionRunner(db, tasks, approvals, runtimes),
+        runner=runner,
+        experience=experience,
+        context=context,
+        chat=ChatService(db, tasks, runner, context),
     )

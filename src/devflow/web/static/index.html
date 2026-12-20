@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DevFlow</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div id="app">
+    <aside id="sidebar">
+      <div class="brand">
+        <span>DevFlow</span>
+        <button id="close-sidebar" class="icon only-mobile" aria-label="Close menu">&times;</button>
+      </div>
+      <label class="field">Project
+        <select id="project-filter"><option value="">All projects</option></select>
+      </label>
+      <button id="new-chat" class="primary">New conversation</button>
+      <nav id="conversations" aria-label="Conversations"></nav>
+      <div class="nav-links">
+        <button data-view="approvals">Approvals <span id="approval-count" class="badge" hidden></span></button>
+        <button data-view="experience">Experience</button>
+        <button data-view="projects">Projects</button>
+        <button data-view="runtimes">Runtimes</button>
+      </div>
+    </aside>
+
+    <main>
+      <header id="topbar">
+        <button id="open-sidebar" class="icon only-mobile" aria-label="Open menu">&#9776;</button>
+        <h1 id="view-title">DevFlow</h1>
+        <span id="connection" class="pill" title="Event stream">offline</span>
+      </header>
+
+      <section id="view-chat" class="view">
+        <div id="messages" aria-live="polite"></div>
+        <div id="activity" hidden>
+          <div class="activity-head">
+            <strong>Running</strong> <span id="activity-task"></span>
+            <button id="cancel-task" class="danger small">Cancel</button>
+          </div>
+          <ol id="activity-log"></ol>
+        </div>
+        <form id="composer">
+          <div class="options">
+            <select id="runtime" aria-label="Runtime"></select>
+            <select id="model" aria-label="Model"><option value="">default model</option></select>
+            <select id="effort" aria-label="Effort"><option value="">default effort</option></select>
+            <span id="option-note" class="note"></span>
+          </div>
+          <div class="row">
+            <textarea id="prompt" rows="3" placeholder="Describe what you want..." required></textarea>
+            <button type="submit" class="primary" id="send">Send</button>
+          </div>
+        </form>
+      </section>
+
+      <section id="view-approvals" class="view" hidden></section>
+      <section id="view-experience" class="view" hidden></section>
+      <section id="view-projects" class="view" hidden></section>
+      <section id="view-runtimes" class="view" hidden></section>
+    </main>
+  </div>
+  <div id="toast" role="status" hidden></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

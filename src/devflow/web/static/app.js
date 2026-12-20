@@ -1,0 +1,446 @@
+// DevFlow local chat UI. Plain JavaScript, no build step. All server text is inserted
+// with textContent, never as HTML.
+"use strict";
+
+const state = {
+  project: "", conversation: null, activeTask: null, lastEventId: 0,
+  source: null, status: null, view: "chat",
+};
+const $ = (id) => document.getElementById(id);
+
+async function api(path, options = {}) {
+  const init = { method: options.method || "GET", headers: { "X-DevFlow-Client": "web" } };
+  if (options.body !== undefined) {
+    init.headers["Content-Type"] = "application/json";
+    init.body = JSON.stringify(options.body);
+  }
+  const res = await fetch(path, init);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || data.detail?.[0]?.msg || `HTTP ${res.status}`);
+  return data;
+}
+
+function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(attrs)) {
+    if (key === "class") node.className = value;
+    else if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
+    else if (value !== undefined && value !== null) node.setAttribute(key, value);
+  }
+  for (const child of children.flat()) {
+    if (child === null || child === undefined) continue;
+    node.append(child instanceof Node ? child : document.createTextNode(String(child)));
+  }
+  return node;
+}
+
+function toast(text) {
+  const t = $("toast");
+  t.textContent = text;
+  t.hidden = false;
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => { t.hidden = true; }, 5000);
+}
+
+// --- views ---------------------------------------------------------------------------
+
+function show(view) {
+  state.view = view;
+  for (const name of ["chat", "approvals", "experience", "projects", "runtimes"]) {
+    $(`view-${name}`).hidden = name !== view;
+  }
+  $("sidebar").classList.remove("open");
+  if (view === "approvals") renderApprovals();
+  if (view === "experience") renderExperience();
+  if (view === "projects") renderProjects();
+  if (view === "runtimes") renderRuntimes();
+  if (view !== "chat") $("view-title").textContent = view[0].toUpperCase() + view.slice(1);
+  else $("view-title").textContent = state.conversation?.title || "DevFlow";
+}
+
+// --- status, projects, conversations ------------------------------------------------
+
+async function loadStatus() {
+  state.status = await api("/api/status");
+  const runtime = $("runtime");
+  runtime.replaceChildren(...state.status.runtimes.map((r) =>
+    el("option", { value: r.name, disabled: r.available ? null : "disabled" },
+      `${r.name}${r.available ? "" : " (unavailable)"}`)));
+  const model = $("model");
+  model.replaceChildren(el("option", { value: "" }, "default model"),
+    ...state.status.models.aliases.map((a) => el("option", { value: a }, a)));
+  const effort = $("effort");
+  effort.replaceChildren(el("option", { value: "" }, "default effort"),
+    ...state.status.models.effort_levels.map((e) => el("option", { value: e }, e)));
+  updateOptionNote();
+}
+
+function selectedRuntime() {
+  return state.status?.runtimes.find((r) => r.name === $("runtime").value);
+}
+
+async function updateOptionNote() {
+  const rt = selectedRuntime();
+  const note = $("option-note");
+  if (!rt) { note.textContent = "no runtime available"; return; }
+  const caps = rt.capabilities;
+  const fixed = caps.model_selection !== "per_run";
+  $("model").disabled = fixed;
+  $("effort").disabled = caps.effort_selection !== "per_run";
+  if (fixed) { note.textContent = "model and effort are fixed by this routine on claude.ai"; return; }
+  try {
+    const params = new URLSearchParams({ runtime: rt.name, model: $("model").value, effort: $("effort").value });
+    const check = await api(`/api/models/check?${params}`);
+    note.textContent = check.warnings.join(" ") ||
+      (check.effort ? `effort ${check.effort} is passed to the CLI; the applied level is not reported back` : "");
+  } catch (err) {
+    note.textContent = err.message;
+  }
+}
+
+async function loadProjects() {
+  const projects = await api("/api/projects");
+  const select = $("project-filter");
+  select.replaceChildren(el("option", { value: "" }, "All projects"),
+    ...projects.map((p) => el("option", { value: p.id }, p.name)));
+  select.value = state.project;
+  return projects;
+}
+
+async function loadConversations() {
+  const query = state.project ? `?project=${encodeURIComponent(state.project)}` : "";
+  const items = await api(`/api/conversations${query}`);
+  $("conversations").replaceChildren(...items.map((c) =>
+    el("button", {
+      class: c.id === state.conversation?.id ? "active" : "",
+      title: c.title, onclick: () => openConversation(c.id),
+    }, c.title)));
+}
+
+async function openConversation(id) {
+  const data = await api(`/api/conversations/${id}`);
+  state.conversation = data.conversation;
+  state.activeTask = data.active_task;
+  renderMessages(data.messages);
+  setActivity(data.active_task);
+  show("chat");
+  loadConversations();
+  connectStream(data.last_event_id);
+  history.replaceState(null, "", `#${id}`);
+}
+
+function renderMessages(messages) {
+  const box = $("messages");
+  if (!messages.length) {
+    box.replaceChildren(el("p", { class: "muted" },
+      "Describe a task in plain language. DevFlow adds project context, runs it on the selected runtime, and keeps the history here."));
+    return;
+  }
+  box.replaceChildren(...messages.map((m) => {
+    const meta = m.metadata || {};
+    const bits = [m.role === "user" ? "You" : m.role === "assistant" ? "DevFlow" : "System",
+      m.created_at.slice(0, 19).replace("T", " ")];
+    if (meta.task_state) bits.push(meta.task_state);
+    if (meta.effective_models?.length) bits.push(`model ${meta.effective_models.join(", ")}`);
+    if (meta.requested_effort) bits.push(`effort ${meta.requested_effort} (requested)`);
+    if (meta.validation) bits.push(`validation ${meta.validation}`);
+    const node = el("div", { class: `msg ${m.role}` },
+      el("div", { class: "meta" }, bits.map((b) => el("span", {}, b))),
+      el("div", { class: "content" }, m.content));
+    for (const w of meta.warnings || []) node.append(el("div", { class: "warn" }, `warning: ${w}`));
+    if (meta.approvals?.length) {
+      node.append(el("div", { class: "actions" },
+        el("button", { class: "small", onclick: () => show("approvals") }, "Review approvals")));
+    }
+    if (meta.external_url) {
+      node.append(el("a", { href: meta.external_url, target: "_blank", rel: "noopener" }, "Open cloud session"));
+    }
+    return node;
+  }));
+  box.scrollTop = box.scrollHeight;
+}
+
+// --- live activity ------------------------------------------------------------------
+
+function setActivity(task) {
+  state.activeTask = task;
+  const running = task && ["received", "planning", "executing", "validating"].includes(task.state);
+  $("activity").hidden = !running;
+  $("send").disabled = Boolean(task);
+  if (running) {
+    $("activity-task").textContent = `${task.id} (${task.state})`;
+  } else {
+    $("activity-log").replaceChildren();
+  }
+  if (task && task.state === "awaiting_approval") $("send").disabled = true;
+}
+
+function describeEvent(event) {
+  const p = event.payload || {};
+  switch (event.kind) {
+    case "context.built": return `context ${p.chars} chars${p.truncated ? " (trimmed)" : ""}`;
+    case "task.plan": return `runtime ${p.runtime}, model ${p.model || "default"}, effort ${p.effort || "default"}`;
+    case "runtime.started": return `session started: model ${p.model}, Claude Code ${p.claude_code_version}`;
+    case "runtime.tool_use":
+      if (p.name === "StructuredOutput") return null;
+      return `${p.name}: ${(p.input && (p.input.command || p.input.file_path || p.input.pattern || p.input.description)) || ""}`;
+    case "runtime.text": return (p.text || "").slice(0, 300);
+    case "runtime.permission_denied": return ["err", `blocked, needs approval: ${p.tool_name}`];
+    case "runtime.warning": return ["err", `warning: ${p.message || p.code}`];
+    case "runtime.error": return ["err", `error: ${p.message || p.error}`];
+    case "runtime.api_retry": return `API retry ${p.attempt}`;
+    case "runtime.dispatched": return `dispatched to cloud session ${p.url || p.external_session_id}`;
+    case "task.state_changed": return `state: ${p.from} -> ${p.to}`;
+    case "learning.done": return `learning: ${(p.created || []).length} candidate lesson(s)`;
+    default: return null;
+  }
+}
+
+function connectStream(after) {
+  if (state.source) state.source.close();
+  if (!state.conversation) return;
+  state.lastEventId = after || 0;
+  const url = `/api/stream?conversation_id=${encodeURIComponent(state.conversation.id)}&after=${state.lastEventId}`;
+  const source = new EventSource(url);
+  state.source = source;
+  source.onopen = () => { $("connection").textContent = "live"; $("connection").classList.add("live"); };
+  source.onerror = () => { $("connection").textContent = "reconnecting"; $("connection").classList.remove("live"); };
+  source.onmessage = (msg) => {
+    const event = JSON.parse(msg.data);
+    if (event.kind === "stream.end") return;
+    state.lastEventId = event.id;
+    const line = describeEvent(event);
+    if (line) {
+      const [cls, text] = Array.isArray(line) ? line : ["", line];
+      $("activity-log").append(el("li", { class: cls }, text));
+      $("activity").scrollTop = $("activity").scrollHeight;
+    }
+    if (["task.state_changed", "approval.requested", "task.response"].includes(event.kind)) {
+      refreshConversation();
+    }
+  };
+}
+
+let refreshTimer = null;
+function refreshConversation() {
+  clearTimeout(refreshTimer);
+  refreshTimer = setTimeout(async () => {
+    if (!state.conversation) return;
+    const data = await api(`/api/conversations/${state.conversation.id}`);
+    renderMessages(data.messages);
+    setActivity(data.active_task);
+    updateApprovalCount();
+    if (state.conversation.title !== data.conversation.title) {
+      state.conversation = data.conversation;
+      $("view-title").textContent = data.conversation.title;
+      loadConversations();
+    }
+  }, 300);
+}
+
+// --- composer -----------------------------------------------------------------------
+
+async function send(event) {
+  event.preventDefault();
+  const text = $("prompt").value.trim();
+  if (!text) return;
+  try {
+    if (!state.conversation) {
+      state.conversation = await api("/api/conversations", {
+        method: "POST", body: { project: state.project || null },
+      });
+      connectStream(0);
+    }
+    const res = await api(`/api/conversations/${state.conversation.id}/messages`, {
+      method: "POST",
+      body: { text, runtime: $("runtime").value, model: $("model").value || null, effort: $("effort").value || null },
+    });
+    $("prompt").value = "";
+    setActivity(res.task);
+    refreshConversation();
+    loadConversations();
+  } catch (err) {
+    toast(err.message);
+  }
+}
+
+async function cancelTask() {
+  if (!state.activeTask) return;
+  try {
+    await api(`/api/tasks/${state.activeTask.id}/cancel`, { method: "POST" });
+    toast("cancel requested");
+  } catch (err) { toast(err.message); }
+}
+
+// --- approvals ----------------------------------------------------------------------
+
+async function updateApprovalCount() {
+  const pending = await api("/api/approvals?state=pending");
+  const badge = $("approval-count");
+  badge.textContent = pending.length;
+  badge.hidden = pending.length === 0;
+  return pending;
+}
+
+async function renderApprovals() {
+  const view = $("view-approvals");
+  const pending = await updateApprovalCount();
+  const waiting = await api("/api/approvals?state=approved");
+  const denied = await api("/api/approvals?state=denied");
+  const cards = pending.map((a) => {
+    const note = el("input", { type: "text", placeholder: "note (optional)" });
+    const decide = async (approve) => {
+      try {
+        await api(`/api/approvals/${a.id}/decision`, { method: "POST", body: { approve, note: note.value || null } });
+        renderApprovals();
+      } catch (err) { toast(err.message); }
+    };
+    return el("div", { class: "card" },
+      el("h3", {}, `${a.category}: ${a.target}`),
+      el("pre", {}, a.description),
+      el("div", { class: "muted" }, a.consequences),
+      el("div", { class: "muted" }, `task ${a.task_id} - requested ${a.requested_at.slice(0, 19)}`),
+      el("div", { class: "actions" }, note,
+        el("button", { class: "primary", onclick: () => decide(true) }, "Approve"),
+        el("button", { class: "danger", onclick: () => decide(false) }, "Deny")));
+  });
+  const resumable = new Set([...waiting, ...denied].map((a) => a.task_id));
+  const pendingTasks = new Set(pending.map((a) => a.task_id));
+  const resumeCards = [];
+  for (const taskId of resumable) {
+    if (pendingTasks.has(taskId)) continue;
+    const info = await api(`/api/tasks/${taskId}`);
+    if (info.task.state !== "awaiting_approval") continue;
+    resumeCards.push(el("div", { class: "card" },
+      el("h3", {}, info.task.title),
+      el("div", { class: "muted" }, `All approvals for ${taskId} are decided.`),
+      el("div", { class: "actions" },
+        el("button", { class: "primary", onclick: async () => {
+          try {
+            await api(`/api/tasks/${taskId}/resume`, { method: "POST" });
+            toast("resumed");
+            if (info.task.conversation_id) openConversation(info.task.conversation_id);
+          } catch (err) { toast(err.message); }
+        } }, "Resume task"),
+        el("button", { class: "danger", onclick: async () => {
+          await api(`/api/tasks/${taskId}/cancel`, { method: "POST" }).catch((e) => toast(e.message));
+          renderApprovals();
+        } }, "Cancel task"))));
+  }
+  view.replaceChildren(
+    el("h2", {}, "Pending approvals"),
+    ...(cards.length ? cards : [el("p", { class: "muted" }, "Nothing waiting for approval.")]),
+    ...(resumeCards.length ? [el("h2", {}, "Ready to resume"), ...resumeCards] : []));
+}
+
+// --- experience ---------------------------------------------------------------------
+
+async function renderExperience() {
+  const view = $("view-experience");
+  const candidates = await api("/api/experience?status=candidate");
+  const validated = await api("/api/experience?status=validated");
+  const card = (r, actions) => el("div", { class: "card" },
+    el("h3", {}, r.statement),
+    el("div", { class: "muted" }, `${r.kind}, ${r.scope}, confidence ${r.confidence.toFixed(1)}, from task ${r.provenance.task_id || "-"}`),
+    el("pre", {}, (r.evidence || []).join("\n")),
+    el("div", { class: "actions" }, actions));
+  const candidateCards = candidates.map((r) => {
+    const scope = el("select", {}, ["", "project", "task", "domain", "global"].map((s) =>
+      el("option", { value: s }, s || "keep scope")));
+    return card(r, [scope,
+      el("button", { class: "primary", onclick: async () => {
+        await api(`/api/experience/${r.id}/promote`, { method: "POST", body: { scope: scope.value || null } })
+          .catch((e) => toast(e.message));
+        renderExperience();
+      } }, "Validate"),
+      el("button", { class: "danger", onclick: async () => {
+        const reason = prompt("Why reject this lesson?");
+        if (!reason) return;
+        await api(`/api/experience/${r.id}/reject`, { method: "POST", body: { reason } }).catch((e) => toast(e.message));
+        renderExperience();
+      } }, "Reject")]);
+  });
+  const validatedCards = validated.map((r) => card(r, [
+    el("button", { class: "danger small", onclick: async () => {
+      const reason = prompt("Why is this no longer valid?");
+      if (!reason) return;
+      await api(`/api/experience/${r.id}/invalidate`, { method: "POST", body: { reason } }).catch((e) => toast(e.message));
+      renderExperience();
+    } }, "Invalidate")]));
+  view.replaceChildren(
+    el("h2", {}, "Candidate lessons"),
+    el("p", { class: "muted" }, "Lessons proposed by completed tasks. Only validated lessons are used as context for later tasks."),
+    ...(candidateCards.length ? candidateCards : [el("p", { class: "muted" }, "No candidates.")]),
+    el("h2", {}, "Validated"),
+    ...(validatedCards.length ? validatedCards : [el("p", { class: "muted" }, "None yet.")]));
+}
+
+// --- projects and runtimes -------------------------------------------------------------
+
+async function renderProjects() {
+  const view = $("view-projects");
+  const projects = await loadProjects();
+  const name = el("input", { type: "text", placeholder: "name", required: "required" });
+  const path = el("input", { type: "text", placeholder: "folder path on this computer" });
+  const instructions = el("textarea", { rows: 3, placeholder: "project instructions (optional)" });
+  const form = el("form", { class: "card", onsubmit: async (e) => {
+    e.preventDefault();
+    try {
+      await api("/api/projects", { method: "POST", body: { name: name.value, path: path.value || null, instructions: instructions.value } });
+      renderProjects();
+    } catch (err) { toast(err.message); }
+  } }, el("h3", {}, "Add project"), name, path, instructions, el("button", { class: "primary", type: "submit" }, "Add"));
+  view.replaceChildren(form, ...projects.map((p) => el("div", { class: "card" },
+    el("h3", {}, p.name), el("div", { class: "muted" }, p.root_path || "no folder"),
+    p.instructions ? el("pre", {}, p.instructions) : null)));
+}
+
+async function renderRuntimes() {
+  const view = $("view-runtimes");
+  view.replaceChildren(el("p", { class: "muted" }, "Probing runtimes..."));
+  const status = await api("/api/status?refresh=true");
+  state.status = status;
+  view.replaceChildren(...status.runtimes.map((r) => el("div", { class: "card" },
+    el("h3", {}, `${r.name} - ${r.available ? "available" : "unavailable"}`),
+    el("div", {}, r.detail),
+    el("div", { class: "muted" }, `version ${r.version || "-"}; billing: ${r.capabilities.billing}`),
+    el("div", { class: "muted" }, `streaming ${r.capabilities.streaming}, approvals ${r.capabilities.approvals}, results ${r.capabilities.result_retrieval}`),
+    ...r.capabilities.notes.map((n) => el("div", { class: "muted" }, n)),
+    ...r.warnings.map((w) => el("div", { class: "note" }, w)))),
+    el("p", { class: "muted" }, `Model table from ${status.models.source} (${status.models.date}).`));
+}
+
+// --- wiring -------------------------------------------------------------------------
+
+function init() {
+  $("composer").addEventListener("submit", send);
+  $("prompt").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) $("composer").requestSubmit();
+  });
+  $("cancel-task").addEventListener("click", cancelTask);
+  $("new-chat").addEventListener("click", () => {
+    state.conversation = null;
+    if (state.source) state.source.close();
+    renderMessages([]);
+    setActivity(null);
+    show("chat");
+    loadConversations();
+    $("prompt").focus();
+  });
+  $("project-filter").addEventListener("change", (e) => { state.project = e.target.value; loadConversations(); });
+  $("runtime").addEventListener("change", updateOptionNote);
+  $("model").addEventListener("change", updateOptionNote);
+  $("effort").addEventListener("change", updateOptionNote);
+  $("open-sidebar").addEventListener("click", () => $("sidebar").classList.add("open"));
+  $("close-sidebar").addEventListener("click", () => $("sidebar").classList.remove("open"));
+  document.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => show(b.dataset.view)));
+  Promise.all([loadStatus(), loadProjects()]).then(async () => {
+    await loadConversations();
+    updateApprovalCount();
+    const id = location.hash.slice(1);
+    if (id) openConversation(id).catch(() => renderMessages([]));
+    else renderMessages([]);
+  }).catch((err) => toast(err.message));
+}
+
+init();

@@ -48,3 +48,19 @@ def list_after(
 ) -> list[ExecutionEvent]:
     rows = conn.execute("SELECT * FROM events WHERE id > ? ORDER BY id LIMIT ?", (after_id, limit))
     return [_row(r) for r in rows]
+
+
+def list_for_conversation(
+    conn: sqlite3.Connection, conversation_id: str, *, after_id: int = 0, limit: int = 1000
+) -> list[ExecutionEvent]:
+    rows = conn.execute(
+        "SELECT e.* FROM events e JOIN tasks t ON t.id = e.task_id"
+        " WHERE t.conversation_id = ? AND e.id > ? ORDER BY e.id LIMIT ?",
+        (conversation_id, after_id, limit),
+    )
+    return [_row(r) for r in rows]
+
+
+def latest_id(conn: sqlite3.Connection) -> int:
+    row = conn.execute("SELECT COALESCE(MAX(id), 0) AS m FROM events").fetchone()
+    return int(row["m"])

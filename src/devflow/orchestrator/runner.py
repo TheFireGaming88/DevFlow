@@ -28,6 +28,7 @@ from devflow.domain.enums import (
     ActionCategory,
     ApprovalState,
     CleanupState,
+    LearningState,
     SessionState,
     TaskState,
     ValidationStatus,
@@ -122,6 +123,9 @@ WORKER_NOTE = (
 )
 
 EventCallback = Callable[[RuntimeEvent], None]
+# Selective learning hook, run after the outcome is recorded and before cleanup
+# (spec 4.3). Returns a JSON-safe report.
+Learner = Callable[[Task, TaskOutcome, str], dict[str, Any]]
 
 
 @dataclass
@@ -140,11 +144,13 @@ class ExecutionRunner:
         tasks: TaskService,
         approvals: ApprovalService,
         registry: RuntimeRegistry,
+        learner: Learner | None = None,
     ) -> None:
         self.db = db
         self.tasks = tasks
         self.approvals = approvals
         self.registry = registry
+        self.learner = learner
 
     # --- option checks ---------------------------------------------------------
 
@@ -380,6 +386,7 @@ class ExecutionRunner:
                 self.tasks.transition(task_id, TaskState.VALIDATING, reason="run finished")
                 outcome = self.tasks.record_outcome(build_outcome(task_id, run, result))
                 self.tasks.transition(task_id, TaskState.COMPLETED, reason="outcome recorded")
+                self._learn(task_id, session_id, outcome)
 
         if result.status != "dispatched":
             report = adapter.cleanup(result)
@@ -399,6 +406,28 @@ class ExecutionRunner:
         )
 
     # --- helpers ---------------------------------------------------------------
+
+    def _learn(self, task_id: str, session_id: str, outcome: TaskOutcome) -> None:
+        if self.learner is None:
+            with self.db.transaction() as conn:
+                sessions_repo.set_learning_state(conn, session_id, LearningState.SKIPPED)
+            return
+        try:
+            report = self.learner(self.tasks.get(task_id), outcome, session_id)
+        except Exception as exc:  # learning must never lose the recorded outcome
+            log.exception("learning step failed for task %s", task_id)
+            with self.db.transaction() as conn:
+                sessions_repo.set_learning_state(conn, session_id, LearningState.FAILED)
+            self.tasks.add_event(
+                task_id,
+                "learning.failed",
+                {"error": redact_text(str(exc))},
+                session_id=session_id,
+            )
+            return
+        with self.db.transaction() as conn:
+            sessions_repo.set_learning_state(conn, session_id, LearningState.DONE)
+        self.tasks.add_event(task_id, "learning.done", report, session_id=session_id)
 
     def _finish_session(
         self, session_id: str, state: SessionState, result: RunResult | None
