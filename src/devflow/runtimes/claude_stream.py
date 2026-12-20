@@ -1,0 +1,269 @@
+"""Parser for `claude -p --output-format stream-json --verbose` output.
+
+Message shapes were confirmed against Claude Code 2.1.353 in live runs recorded under
+``tests/fixtures/claude_cli/``. The parser is tolerant: unknown message types and
+fields are ignored (counted, logged at debug level), never fatal, because the CLI
+adds fields between releases.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field
+from typing import Any
+
+from devflow.core.logging_setup import get_logger
+from devflow.core.redaction import redact
+from devflow.runtimes.base import EventKind, PermissionDenial, RuntimeEvent
+
+log = get_logger("runtimes.claude_stream")
+
+MAX_TEXT_CHARS = 20_000
+MAX_TOOL_FIELD_CHARS = 2_000
+
+
+def _clip(value: str, limit: int) -> str:
+    return value if len(value) <= limit else value[:limit] + f"... [{len(value) - limit} chars]"
+
+
+def _clip_input(data: Any) -> Any:
+    if isinstance(data, str):
+        return _clip(data, MAX_TOOL_FIELD_CHARS)
+    if isinstance(data, dict):
+        return {str(k): _clip_input(v) for k, v in data.items()}
+    if isinstance(data, list):
+        return [_clip_input(v) for v in data[:50]]
+    return data
+
+
+def _tool_result_text(content: Any) -> str:
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts = [c.get("text", "") for c in content if isinstance(c, dict)]
+        return "\n".join(p for p in parts if p)
+    return ""
+
+
+@dataclass
+class StreamState:
+    """Everything learned from one CLI run's stream."""
+
+    session_id: str | None = None
+    init_model: str | None = None
+    permission_mode: str | None = None
+    claude_code_version: str | None = None
+    api_key_source: str | None = None
+    texts: list[str] = field(default_factory=list)
+    denials: dict[str, PermissionDenial] = field(default_factory=dict)
+    tool_inputs: dict[str, dict[str, Any]] = field(default_factory=dict)
+    result: dict[str, Any] | None = None
+    api_error: dict[str, Any] | None = None
+    rate_limit: dict[str, Any] | None = None
+    unknown_types: dict[str, int] = field(default_factory=dict)
+    invalid_lines: int = 0
+
+    @property
+    def effective_models(self) -> list[str]:
+        models: list[str] = []
+        usage = (self.result or {}).get("modelUsage")
+        if isinstance(usage, dict):
+            models.extend(str(k) for k in usage)
+        if not models and self.init_model:
+            models.append(self.init_model)
+        return models
+
+    @property
+    def permission_denials(self) -> list[PermissionDenial]:
+        """Denials from the result (authoritative) merged with streamed ones."""
+        merged = dict(self.denials)
+        for raw in (self.result or {}).get("permission_denials") or []:
+            if not isinstance(raw, dict) or not raw.get("tool_name"):
+                continue
+            tool_use_id = raw.get("tool_use_id")
+            key = str(tool_use_id or f"{raw['tool_name']}:{len(merged)}")
+            previous = merged.get(key)
+            merged[key] = PermissionDenial(
+                tool_name=str(raw["tool_name"]),
+                tool_use_id=tool_use_id,
+                tool_input=redact(raw.get("tool_input") or {}),
+                reason=previous.reason if previous else None,
+            )
+        return list(merged.values())
+
+
+def parse_line(line: str, state: StreamState) -> list[RuntimeEvent]:
+    """Translate one stdout line into normalized events, updating ``state``."""
+    line = line.strip()
+    if not line:
+        return []
+    try:
+        message = json.loads(line)
+    except json.JSONDecodeError:
+        state.invalid_lines += 1
+        return [
+            RuntimeEvent(
+                kind=EventKind.WARNING,
+                data={"code": "invalid_stream_line", "line": _clip(line, 300)},
+            )
+        ]
+    if not isinstance(message, dict):
+        state.invalid_lines += 1
+        return []
+    return [
+        RuntimeEvent(kind=e.kind, data=redact(e.data), at=e.at) for e in _translate(message, state)
+    ]
+
+
+def _translate(msg: dict[str, Any], state: StreamState) -> list[RuntimeEvent]:
+    mtype = msg.get("type")
+    subtype = msg.get("subtype")
+    if isinstance(msg.get("session_id"), str):
+        state.session_id = msg["session_id"]
+
+    if mtype == "system" and subtype == "init":
+        state.init_model = msg.get("model")
+        state.permission_mode = msg.get("permissionMode")
+        state.claude_code_version = msg.get("claude_code_version")
+        state.api_key_source = msg.get("apiKeySource")
+        return [
+            RuntimeEvent(
+                kind=EventKind.STARTED,
+                data={
+                    "external_session_id": state.session_id,
+                    "model": state.init_model,
+                    "permission_mode": state.permission_mode,
+                    "claude_code_version": state.claude_code_version,
+                    "api_key_source": state.api_key_source,
+                },
+            )
+        ]
+
+    if mtype == "system" and subtype == "permission_denied":
+        tool_use_id = msg.get("tool_use_id")
+        denial = PermissionDenial(
+            tool_name=str(msg.get("tool_name") or "unknown"),
+            tool_use_id=tool_use_id,
+            tool_input=redact(state.tool_inputs.get(str(tool_use_id), {})),
+            reason=msg.get("decision_reason"),
+        )
+        state.denials[str(tool_use_id or len(state.denials))] = denial
+        return [
+            RuntimeEvent(
+                kind=EventKind.PERMISSION_DENIED,
+                data={
+                    "tool_name": denial.tool_name,
+                    "tool_use_id": tool_use_id,
+                    "tool_input": _clip_input(denial.tool_input),
+                    "reason": denial.reason,
+                },
+            )
+        ]
+
+    if mtype == "system" and subtype == "api_retry":
+        keys = ("attempt", "max_retries", "retry_delay_ms", "error_status", "error")
+        return [RuntimeEvent(kind=EventKind.API_RETRY, data={k: msg.get(k) for k in keys})]
+
+    if mtype == "assistant":
+        return _assistant(msg, state)
+
+    if mtype == "user":
+        return _user(msg, state)
+
+    if mtype == "rate_limit_event":
+        info = msg.get("rate_limit_info") or {}
+        windows = {
+            name: {"utilization": w.get("utilization"), "resets_at": w.get("resetsAt")}
+            for name, w in (info.get("unifiedWindows") or {}).items()
+            if isinstance(w, dict)
+        }
+        state.rate_limit = {"status": info.get("status"), "windows": windows}
+        return [RuntimeEvent(kind=EventKind.RATE_LIMIT, data=state.rate_limit)]
+
+    if mtype == "result":
+        state.result = msg
+        return [
+            RuntimeEvent(
+                kind=EventKind.RESULT,
+                data={
+                    "is_error": bool(msg.get("is_error")),
+                    "subtype": subtype,
+                    "terminal_reason": msg.get("terminal_reason"),
+                    "num_turns": msg.get("num_turns"),
+                    "duration_ms": msg.get("duration_ms"),
+                    "models": state.effective_models,
+                    "permission_denials": len(msg.get("permission_denials") or []),
+                    "api_error_status": msg.get("api_error_status"),
+                },
+            )
+        ]
+
+    if mtype == "system" and subtype in ("thinking_tokens",):
+        return []
+    if mtype == "stream_event":
+        return []
+    key = f"{mtype}/{subtype}" if subtype else str(mtype)
+    state.unknown_types[key] = state.unknown_types.get(key, 0) + 1
+    log.debug("ignoring stream message type %s", key)
+    return []
+
+
+def _assistant(msg: dict[str, Any], state: StreamState) -> list[RuntimeEvent]:
+    body = msg.get("message") or {}
+    content = body.get("content") or []
+    if msg.get("is_api_error_message") or msg.get("error"):
+        text = "\n".join(c.get("text", "") for c in content if isinstance(c, dict))
+        state.api_error = {
+            "error": msg.get("error"),
+            "status": msg.get("api_error_status"),
+            "type": msg.get("api_error_type"),
+            "message": text,
+        }
+        return [RuntimeEvent(kind=EventKind.ERROR, data=state.api_error)]
+    events: list[RuntimeEvent] = []
+    for block in content:
+        if not isinstance(block, dict):
+            continue
+        btype = block.get("type")
+        if btype == "text" and block.get("text"):
+            text = str(block["text"])
+            state.texts.append(text)
+            events.append(
+                RuntimeEvent(kind=EventKind.TEXT, data={"text": _clip(text, MAX_TEXT_CHARS)})
+            )
+        elif btype == "tool_use":
+            tool_input = block.get("input") if isinstance(block.get("input"), dict) else {}
+            tool_use_id = str(block.get("id") or "")
+            state.tool_inputs[tool_use_id] = tool_input or {}
+            events.append(
+                RuntimeEvent(
+                    kind=EventKind.TOOL_USE,
+                    data={
+                        "tool_use_id": tool_use_id,
+                        "name": block.get("name"),
+                        "input": _clip_input(tool_input),
+                        "subagent": msg.get("parent_tool_use_id") is not None,
+                    },
+                )
+            )
+    return events
+
+
+def _user(msg: dict[str, Any], state: StreamState) -> list[RuntimeEvent]:
+    if msg.get("isSynthetic"):
+        return []
+    content = (msg.get("message") or {}).get("content") or []
+    events: list[RuntimeEvent] = []
+    for block in content if isinstance(content, list) else []:
+        if isinstance(block, dict) and block.get("type") == "tool_result":
+            events.append(
+                RuntimeEvent(
+                    kind=EventKind.TOOL_RESULT,
+                    data={
+                        "tool_use_id": block.get("tool_use_id"),
+                        "is_error": bool(block.get("is_error")),
+                        "content": _clip(_tool_result_text(block.get("content")), 2_000),
+                    },
+                )
+            )
+    return events

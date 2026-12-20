@@ -1,0 +1,139 @@
+"""Test double for the `claude` CLI. Never shipped or used as a runtime.
+
+It answers the probes DevFlow makes (--version, --help, auth status) and, for a run,
+records its argv, selected environment variables, and stdin, then replays a recorded
+stream-json fixture. Behaviour is chosen through FAKE_CLAUDE_* environment variables
+because DevFlow passes its own environment through to the child.
+"""
+
+import json
+import os
+import signal
+import sys
+import time
+
+HELP = """Usage: claude [options] [command] [prompt]
+  -p, --print  --output-format <format>  --verbose  --model <model>  --effort <level>
+  --permission-mode <mode>  --permission-prompts <target>  --allowedTools <tools...>
+  --disallowedTools <tools...>  --resume <session-id>  --json-schema <schema>
+  --append-system-prompt <prompt>
+"""
+
+ENV_KEYS = [
+    "ANTHROPIC_API_KEY",
+    "ANTHROPIC_AUTH_TOKEN",
+    "CLAUDE_CODE_EFFORT_LEVEL",
+    "CLAUDE_CODE_USE_BEDROCK",
+    "KEEP_ME",
+]
+
+
+def main() -> int:
+    args = sys.argv[1:]
+    if args == ["--version"]:
+        print(os.environ.get("FAKE_CLAUDE_VERSION", "2.1.353 (Claude Code)"))
+        return 0
+    if args == ["--help"]:
+        print(os.environ.get("FAKE_CLAUDE_HELP", HELP))
+        return 0
+    if args[:2] == ["auth", "status"]:
+        logged_in = os.environ.get("FAKE_CLAUDE_LOGGED_IN", "1") == "1"
+        print(
+            json.dumps(
+                {
+                    "loggedIn": logged_in,
+                    "authMethod": "oauth_token",
+                    "apiProvider": "firstParty",
+                    "configDirectory": "/secret/dir",
+                }
+            )
+        )
+        return 0
+    stdin = sys.stdin.read()
+    record = os.environ.get("FAKE_CLAUDE_RECORD")
+    if record:
+        with open(record, "a", encoding="utf-8") as fh:
+            fh.write(
+                json.dumps(
+                    {
+                        "argv": args,
+                        "stdin": stdin,
+                        "cwd": os.getcwd(),
+                        "env": {k: os.environ.get(k) for k in ENV_KEYS},
+                    }
+                )
+                + "\n"
+            )
+    mode = os.environ.get("FAKE_CLAUDE_MODE", "replay")
+    fixture = os.environ.get("FAKE_CLAUDE_FIXTURE")
+    if mode == "hang":
+        interrupted = {"flag": False}
+
+        def on_int(signum, frame):
+            interrupted["flag"] = True
+
+        signal.signal(signal.SIGINT, on_int)
+        print(
+            json.dumps(
+                {
+                    "type": "system",
+                    "subtype": "init",
+                    "session_id": "hang-session",
+                    "model": "claude-haiku-5-5",
+                    "apiKeySource": "none",
+                }
+            ),
+            flush=True,
+        )
+        deadline = time.time() + 30
+        while not interrupted["flag"] and time.time() < deadline:
+            time.sleep(0.05)
+        print(
+            json.dumps(
+                {
+                    "type": "result",
+                    "subtype": "success",
+                    "is_error": False,
+                    "result": "stopped",
+                    "session_id": "hang-session",
+                    "terminal_reason": "interrupted",
+                    "permission_denials": [],
+                }
+            ),
+            flush=True,
+        )
+        return 0
+    if mode == "ignore_int":
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
+        print(
+            json.dumps(
+                {
+                    "type": "system",
+                    "subtype": "init",
+                    "session_id": "stubborn",
+                    "model": "claude-haiku-5-5",
+                    "apiKeySource": "none",
+                }
+            ),
+            flush=True,
+        )
+        time.sleep(60)
+        return 0
+    if mode == "garbage":
+        print("this is not json", flush=True)
+        sys.stderr.write("fatal: something broke token=sk-ant-oat01-abcdefghijklmnopqrstuv\n")
+        return 3
+    if fixture:
+        with open(fixture, encoding="utf-8") as fh:
+            for line in fh:
+                sys.stdout.write(line)
+                sys.stdout.flush()
+    stderr_file = os.environ.get("FAKE_CLAUDE_STDERR")
+    if stderr_file:
+        with open(stderr_file, encoding="utf-8") as fh:
+            sys.stderr.write(fh.read())
+    return int(os.environ.get("FAKE_CLAUDE_EXIT", "0"))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,548 @@
+"""Claude Code CLI runtime: runs the user's own, unmodified ``claude`` binary headless.
+
+Supported interface: ``claude -p --output-format stream-json --verbose``
+(https://code.claude.com/docs/en/headless). DevFlow never reads, copies, or stores
+Claude credentials; the user signs in to the CLI with Anthropic's own flow, and the
+CLI uses that login. In ``subscription`` billing mode DevFlow removes API-key
+variables from the child environment and stops any run whose CLI reports that it is
+using an API key, so a run is never silently billed to the API.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import threading
+import time
+from collections import deque
+from collections.abc import Callable, Mapping
+from pathlib import Path
+from typing import Any
+
+from devflow.config.settings import ClaudeCliSettings
+from devflow.core.logging_setup import get_logger
+from devflow.core.redaction import redact_text
+from devflow.errors import RuntimeUnavailableError, UnsupportedOptionError
+from devflow.runtimes import model_catalog
+from devflow.runtimes.base import (
+    CancelToken,
+    Capabilities,
+    CleanupReport,
+    EventKind,
+    EventSink,
+    RunRequest,
+    RunResult,
+    RuntimeEvent,
+    RuntimeStatus,
+    ValidatedRun,
+)
+from devflow.runtimes.claude_stream import StreamState, parse_line
+
+log = get_logger("runtimes.claude_cli")
+
+NAME = "claude-cli"
+KIND = "claude_code_cli"
+
+# Flags DevFlow relies on; probed from `claude --help` before the runtime is used.
+REQUIRED_FLAGS = (
+    "--print",
+    "--output-format",
+    "--verbose",
+    "--model",
+    "--effort",
+    "--permission-mode",
+    "--permission-prompts",
+    "--allowedTools",
+    "--disallowedTools",
+    "--resume",
+    "--json-schema",
+    "--append-system-prompt",
+)
+
+# Variables that make the CLI bill an API account or another provider instead of the
+# user's Claude login.
+API_BILLING_VARS = (
+    "ANTHROPIC_API_KEY",
+    "ANTHROPIC_AUTH_TOKEN",
+    "CLAUDE_CODE_USE_BEDROCK",
+    "CLAUDE_CODE_USE_VERTEX",
+)
+# Overrides --effort when set (model-config docs, effort precedence).
+EFFORT_ENV_VAR = "CLAUDE_CODE_EFFORT_LEVEL"
+
+INTERRUPT_GRACE_SECONDS = 15.0
+PROBE_TIMEOUT_SECONDS = 20.0
+STDERR_TAIL_LINES = 200
+
+_VERSION_RE = re.compile(r"(\d+\.\d+\.\d+)")
+
+Runner = Callable[..., subprocess.CompletedProcess[str]]
+
+
+class ClaudeCliAdapter:
+    name = NAME
+    kind = KIND
+
+    def __init__(
+        self,
+        settings: ClaudeCliSettings,
+        *,
+        base_env: Mapping[str, str] | None = None,
+        run_probe: Runner = subprocess.run,
+    ) -> None:
+        self.settings = settings
+        self._base_env = dict(os.environ if base_env is None else base_env)
+        self._run_probe = run_probe
+        self._status: RuntimeStatus | None = None
+
+    # --- discovery -------------------------------------------------------------
+
+    def capabilities(self) -> Capabilities:
+        billing = (
+            "your Claude plan, through your own `claude` login (API-key variables removed)"
+            if self.settings.billing_mode == "subscription"
+            else "whatever credentials the CLI finds, including API keys (billing_mode=api_key)"
+        )
+        return Capabilities(
+            streaming=True,
+            model_selection="per_run",
+            effort_selection="per_run",
+            structured_output=True,
+            approvals="deny_and_resume",
+            resume=True,
+            cancel=True,
+            result_retrieval="inline",
+            billing=billing,
+            notes=[
+                "Runs on the machine where DevFlow runs; the CLI must be installed and "
+                "signed in there.",
+                "The CLI does not report the effective effort level; admin caps can lower "
+                "it silently.",
+            ],
+        )
+
+    def resolve_executable(self) -> str | None:
+        exe = self.settings.executable
+        path_env = self._base_env.get("PATH")
+        if os.path.sep in exe or (os.altsep and os.altsep in exe):
+            return exe if Path(exe).is_file() else None
+        return shutil.which(exe, path=path_env)
+
+    def _probe(self, exe: str, *args: str) -> subprocess.CompletedProcess[str]:
+        return self._run_probe(
+            [exe, *args],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=PROBE_TIMEOUT_SECONDS,
+            stdin=subprocess.DEVNULL,
+            env=self.child_env(effort_requested=False),
+            check=False,
+        )
+
+    def describe(self, *, refresh: bool = False) -> RuntimeStatus:
+        if self._status is not None and not refresh:
+            return self._status
+        caps = self.capabilities()
+        if not self.settings.enabled:
+            self._status = RuntimeStatus(
+                name=NAME,
+                kind=KIND,
+                available=False,
+                detail="disabled in config",
+                capabilities=caps,
+            )
+            return self._status
+        exe = self.resolve_executable()
+        if exe is None:
+            self._status = RuntimeStatus(
+                name=NAME,
+                kind=KIND,
+                available=False,
+                detail=(
+                    f"Claude Code CLI {self.settings.executable!r} not found on PATH. Install "
+                    "it and sign in with `claude auth login` on this machine."
+                ),
+                capabilities=caps,
+            )
+            return self._status
+        warnings: list[str] = []
+        try:
+            version_proc = self._probe(exe, "--version")
+            help_proc = self._probe(exe, "--help")
+            auth_proc = self._probe(exe, "auth", "status", "--json")
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            self._status = RuntimeStatus(
+                name=NAME,
+                kind=KIND,
+                available=False,
+                detail=f"could not run {exe}: {exc}",
+                capabilities=caps,
+            )
+            return self._status
+        match = _VERSION_RE.search(version_proc.stdout or "")
+        version = match.group(1) if match else None
+        missing = [f for f in REQUIRED_FLAGS if f not in (help_proc.stdout or "")]
+        auth = _parse_auth(auth_proc.stdout)
+        available = True
+        detail = "ready"
+        if missing:
+            available = False
+            detail = f"CLI {version or '?'} lacks required flags: {', '.join(missing)}"
+        elif not auth.get("loggedIn"):
+            available = False
+            detail = "Claude Code CLI is not signed in; run `claude auth login` yourself."
+        if self.settings.billing_mode == "subscription":
+            present = [v for v in API_BILLING_VARS if self._base_env.get(v)]
+            if present:
+                warnings.append(
+                    f"{', '.join(present)} set in DevFlow's environment; removed for CLI runs "
+                    "(billing_mode=subscription)."
+                )
+        self._status = RuntimeStatus(
+            name=NAME,
+            kind=KIND,
+            available=available,
+            detail=detail,
+            version=version,
+            auth={k: auth.get(k) for k in ("loggedIn", "authMethod", "apiProvider")},
+            capabilities=caps,
+            warnings=warnings,
+        )
+        return self._status
+
+    # --- validation ------------------------------------------------------------
+
+    def validate(self, request: RunRequest) -> ValidatedRun:
+        warnings: list[str] = []
+        model = request.model or self.settings.default_model
+        effort = request.effort or self.settings.default_effort
+        if effort is not None and effort not in model_catalog.EFFORT_LEVELS:
+            raise UnsupportedOptionError(
+                f"effort {effort!r} is not a Claude Code effort level "
+                f"({', '.join(model_catalog.EFFORT_LEVELS)})"
+            )
+        effort_status: Any = "runtime_default"
+        if effort is not None:
+            effort_status = "requested"
+            if model is None:
+                warnings.append(
+                    "no model selected: the CLI default model applies, and DevFlow cannot "
+                    "check in advance that it supports this effort level"
+                )
+                effort_status = "unknown_support"
+            else:
+                info = model_catalog.lookup(model)
+                if info.effort_levels is None:
+                    effort_status = "unknown_support"
+                    warnings.append(
+                        f"DevFlow's model table ({model_catalog.CATALOG_DATE}) does not list "
+                        f"effort support for {model!r}; Claude Code ignores unsupported levels "
+                        "silently"
+                    )
+                elif effort not in info.effort_levels:
+                    raise UnsupportedOptionError(
+                        f"model {model!r} does not support effort {effort!r}; supported: "
+                        f"{', '.join(info.effort_levels)}"
+                    )
+        if (
+            model is not None
+            and model_catalog.lookup(model).family is None
+            and model.lower() not in model_catalog.ALIASES
+        ):
+            warnings.append(
+                f"model {model!r} is not a recognized alias or Claude model id; the CLI "
+                "will reject it if it does not exist"
+            )
+        mode = self.settings.permission_mode
+        if mode == "bypassPermissions" and not self.settings.allow_bypass_permissions:
+            raise UnsupportedOptionError(
+                "permission_mode=bypassPermissions requires allow_bypass_permissions = true "
+                "in [claude_cli]; it lets Claude run every tool without approval"
+            )
+        if request.cwd is not None and not request.cwd.is_dir():
+            raise UnsupportedOptionError(f"working directory {request.cwd} does not exist")
+        if request.output_schema is not None and request.output_schema.get("type") != "object":
+            raise UnsupportedOptionError("output schema must be a JSON Schema of type 'object'")
+        return ValidatedRun(
+            request=request,
+            model=model,
+            effort=effort,
+            model_status="verified_after_run" if model else "runtime_default",
+            effort_status=effort_status,
+            warnings=warnings,
+        )
+
+    # --- execution -------------------------------------------------------------
+
+    def child_env(self, *, effort_requested: bool) -> dict[str, str]:
+        env = dict(self._base_env)
+        if self.settings.billing_mode == "subscription":
+            for var in API_BILLING_VARS:
+                env.pop(var, None)
+        if effort_requested:
+            env.pop(EFFORT_ENV_VAR, None)
+        return env
+
+    def build_command(self, run: ValidatedRun, exe: str) -> list[str]:
+        req = run.request
+        cmd = [exe, "--print", "--output-format", "stream-json", "--verbose"]
+        if run.model:
+            cmd += ["--model", run.model]
+        if run.effort:
+            cmd += ["--effort", run.effort]
+        cmd += ["--permission-mode", self.settings.permission_mode, "--permission-prompts", "none"]
+        if req.resume_session_id:
+            cmd += ["--resume", req.resume_session_id]
+        if req.output_schema is not None:
+            cmd += ["--json-schema", json.dumps(req.output_schema, separators=(",", ":"))]
+        if req.append_system_prompt:
+            cmd += ["--append-system-prompt", req.append_system_prompt]
+        allowed = [*self.settings.allowed_tools, *req.extra_allowed_tools]
+        if self.settings.disallowed_tools:
+            cmd += ["--disallowedTools", *self.settings.disallowed_tools]
+        if allowed:
+            # Variadic flag last: the prompt goes through stdin, so nothing follows it.
+            cmd += ["--allowedTools", *allowed]
+        return cmd
+
+    def execute(
+        self, run: ValidatedRun, on_event: EventSink, cancel: CancelToken | None = None
+    ) -> RunResult:
+        exe = self.resolve_executable()
+        if exe is None:
+            raise RuntimeUnavailableError(self.describe().detail)
+        cancel = cancel or CancelToken()
+        req = run.request
+        timeout = req.timeout_seconds or self.settings.timeout_seconds
+        cmd = self.build_command(run, exe)
+        env = self.child_env(effort_requested=run.effort is not None)
+        for warning in run.warnings:
+            on_event(RuntimeEvent(kind=EventKind.WARNING, data={"message": warning}))
+
+        popen_kwargs: dict[str, Any] = {}
+        if sys.platform == "win32":
+            popen_kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
+        else:
+            popen_kwargs["start_new_session"] = True
+        started = time.monotonic()
+        try:
+            proc = subprocess.Popen(
+                cmd,
+                cwd=str(req.cwd) if req.cwd else None,
+                env=env,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                bufsize=1,
+                **popen_kwargs,
+            )
+        except OSError as exc:
+            raise RuntimeUnavailableError(f"could not start {exe}: {exc}") from exc
+
+        state = StreamState()
+        stderr_tail: deque[str] = deque(maxlen=STDERR_TAIL_LINES)
+        outcome = {"timed_out": False, "billing_stop": False, "interrupted": False}
+        done = threading.Event()
+
+        def interrupt(reason: str) -> None:
+            if proc.poll() is not None or outcome["interrupted"]:
+                return
+            outcome["interrupted"] = True
+            log.info("interrupting claude run (%s)", reason)
+            _send_interrupt(proc)
+            if not done.wait(INTERRUPT_GRACE_SECONDS) and proc.poll() is None:
+                log.warning("claude did not exit after interrupt; terminating")
+                proc.kill()
+
+        def watchdog() -> None:
+            deadline = started + timeout
+            while not done.is_set():
+                if cancel.wait(0.2):
+                    interrupt(cancel.reason or "cancelled")
+                    return
+                if time.monotonic() > deadline:
+                    outcome["timed_out"] = True
+                    interrupt("timeout")
+                    return
+
+        def read_stderr() -> None:
+            assert proc.stderr is not None
+            for line in proc.stderr:
+                stderr_tail.append(line.rstrip("\n"))
+
+        threads = [
+            threading.Thread(target=watchdog, name="devflow-claude-watchdog", daemon=True),
+            threading.Thread(target=read_stderr, name="devflow-claude-stderr", daemon=True),
+        ]
+        for t in threads:
+            t.start()
+        try:
+            assert proc.stdin is not None and proc.stdout is not None
+            try:
+                proc.stdin.write(req.prompt)
+                proc.stdin.close()
+            except (BrokenPipeError, OSError):
+                log.warning("claude closed stdin early")
+            for line in proc.stdout:
+                for event in parse_line(line, state):
+                    if (
+                        event.kind == EventKind.STARTED
+                        and self.settings.billing_mode == "subscription"
+                        and state.api_key_source not in (None, "none")
+                    ):
+                        outcome["billing_stop"] = True
+                        cancel.cancel("CLI reported API-key authentication")
+                    on_event(event)
+            proc.wait()
+        except KeyboardInterrupt:
+            cancel.cancel("interrupted from keyboard")
+            interrupt("keyboard interrupt")
+            proc.wait()
+        finally:
+            done.set()
+            for t in threads:
+                t.join(timeout=5)
+        return self._result(
+            run,
+            state,
+            proc.returncode,
+            list(stderr_tail),
+            outcome,
+            cancel,
+            time.monotonic() - started,
+        )
+
+    def _result(
+        self,
+        run: ValidatedRun,
+        state: StreamState,
+        exit_code: int | None,
+        stderr_tail: list[str],
+        outcome: dict[str, bool],
+        cancel: CancelToken,
+        elapsed: float,
+    ) -> RunResult:
+        res = state.result or {}
+        warnings: list[str] = list(run.warnings)
+        effective = state.effective_models
+        if run.model and effective:
+            matches = [model_catalog.model_matches(run.model, m) for m in effective]
+            if all(m is False for m in matches):
+                warnings.append(
+                    f"requested model {run.model!r} but the CLI reported {', '.join(effective)}"
+                )
+        if state.unknown_types:
+            log.debug("unknown stream types: %s", state.unknown_types)
+        structured = res.get("structured_output")
+        metrics: dict[str, Any] = {
+            "elapsed_seconds": round(elapsed, 3),
+            "num_turns": res.get("num_turns"),
+            "duration_ms": res.get("duration_ms"),
+            "claude_code_version": state.claude_code_version,
+            "permission_mode": state.permission_mode,
+            "api_key_source": state.api_key_source,
+        }
+        if state.rate_limit:
+            metrics["rate_limit"] = state.rate_limit
+        text = res.get("result") if isinstance(res.get("result"), str) else None
+        if text is None and state.texts:
+            text = "\n\n".join(state.texts)
+        base: dict[str, Any] = {
+            "runtime": NAME,
+            "external_session_id": state.session_id,
+            "requested_model": run.model,
+            "requested_effort": run.effort,
+            "effective_models": effective,
+            "text": text,
+            "structured_output": structured if isinstance(structured, dict) else None,
+            "permission_denials": state.permission_denials,
+            "exit_code": exit_code,
+            "metrics": metrics,
+            "warnings": warnings,
+        }
+        stderr_text = redact_text("\n".join(stderr_tail[-20:]))
+        if outcome["billing_stop"]:
+            return RunResult(
+                status="failed",
+                error=(
+                    f"stopped: the CLI reported apiKeySource={state.api_key_source!r}, which "
+                    "would bill an API account. Remove the API key from the CLI's settings or "
+                    'set billing_mode = "api_key" to allow it.'
+                ),
+                error_type="billing_guard",
+                **base,
+            )
+        if outcome["timed_out"]:
+            return RunResult(
+                status="timed_out", error="run exceeded its timeout", error_type="timeout", **base
+            )
+        if cancel.cancelled:
+            return RunResult(
+                status="cancelled", error=cancel.reason, error_type="cancelled", **base
+            )
+        if state.result is None:
+            detail = state.api_error.get("message") if state.api_error else None
+            return RunResult(
+                status="failed",
+                error=detail
+                or f"claude exited with code {exit_code} without a result"
+                + (f": {stderr_text}" if stderr_text else ""),
+                error_type="no_result",
+                **base,
+            )
+        if res.get("is_error"):
+            status_code = res.get("api_error_status")
+            return RunResult(
+                status="failed",
+                error=str(res.get("result") or "the run reported an error"),
+                error_type=(
+                    f"api_error_{status_code}"
+                    if status_code
+                    else str(res.get("terminal_reason") or res.get("subtype") or "error")
+                ),
+                **base,
+            )
+        if run.request.output_schema is not None and base["structured_output"] is None:
+            warnings.append("an output schema was requested but no structured output arrived")
+        return RunResult(status="succeeded", **base)
+
+    def cleanup(self, result: RunResult) -> CleanupReport:
+        retained = []
+        if result.external_session_id:
+            retained.append(
+                f"Claude Code transcript for session {result.external_session_id} (kept by the "
+                "CLI in its local data directory; DevFlow retention policy: retain)"
+            )
+        return CleanupReport(
+            removed=["CLI process (exited)"] if result.exit_code is not None else [],
+            retained=retained,
+        )
+
+
+def _parse_auth(stdout: str | None) -> dict[str, Any]:
+    try:
+        data = json.loads(stdout or "")
+    except json.JSONDecodeError:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _send_interrupt(proc: subprocess.Popen[str]) -> None:
+    """Ask the CLI to end its turn cleanly (SIGINT; CTRL_BREAK on Windows)."""
+    try:
+        if sys.platform == "win32":
+            proc.send_signal(signal.CTRL_BREAK_EVENT)
+        else:
+            os.killpg(proc.pid, signal.SIGINT)
+    except (ProcessLookupError, OSError):
+        pass

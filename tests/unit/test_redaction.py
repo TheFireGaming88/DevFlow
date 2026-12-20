@@ -59,3 +59,15 @@ def test_log_file_never_contains_secret(tmp_path: Path) -> None:
     content = (tmp_path / "devflow.log").read_text()
     assert "SHOULDNOTAPPEAR" not in content
     assert REDACTED in content
+
+
+def test_descriptive_keys_are_not_blanked_but_values_still_scanned() -> None:
+    from devflow.core.redaction import redact
+
+    data = {"apiKeySource": "none", "token_ref": "env:DEVFLOW_ROUTINE_TOKEN", "api_key": "abc"}
+    out = redact(data)
+    assert out["apiKeySource"] == "none"
+    assert out["token_ref"] == "env:DEVFLOW_ROUTINE_TOKEN"
+    assert out["api_key"] != "abc"
+    leaked = redact({"apiKeySource": "sk-ant-api03-AAAAAAAAAAAAAAAAAAAAAAAA"})
+    assert "AAAAAAAA" not in leaked["apiKeySource"]

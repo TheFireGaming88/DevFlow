@@ -35,6 +35,10 @@ _PATTERNS: list[re.Pattern[str]] = [
 _SECRET_KEY_NAMES = re.compile(
     r"(?i)(api[_-]?key|secret|token|password|passwd|authorization|cookie|credential)"
 )
+# Descriptive fields whose names merely mention a secret kind, e.g. Claude Code's
+# ``apiKeySource`` ("none") or a ``token_ref`` ("env:NAME"). Their values are still
+# scanned by the pattern-based redaction.
+_METADATA_KEY_NAMES = re.compile(r"(?i)(source|_ref|ref|type|count|status|method|provider)$")
 
 _lock = threading.Lock()
 _registered: set[str] = set()
@@ -79,7 +83,12 @@ def redact(value: Any) -> Any:
     if isinstance(value, Mapping):
         out: dict[Any, Any] = {}
         for key, item in value.items():
-            if isinstance(key, str) and _SECRET_KEY_NAMES.search(key) and isinstance(item, str):
+            if (
+                isinstance(key, str)
+                and _SECRET_KEY_NAMES.search(key)
+                and not _METADATA_KEY_NAMES.search(key)
+                and isinstance(item, str)
+            ):
                 out[key] = REDACTED if item else item
             else:
                 out[key] = redact(item)

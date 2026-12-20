@@ -7,8 +7,10 @@ from pathlib import Path
 
 from devflow.config.settings import Settings, load_settings, write_default_config
 from devflow.core.logging_setup import configure_logging
+from devflow.orchestrator.runner import ExecutionRunner
 from devflow.orchestrator.task_service import TaskService
 from devflow.policy.approvals import ApprovalService
+from devflow.runtimes.registry import RuntimeRegistry
 from devflow.storage.db import Database
 
 
@@ -18,6 +20,8 @@ class AppContext:
     db: Database
     tasks: TaskService
     approvals: ApprovalService
+    runtimes: RuntimeRegistry
+    runner: ExecutionRunner
 
 
 def initialize(home: str | Path | None = None) -> tuple[AppContext, list[int], bool]:
@@ -42,9 +46,14 @@ def open_app(home: str | Path | None = None, *, require_ready: bool = True) -> A
 
 
 def _context(settings: Settings, db: Database) -> AppContext:
+    tasks = TaskService(db)
+    approvals = ApprovalService(db)
+    runtimes = RuntimeRegistry.from_settings(settings)
     return AppContext(
         settings=settings,
         db=db,
-        tasks=TaskService(db),
-        approvals=ApprovalService(db),
+        tasks=tasks,
+        approvals=approvals,
+        runtimes=runtimes,
+        runner=ExecutionRunner(db, tasks, approvals, runtimes),
     )

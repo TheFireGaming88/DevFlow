@@ -244,9 +244,17 @@ class TaskService:
                 if last is not None and last["kind"] == "task.interrupted":
                     recovered.append(task)
                     continue
+                sessions = sessions_repo.list_for_task(conn, task.id)
+                live = [
+                    s for s in sessions if s.state in (SessionState.CREATED, SessionState.RUNNING)
+                ]
+                if live and all(s.metadata.get("external") for s in live):
+                    # Dispatched to an external runtime (a cloud session); nothing local
+                    # was interrupted, the result simply arrives outside DevFlow.
+                    continue
                 interrupted_sessions = []
-                for session in sessions_repo.list_for_task(conn, task.id):
-                    if session.state in (SessionState.CREATED, SessionState.RUNNING):
+                for session in live:
+                    if not session.metadata.get("external"):
                         sessions_repo.update_runtime_info(
                             conn, session.id, metadata={"interrupted_at": utcnow_iso()}
                         )

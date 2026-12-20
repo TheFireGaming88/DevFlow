@@ -7,8 +7,10 @@ import json
 from typing import Any
 
 from devflow.app_context import open_app
+from devflow.cli.live import EventPrinter, print_summary
 from devflow.cli.output import emit_json, kv, table
 from devflow.domain.enums import TaskState
+from devflow.runtimes.base import CancelToken
 
 
 def register(sub: Any) -> None:
@@ -39,6 +41,12 @@ def register(sub: Any) -> None:
     c.add_argument("task_id")
     c.add_argument("--reason", default="cancelled by user")
     c.set_defaults(handler=cmd_cancel)
+
+    rs = tsub.add_parser("resume", help="continue a task after deciding its approvals")
+    rs.add_argument("task_id")
+    rs.add_argument("--timeout", type=int, help="seconds before the run is interrupted")
+    rs.add_argument("--quiet", action="store_true", help="print only the final result")
+    rs.set_defaults(handler=cmd_resume)
 
     r = tsub.add_parser("recover", help="mark tasks whose runner died as interrupted")
     r.add_argument("--json", action="store_true")
@@ -115,6 +123,15 @@ def cmd_cancel(args: argparse.Namespace) -> int:
     task = ctx.tasks.cancel(args.task_id, reason=args.reason)
     print(f"task {task.id} {task.state.value}")
     return 0
+
+
+def cmd_resume(args: argparse.Namespace) -> int:
+    ctx = open_app(args.home)
+    printer = None if args.quiet else EventPrinter()
+    summary = ctx.runner.resume_task(
+        args.task_id, on_event=printer, cancel=CancelToken(), timeout_seconds=args.timeout
+    )
+    return print_summary(summary, printer)
 
 
 def cmd_recover(args: argparse.Namespace) -> int:

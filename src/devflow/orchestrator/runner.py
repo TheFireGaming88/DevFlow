@@ -1,0 +1,633 @@
+"""Runs a task on a runtime adapter and records everything DevFlow learns.
+
+Responsibilities (spec ORC-003..006, CONV-003..007):
+
+* move the task through its states with checked transitions;
+* create a bounded ExecutionSession and keep the task lease alive while it runs;
+* persist every normalized runtime event (redacted) as the single event source for
+  the CLI, the web UI, and future mobile clients;
+* turn runtime permission denials into approval requests, and resume the same
+  runtime session once the user decides;
+* record a TaskOutcome whose validation separates what DevFlow verified from what
+  the runtime merely reported;
+* run the adapter's cleanup and store its exact report.
+"""
+
+from __future__ import annotations
+
+import threading
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from devflow.core.clock import utcnow_iso
+from devflow.core.logging_setup import get_logger
+from devflow.core.redaction import redact, redact_text
+from devflow.domain.enums import (
+    ActionCategory,
+    ApprovalState,
+    CleanupState,
+    SessionState,
+    TaskState,
+    ValidationStatus,
+)
+from devflow.domain.models import (
+    Approval,
+    ExecutionSession,
+    Task,
+    TaskOutcome,
+    ValidationRecord,
+)
+from devflow.errors import InvalidTransitionError, RuntimeUnavailableError, ValidationError
+from devflow.orchestrator.task_service import TaskService
+from devflow.policy.approvals import ApprovalService
+from devflow.runtimes import model_catalog
+from devflow.runtimes.base import (
+    CancelToken,
+    EventKind,
+    PermissionDenial,
+    RunRequest,
+    RunResult,
+    RuntimeAdapter,
+    RuntimeEvent,
+    ValidatedRun,
+)
+from devflow.runtimes.registry import RuntimeRegistry
+from devflow.storage.db import Database
+from devflow.storage.repositories import projects as projects_repo
+from devflow.storage.repositories import sessions as sessions_repo
+from devflow.storage.repositories import tasks as tasks_repo
+
+log = get_logger("orchestrator.runner")
+
+LEASE_RENEW_SECONDS = 20.0
+MAX_RESPONSE_EVENT_CHARS = 100_000
+
+OUTCOME_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "response": {
+            "type": "string",
+            "description": "The complete answer for the user, in Markdown.",
+        },
+        "summary": {
+            "type": "string",
+            "description": "One to three sentences: what was done and the result.",
+        },
+        "changed_files": {"type": "array", "items": {"type": "string"}},
+        "decisions": {"type": "array", "items": {"type": "string"}},
+        "open_issues": {"type": "array", "items": {"type": "string"}},
+        "checks": {
+            "type": "array",
+            "description": "Checks you actually ran (tests, builds, commands) and their result.",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "name": {"type": "string"},
+                    "status": {"type": "string", "enum": ["passed", "failed", "not_run"]},
+                    "evidence": {"type": "string"},
+                },
+                "required": ["name", "status"],
+            },
+        },
+        "lessons": {
+            "type": "array",
+            "description": (
+                "Reusable lessons from this task that would help future work, each backed "
+                "by evidence from this task. Leave empty when there is none."
+            ),
+            "items": {
+                "type": "object",
+                "properties": {
+                    "statement": {"type": "string"},
+                    "evidence": {"type": "string"},
+                    "scope": {"type": "string", "enum": ["project", "domain", "global"]},
+                },
+                "required": ["statement", "evidence"],
+            },
+        },
+    },
+    "required": ["response", "summary"],
+}
+
+WORKER_NOTE = (
+    "You are running as an execution worker for DevFlow (task {task_id}). DevFlow keeps the "
+    "conversation history and project memory; work only on the request you were given. "
+    "Actions that need approval are denied automatically in this session: when that "
+    "happens, say what was blocked and why it is needed, then continue with the rest. "
+    "When you finish, return the structured outcome: put the full answer for the user in "
+    "'response', list only checks you actually ran, and propose lessons only when this "
+    "task produced evidence for them."
+)
+
+EventCallback = Callable[[RuntimeEvent], None]
+
+
+@dataclass
+class RunSummary:
+    task: Task
+    session: ExecutionSession
+    result: RunResult
+    outcome: TaskOutcome | None = None
+    approvals: list[Approval] = field(default_factory=list)
+
+
+class ExecutionRunner:
+    def __init__(
+        self,
+        db: Database,
+        tasks: TaskService,
+        approvals: ApprovalService,
+        registry: RuntimeRegistry,
+    ) -> None:
+        self.db = db
+        self.tasks = tasks
+        self.approvals = approvals
+        self.registry = registry
+
+    # --- option checks ---------------------------------------------------------
+
+    def check_options(
+        self,
+        runtime: str,
+        *,
+        model: str | None = None,
+        effort: str | None = None,
+        cwd: Path | None = None,
+    ) -> ValidatedRun:
+        """Validate runtime options before any task is created."""
+        adapter = self.registry.get(runtime)
+        return adapter.validate(
+            RunRequest(prompt="(option check)", model=model, effort=effort, cwd=cwd)
+        )
+
+    # --- run -------------------------------------------------------------------
+
+    def run_task(
+        self,
+        task_id: str,
+        *,
+        runtime: str,
+        model: str | None = None,
+        effort: str | None = None,
+        cwd: Path | None = None,
+        context_text: str | None = None,
+        on_event: EventCallback | None = None,
+        cancel: CancelToken | None = None,
+        timeout_seconds: int | None = None,
+    ) -> RunSummary:
+        task = self.tasks.get(task_id)
+        if task.state not in (TaskState.RECEIVED, TaskState.PLANNING):
+            raise InvalidTransitionError(
+                f"task {task_id} is {task.state.value}; only new tasks can be started"
+            )
+        adapter = self.registry.get(runtime)
+        workdir = cwd or self._project_root(task)
+        request = RunRequest(
+            prompt=self._prompt(task, context_text),
+            cwd=workdir,
+            model=model,
+            effort=effort,
+            output_schema=OUTCOME_SCHEMA if adapter.capabilities().structured_output else None,
+            append_system_prompt=WORKER_NOTE.format(task_id=task.id),
+            timeout_seconds=timeout_seconds,
+        )
+        validated = adapter.validate(request)
+        status = adapter.describe()
+        if not status.available:
+            self.tasks.fail(task.id, f"runtime {runtime} unavailable: {status.detail}")
+            raise RuntimeUnavailableError(f"{runtime}: {status.detail}")
+        with self.db.transaction() as conn:
+            tasks_repo.set_runtime(conn, task.id, runtime, validated.model, validated.effort)
+        if task.state == TaskState.RECEIVED:
+            self.tasks.transition(task.id, TaskState.PLANNING, reason="runtime selected")
+        self.tasks.add_event(
+            task.id,
+            "task.plan",
+            {
+                "runtime": runtime,
+                "model": validated.model,
+                "model_status": validated.model_status,
+                "effort": validated.effort,
+                "effort_status": validated.effort_status,
+                "cwd": str(workdir) if workdir else None,
+                "warnings": validated.warnings,
+            },
+        )
+        return self._execute(task.id, adapter, validated, on_event, cancel)
+
+    def resume_task(
+        self,
+        task_id: str,
+        *,
+        on_event: EventCallback | None = None,
+        cancel: CancelToken | None = None,
+        timeout_seconds: int | None = None,
+    ) -> RunSummary:
+        """Continue a task paused for approvals, in the same runtime session."""
+        task = self.tasks.get(task_id)
+        if task.state != TaskState.AWAITING_APPROVAL:
+            raise InvalidTransitionError(
+                f"task {task_id} is {task.state.value}; only tasks awaiting approval resume"
+            )
+        task_approvals = self.approvals.list_approvals(task_id=task_id)
+        pending = [a for a in task_approvals if a.state == ApprovalState.PENDING]
+        if pending:
+            ids = ", ".join(a.id for a in pending)
+            raise ValidationError(f"decide the pending approvals first: {ids}")
+        with self.db.read() as conn:
+            sessions = sessions_repo.list_for_task(conn, task_id)
+        previous = next((s for s in reversed(sessions) if s.external_handle), None)
+        if previous is None or task.runtime is None:
+            raise ValidationError(f"task {task_id} has no runtime session to resume")
+        adapter = self.registry.get(task.runtime)
+        if not adapter.capabilities().resume:
+            raise ValidationError(f"runtime {task.runtime} cannot resume sessions")
+        latest = [a for a in task_approvals if a.session_id == previous.id]
+        approved_rules = _unique(
+            str(a.resolution_hint["allow_rule"])
+            for a in task_approvals
+            if a.state == ApprovalState.APPROVED and a.resolution_hint.get("allow_rule")
+        )
+        prompt = _resume_prompt(latest)
+        request = RunRequest(
+            prompt=prompt,
+            cwd=self._session_cwd(previous) or self._project_root(task),
+            model=task.requested_model,
+            effort=task.requested_effort,
+            output_schema=OUTCOME_SCHEMA if adapter.capabilities().structured_output else None,
+            resume_session_id=previous.external_handle,
+            extra_allowed_tools=approved_rules,
+            append_system_prompt=WORKER_NOTE.format(task_id=task.id),
+            timeout_seconds=timeout_seconds,
+        )
+        validated = adapter.validate(request)
+        self.tasks.add_event(
+            task.id,
+            "task.resume",
+            {"external_session_id": previous.external_handle, "allowed": approved_rules},
+        )
+        return self._execute(task.id, adapter, validated, on_event, cancel)
+
+    # --- shared execution path -----------------------------------------------
+
+    def _execute(
+        self,
+        task_id: str,
+        adapter: RuntimeAdapter,
+        run: ValidatedRun,
+        on_event: EventCallback | None,
+        cancel: CancelToken | None,
+    ) -> RunSummary:
+        owner = self.tasks.acquire_lease(task_id)
+        stop_renewal = threading.Event()
+        renewal = threading.Thread(
+            target=self._renew_lease_loop,
+            args=(task_id, owner, stop_renewal),
+            name="devflow-lease",
+            daemon=True,
+        )
+        try:
+            self.tasks.transition(task_id, TaskState.EXECUTING, reason=f"running on {adapter.name}")
+            with self.db.transaction() as conn:
+                session = sessions_repo.create(
+                    conn,
+                    task_id=task_id,
+                    runtime=adapter.name,
+                    model=run.model,
+                    effort=run.effort,
+                    metadata={
+                        "cwd": str(run.request.cwd) if run.request.cwd else None,
+                        "resumed_from": run.request.resume_session_id,
+                        "model_status": run.model_status,
+                        "effort_status": run.effort_status,
+                    },
+                )
+                session = sessions_repo.set_state(conn, session.id, SessionState.RUNNING)
+            self.tasks.add_event(
+                task_id, "session.started", {"runtime": adapter.name}, session_id=session.id
+            )
+            renewal.start()
+
+            def sink(event: RuntimeEvent) -> None:
+                self.tasks.add_event(task_id, event.kind.value, event.data, session_id=session.id)
+                if event.kind == EventKind.STARTED and event.data.get("external_session_id"):
+                    with self.db.transaction() as conn:
+                        sessions_repo.update_runtime_info(
+                            conn,
+                            session.id,
+                            external_handle=str(event.data["external_session_id"]),
+                            effective_model=event.data.get("model"),
+                        )
+                if on_event is not None:
+                    on_event(event)
+
+            try:
+                result = adapter.execute(run, sink, cancel)
+            except Exception as exc:
+                self._finish_session(session.id, SessionState.FAILED, None)
+                self.tasks.fail(task_id, f"runtime error: {exc}")
+                raise
+            return self._settle(task_id, session.id, adapter, run, result)
+        finally:
+            stop_renewal.set()
+            if renewal.is_alive():
+                renewal.join(timeout=5)
+            self.tasks.release_lease(task_id, owner)
+
+    def _settle(
+        self,
+        task_id: str,
+        session_id: str,
+        adapter: RuntimeAdapter,
+        run: ValidatedRun,
+        result: RunResult,
+    ) -> RunSummary:
+        session_state = {
+            "succeeded": SessionState.COMPLETED,
+            "dispatched": SessionState.RUNNING,
+            "cancelled": SessionState.CANCELLED,
+        }.get(result.status, SessionState.FAILED)
+        self._finish_session(session_id, session_state, result)
+        approvals: list[Approval] = []
+        outcome: TaskOutcome | None = None
+
+        if result.status == "cancelled":
+            self.tasks.transition(task_id, TaskState.CANCELLED, reason=result.error or "cancelled")
+        elif result.status in ("failed", "timed_out"):
+            self.tasks.fail(
+                task_id,
+                result.error or f"run {result.status}",
+                details={"error_type": result.error_type, "exit_code": result.exit_code},
+            )
+        elif result.status == "dispatched":
+            self.tasks.add_event(
+                task_id,
+                "task.dispatched",
+                {
+                    "external_session_id": result.external_session_id,
+                    "url": result.external_url,
+                    "note": "the cloud session runs outside DevFlow; review its result there",
+                },
+                session_id=session_id,
+            )
+        else:
+            self._emit_response(task_id, session_id, result)
+            if result.permission_denials:
+                approvals = self._request_approvals(task_id, session_id, adapter, result)
+            else:
+                self.tasks.transition(task_id, TaskState.VALIDATING, reason="run finished")
+                outcome = self.tasks.record_outcome(build_outcome(task_id, run, result))
+                self.tasks.transition(task_id, TaskState.COMPLETED, reason="outcome recorded")
+
+        if result.status != "dispatched":
+            report = adapter.cleanup(result)
+            with self.db.transaction() as conn:
+                sessions_repo.set_cleanup(conn, session_id, CleanupState.DONE, report.model_dump())
+            self.tasks.add_event(
+                task_id, "session.cleanup", report.model_dump(), session_id=session_id
+            )
+        with self.db.read() as conn:
+            session = sessions_repo.get(conn, session_id)
+        return RunSummary(
+            task=self.tasks.get(task_id),
+            session=session,
+            result=result,
+            outcome=outcome,
+            approvals=approvals,
+        )
+
+    # --- helpers ---------------------------------------------------------------
+
+    def _finish_session(
+        self, session_id: str, state: SessionState, result: RunResult | None
+    ) -> None:
+        with self.db.transaction() as conn:
+            if result is not None:
+                sessions_repo.update_runtime_info(
+                    conn,
+                    session_id,
+                    external_handle=result.external_session_id,
+                    external_url=result.external_url,
+                    effective_model=result.effective_models[0] if result.effective_models else None,
+                    metadata={
+                        "status": result.status,
+                        "effective_models": result.effective_models,
+                        "warnings": result.warnings,
+                        "metrics": redact(result.metrics),
+                        "error": redact_text(result.error) if result.error else None,
+                        "external": result.status == "dispatched",
+                    },
+                )
+            sessions_repo.set_state(conn, session_id, state)
+
+    def _emit_response(self, task_id: str, session_id: str, result: RunResult) -> None:
+        structured = result.structured_output or {}
+        text = structured.get("response") if isinstance(structured.get("response"), str) else None
+        text = text or result.text or ""
+        if len(text) > MAX_RESPONSE_EVENT_CHARS:
+            text = text[:MAX_RESPONSE_EVENT_CHARS] + "\n[truncated]"
+        self.tasks.add_event(
+            task_id,
+            "task.response",
+            {"text": text, "warnings": result.warnings},
+            session_id=session_id,
+        )
+
+    def _request_approvals(
+        self, task_id: str, session_id: str, adapter: RuntimeAdapter, result: RunResult
+    ) -> list[Approval]:
+        created = []
+        for denial in result.permission_denials:
+            rule = allow_rule_for(denial)
+            created.append(
+                self.approvals.request(
+                    ActionCategory.RUNTIME_TOOL_PERMISSION,
+                    target=denial.tool_name,
+                    description=describe_denial(denial),
+                    task_id=task_id,
+                    session_id=session_id,
+                    consequences=(f"Approving lets the resumed {adapter.name} session run: {rule}"),
+                    resolution_hint={
+                        "runtime": adapter.name,
+                        "external_session_id": result.external_session_id,
+                        "allow_rule": rule,
+                        "tool_use_id": denial.tool_use_id,
+                        "tool_input": denial.tool_input,
+                    },
+                )
+            )
+        return created
+
+    def _renew_lease_loop(self, task_id: str, owner: str, stop: threading.Event) -> None:
+        while not stop.wait(LEASE_RENEW_SECONDS):
+            try:
+                if not self.tasks.renew_lease(task_id, owner):
+                    log.warning("lost lease on task %s", task_id)
+                    return
+            except Exception:  # pragma: no cover - logged, never fatal to the run
+                log.exception("lease renewal failed for task %s", task_id)
+
+    def _project_root(self, task: Task) -> Path | None:
+        if not task.project_id:
+            return None
+        with self.db.read() as conn:
+            project = projects_repo.get(conn, task.project_id)
+        return Path(project.root_path) if project.root_path else None
+
+    @staticmethod
+    def _session_cwd(session: ExecutionSession) -> Path | None:
+        cwd = session.metadata.get("cwd")
+        return Path(cwd) if isinstance(cwd, str) and cwd else None
+
+    @staticmethod
+    def _prompt(task: Task, context_text: str | None) -> str:
+        if not context_text:
+            return task.request_text
+        return f"{context_text}\n\n# Request\n\n{task.request_text}"
+
+
+# --- pure functions (unit tested) ---------------------------------------------
+
+
+def allow_rule_for(denial: PermissionDenial) -> str:
+    """The narrowest Claude Code permission rule that allows the denied call.
+
+    Bash calls get an exact-command rule. Other tools get the bare tool name, which
+    allows every call of that tool in the resumed session; the approval text says so.
+    """
+    command = denial.tool_input.get("command")
+    if denial.tool_name == "Bash" and isinstance(command, str) and command.strip():
+        return f"Bash({command.strip()})"
+    return denial.tool_name
+
+
+def describe_denial(denial: PermissionDenial) -> str:
+    tool_input = denial.tool_input
+    detail = (
+        tool_input.get("command")
+        or tool_input.get("file_path")
+        or tool_input.get("url")
+        or tool_input.get("description")
+    )
+    text = f"{denial.tool_name}: {str(detail).strip()}" if detail else denial.tool_name
+    if denial.tool_name != "Bash" or not tool_input.get("command"):
+        text += f" (approving allows all {denial.tool_name} calls in the resumed session)"
+    return redact_text(text)[:500]
+
+
+def _resume_prompt(latest: list[Approval]) -> str:
+    approved = [a for a in latest if a.state == ApprovalState.APPROVED]
+    denied = [a for a in latest if a.state != ApprovalState.APPROVED]
+    lines = ["DevFlow: the user reviewed the actions that were blocked in this session."]
+    if approved:
+        lines.append("Approved, now allowed; run them again if still needed:")
+        lines += [f"- {a.description}" for a in approved]
+    if denied:
+        lines.append("Not approved; do not attempt them, and continue without them:")
+        lines += [
+            f"- {a.description}" + (f" (note: {a.decision_note})" if a.decision_note else "")
+            for a in denied
+        ]
+    lines.append("Continue the original task and finish it.")
+    return "\n".join(lines)
+
+
+def _unique(values: Any) -> list[str]:
+    seen: list[str] = []
+    for v in values:
+        if v not in seen:
+            seen.append(v)
+    return seen
+
+
+def _str_list(value: Any) -> list[str]:
+    if not isinstance(value, list):
+        return []
+    return [str(v) for v in value if isinstance(v, (str, int, float)) and str(v).strip()]
+
+
+def build_outcome(task_id: str, run: ValidatedRun, result: RunResult) -> TaskOutcome:
+    """Build the TaskOutcome; runtime claims are kept apart from DevFlow's own checks."""
+    passed: list[str] = ["runtime finished without error"]
+    failed: list[str] = []
+    unverified: list[str] = []
+    structured = result.structured_output
+    if run.request.output_schema is not None:
+        problems = check_outcome_shape(structured)
+        if problems:
+            failed.append("structured outcome: " + "; ".join(problems))
+        else:
+            passed.append("structured outcome matches the DevFlow schema")
+    if run.model and result.effective_models:
+        verdicts = [model_catalog.model_matches(run.model, m) for m in result.effective_models]
+        if any(v is True for v in verdicts):
+            passed.append(f"model {run.model} ran as {', '.join(result.effective_models)}")
+        elif all(v is False for v in verdicts):
+            reported = ", ".join(result.effective_models)
+            failed.append(f"requested model {run.model}, runtime reported {reported}")
+        else:
+            unverified.append(f"model {run.model} (runtime reported {result.effective_models})")
+    if run.effort:
+        unverified.append(f"effort {run.effort} (the runtime does not report the applied level)")
+    data = structured or {}
+    for check in data.get("checks") or []:
+        if not isinstance(check, dict) or not check.get("name"):
+            continue
+        name = str(check["name"])[:200]
+        status = str(check.get("status") or "not_run")
+        if status == "failed":
+            failed.append(f"runtime reported failed: {name}")
+        elif status == "passed":
+            unverified.append(f"runtime reported passed: {name}")
+    if failed:
+        vstatus = ValidationStatus.FAILED
+    elif unverified:
+        vstatus = ValidationStatus.PARTIAL
+    else:
+        vstatus = ValidationStatus.PASSED
+    summary = data.get("summary") if isinstance(data.get("summary"), str) else None
+    if not summary:
+        summary = (result.text or "").strip()[:500] or "(no summary returned)"
+    metrics: dict[str, Any] = {
+        "runtime": result.runtime,
+        "effective_models": result.effective_models,
+        "num_turns": result.metrics.get("num_turns"),
+        "duration_ms": result.metrics.get("duration_ms"),
+        "lessons": [
+            {
+                "statement": str(item.get("statement"))[:1000],
+                "evidence": str(item.get("evidence") or "")[:1000],
+                "scope": item.get("scope") or "project",
+            }
+            for item in data.get("lessons") or []
+            if isinstance(item, dict) and item.get("statement")
+        ],
+    }
+    return TaskOutcome(
+        task_id=task_id,
+        summary=redact_text(summary),
+        validation=ValidationRecord(
+            status=vstatus, checks_passed=passed, checks_failed=failed, unverified=unverified
+        ),
+        changed_files=_str_list(data.get("changed_files")),
+        decisions=_str_list(data.get("decisions")),
+        open_issues=_str_list(data.get("open_issues")),
+        metrics=redact(metrics),
+        created_at=utcnow_iso(),
+    )
+
+
+def check_outcome_shape(structured: dict[str, Any] | None) -> list[str]:
+    """Minimal structural check of the outcome against OUTCOME_SCHEMA."""
+    if structured is None:
+        return ["missing"]
+    problems = []
+    for key in OUTCOME_SCHEMA["required"]:
+        if not isinstance(structured.get(key), str) or not structured[key].strip():
+            problems.append(f"'{key}' must be a non-empty string")
+    for key in ("changed_files", "decisions", "open_issues", "checks", "lessons"):
+        if key in structured and not isinstance(structured[key], list):
+            problems.append(f"'{key}' must be a list")
+    return problems
