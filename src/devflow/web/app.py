@@ -41,6 +41,7 @@ from devflow.errors import (
     ValidationError,
 )
 from devflow.inspection.service import refresh_profile
+from devflow.orchestrator.changes import revert_task, task_changes, task_patch
 from devflow.orchestrator.collector import result_branch
 from devflow.orchestrator.planner import is_plan
 from devflow.orchestrator.workflow_runner import STARTED_EVENT as WORKFLOW_STARTED
@@ -466,6 +467,30 @@ def create_app(
             }
 
         return await call(q)
+
+    @app.get("/api/tasks/{task_id}/changes")
+    async def get_changes(task_id: str) -> dict[str, Any]:
+        """The files the task changed in its git work tree, with the diff (capped)."""
+
+        def q() -> dict[str, Any]:
+            changes = task_changes(ctx.tasks, task_id)
+            patch, cut = task_patch(ctx.tasks, task_id)
+            return {
+                "repo_root": changes.repo_root,
+                "stat": changes.stat,
+                "reverted": changes.reverted,
+                "files": [{"status": f.status, "path": f.path} for f in changes.files],
+                "patch": patch,
+                "patch_cut": cut,
+            }
+
+        return await call(q)
+
+    @app.post("/api/tasks/{task_id}/revert")
+    async def revert(task_id: str) -> dict[str, Any]:
+        """Put the task's files back; refused when they changed again since (no force)."""
+        restored = await call(revert_task, ctx.tasks, task_id)
+        return {"task_id": task_id, "restored": restored}
 
     @app.post("/api/tasks/{task_id}/cancel")
     async def cancel_task(task_id: str) -> dict[str, Any]:

@@ -1,10 +1,12 @@
-"""Minimal git access for collecting results from branches.
+"""Minimal git access: collecting results from branches, and workspace snapshots.
 
 DevFlow runs git as a subprocess with a fixed argument list (no shell), with
 prompts disabled and stdin closed so a missing credential fails instead of hanging.
-It only fetches into remote-tracking refs and reads objects: it never checks out,
-merges, pushes, deletes, or rewrites anything in the user's repository. Fetching
-uses the user's own git configuration and credentials.
+It fetches into remote-tracking refs, reads objects, and writes snapshot objects
+(blobs and trees, through a temporary index outside the repository); it never
+checks out, commits, merges, pushes, deletes refs, or touches the user's index or
+HEAD. Fetching uses the user's own git configuration and credentials. The only
+write to the work tree is restoring files when the user asks to revert a task.
 """
 
 from __future__ import annotations
@@ -13,6 +15,7 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -74,8 +77,16 @@ class GitRepo:
 
     # --- low level -----------------------------------------------------------------
 
-    def _run(self, *args: str, check: bool = True) -> subprocess.CompletedProcess[bytes]:
-        env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "LC_ALL": "C", "LANG": "C"}
+    def _run(
+        self, *args: str, check: bool = True, env_extra: dict[str, str] | None = None
+    ) -> subprocess.CompletedProcess[bytes]:
+        env = {
+            **os.environ,
+            "GIT_TERMINAL_PROMPT": "0",
+            "LC_ALL": "C",
+            "LANG": "C",
+            **(env_extra or {}),
+        }
         try:
             proc = subprocess.run(
                 [self.executable, "-C", str(self.root), *args],
@@ -175,6 +186,92 @@ class GitRepo:
 
     def shortstat(self, base: str, head: str) -> str:
         return self._run("diff", "--shortstat", base, head).stdout.decode().strip()
+
+    # --- workspace snapshots -----------------------------------------------------------
+
+    def toplevel(self) -> Path:
+        out = self._run("rev-parse", "--show-toplevel")
+        return Path(out.stdout.decode().strip())
+
+    def head(self) -> str | None:
+        return self.resolve("HEAD")
+
+    def snapshot_tree(self) -> str:
+        """A tree object of the whole work tree as it is now: tracked and untracked
+        files, minus ignored ones. Uses a copy of the index in a temporary folder, so
+        the user's index, HEAD and files are untouched."""
+        index = Path(self._run("rev-parse", "--git-path", "index").stdout.decode().strip())
+        if not index.is_absolute():
+            index = self.root / index
+        with tempfile.TemporaryDirectory(prefix="devflow-snap-") as tmp:
+            temp_index = Path(tmp) / "index"
+            if index.is_file():
+                shutil.copyfile(
+                    index, temp_index
+                )  # keeps stat data: unchanged files are not re-read
+            env = {"GIT_INDEX_FILE": str(temp_index)}
+            top = str(self.toplevel())
+            self._run("-C", top, "add", "--all", "--", ".", env_extra=env)
+            out = self._run("write-tree", env_extra=env)
+        sha = out.stdout.decode().strip()
+        if not re.match(r"^[0-9a-f]{40,64}$", sha):
+            raise GitError(f"git write-tree gave {sha!r}")
+        return sha
+
+    def tree_changes(
+        self, before: str, after: str, paths: list[str] | None = None
+    ) -> list[FileChange]:
+        """Added, modified, deleted and type-changed files between two trees (no renames)."""
+        out = self._run(
+            "diff", "--name-status", "-z", "--no-renames", before, after, "--", *(paths or [])
+        )
+        parts = out.stdout.decode("utf-8", errors="replace").split("\0")
+        return [
+            FileChange(parts[i][0], parts[i + 1]) for i in range(0, len(parts) - 1, 2) if parts[i]
+        ]
+
+    def tree_patch(self, before: str, after: str, *, max_bytes: int) -> tuple[str, bool]:
+        """The unified diff between two trees, cut at ``max_bytes``; (text, truncated)."""
+        out = self._run("diff", "--no-color", "--no-ext-diff", before, after).stdout
+        text = out[:max_bytes].decode("utf-8", errors="replace")
+        return text, len(out) > max_bytes
+
+    def tree_stat(self, before: str, after: str) -> str:
+        return self._run("diff", "--shortstat", before, after).stdout.decode().strip()
+
+    def restore(self, tree: str, changes: list[FileChange]) -> list[str]:
+        """Put the listed files back as they are in ``tree``: files the change added
+        are removed, the others are written from the tree with their mode."""
+        top = self.toplevel()
+        restored: list[str] = []
+        for change in changes:
+            if change.path.startswith(("-", "/")) or ".." in change.path.split("/"):
+                raise ValidationError(f"invalid repository path: {change.path!r}")
+            target = top / change.path
+            if change.status == "A":
+                if target.is_file() or target.is_symlink():
+                    target.unlink()
+                restored.append(change.path)
+                continue
+            listing = self._run("ls-tree", "-z", tree, "--", change.path).stdout.decode()
+            entry = listing.split("\0")[0]
+            if not entry:
+                raise GitError(f"{change.path} is not in the snapshot")
+            mode = entry.split(" ", 1)[0]
+            blob = self._run("cat-file", "blob", f"{tree}:{change.path}").stdout
+            if mode == "120000":  # a symlink: the blob is its target
+                if target.is_symlink() or target.exists():
+                    target.unlink()
+                target.parent.mkdir(parents=True, exist_ok=True)
+                os.symlink(blob.decode(), target)
+            else:
+                if target.is_symlink():
+                    target.unlink()
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(blob)
+                target.chmod(0o755 if mode == "100755" else 0o644)
+            restored.append(change.path)
+        return restored
 
     def read_file(self, ref: str, path: str, *, max_bytes: int) -> bytes | None:
         """A file's content at a commit, or None if absent. Raises if over max_bytes."""

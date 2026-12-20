@@ -52,6 +52,7 @@ from devflow.errors import (
     UnsupportedOptionError,
     ValidationError,
 )
+from devflow.orchestrator.changes import snapshot
 from devflow.orchestrator.collector import (
     build_branch_outcome,
     delivery_instructions,
@@ -777,12 +778,15 @@ class ExecutionRunner:
             session_id = self._open_session(task_id, adapter, run)
             sink = self._sink(task_id, session_id, on_event)
 
+            snapshot(self.tasks, task_id, run.request.cwd, "before")
             try:
                 result = adapter.execute(run, sink, cancel)
             except Exception as exc:
+                snapshot(self.tasks, task_id, run.request.cwd, "after")
                 self._finish_session(session_id, SessionState.FAILED, None)
                 self.tasks.fail(task_id, f"runtime error: {exc}")
                 raise
+            snapshot(self.tasks, task_id, run.request.cwd, "after")
             return self._settle(task_id, session_id, adapter, run, result)
 
     # --- primitives for multi-step runs (workflows) -----------------------------
@@ -807,11 +811,15 @@ class ExecutionRunner:
         never resumed as the task's session."""
         validated = adapter.validate(request)
         session_id = self._open_session(task_id, adapter, validated, purpose=purpose)
+        tracked = request.cwd if purpose == "execute" else None
+        snapshot(self.tasks, task_id, tracked, "before")
         try:
             result = adapter.execute(validated, self._sink(task_id, session_id, on_event), cancel)
         except Exception:
+            snapshot(self.tasks, task_id, tracked, "after")
             self._finish_session(session_id, SessionState.FAILED, None)
             raise
+        snapshot(self.tasks, task_id, tracked, "after")
         state = {
             "succeeded": SessionState.COMPLETED,
             "cancelled": SessionState.CANCELLED,

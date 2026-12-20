@@ -401,3 +401,36 @@ Rejected: asking a model to describe the project (slow, uses plan usage, can inv
 conventions); scanning at every run (cost on large repositories, and a changing
 context between runs of one conversation); running the suggested checks on their
 own (they are the user's commands to approve).
+
+## ADR-027: Task changes are git tree snapshots; revert refuses to overwrite later work
+
+Status: accepted (M8c).
+
+Phase 5 asks that a task's changes be reviewable and reversible, and 9.2 forbids
+silently overwriting the only copy of user work. Around every execution call
+DevFlow records the work tree it runs in as a git tree object, and the task's
+changes are the difference between its first "before" and its last "after" tree.
+
+- **The user's repository state is not touched.** The snapshot is made with a copy
+  of the index in a temporary folder (`GIT_INDEX_FILE`), `git add --all` and
+  `git write-tree`: no commit, branch, ref, stash or index change. Tracked and
+  untracked files are included; ignored files are not.
+- **The task's changes only.** Files the user had changed before the task are in
+  both trees and do not show up; a task with several calls (workflow steps, fix
+  rounds, resume) has one "before" and one span.
+- **Revert writes back exactly those files** (added ones removed, others written
+  from the "before" tree with their mode, symlinks kept as symlinks), and refuses
+  while the task is active, when it was already reverted, or when any of those
+  files changed after the task ended. `--force` is the user's explicit choice to
+  lose that later work. Each revert is recorded as an event.
+- **Git work trees only.** Runs elsewhere record that no snapshot was taken;
+  `task changes` says so instead of guessing.
+
+Rejected: committing or stashing in the user's repository (changes their history
+and index); copying the work tree (slow, disk use, and needs its own ignore rules);
+asking the model for a change summary (it can be wrong; the diff is the record);
+reverting with `git checkout` or `git restore` (they touch the index).
+
+Consequence: the snapshot trees are unreferenced objects, so `git gc` can prune them
+after the repository's prune expiry; after that the task's changes can no longer be
+shown or reverted, and DevFlow reports the git error.

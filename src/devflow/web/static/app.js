@@ -177,6 +177,11 @@ function renderMessages(messages) {
     if (meta.external_url) {
       node.append(el("a", { href: meta.external_url, target: "_blank", rel: "noopener" }, "Open cloud session"));
     }
+    if (m.role === "assistant" && m.task_id && ["completed", "failed", "cancelled"].includes(meta.task_state)) {
+      const box = el("div", { class: "changes" });
+      node.append(el("div", { class: "actions" },
+        el("button", { class: "small", onclick: () => showChanges(m.task_id, box) }, "Changes")), box);
+    }
     if (meta.status === "dispatched" && state.activeTask && state.activeTask.id === m.task_id) {
       node.append(el("div", { class: "actions" },
         el("button", { class: "small", onclick: () => collectResult(m.task_id) }, "Check for result")));
@@ -204,6 +209,31 @@ function setActivity(task, interrupted = false, awaitingInput = false) {
     $("activity-task").textContent = `${task.id} (${task.state})`;
   } else {
     $("activity-log").replaceChildren();
+  }
+}
+
+// The files a task changed (git work trees only) and a revert that refuses to
+// overwrite files edited again after the task.
+async function showChanges(taskId, box) {
+  try {
+    const c = await api(`/api/tasks/${taskId}/changes`);
+    const names = { A: "added", M: "modified", D: "deleted", T: "type changed" };
+    if (!c.files.length) { box.replaceChildren(el("div", { class: "muted" }, "No files changed.")); return; }
+    const revertButton = el("button", { class: "small danger", onclick: async () => {
+      if (!confirm(`Put back the ${c.files.length} file(s) this task changed, as they were before it ran?`)) return;
+      try {
+        const r = await api(`/api/tasks/${taskId}/revert`, { method: "POST", body: {} });
+        toast(`Restored ${r.restored.length} file(s)`);
+        showChanges(taskId, box);
+      } catch (err) { toast(err.message); }
+    } }, "Revert");
+    box.replaceChildren(
+      el("div", { class: "muted" }, `${c.stat}${c.reverted ? " (reverted since)" : ""}`),
+      el("ul", { class: "facts" }, ...c.files.map((f) => el("li", {}, `${names[f.status] || f.status}: ${f.path}`))),
+      el("details", {}, el("summary", {}, "Diff"), el("pre", {}, c.patch + (c.patch_cut ? "\n[diff cut]" : ""))),
+      ...(c.reverted ? [] : [el("div", { class: "actions" }, revertButton)]));
+  } catch (err) {
+    box.replaceChildren(el("div", { class: "muted" }, err.message));
   }
 }
 

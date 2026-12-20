@@ -31,6 +31,9 @@ Version 0.1.0, early. Working today:
 - **Research**: a read-only call with web search and fetch returns cited findings;
   DevFlow marks a source as fetched only when it saw the page come back in that run.
   Used on its own, before a plan-first task runs, and as a workflow step.
+- **Reviewable, reversible changes**: in a git project DevFlow records what each
+  task changed (without touching your index or history), shows the files and diff,
+  and puts them back on request, refusing if you edited them since.
 
 Not built yet: Roblox and Maya integrations, DevFlow's own MCP
 server, phone access. See [`ROADMAP.md`](ROADMAP.md) and
@@ -121,6 +124,14 @@ devflow task resume <task-id>                # continues the same Claude session
 stopped (it refuses while the old `claude` process is still alive). For the cloud
 routine runtime, `devflow task collect <task-id>` completes a dispatched task from the
 branch the cloud session pushed.
+
+What a task changed in a git project, and putting it back:
+
+```bash
+devflow task changes <task-id>              # files it added, modified, deleted
+devflow task changes <task-id> --patch      # with the diff
+devflow task revert <task-id>               # refuses if you edited those files since
+```
 
 Lessons proposed by completed tasks wait for review and are used as context only
 after you validate them:

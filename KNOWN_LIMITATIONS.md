@@ -177,6 +177,24 @@
   `.luaurc` are recognized; a `.luaurc` with comments or trailing commas is reported
   as unreadable. Other ecosystems get only git and manifest names.
 
+## Task changes and revert
+
+- **Git work trees only.** A run in a folder that is not in a git work tree is not
+  tracked; `task changes` says so. Ignored files are never part of a task's changes,
+  so a task that writes only ignored files (build output, logs) shows nothing.
+- **Snapshots can be pruned.** They are unreferenced git objects, so `git gc` can
+  remove them once they are older than the repository's prune expiry; the task's
+  changes then cannot be shown or reverted.
+- **Changes by DevFlow's own checks after the last call** (a check command that
+  rewrites files instead of only checking them) are not part of the task's changes;
+  a revert sees them as later edits and refuses without `--force`.
+- **Whole work tree.** The snapshot covers the repository the run's folder is in,
+  so files another program changes in that repository while the task runs are
+  counted as the task's. Every snapshot hashes the untracked files again, which is
+  slow for very large untracked files.
+- **No partial revert** of single files or hunks yet; a revert is all of the task's
+  files or none.
+
 ## Platform
 
 - Tests use a POSIX shell wrapper for the fake CLI, so the adapter integration tests

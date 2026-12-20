@@ -20,6 +20,7 @@ from devflow.cli.output import emit_json, kv, table
 from devflow.cli.plan import review_answer, run_plan
 from devflow.domain.enums import TaskState
 from devflow.errors import ValidationError
+from devflow.orchestrator.changes import revert_task, task_changes, task_patch
 from devflow.orchestrator.collector import result_branch
 from devflow.orchestrator.planner import wants_plan
 from devflow.orchestrator.workflow_runner import STARTED_EVENT as WORKFLOW_STARTED
@@ -95,6 +96,25 @@ def register(sub: Any) -> None:
     an.add_argument("--timeout", type=int)
     an.add_argument("--quiet", action="store_true")
     an.set_defaults(handler=cmd_answer)
+
+    ch = tsub.add_parser(
+        "changes",
+        help="list the files a task changed in the project (git work trees only)",
+    )
+    ch.add_argument("task_id")
+    ch.add_argument("--patch", action="store_true", help="show the full diff")
+    ch.add_argument("--json", action="store_true")
+    ch.set_defaults(handler=cmd_changes)
+
+    rv = tsub.add_parser(
+        "revert",
+        help="put back the files a task changed, as they were before it ran",
+        description="Refuses when any of those files changed again after the task "
+        "ended, so later work is not lost; --force reverts anyway.",
+    )
+    rv.add_argument("task_id")
+    rv.add_argument("--force", action="store_true")
+    rv.set_defaults(handler=cmd_revert)
 
     r = tsub.add_parser("recover", help="mark tasks whose runner died as interrupted")
     r.add_argument("--json", action="store_true")
@@ -296,6 +316,54 @@ def cmd_answer(args: argparse.Namespace) -> int:
         timeout_seconds=args.timeout,
     )
     return print_summary(summary, printer)
+
+
+_STATUS = {"A": "added", "M": "modified", "D": "deleted", "T": "type changed"}
+
+
+def cmd_changes(args: argparse.Namespace) -> int:
+    ctx = open_app(args.home)
+    changes = task_changes(ctx.tasks, args.task_id)
+    if args.json:
+        emit_json(
+            {
+                "repo_root": changes.repo_root,
+                "before": changes.before,
+                "after": changes.after,
+                "stat": changes.stat,
+                "reverted": changes.reverted,
+                "files": [{"status": f.status, "path": f.path} for f in changes.files],
+            }
+        )
+        return 0
+    if not changes.files:
+        print(f"task {args.task_id} changed no files in {changes.repo_root}")
+        return 0
+    note = " (reverted since)" if changes.reverted else ""
+    print(f"task {args.task_id} in {changes.repo_root}: {changes.stat}{note}")
+    for f in changes.files:
+        print(f"  {_STATUS.get(f.status, f.status):<12} {f.path}")
+    if args.patch:
+        patch, cut = task_patch(ctx.tasks, args.task_id)
+        print()
+        print(patch, end="" if patch.endswith("\n") else "\n")
+        if cut:
+            print("[diff cut; see the files in the project]")
+    else:
+        print(f"full diff: devflow task changes {args.task_id} --patch")
+    return 0
+
+
+def cmd_revert(args: argparse.Namespace) -> int:
+    ctx = open_app(args.home)
+    restored = revert_task(ctx.tasks, args.task_id, force=args.force)
+    if not restored:
+        print(f"task {args.task_id} changed no files; nothing to revert")
+        return 0
+    print(f"restored {len(restored)} file(s) to how they were before task {args.task_id}:")
+    for path in restored:
+        print(f"  {path}")
+    return 0
 
 
 def cmd_recover(args: argparse.Namespace) -> int:
