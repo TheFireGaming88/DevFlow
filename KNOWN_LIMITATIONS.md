@@ -4,9 +4,15 @@
 
 - **No programmatic access to Claude Code on the web sessions.** There is no
   supported API to list, read, stream, archive or delete them. The routine trigger
-  can only start one and return its URL; DevFlow cannot show its output. Results
-  must be reviewed on claude.ai or collected from the branch the routine pushes
-  (collection is not implemented yet).
+  can only start one and return its URL; DevFlow cannot show its output or its
+  progress. DevFlow collects the result from the branch the session pushes
+  (`devflow task collect`), which works only if the session follows the delivery
+  instructions in the fire text. Collection is manual; DevFlow does not poll.
+- **Cancelling a dispatched task does not stop the cloud session.** DevFlow stops
+  tracking it and tells you to stop or archive it on claude.ai.
+- **Collection needs a local git checkout** of the routine's repository with fetch
+  access, and the outcome file is committed to the result branch (remove it before
+  merging if unwanted).
 - **The routine trigger is an experimental research preview.** It may change
   without notice. It was tested only against a local server that implements the
   documented contract.

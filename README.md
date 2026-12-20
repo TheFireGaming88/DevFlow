@@ -19,7 +19,8 @@ Version 0.1.0, early. Working today:
   streams its events, validates model and effort choices, turns blocked tool calls
   into approval requests, and resumes the same session after you decide.
 - **Claude Code cloud routine runtime** (experimental Anthropic interface): starts a
-  cloud session through a routine's API trigger.
+  cloud session through a routine's API trigger, then collects its result from the
+  branch it pushes (`devflow task collect`).
 - **Unified Chat**: persistent conversations per project, context built from
   project instructions, validated lessons and compacted history, a local web chat
   with live activity, approvals and lesson review.

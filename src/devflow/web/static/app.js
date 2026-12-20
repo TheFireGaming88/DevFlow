@@ -155,6 +155,10 @@ function renderMessages(messages) {
     if (meta.external_url) {
       node.append(el("a", { href: meta.external_url, target: "_blank", rel: "noopener" }, "Open cloud session"));
     }
+    if (meta.status === "dispatched" && state.activeTask && state.activeTask.id === m.task_id) {
+      node.append(el("div", { class: "actions" },
+        el("button", { class: "small", onclick: () => collectResult(m.task_id) }, "Check for result")));
+    }
     return node;
   }));
   box.scrollTop = box.scrollHeight;
@@ -190,6 +194,8 @@ function describeEvent(event) {
     case "runtime.error": return ["err", `error: ${p.message || p.error}`];
     case "runtime.api_retry": return `API retry ${p.attempt}`;
     case "runtime.dispatched": return `dispatched to cloud session ${p.url || p.external_session_id}`;
+    case "result.collected": return `result collected from ${p.branch} (${p.commit_count} commit(s))`;
+    case "session.detached": return ["err", p.note];
     case "task.state_changed": return `state: ${p.from} -> ${p.to}`;
     case "learning.done": return `learning: ${(p.created || []).length} candidate lesson(s)`;
     default: return null;
@@ -227,8 +233,8 @@ function refreshConversation() {
   refreshTimer = setTimeout(async () => {
     if (!state.conversation) return;
     const data = await api(`/api/conversations/${state.conversation.id}`);
-    renderMessages(data.messages);
     setActivity(data.active_task);
+    renderMessages(data.messages);
     updateApprovalCount();
     if (state.conversation.title !== data.conversation.title) {
       state.conversation = data.conversation;
@@ -269,6 +275,18 @@ async function cancelTask() {
   try {
     await api(`/api/tasks/${state.activeTask.id}/cancel`, { method: "POST" });
     toast("cancel requested");
+  } catch (err) { toast(err.message); }
+}
+
+async function collectResult(taskId) {
+  try {
+    const res = await api(`/api/tasks/${taskId}/collect`, { method: "POST", body: {} });
+    if (res.status === "not_ready") {
+      toast(`no result yet: ${res.branch} has not been pushed`);
+    } else {
+      toast(`result collected (validation ${res.validation})`);
+      refreshConversation();
+    }
   } catch (err) { toast(err.message); }
 }
 

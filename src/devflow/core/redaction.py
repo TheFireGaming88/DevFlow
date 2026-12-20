@@ -28,6 +28,8 @@ _PATTERNS: list[re.Pattern[str]] = [
         r"(?i)\b([A-Z0-9_\-]*(?:api[_-]?key|secret|token|password|passwd|auth)[A-Z0-9_\-]*"
         r"\s*[=:]\s*)(['\"]?)[^\s'\",;]{6,}"
     ),
+    # Credentials embedded in URLs (https://user:token@host/...)
+    re.compile(r"(?i)\b([a-z][a-z0-9+.\-]*://)[^\s/@]+(?=@)"),
     # Private key blocks
     re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----"),
 ]

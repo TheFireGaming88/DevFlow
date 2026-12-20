@@ -6,6 +6,7 @@ import sys
 from typing import Any, TextIO
 
 from devflow.domain.enums import TaskState
+from devflow.orchestrator.collector import result_branch
 from devflow.orchestrator.runner import RunSummary
 from devflow.runtimes.base import EventKind, RuntimeEvent
 
@@ -13,6 +14,8 @@ from devflow.runtimes.base import EventKind, RuntimeEvent
 EXIT_COMPLETED = 0
 EXIT_FAILED = 1
 EXIT_AWAITING_APPROVAL = 75
+# Nothing to collect yet: try again later (EX_TEMPFAIL, like awaiting approval).
+EXIT_NOT_READY = 75
 EXIT_CANCELLED = 130
 
 
@@ -112,6 +115,12 @@ def print_summary(
         print(
             "decide with `devflow approvals approve|deny <id>`, then "
             f"`devflow task resume {task.id}`",
+            file=out,
+        )
+    if result.status == "dispatched":
+        print(
+            f"once the cloud session has pushed {result_branch(task.id)}, collect its "
+            f"result with `devflow task collect {task.id}`",
             file=out,
         )
     if task.state == TaskState.COMPLETED or result.status == "dispatched":

@@ -40,12 +40,31 @@ from devflow.domain.models import (
     TaskOutcome,
     ValidationRecord,
 )
-from devflow.errors import InvalidTransitionError, RuntimeUnavailableError, ValidationError
+from devflow.errors import (
+    DevFlowError,
+    InvalidTransitionError,
+    RuntimeUnavailableError,
+    ValidationError,
+)
+from devflow.orchestrator.collector import (
+    build_branch_outcome,
+    delivery_instructions,
+    fetch_branch_result,
+    response_text,
+)
+from devflow.orchestrator.outcome_schema import (
+    OUTCOME_SCHEMA,
+    check_outcome_shape,
+    claimed_checks,
+    proposed_lessons,
+    str_list,
+)
 from devflow.orchestrator.task_service import TaskService
 from devflow.policy.approvals import ApprovalService
 from devflow.runtimes import model_catalog
 from devflow.runtimes.base import (
     CancelToken,
+    CleanupReport,
     EventKind,
     PermissionDenial,
     RunRequest,
@@ -59,58 +78,12 @@ from devflow.storage.db import Database
 from devflow.storage.repositories import projects as projects_repo
 from devflow.storage.repositories import sessions as sessions_repo
 from devflow.storage.repositories import tasks as tasks_repo
+from devflow.vcs.git import GitRepo
 
 log = get_logger("orchestrator.runner")
 
 LEASE_RENEW_SECONDS = 20.0
 MAX_RESPONSE_EVENT_CHARS = 100_000
-
-OUTCOME_SCHEMA: dict[str, Any] = {
-    "type": "object",
-    "properties": {
-        "response": {
-            "type": "string",
-            "description": "The complete answer for the user, in Markdown.",
-        },
-        "summary": {
-            "type": "string",
-            "description": "One to three sentences: what was done and the result.",
-        },
-        "changed_files": {"type": "array", "items": {"type": "string"}},
-        "decisions": {"type": "array", "items": {"type": "string"}},
-        "open_issues": {"type": "array", "items": {"type": "string"}},
-        "checks": {
-            "type": "array",
-            "description": "Checks you actually ran (tests, builds, commands) and their result.",
-            "items": {
-                "type": "object",
-                "properties": {
-                    "name": {"type": "string"},
-                    "status": {"type": "string", "enum": ["passed", "failed", "not_run"]},
-                    "evidence": {"type": "string"},
-                },
-                "required": ["name", "status"],
-            },
-        },
-        "lessons": {
-            "type": "array",
-            "description": (
-                "Reusable lessons from this task that would help future work, each backed "
-                "by evidence from this task. Leave empty when there is none."
-            ),
-            "items": {
-                "type": "object",
-                "properties": {
-                    "statement": {"type": "string"},
-                    "evidence": {"type": "string"},
-                    "scope": {"type": "string", "enum": ["project", "domain", "global"]},
-                },
-                "required": ["statement", "evidence"],
-            },
-        },
-    },
-    "required": ["response", "summary"],
-}
 
 WORKER_NOTE = (
     "You are running as an execution worker for DevFlow (task {task_id}). DevFlow keeps the "
@@ -192,9 +165,10 @@ class ExecutionRunner:
         workdir = cwd or self._project_root(task)
         prompt = self._prompt(task, context_text)
         if adapter.capabilities().result_retrieval == "external":
-            # The result comes back outside DevFlow (a branch, a web page); the task id
-            # lets the remote session label it (see docs/routine-setup.md).
-            prompt = f"DevFlow task: {task.id}\n\n{prompt}"
+            # The result comes back through the repository: the task id and delivery
+            # instructions let the cloud session push a collectable branch
+            # (see docs/routine-setup.md and collect_result).
+            prompt = f"DevFlow task: {task.id}\n\n{prompt}\n\n{delivery_instructions(task.id)}"
         request = RunRequest(
             prompt=prompt,
             cwd=workdir,
@@ -280,6 +254,127 @@ class ExecutionRunner:
             {"external_session_id": previous.external_handle, "allowed": approved_rules},
         )
         return self._execute(task.id, adapter, validated, on_event, cancel)
+
+    def collect_result(
+        self,
+        task_id: str,
+        *,
+        remote: str = "origin",
+        base_branch: str | None = None,
+        repo: GitRepo | None = None,
+    ) -> RunSummary | None:
+        """Complete a dispatched cloud task from the branch it pushed.
+
+        Returns None, changing nothing, while the remote does not have the branch yet.
+        """
+        task = self.tasks.get(task_id)
+        with self.db.read() as conn:
+            sessions = sessions_repo.list_for_task(conn, task_id)
+        session = next(
+            (
+                s
+                for s in reversed(sessions)
+                if s.state == SessionState.RUNNING and s.metadata.get("external")
+            ),
+            None,
+        )
+        if task.state != TaskState.EXECUTING or session is None:
+            raise InvalidTransitionError(
+                f"task {task_id} is {task.state.value} with no dispatched cloud session; "
+                "only dispatched tasks have a result to collect"
+            )
+        if repo is None:
+            root = self._project_root(task)
+            if root is None:
+                raise ValidationError(
+                    "collecting needs the project's git checkout; set the project's folder "
+                    "with `devflow project add --path`"
+                )
+            repo = GitRepo(root)
+        owner = self.tasks.acquire_lease(task_id)
+        try:
+            found = fetch_branch_result(repo, task_id, remote=remote, base_branch=base_branch)
+            if found is None:
+                return None
+            adapter = self._adapter_or_none(session.runtime)
+            profile = getattr(adapter, "profile", None)
+            outcome = build_branch_outcome(
+                task_id,
+                found,
+                runtime=session.runtime,
+                declared_model=getattr(profile, "declared_model", None),
+                declared_effort=getattr(profile, "declared_effort", None),
+                session_url=session.external_url,
+            )
+            self.tasks.add_event(
+                task_id,
+                "result.collected",
+                {
+                    "branch": found.branch,
+                    "remote": found.remote,
+                    "head_sha": found.head_sha,
+                    "base_branch": found.base_branch,
+                    "commit_count": found.commit_count,
+                    "files": len(outcome.changed_files),
+                    "outcome_file": found.outcome is not None,
+                },
+                session_id=session.id,
+            )
+            text = response_text(found)
+            self.tasks.add_event(
+                task_id,
+                "task.response",
+                {"text": text[:MAX_RESPONSE_EVENT_CHARS], "warnings": []},
+                session_id=session.id,
+            )
+            self.tasks.transition(task_id, TaskState.VALIDATING, reason="result branch collected")
+            outcome = self.tasks.record_outcome(outcome)
+            self.tasks.transition(task_id, TaskState.COMPLETED, reason="outcome recorded")
+            with self.db.transaction() as conn:
+                sessions_repo.update_runtime_info(
+                    conn, session.id, metadata={"collected_at": utcnow_iso()}
+                )
+                sessions_repo.set_state(conn, session.id, SessionState.COMPLETED)
+            self._learn(task_id, session.id, outcome)
+            result = RunResult(
+                status="succeeded",
+                runtime=session.runtime,
+                external_session_id=session.external_handle,
+                external_url=session.external_url,
+                requested_model=task.requested_model,
+                requested_effort=task.requested_effort,
+                text=text,
+                structured_output=found.outcome,
+                warnings=[
+                    f"collected from {found.remote}/{found.branch}; DevFlow did not read the "
+                    "cloud session itself"
+                ],
+            )
+            report = adapter.cleanup(result) if adapter is not None else CleanupReport()
+            report.retained.append(
+                f"branch {found.branch} on {found.remote} (DevFlow never deletes branches)"
+            )
+            with self.db.transaction() as conn:
+                sessions_repo.set_cleanup(conn, session.id, CleanupState.DONE, report.model_dump())
+            self.tasks.add_event(
+                task_id, "session.cleanup", report.model_dump(), session_id=session.id
+            )
+            with self.db.read() as conn:
+                stored_session = sessions_repo.get(conn, session.id)
+            return RunSummary(
+                task=self.tasks.get(task_id),
+                session=stored_session,
+                result=result,
+                outcome=outcome,
+            )
+        finally:
+            self.tasks.release_lease(task_id, owner)
+
+    def _adapter_or_none(self, name: str) -> RuntimeAdapter | None:
+        try:
+            return self.registry.get(name)
+        except DevFlowError:
+            return None
 
     # --- shared execution path -----------------------------------------------
 
@@ -576,12 +671,6 @@ def _unique(values: Any) -> list[str]:
     return seen
 
 
-def _str_list(value: Any) -> list[str]:
-    if not isinstance(value, list):
-        return []
-    return [str(v) for v in value if isinstance(v, (str, int, float)) and str(v).strip()]
-
-
 def build_outcome(task_id: str, run: ValidatedRun, result: RunResult) -> TaskOutcome:
     """Build the TaskOutcome; runtime claims are kept apart from DevFlow's own checks."""
     passed: list[str] = ["runtime finished without error"]
@@ -606,15 +695,9 @@ def build_outcome(task_id: str, run: ValidatedRun, result: RunResult) -> TaskOut
     if run.effort:
         unverified.append(f"effort {run.effort} (the runtime does not report the applied level)")
     data = structured or {}
-    for check in data.get("checks") or []:
-        if not isinstance(check, dict) or not check.get("name"):
-            continue
-        name = str(check["name"])[:200]
-        status = str(check.get("status") or "not_run")
-        if status == "failed":
-            failed.append(f"runtime reported failed: {name}")
-        elif status == "passed":
-            unverified.append(f"runtime reported passed: {name}")
+    claimed_failed, claimed_passed = claimed_checks(data)
+    failed += claimed_failed
+    unverified += claimed_passed
     if failed:
         vstatus = ValidationStatus.FAILED
     elif unverified:
@@ -629,15 +712,7 @@ def build_outcome(task_id: str, run: ValidatedRun, result: RunResult) -> TaskOut
         "effective_models": result.effective_models,
         "num_turns": result.metrics.get("num_turns"),
         "duration_ms": result.metrics.get("duration_ms"),
-        "lessons": [
-            {
-                "statement": str(item.get("statement"))[:1000],
-                "evidence": str(item.get("evidence") or "")[:1000],
-                "scope": item.get("scope") or "project",
-            }
-            for item in data.get("lessons") or []
-            if isinstance(item, dict) and item.get("statement")
-        ],
+        "lessons": proposed_lessons(data),
     }
     return TaskOutcome(
         task_id=task_id,
@@ -645,23 +720,9 @@ def build_outcome(task_id: str, run: ValidatedRun, result: RunResult) -> TaskOut
         validation=ValidationRecord(
             status=vstatus, checks_passed=passed, checks_failed=failed, unverified=unverified
         ),
-        changed_files=_str_list(data.get("changed_files")),
-        decisions=_str_list(data.get("decisions")),
-        open_issues=_str_list(data.get("open_issues")),
+        changed_files=str_list(data.get("changed_files")),
+        decisions=str_list(data.get("decisions")),
+        open_issues=str_list(data.get("open_issues")),
         metrics=redact(metrics),
         created_at=utcnow_iso(),
     )
-
-
-def check_outcome_shape(structured: dict[str, Any] | None) -> list[str]:
-    """Minimal structural check of the outcome against OUTCOME_SCHEMA."""
-    if structured is None:
-        return ["missing"]
-    problems = []
-    for key in OUTCOME_SCHEMA["required"]:
-        if not isinstance(structured.get(key), str) or not structured[key].strip():
-            problems.append(f"'{key}' must be a non-empty string")
-    for key in ("changed_files", "decisions", "open_issues", "checks", "lessons"):
-        if key in structured and not isinstance(structured[key], list):
-            problems.append(f"'{key}' must be a list")
-    return problems

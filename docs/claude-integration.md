@@ -111,8 +111,34 @@ Limits DevFlow states instead of hiding:
 - Sessions are archived or deleted only in the claude.ai interface.
 
 A dispatched task stays `executing` in DevFlow with the session URL; startup
-recovery does not mark it interrupted. Reading the result back (for example from a
-branch the routine pushes) is not implemented yet.
+recovery does not mark it interrupted.
+
+### Results through git
+
+Since there is no supported way to read a cloud session's output, DevFlow reads the
+repository instead. The fire text ends with delivery instructions: commit the work
+to `claude/devflow-<task id>` (the routines documentation says cloud sessions push to
+`claude/`-prefixed branches unless the prompt says otherwise, and start from the
+default branch) and commit a JSON outcome file at
+`.devflow/outcomes/<task id>.json` matching DevFlow's outcome schema.
+
+`devflow task collect <task id>` (or **Check for result** in the web chat) then, in
+the project's own checkout and with the user's own git credentials:
+
+1. reads the remote's default branch (`git ls-remote --symref <remote> HEAD`) unless
+   `--base` is given;
+2. fetches the result branch and the base into `refs/remotes/<remote>/...` (nothing
+   is checked out, merged, pushed or deleted);
+3. records what git shows: commits since the merge base, changed files, diffstat;
+4. reads the outcome file (at most 256 KiB) and checks its shape;
+5. records a TaskOutcome and completes the task. Facts from git are verified checks;
+   the file's summary, passed checks and model are claims and are marked
+   unverified. Files the outcome claims but the branch does not change fail
+   validation.
+
+If the branch is not on the remote yet, nothing changes and the command exits 75.
+Cancelling a dispatched task marks its cloud session detached in DevFlow; the
+session itself keeps running until stopped on claude.ai.
 
 ## Where DevFlow itself runs
 

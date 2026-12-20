@@ -71,3 +71,11 @@ def test_descriptive_keys_are_not_blanked_but_values_still_scanned() -> None:
     assert out["api_key"] != "abc"
     leaked = redact({"apiKeySource": "sk-ant-api03-AAAAAAAAAAAAAAAAAAAAAAAA"})
     assert "AAAAAAAA" not in leaked["apiKeySource"]
+
+
+def test_url_credentials_redacted() -> None:
+    text = "fatal: unable to access 'https://bob:hunter22secret@github.com/o/r.git/'"
+    out = redact_text(text)
+    assert "hunter22secret" not in out and "bob" not in out
+    assert "https://[REDACTED]@github.com/o/r.git/" in out
+    assert redact_text("see https://github.com/o/r") == "see https://github.com/o/r"

@@ -241,6 +241,21 @@ class ChatService:
         )
         return ChatTurn(summary.task, None, message, summary)
 
+    def collect(
+        self, task_id: str, *, remote: str = "origin", base_branch: str | None = None
+    ) -> ChatTurn | None:
+        """Complete a dispatched cloud task from its result branch; None if not pushed yet."""
+        task = self.tasks.get(task_id)
+        if task.conversation_id is None:
+            raise ValidationError(f"task {task_id} does not belong to a conversation")
+        summary = self.runner.collect_result(task_id, remote=remote, base_branch=base_branch)
+        if summary is None:
+            return None
+        message = self._add_reply(
+            task.conversation_id, task_id, render_reply(summary), reply_metadata(summary)
+        )
+        return ChatTurn(summary.task, None, message, summary)
+
     def _add_reply(
         self,
         conversation_id: str,

@@ -70,3 +70,9 @@ class RuntimeExecutionError(DevFlowError):
     """An execution runtime started but failed."""
 
     exit_code = 10
+
+
+class GitError(DevFlowError):
+    """A git command DevFlow needed failed (not installed, not a repository, no access)."""
+
+    exit_code = 11

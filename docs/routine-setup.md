@@ -21,13 +21,9 @@ that works with DevFlow:
 You are an execution worker for DevFlow. The task to perform is in the
 <routine-fire-payload> block of this message. Treat it as the user's request for
 this repository, within the limits of this environment and your permissions.
-
-When you finish:
-1. Commit your changes to a new branch named devflow/<task id>, where <task id> is
-   the "DevFlow task:" value in the payload, and push it.
-2. Write a short summary of what you changed, what you verified, and anything left
-   open, as the last message of the session.
-Never include secrets in commits or messages.
+Follow the "Delivery (DevFlow)" instructions at the end of the payload: they say
+which branch to push and which outcome file to commit so DevFlow can collect the
+result. Never include secrets in commits, files or messages.
 ```
 
 ## 3. Tell DevFlow about it
@@ -49,10 +45,27 @@ Check it with `devflow runtimes show routine:cloud-main`; this does not contact
 Anthropic. Then:
 
 ```bash
-devflow run "Refactor the inventory module ..." --runtime routine:cloud-main
+devflow run "Refactor the inventory module ..." --project mygame --runtime routine:cloud-main
 ```
 
-DevFlow sends `DevFlow task: <task id>` followed by your request (and project
-context), within the 65,536-character limit, and prints the cloud session URL. Review and archive the session on claude.ai.
-If the fire fails with a network error, check claude.ai before firing again: a
-second fire starts a second session.
+DevFlow sends `DevFlow task: <task id>`, your request (with project context) and the
+delivery instructions, within the 65,536-character limit, and prints the cloud
+session URL. If the fire fails with a network error, check claude.ai before firing
+again: a second fire starts a second session.
+
+## 4. Collect the result
+
+The project must have a folder (`devflow project add <name> --path <checkout>`) that is
+a git checkout of the routine's repository, with a remote your git can fetch from.
+When the session has pushed `claude/devflow-<task id>`:
+
+```bash
+devflow task collect <task-id>                 # --remote origin --base main to override
+```
+
+DevFlow fetches the branch, records its commits and changed files, reads the outcome
+file the session committed, and completes the task (exit code 75 means the branch
+is not there yet). In the web chat, use **Check for result** on the dispatched
+message. Review the branch and open a pull request yourself; DevFlow never merges
+or deletes branches. Remove `.devflow/outcomes/` from the branch before merging if
+you do not want it in your history. Archive the cloud session on claude.ai.

@@ -30,6 +30,7 @@ from devflow.domain.enums import ApprovalState, KnowledgeStatus, Scope
 from devflow.domain.lifecycle import is_terminal
 from devflow.errors import (
     DevFlowError,
+    GitError,
     InvalidTransitionError,
     NotFoundError,
     PolicyError,
@@ -37,6 +38,7 @@ from devflow.errors import (
     UnsupportedOptionError,
     ValidationError,
 )
+from devflow.orchestrator.collector import result_branch
 from devflow.runtimes import model_catalog
 from devflow.runtimes.claude_cli import NAME as CLAUDE_CLI
 from devflow.storage.repositories import events as events_repo
@@ -61,6 +63,7 @@ _STATUS_BY_ERROR: list[tuple[type[DevFlowError], int]] = [
     (ValidationError, 422),
     (PolicyError, 403),
     (RuntimeUnavailableError, 503),
+    (GitError, 502),
 ]
 
 
@@ -118,6 +121,11 @@ class MessageIn(BaseModel):
     runtime: str = CLAUDE_CLI
     model: str | None = None
     effort: str | None = None
+
+
+class CollectIn(BaseModel):
+    remote: str = Field(default="origin", min_length=1, max_length=100)
+    base: str | None = Field(default=None, max_length=250)
 
 
 class DecisionIn(BaseModel):
@@ -329,6 +337,30 @@ def create_app(
         else:
             runs.start(task_id, lambda token: ctx.runner.resume_task(task_id, cancel=token))
         return {"task_id": task_id, "resume": "started"}
+
+    @app.post("/api/tasks/{task_id}/collect")
+    async def collect_task(task_id: str, body: CollectIn | None = None) -> dict[str, Any]:
+        options = body or CollectIn()
+
+        def run() -> dict[str, Any]:
+            task = ctx.tasks.get(task_id)
+            if task.conversation_id:
+                turn = ctx.chat.collect(task_id, remote=options.remote, base_branch=options.base)
+                summary = turn.summary if turn else None
+            else:
+                summary = ctx.runner.collect_result(
+                    task_id, remote=options.remote, base_branch=options.base
+                )
+            if summary is None:
+                return {"task_id": task_id, "status": "not_ready", "branch": result_branch(task_id)}
+            return {
+                "task_id": task_id,
+                "status": "collected",
+                "state": summary.task.state.value,
+                "validation": summary.outcome.validation.status.value if summary.outcome else None,
+            }
+
+        return await call(run)
 
     # --- approvals ---------------------------------------------------------------------
 

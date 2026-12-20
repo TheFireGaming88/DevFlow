@@ -177,7 +177,9 @@ class TaskService:
         task = self.get(task_id)
         if is_terminal(task.state):
             raise InvalidTransitionError(f"task {task_id} is already {task.state.value}")
-        return self.transition(task_id, TaskState.CANCELLED, reason=reason)
+        cancelled = self.transition(task_id, TaskState.CANCELLED, reason=reason)
+        self._detach_external_sessions(task_id)
+        return cancelled
 
     def record_outcome(self, outcome: TaskOutcome) -> TaskOutcome:
         with self.db.transaction() as conn:
@@ -270,6 +272,31 @@ class TaskService:
         return recovered
 
     # --- internals -------------------------------------------------------------
+
+    def _detach_external_sessions(self, task_id: str) -> None:
+        """Close dispatched cloud sessions in DevFlow's records after a cancel.
+
+        DevFlow cannot stop a cloud session (there is no supported API), so the record
+        says so instead of claiming the session was stopped.
+        """
+        with self.db.transaction() as conn:
+            for session in sessions_repo.list_for_task(conn, task_id):
+                live = session.state in (SessionState.CREATED, SessionState.RUNNING)
+                if not (live and session.metadata.get("external")):
+                    continue
+                sessions_repo.set_state(conn, session.id, SessionState.CANCELLED)
+                where = session.external_url or "claude.ai/code"
+                events_repo.append(
+                    conn,
+                    "session.detached",
+                    {
+                        "note": "DevFlow stopped tracking this cloud session; it may still "
+                        "be running",
+                        "user_action_required": [f"Stop or archive it on claude.ai ({where})"],
+                    },
+                    task_id=task_id,
+                    session_id=session.id,
+                )
 
     @staticmethod
     def _expire_pending_approvals(conn: Any, task_id: str) -> None:

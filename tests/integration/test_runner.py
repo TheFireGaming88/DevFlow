@@ -11,12 +11,12 @@ from devflow.app_context import AppContext, initialize
 from devflow.config.settings import ClaudeCliSettings, RoutineProfile
 from devflow.domain.enums import ApprovalState, SessionState, TaskState, ValidationStatus
 from devflow.errors import InvalidTransitionError, RuntimeUnavailableError, ValidationError
+from devflow.orchestrator.collector import delivery_instructions
+from devflow.orchestrator.outcome_schema import OUTCOME_SCHEMA, check_outcome_shape
 from devflow.orchestrator.runner import (
-    OUTCOME_SCHEMA,
     ExecutionRunner,
     allow_rule_for,
     build_outcome,
-    check_outcome_shape,
     describe_denial,
 )
 from devflow.runtimes.base import (
@@ -261,7 +261,8 @@ def test_routine_dispatch_keeps_task_executing_and_survives_recovery(home: Path)
     kinds = [e.kind for e in ctx.tasks.events(task.id)]
     assert "task.dispatched" in kinds and "session.cleanup" not in kinds
     text = json.loads(sent[0])["text"]
-    assert text.startswith(f"DevFlow task: {task.id}\n\n") and text.endswith("in the cloud")
+    assert text.startswith(f"DevFlow task: {task.id}\n\nrefactor the module in the cloud\n\n")
+    assert text.endswith(delivery_instructions(task.id))
 
 
 def test_pure_helpers() -> None:

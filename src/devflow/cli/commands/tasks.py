@@ -7,9 +7,10 @@ import json
 from typing import Any
 
 from devflow.app_context import open_app
-from devflow.cli.live import EventPrinter, print_summary
+from devflow.cli.live import EXIT_NOT_READY, EventPrinter, print_summary
 from devflow.cli.output import emit_json, kv, table
 from devflow.domain.enums import TaskState
+from devflow.orchestrator.collector import result_branch
 from devflow.runtimes.base import CancelToken
 
 
@@ -47,6 +48,14 @@ def register(sub: Any) -> None:
     rs.add_argument("--timeout", type=int, help="seconds before the run is interrupted")
     rs.add_argument("--quiet", action="store_true", help="print only the final result")
     rs.set_defaults(handler=cmd_resume)
+
+    co = tsub.add_parser(
+        "collect", help="complete a dispatched cloud task from the branch it pushed"
+    )
+    co.add_argument("task_id")
+    co.add_argument("--remote", default="origin", help="git remote to fetch from")
+    co.add_argument("--base", help="branch the work started from (default: the remote's HEAD)")
+    co.set_defaults(handler=cmd_collect)
 
     r = tsub.add_parser("recover", help="mark tasks whose runner died as interrupted")
     r.add_argument("--json", action="store_true")
@@ -140,6 +149,23 @@ def cmd_resume(args: argparse.Namespace) -> int:
         args.task_id, on_event=printer, cancel=cancel, timeout_seconds=args.timeout
     )
     return print_summary(summary, printer)
+
+
+def cmd_collect(args: argparse.Namespace) -> int:
+    ctx = open_app(args.home)
+    task = ctx.tasks.get(args.task_id)
+    if task.conversation_id:
+        turn = ctx.chat.collect(task.id, remote=args.remote, base_branch=args.base)
+        summary = turn.summary if turn else None
+    else:
+        summary = ctx.runner.collect_result(task.id, remote=args.remote, base_branch=args.base)
+    if summary is None:
+        print(
+            f"no result yet: {args.remote} has no branch {result_branch(task.id)}. The cloud "
+            "session may still be running; check it on claude.ai."
+        )
+        return EXIT_NOT_READY
+    return print_summary(summary, None)
 
 
 def cmd_recover(args: argparse.Namespace) -> int:

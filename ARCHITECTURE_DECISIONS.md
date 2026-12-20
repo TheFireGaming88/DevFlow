@@ -127,3 +127,18 @@ Adapters expose a synchronous `execute` with an event callback and a cancel toke
 The web server runs each turn in a worker thread and serves events from the
 database. Rationale: subprocess and SQLite code stays simple and testable; the
 event log already decouples producers from consumers.
+
+## ADR-016: Cloud results come back through git
+
+There is no supported API to read a Claude Code cloud session's output, so DevFlow
+does not try. The fire text asks the session to push `claude/devflow-<task id>` with
+a JSON outcome file; `devflow task collect` fetches that branch with the user's own
+git credentials into remote-tracking refs and records what git shows. The branch
+name keeps the `claude/` prefix cloud sessions use by default, so it also works
+with rulesets that only allow those branches. Git facts (branch, commits, changed
+files) are verified checks; everything in the outcome file is a claim, and claimed
+files missing from the diff fail validation. DevFlow never checks out, merges,
+pushes, or deletes anything; collection is read and fetch only. Collection is
+manual (a command or button) rather than polling, because each check is a network
+call the user should control.
+
