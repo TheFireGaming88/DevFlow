@@ -11,6 +11,8 @@ interface can answer at once and then call ``execute`` in a worker thread.
 
 from __future__ import annotations
 
+import sqlite3
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -25,7 +27,9 @@ from devflow.orchestrator.task_service import ACTIVE_STATES, TaskService, make_t
 from devflow.runtimes.base import CancelToken
 from devflow.storage.db import Database
 from devflow.storage.repositories import conversations as conversations_repo
+from devflow.storage.repositories import events as events_repo
 from devflow.storage.repositories import projects as projects_repo
+from devflow.storage.repositories import queue as queue_repo
 from devflow.storage.repositories import tasks as tasks_repo
 
 log = get_logger("chat")
@@ -46,6 +50,17 @@ class PreparedTurn:
     model: str | None
     effort: str | None
     cwd: Path | None
+
+
+@dataclass
+class QueuedTurn:
+    """A request waiting behind the conversation's active task; not running yet."""
+
+    conversation: Conversation
+    task: Task
+    user_message: Message
+    position: int
+    behind: str
 
 
 @dataclass
@@ -104,15 +119,84 @@ class ChatService:
             )
 
     def active_task(self, conversation_id: str) -> Task | None:
+        """The task holding the conversation (running, waiting, or about to run)."""
         with self.db.read() as conn:
-            row = conn.execute(
-                f"SELECT id FROM tasks WHERE conversation_id = ? AND state IN "
-                f"({','.join('?' for _ in BUSY_STATES)}) ORDER BY created_at DESC LIMIT 1",
-                [conversation_id, *[s.value for s in BUSY_STATES]],
-            ).fetchone()
-            return tasks_repo.get(conn, row["id"]) if row else None
+            return _busy_task(conn, conversation_id)
+
+    def queued_tasks(self, conversation_id: str) -> list[Task]:
+        with self.db.read() as conn:
+            return [tasks_repo.get(conn, t) for t in queue_repo.task_ids(conn, conversation_id)]
 
     # --- turns ----------------------------------------------------------------------
+
+    def submit(
+        self,
+        conversation_id: str,
+        text: str,
+        *,
+        runtime: str,
+        model: str | None = None,
+        effort: str | None = None,
+        cwd: Path | None = None,
+        queue_if_busy: bool = True,
+    ) -> PreparedTurn | QueuedTurn:
+        """Record a user message and either prepare it to run now or queue it (CHAT-008).
+
+        A message queues when another task holds the conversation or earlier messages
+        are already queued, so requests always run in the order they were sent. The
+        decision and the task are written in one transaction, so two concurrent sends
+        never both run. A queued request gets its context when it starts, so it sees
+        the answer to the request before it.
+        """
+        conversation = self.get_conversation(conversation_id)
+        if not text.strip():
+            raise ValidationError("the message is empty")
+        # Reject unsupported runtime/model/effort before anything is written (CHAT-004).
+        self.runner.check_options(runtime, model=model, effort=effort, cwd=cwd)
+        with self.db.transaction() as conn:
+            busy = _busy_task(conn, conversation.id)
+            ahead = queue_repo.task_ids(conn, conversation.id)
+            if (busy or ahead) and not queue_if_busy:
+                holder = busy or tasks_repo.get(conn, ahead[0])
+                raise ValidationError(
+                    f"task {holder.id} is still {holder.state.value} in this conversation; let "
+                    "it finish, decide its approvals, or cancel it before sending another request"
+                )
+            queued = bool(busy or ahead)
+            task = self.tasks.insert_in(
+                conn,
+                text,
+                project=conversation.project_id,
+                conversation_id=conversation.id,
+                runtime=runtime,
+                model=model,
+                effort=effort,
+            )
+            user_message = conversations_repo.add_message(
+                conn,
+                conversation_id=conversation.id,
+                role=MessageRole.USER,
+                content=text,
+                task_id=task.id,
+                metadata={"runtime": runtime, "model": model, "effort": effort, "queued": queued},
+            )
+            if conversation.title == DEFAULT_TITLE:
+                conversations_repo.rename(conn, conversation.id, make_title(text, 60))
+            if queued:
+                position = queue_repo.enqueue(
+                    conn, conversation.id, task.id, cwd=str(cwd) if cwd else None
+                )
+                # The request directly ahead in line: the last queued one, else the holder.
+                behind = ahead[-1] if ahead else (busy.id if busy else "")
+                events_repo.append(
+                    conn,
+                    "task.queued",
+                    {"position": position, "behind": behind},
+                    task_id=task.id,
+                )
+        if queued:
+            return QueuedTurn(conversation, task, user_message, position, behind)
+        return self._prepared(conversation, task, user_message, cwd)
 
     def prepare(
         self,
@@ -124,45 +208,91 @@ class ChatService:
         effort: str | None = None,
         cwd: Path | None = None,
     ) -> PreparedTurn:
-        conversation = self.get_conversation(conversation_id)
-        if not text.strip():
-            raise ValidationError("the message is empty")
-        # Reject unsupported runtime/model/effort before anything is written (CHAT-004).
-        self.runner.check_options(runtime, model=model, effort=effort, cwd=cwd)
-        active = self.active_task(conversation_id)
-        if active is not None:
-            raise ValidationError(
-                f"task {active.id} is still {active.state.value} in this conversation; let it "
-                "finish, decide its approvals, or cancel it before sending another request"
-            )
-        pack = self.context.build(
-            text, project_id=conversation.project_id, conversation_id=conversation.id
-        )
-        task = self.tasks.submit(
+        """``submit`` that refuses instead of queueing when the conversation is busy."""
+        turn = self.submit(
+            conversation_id,
             text,
-            project=conversation.project_id,
-            conversation_id=conversation.id,
             runtime=runtime,
             model=model,
             effort=effort,
+            cwd=cwd,
+            queue_if_busy=False,
+        )
+        assert isinstance(turn, PreparedTurn)
+        return turn
+
+    def start_queued(self, conversation_id: str) -> PreparedTurn | None:
+        """Take the next queued request if nothing holds the conversation; else None."""
+        with self.db.transaction() as conn:
+            if _busy_task(conn, conversation_id) is not None:
+                return None
+            ids = queue_repo.task_ids(conn, conversation_id)
+            if not ids:
+                return None
+            task_id = ids[0]
+            cwd = queue_repo.cwd(conn, task_id)
+            queue_repo.remove(conn, task_id)
+            events_repo.append(conn, "task.dequeued", {"remaining": len(ids) - 1}, task_id=task_id)
+            conversation = conversations_repo.get(conn, conversation_id)
+            task = tasks_repo.get(conn, task_id)
+            user_message = next(
+                m
+                for m in conversations_repo.messages_for_task(conn, task_id)
+                if m.role == MessageRole.USER
+            )
+        return self._prepared(conversation, task, user_message, Path(cwd) if cwd else None)
+
+    def run_queued(
+        self,
+        conversation_id: str,
+        *,
+        on_start: Callable[[PreparedTurn], None] | None = None,
+        on_event: EventCallback | None = None,
+        cancel: CancelToken | None = None,
+        timeout_seconds: int | None = None,
+    ) -> list[ChatTurn]:
+        """Run queued requests in order; stop when one does not complete."""
+        turns: list[ChatTurn] = []
+        while not (cancel and cancel.cancelled):
+            prepared = self.start_queued(conversation_id)
+            if prepared is None:
+                break
+            if on_start is not None:
+                on_start(prepared)
+            turn = self.execute(
+                prepared, on_event=on_event, cancel=cancel, timeout_seconds=timeout_seconds
+            )
+            turns.append(turn)
+            if turn.task.state != TaskState.COMPLETED:
+                break
+        return turns
+
+    def _prepared(
+        self, conversation: Conversation, task: Task, user_message: Message, cwd: Path | None
+    ) -> PreparedTurn:
+        pack = self.context.build(
+            task.request_text,
+            project_id=conversation.project_id,
+            conversation_id=conversation.id,
+            exclude_task_id=task.id,
         )
         with self.db.transaction() as conn:
-            user_message = conversations_repo.add_message(
-                conn,
-                conversation_id=conversation.id,
-                role=MessageRole.USER,
-                content=text,
-                task_id=task.id,
-                metadata={"runtime": runtime, "model": model, "effort": effort},
-            )
             tasks_repo.start_step(conn, task.id, "context", "context")
             tasks_repo.finish_step(
                 conn, task.id, "context", StepState.COMPLETED, output=pack.stats()
             )
-            if conversation.title == DEFAULT_TITLE:
-                conversations_repo.rename(conn, conversation.id, make_title(text, 60))
         self.tasks.add_event(task.id, "context.built", pack.stats())
-        return PreparedTurn(conversation, task, user_message, pack, runtime, model, effort, cwd)
+        assert task.runtime is not None
+        return PreparedTurn(
+            conversation,
+            task,
+            user_message,
+            pack,
+            task.runtime,
+            task.requested_model,
+            task.requested_effort,
+            cwd,
+        )
 
     def execute(
         self,
@@ -291,6 +421,16 @@ class ChatService:
                 task_id=task_id,
                 metadata=metadata,
             )
+
+
+def _busy_task(conn: sqlite3.Connection, conversation_id: str) -> Task | None:
+    row = conn.execute(
+        f"SELECT id FROM tasks WHERE conversation_id = ? AND state IN "
+        f"({','.join('?' for _ in BUSY_STATES)}) AND id NOT IN "
+        "(SELECT task_id FROM conversation_queue) ORDER BY created_at DESC LIMIT 1",
+        [conversation_id, *[s.value for s in BUSY_STATES]],
+    ).fetchone()
+    return tasks_repo.get(conn, row["id"]) if row else None
 
 
 def render_reply(summary: RunSummary) -> str:

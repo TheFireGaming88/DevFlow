@@ -123,6 +123,12 @@ def main() -> int:
         print("this is not json", flush=True)
         sys.stderr.write("fatal: something broke token=sk-ant-oat01-abcdefghijklmnopqrstuv\n")
         return 3
+    gate = os.environ.get("FAKE_CLAUDE_GATE")
+    if gate:
+        # Hold the run until the test creates the gate file (deterministic overlap).
+        deadline = time.time() + 30
+        while not os.path.exists(gate) and time.time() < deadline:
+            time.sleep(0.02)
     if fixture:
         with open(fixture, encoding="utf-8") as fh:
             for line in fh:

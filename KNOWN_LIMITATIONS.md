@@ -44,8 +44,11 @@
 
 ## Chat and context
 
-- One active task per conversation; follow-ups are rejected until the task
-  finishes, its approvals are resolved, or it is cancelled.
+- One active task per conversation. Follow-ups queue behind it and run in order;
+  they are not sent into the running Claude turn. Queued requests continue
+  automatically only in the process that ran the previous task (the web server, or
+  the `devflow chat send` that is waiting), and only after it completes; otherwise
+  use **Run queued** or `devflow chat run-queued`.
 - Context budget is measured in characters, not tokens. Retrieval is keyword (FTS5)
   only. Project files are not indexed.
 - Lessons are proposed by the model in its structured outcome and filtered by

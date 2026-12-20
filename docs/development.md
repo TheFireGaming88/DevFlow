@@ -29,21 +29,24 @@ DEVFLOW_LIVE_CLAUDE=1 pytest tests/live -q
 ```
 src/devflow/
   config/        settings (TOML + DEVFLOW_* env), data-dir paths, secret references
-  core/          ids, clock, logging (JSON lines), secret redaction
+  core/          ids, clock, logging (JSON lines), secret redaction, process checks
   domain/        enums, pydantic records, task/session state machines, workflow schema
   storage/       SQLite (WAL) with versioned SQL migrations, repositories, FTS helpers
-  orchestrator/  TaskService (states, leases, recovery), ExecutionRunner
+  orchestrator/  TaskService (states, leases, recovery), ExecutionRunner (run,
+                 resume, collect), outcome schema, git result collector
   policy/        approval categories and decisions
   runtimes/      adapter interface, Claude CLI adapter + stream parser, routine
                  adapter, model/effort table, registry
   context/       ContextBuilder (precedence, compaction, budget)
   experience/    lesson filters and the review/promotion service
-  chat/          ChatService (conversation -> task -> runtime -> reply)
+  chat/          ChatService (conversation -> task -> runtime -> reply, queue)
+  vcs/           read and fetch only git access (result collection)
   web/           FastAPI app, background runs, static UI (no build step)
   cli/           argparse entry point and commands
 tests/
   unit/ integration/ live/   fixtures/claude_cli (recorded, sanitized streams)
-  fakes/fake_claude.py       test double for the claude CLI (never a runtime)
+  fakes/fake_claude.py       test double for the claude CLI (never a runtime);
+                             FAKE_CLAUDE_GATE holds a run until a file exists
 ```
 
 ## Request flow

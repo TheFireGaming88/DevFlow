@@ -25,6 +25,7 @@ from devflow.storage.repositories import approvals as approvals_repo
 from devflow.storage.repositories import events as events_repo
 from devflow.storage.repositories import outcomes as outcomes_repo
 from devflow.storage.repositories import projects as projects_repo
+from devflow.storage.repositories import queue as queue_repo
 from devflow.storage.repositories import sessions as sessions_repo
 from devflow.storage.repositories import tasks as tasks_repo
 
@@ -71,33 +72,60 @@ class TaskService:
         effort: str | None = None,
     ) -> Task:
         """Persist a natural-language request as a new task (spec ORC-001)."""
+        with self.db.transaction() as conn:
+            task = self.insert_in(
+                conn,
+                request_text,
+                project=project,
+                title=title,
+                conversation_id=conversation_id,
+                parent_task_id=parent_task_id,
+                runtime=runtime,
+                model=model,
+                effort=effort,
+            )
+        log.info("task %s received", task.id)
+        return task
+
+    @staticmethod
+    def insert_in(
+        conn: Any,
+        request_text: str,
+        *,
+        project: str | None = None,
+        title: str | None = None,
+        conversation_id: str | None = None,
+        parent_task_id: str | None = None,
+        runtime: str | None = None,
+        model: str | None = None,
+        effort: str | None = None,
+    ) -> Task:
+        """``submit`` inside a caller's transaction, for decisions that must be atomic."""
         text = request_text.strip()
         if not text:
             raise ValidationError("the request is empty")
         if len(text) > MAX_REQUEST_CHARS:
             raise ValidationError(f"the request exceeds {MAX_REQUEST_CHARS} characters")
-        with self.db.transaction() as conn:
-            project_id = projects_repo.find(conn, project).id if project else None
-            if parent_task_id:
-                tasks_repo.get(conn, parent_task_id)
-            task = tasks_repo.insert(
-                conn,
-                title=title or make_title(text),
-                request_text=text,
-                project_id=project_id,
-                conversation_id=conversation_id,
-                parent_task_id=parent_task_id,
-                runtime=runtime,
-                requested_model=model,
-                requested_effort=effort,
-            )
-            events_repo.append(
-                conn,
-                "task.received",
-                {"title": task.title, "project_id": project_id, "runtime": runtime},
-                task_id=task.id,
-            )
-        log.info("task %s received", task.id)
+        project_id = projects_repo.find(conn, project).id if project else None
+        if parent_task_id:
+            tasks_repo.get(conn, parent_task_id)
+        task = tasks_repo.insert(
+            conn,
+            title=title or make_title(text),
+            request_text=text,
+            project_id=project_id,
+            conversation_id=conversation_id,
+            parent_task_id=parent_task_id,
+            runtime=runtime,
+            requested_model=model,
+            requested_effort=effort,
+        )
+        events_repo.append(
+            conn,
+            "task.received",
+            {"title": task.title, "project_id": project_id, "runtime": runtime},
+            task_id=task.id,
+        )
         return task
 
     # --- queries ---------------------------------------------------------------
@@ -178,6 +206,8 @@ class TaskService:
         if is_terminal(task.state):
             raise InvalidTransitionError(f"task {task_id} is already {task.state.value}")
         cancelled = self.transition(task_id, TaskState.CANCELLED, reason=reason)
+        with self.db.transaction() as conn:
+            queue_repo.remove(conn, task_id)
         self._detach_external_sessions(task_id)
         return cancelled
 

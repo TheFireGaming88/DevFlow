@@ -145,7 +145,9 @@ def test_bad_options_and_busy_conversation(client_factory) -> None:  # type: ign
     )
     task_id = r.json()["task"]["id"]
     busy = client.post(
-        f"/api/conversations/{conv['id']}/messages", json={"text": "again"}, headers=H
+        f"/api/conversations/{conv['id']}/messages",
+        json={"text": "again", "queue": False},
+        headers=H,
     )
     assert busy.status_code == 422 and "still" in busy.json()["error"]
     deadline = time.time() + 10

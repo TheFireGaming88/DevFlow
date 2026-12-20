@@ -6,8 +6,15 @@ import argparse
 from pathlib import Path
 from typing import Any
 
-from devflow.app_context import open_app
-from devflow.cli.live import EventPrinter, print_summary
+from devflow.app_context import AppContext, open_app
+from devflow.chat.service import PreparedTurn, QueuedTurn
+from devflow.cli.live import (
+    EXIT_COMPLETED,
+    EXIT_FAILED,
+    EXIT_NOT_READY,
+    EventPrinter,
+    print_summary,
+)
 from devflow.cli.output import emit_json, kv, table
 from devflow.domain.enums import KnowledgeStatus, Scope
 from devflow.runtimes import model_catalog
@@ -45,7 +52,18 @@ def register(sub: Any) -> None:
     s.add_argument("--cwd", help="working directory (default: the project's path)")
     s.add_argument("--timeout", type=int)
     s.add_argument("--quiet", action="store_true")
+    s.add_argument(
+        "--no-queue",
+        action="store_true",
+        help="refuse instead of queueing when the conversation is busy",
+    )
     s.set_defaults(handler=cmd_send)
+
+    rq = csub.add_parser("run-queued", help="run the conversation's queued requests now")
+    rq.add_argument("conversation_id")
+    rq.add_argument("--timeout", type=int)
+    rq.add_argument("--quiet", action="store_true")
+    rq.set_defaults(handler=cmd_run_queued)
 
     f = csub.add_parser("search", help="keyword search over messages")
     f.add_argument("text")
@@ -125,39 +143,95 @@ def cmd_show(args: argparse.Namespace) -> int:
             }
         )
         return 0
+    queued = {t.id for t in ctx.chat.queued_tasks(conv.id)}
     print(f"{conv.title} ({conv.id})")
     for m in messages:
         task = f" [{m.task_id}]" if m.task_id else ""
-        print(f"\n{m.role.value}{task} {m.created_at[:19]}\n{m.content}")
+        mark = " (queued)" if m.task_id in queued else ""
+        print(f"\n{m.role.value}{task}{mark} {m.created_at[:19]}\n{m.content}")
     return 0
 
 
 def cmd_send(args: argparse.Namespace) -> int:
     ctx = open_app(args.home)
     cwd = Path(args.cwd).expanduser().resolve() if args.cwd else None
-    prepared = ctx.chat.prepare(
+    turn = ctx.chat.submit(
         args.conversation_id,
         args.message,
         runtime=args.runtime,
         model=args.model,
         effort=args.effort,
         cwd=cwd,
+        queue_if_busy=not args.no_queue,
     )
+    if isinstance(turn, QueuedTurn):
+        print(
+            f"queued as task {turn.task.id} (position {turn.position}, behind {turn.behind}). "
+            "It starts when the conversation is free: after the current task completes, in "
+            "the process running it, or with "
+            f"`devflow chat run-queued {args.conversation_id}`."
+        )
+        return 0
     printer = None if args.quiet else EventPrinter()
+    code = _run_turn(ctx, turn, printer, args.timeout)
+    if code == EXIT_COMPLETED:
+        code = _run_queue(ctx, args.conversation_id, printer, args.timeout, code)
+    return code
+
+
+def cmd_run_queued(args: argparse.Namespace) -> int:
+    ctx = open_app(args.home)
+    active = ctx.chat.active_task(args.conversation_id)
+    if active is not None:
+        print(f"task {active.id} is still {active.state.value}; the queue runs after it")
+        return EXIT_NOT_READY
+    if not ctx.chat.queued_tasks(args.conversation_id):
+        print("nothing queued")
+        return 0
+    printer = None if args.quiet else EventPrinter()
+    return _run_queue(ctx, args.conversation_id, printer, args.timeout, EXIT_COMPLETED)
+
+
+def _run_turn(
+    ctx: AppContext, prepared: PreparedTurn, printer: EventPrinter | None, timeout: int | None
+) -> int:
     if printer:
         stats = prepared.context.stats()
         print(
             f"task {prepared.task.id}: context {stats['chars']} chars"
             f"{' (trimmed to budget)' if stats['truncated'] else ''}; running on "
-            f"{args.runtime} (Ctrl+C cancels)"
+            f"{prepared.runtime} (Ctrl+C cancels)"
         )
     turn = ctx.chat.execute(
-        prepared, on_event=printer, cancel=CancelToken(), timeout_seconds=args.timeout
+        prepared, on_event=printer, cancel=CancelToken(), timeout_seconds=timeout
     )
     if turn.summary is None:
         print(turn.assistant_message.content)
-        return 1
+        return EXIT_FAILED
     return print_summary(turn.summary, printer)
+
+
+def _run_queue(
+    ctx: AppContext,
+    conversation_id: str,
+    printer: EventPrinter | None,
+    timeout: int | None,
+    code: int,
+) -> int:
+    """Run queued follow-ups one by one while each completes."""
+    while code == EXIT_COMPLETED:
+        prepared = ctx.chat.start_queued(conversation_id)
+        if prepared is None:
+            break
+        print(f"\n=== queued request {prepared.task.id}: {prepared.task.title}")
+        code = _run_turn(ctx, prepared, printer, timeout)
+    remaining = len(ctx.chat.queued_tasks(conversation_id))
+    if remaining and code != EXIT_COMPLETED:
+        print(
+            f"{remaining} queued request(s) left; they wait until you run "
+            f"`devflow chat run-queued {conversation_id}` or cancel them"
+        )
+    return code
 
 
 def cmd_search(args: argparse.Namespace) -> int:

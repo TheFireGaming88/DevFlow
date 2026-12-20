@@ -25,6 +25,7 @@ from pydantic import BaseModel, Field
 
 from devflow import __version__
 from devflow.app_context import AppContext
+from devflow.chat.service import PreparedTurn, QueuedTurn
 from devflow.core.logging_setup import get_logger
 from devflow.domain.enums import ApprovalState, KnowledgeStatus, Scope, TaskState
 from devflow.domain.lifecycle import is_terminal
@@ -40,6 +41,7 @@ from devflow.errors import (
 )
 from devflow.orchestrator.collector import result_branch
 from devflow.runtimes import model_catalog
+from devflow.runtimes.base import CancelToken
 from devflow.runtimes.claude_cli import NAME as CLAUDE_CLI
 from devflow.storage.repositories import events as events_repo
 from devflow.storage.repositories import projects as projects_repo
@@ -121,6 +123,7 @@ class MessageIn(BaseModel):
     runtime: str = CLAUDE_CLI
     model: str | None = None
     effort: str | None = None
+    queue: bool = True  # queue behind a busy conversation instead of refusing
 
 
 class CollectIn(BaseModel):
@@ -270,30 +273,60 @@ def create_app(
                 "messages": [m.model_dump(mode="json") for m in ctx.chat.messages(conv.id)],
                 "active_task": active.model_dump(mode="json") if active else None,
                 "active_task_interrupted": bool(active and ctx.tasks.is_interrupted(active.id)),
+                "queued_task_ids": [t.id for t in ctx.chat.queued_tasks(conv.id)],
                 "last_event_id": last_event,
             }
 
         return await call(q)
 
+    def start_turn(prepared: PreparedTurn) -> None:
+        conversation_id = prepared.conversation.id
+
+        def job(token: CancelToken) -> None:
+            turn = ctx.chat.execute(prepared, cancel=token)
+            if turn.task.state == TaskState.COMPLETED:
+                start_next(conversation_id)
+
+        runs.start(prepared.task.id, job)
+
+    def start_next(conversation_id: str) -> str | None:
+        """Start the conversation's next queued request, if it is free (CHAT-008)."""
+        prepared = ctx.chat.start_queued(conversation_id)
+        if prepared is None:
+            return None
+        start_turn(prepared)
+        return prepared.task.id
+
     @app.post("/api/conversations/{conversation_id}/messages", status_code=202)
     async def send_message(conversation_id: str, body: MessageIn) -> dict[str, Any]:
-        prepared = await call(
-            ctx.chat.prepare,
+        turn = await call(
+            ctx.chat.submit,
             conversation_id,
             body.text,
             runtime=body.runtime,
             model=body.model or None,
             effort=body.effort or None,
+            queue_if_busy=body.queue,
         )
-        runs.start(
-            prepared.task.id,
-            lambda token: ctx.chat.execute(prepared, cancel=token),
-        )
-        return {
-            "task": prepared.task.model_dump(mode="json"),
-            "user_message": prepared.user_message.model_dump(mode="json"),
-            "context": prepared.context.stats(),
+        out: dict[str, Any] = {
+            "task": turn.task.model_dump(mode="json"),
+            "user_message": turn.user_message.model_dump(mode="json"),
         }
+        if isinstance(turn, QueuedTurn):
+            return {**out, "queued": True, "position": turn.position, "behind": turn.behind}
+        start_turn(turn)
+        return {**out, "queued": False, "context": turn.context.stats()}
+
+    @app.post("/api/conversations/{conversation_id}/queue/run")
+    async def run_queue(conversation_id: str) -> dict[str, Any]:
+        started = await call(start_next, conversation_id)
+        if started is None:
+            active = await call(ctx.chat.active_task, conversation_id)
+            if active is not None:
+                raise InvalidTransitionError(
+                    f"task {active.id} is still {active.state.value}; the queue runs after it"
+                )
+        return {"conversation_id": conversation_id, "started": started}
 
     @app.get("/api/search")
     async def search(
@@ -341,7 +374,14 @@ def create_app(
                     "interrupted tasks resume"
                 )
         if task.conversation_id:
-            runs.start(task_id, lambda token: ctx.chat.resume(task_id, cancel=token))
+            conversation_id = task.conversation_id
+
+            def job(token: CancelToken) -> None:
+                turn = ctx.chat.resume(task_id, cancel=token)
+                if turn.task.state == TaskState.COMPLETED:
+                    start_next(conversation_id)
+
+            runs.start(task_id, job)
         else:
             runs.start(task_id, lambda token: ctx.runner.resume_task(task_id, cancel=token))
         return {"task_id": task_id, "resume": "started"}
@@ -355,6 +395,8 @@ def create_app(
             if task.conversation_id:
                 turn = ctx.chat.collect(task_id, remote=options.remote, base_branch=options.base)
                 summary = turn.summary if turn else None
+                if summary is not None and summary.task.state == TaskState.COMPLETED:
+                    start_next(task.conversation_id)
             else:
                 summary = ctx.runner.collect_result(
                     task_id, remote=options.remote, base_branch=options.base

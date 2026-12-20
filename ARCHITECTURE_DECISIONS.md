@@ -106,11 +106,20 @@ provenance, and reach future context only after a person validates them. Promoti
 to global scope is a separate explicit choice (spec 10.3). Learning runs before
 session cleanup and a learning failure never loses the outcome.
 
-## ADR-013: One active task per conversation
+## ADR-013: One active task per conversation, follow-ups queue
 
-A conversation accepts a new request only when its previous task has finished,
-had its approvals decided and resumed, or been cancelled. Two sessions editing the
-same folder at once could conflict. Queueing follow-ups (CHAT-008) is future work.
+A conversation runs one task at a time: two sessions editing the same folder at
+once could conflict. A message sent while a task holds the conversation (running,
+awaiting approval, interrupted, or dispatched to the cloud) becomes a new task in
+state `received` recorded in `conversation_queue` (CHAT-008); it is never shown as
+running before it starts. The run-or-queue decision and the task insert happen in
+one write transaction, so two concurrent sends never both run. A queued request
+gets its context when it starts, so it sees the answer before it. The queue
+continues automatically only after a task completes; after a failure or cancel it
+waits until the user runs it or removes entries, since later requests may depend on
+the one that did not complete. Routing a follow-up into the running Claude turn is
+not done: the CLI's print mode has no documented way to add a message to a turn in
+progress.
 
 ## ADR-014: Local web chat security for this milestone
 

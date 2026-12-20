@@ -1,6 +1,6 @@
 # Implementation status
 
-Updated 2026-12-20, version 0.1.0, branch `claude/festive-bohr-5x42ss`.
+Updated 2026-12-20 (after M4), version 0.1.0, branch `claude/festive-bohr-5x42ss`.
 Status values: **done** (implemented and tested), **partial** (the named part is
 implemented and tested, the rest is not), **not started**. Nothing listed as done
 relies on simulated behaviour; where a test uses a double (the fake `claude`
@@ -10,16 +10,18 @@ executable, a local HTTP server) that is stated.
 
 | Check | Result |
 |---|---|
-| `pytest -q` | 255 passed, 2 skipped (live tests, opt-in) |
+| `pytest -q` | 282 passed, 2 skipped (live tests, opt-in) |
 | `DEVFLOW_LIVE_CLAUDE=1 pytest tests/live` | 2 passed against Claude Code 2.1.353 (real CLI, `haiku`, effort `low`) |
 | `ruff check src tests`, `ruff format` | clean |
-| `mypy src` (strict) | no issues in 67 source files |
-| Manual browser check | `devflow serve` + Playwright: a chat message on `haiku`/`low` ran the real CLI, created the requested file in the project folder, reply and metadata shown; desktop and 390 px mobile layouts checked |
+| `mypy src` (strict) | no issues in 73 source files |
+| Manual browser check | `devflow serve` + Playwright: a chat message on `haiku`/`low` ran the real CLI, created the requested file in the project folder, reply and metadata shown; desktop and 390 px mobile layouts checked. Follow-up queue checked the same way with the fake CLI: queued badge and Remove shown, second request ran after the first completed, no console errors |
 
 Live CLI behaviour recorded (sanitized) in `tests/fixtures/claude_cli/`: structured
 output, permission denial, resume with an allow rule, invalid model, and the exact
 command DevFlow builds. The routine trigger was tested only against a local server
-implementing the documented contract; it was not fired against Anthropic.
+implementing the documented contract; it was not fired against Anthropic. Result
+collection was tested against real git repositories (a bare remote, a checkout, and
+a clone that pushes the result branch), not against a real cloud session.
 
 ## Foundation (spec 11, 14.1)
 
@@ -38,7 +40,7 @@ implementing the documented contract; it was not fired against Anthropic.
 | ORC-001 | done | `devflow task submit`, `devflow run`, chat messages |
 | ORC-002 | done | all 100 state pairs tested (`test_lifecycle.py`) |
 | ORC-003 | partial | context, runtime execution, validation, learning, cleanup are coordinated; research, planning and tool steps are not implemented |
-| ORC-004 | partial | leases and startup recovery mark interrupted tasks; tasks paused for approval resume in the same Claude session. Restarting an interrupted run from its last checkpoint is not implemented |
+| ORC-004 | done | leases and startup recovery mark interrupted tasks; `task resume` continues the same Claude session (or restarts the request if the session never started) and refuses while the old process is alive (`test_interrupted_resume.py`). Dispatched cloud tasks survive restarts and complete through `task collect` (`test_collector.py`) |
 | ORC-005 | done | every runtime event (tool calls, results, denials, errors) and decision is in the redacted event log |
 | ORC-006 | partial | runtime tool permissions become approvals before they run; DevFlow itself performs no other sensitive actions yet |
 | ORC-007 | not started | |
@@ -55,7 +57,7 @@ implementing the documented contract; it was not fired against Anthropic.
 | CONV-004 | done | CLI live printer; web server-sent events |
 | CONV-005 | done | learning runs before cleanup (`test_chat_service.py`) |
 | CONV-006 | done | cleanup stores an exact report; conversation survives cleanup |
-| CONV-007 | partial | event stream replay (`after`, `Last-Event-ID`), startup recovery; re-attaching to a run after DevFlow itself restarts is not possible |
+| CONV-007 | partial | event stream replay (`after`, `Last-Event-ID`), startup recovery, resume after restart; re-attaching to the output of a run that outlived DevFlow is not possible |
 | CONV-008 | not started | retention policy is fixed to "retain" |
 | CHAT-001 | done | web chat and `devflow chat` with history, status, cancel, results |
 | CHAT-002 | done | project selection; plain-language requests |
@@ -64,7 +66,7 @@ implementing the documented contract; it was not fired against Anthropic.
 | CHAT-005 | done | project instructions, validated lessons, compacted history (`test_context_builder.py`) |
 | CHAT-006 | done | unmodified `claude` CLI signed in by the user |
 | CHAT-007 | done | tool activity, approvals, final reply |
-| CHAT-008 | not started | a busy conversation rejects new requests instead of queueing |
+| CHAT-008 | partial | follow-ups queue as new tasks and run in order after the active task completes (`test_chat_queue.py`); routing a follow-up into the running Claude turn is not implemented (no documented way in print mode) |
 | CHAT-009 | partial | many conversations per project, keyword search; per-task threads not implemented |
 | CHAT-010 | not started | |
 

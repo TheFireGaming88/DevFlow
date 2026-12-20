@@ -26,6 +26,9 @@ main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .msg .meta { color: var(--muted); font-size: 0.78rem; margin-bottom: 4px; display: flex; gap: 8px; flex-wrap: wrap; }
 .msg .content { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; }
 .msg .warn { color: var(--warn); font-size: 0.8rem; margin-top: 6px; }
+.msg.queued { border-style: dashed; opacity: 0.8; }
+.msg .actions { display: flex; gap: 8px; margin-top: 6px; }
+.queue-bar { display: flex; gap: 8px; align-items: center; border-top: 1px solid var(--line); background: var(--panel); padding: 6px 16px; font-size: 0.85rem; color: var(--muted); }
 #activity { border-top: 1px solid var(--line); background: var(--panel); padding: 8px 16px; max-height: 30vh; overflow-y: auto; }
 .activity-head { display: flex; gap: 8px; align-items: center; }
 #activity-log { margin: 6px 0 0; padding-left: 18px; font-size: 0.85rem; color: var(--muted); }

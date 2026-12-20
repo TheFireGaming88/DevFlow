@@ -4,7 +4,7 @@
 
 const state = {
   project: "", conversation: null, activeTask: null, lastEventId: 0,
-  source: null, status: null, view: "chat",
+  source: null, status: null, view: "chat", queued: [],
 };
 const $ = (id) => document.getElementById(id);
 
@@ -121,6 +121,7 @@ async function openConversation(id) {
   const data = await api(`/api/conversations/${id}`);
   state.conversation = data.conversation;
   state.activeTask = data.active_task;
+  state.queued = data.queued_task_ids || [];
   renderMessages(data.messages);
   setActivity(data.active_task, data.active_task_interrupted);
   show("chat");
@@ -140,6 +141,8 @@ function renderMessages(messages) {
     const meta = m.metadata || {};
     const bits = [m.role === "user" ? "You" : m.role === "assistant" ? "DevFlow" : "System",
       m.created_at.slice(0, 19).replace("T", " ")];
+    const queuedAt = state.queued.indexOf(m.task_id);
+    if (m.role === "user" && queuedAt >= 0) bits.push(`queued #${queuedAt + 1}`);
     if (meta.task_state) bits.push(meta.task_state);
     if (meta.effective_models?.length) bits.push(`model ${meta.effective_models.join(", ")}`);
     if (meta.requested_effort) bits.push(`effort ${meta.requested_effort} (requested)`);
@@ -148,6 +151,11 @@ function renderMessages(messages) {
       el("div", { class: "meta" }, bits.map((b) => el("span", {}, b))),
       el("div", { class: "content" }, m.content));
     for (const w of meta.warnings || []) node.append(el("div", { class: "warn" }, `warning: ${w}`));
+    if (m.role === "user" && queuedAt >= 0) {
+      node.classList.add("queued");
+      node.append(el("div", { class: "actions" },
+        el("button", { class: "small", onclick: () => removeQueued(m.task_id) }, "Remove")));
+    }
     if (meta.approvals?.length) {
       node.append(el("div", { class: "actions" },
         el("button", { class: "small", onclick: () => show("approvals") }, "Review approvals")));
@@ -170,7 +178,9 @@ function setActivity(task, interrupted = false) {
   state.activeTask = task;
   const running = task && ["received", "planning", "executing", "validating"].includes(task.state);
   $("activity").hidden = !running;
-  $("send").disabled = Boolean(task);
+  // Messages sent while a task runs are queued behind it (CHAT-008).
+  $("queue-bar").hidden = Boolean(task) || state.queued.length === 0;
+  $("queue-count").textContent = `${state.queued.length} queued request(s) waiting`;
   $("resume-task").hidden = !(running && interrupted);
   $("activity-label").textContent = running && interrupted ? "Interrupted" : "Running";
   if (running) {
@@ -178,7 +188,6 @@ function setActivity(task, interrupted = false) {
   } else {
     $("activity-log").replaceChildren();
   }
-  if (task && task.state === "awaiting_approval") $("send").disabled = true;
 }
 
 function describeEvent(event) {
@@ -198,6 +207,8 @@ function describeEvent(event) {
     case "runtime.dispatched": return `dispatched to cloud session ${p.url || p.external_session_id}`;
     case "result.collected": return `result collected from ${p.branch} (${p.commit_count} commit(s))`;
     case "session.detached": return ["err", p.note];
+    case "task.queued": return `queued at position ${p.position}`;
+    case "task.dequeued": return "starting the next queued request";
     case "task.interrupted": return ["err", "interrupted: DevFlow stopped during this run"];
     case "task.resume": return `resumed${p.after === "interrupted" ? ` after interruption (${p.mode})` : ""}`;
     case "task.state_changed": return `state: ${p.from} -> ${p.to}`;
@@ -225,7 +236,7 @@ function connectStream(after) {
       $("activity-log").append(el("li", { class: cls }, text));
       $("activity").scrollTop = $("activity").scrollHeight;
     }
-    if (["task.state_changed", "approval.requested", "task.response", "task.interrupted", "task.resume"].includes(event.kind)) {
+    if (["task.state_changed", "approval.requested", "task.response", "task.interrupted", "task.resume", "task.queued", "task.dequeued"].includes(event.kind)) {
       refreshConversation();
     }
   };
@@ -237,6 +248,7 @@ function refreshConversation() {
   refreshTimer = setTimeout(async () => {
     if (!state.conversation) return;
     const data = await api(`/api/conversations/${state.conversation.id}`);
+    state.queued = data.queued_task_ids || [];
     setActivity(data.active_task, data.active_task_interrupted);
     renderMessages(data.messages);
     updateApprovalCount();
@@ -266,7 +278,8 @@ async function send(event) {
       body: { text, runtime: $("runtime").value, model: $("model").value || null, effort: $("effort").value || null },
     });
     $("prompt").value = "";
-    setActivity(res.task);
+    if (res.queued) toast(`queued (position ${res.position}); it runs after the current task`);
+    else setActivity(res.task);
     refreshConversation();
     loadConversations();
   } catch (err) {
@@ -279,6 +292,21 @@ async function resumeTask() {
   try {
     await api(`/api/tasks/${state.activeTask.id}/resume`, { method: "POST" });
     toast("resumed");
+    refreshConversation();
+  } catch (err) { toast(err.message); }
+}
+
+async function removeQueued(taskId) {
+  try {
+    await api(`/api/tasks/${taskId}/cancel`, { method: "POST" });
+    refreshConversation();
+  } catch (err) { toast(err.message); }
+}
+
+async function runQueue() {
+  if (!state.conversation) return;
+  try {
+    await api(`/api/conversations/${state.conversation.id}/queue/run`, { method: "POST" });
     refreshConversation();
   } catch (err) { toast(err.message); }
 }
@@ -450,6 +478,7 @@ function init() {
   });
   $("cancel-task").addEventListener("click", cancelTask);
   $("resume-task").addEventListener("click", resumeTask);
+  $("run-queue").addEventListener("click", runQueue);
   $("new-chat").addEventListener("click", () => {
     state.conversation = null;
     if (state.source) state.source.close();

@@ -60,9 +60,10 @@ devflow runtimes models                        # model aliases and effort levels
 # One-off task in the project folder:
 devflow run "Add a coin pickup script" --project mygame --model sonnet --effort medium
 
-# Durable conversation:
+# Durable conversation (messages sent while a task runs are queued behind it):
 devflow chat new --project mygame
 devflow chat send <conversation-id> "Now make the coins spin"
+devflow chat run-queued <conversation-id>      # run waiting follow-ups now
 
 # Local web chat on http://127.0.0.1:8765/
 devflow serve --open
@@ -76,6 +77,11 @@ devflow approvals list
 devflow approvals approve <approval-id>      # or: deny <approval-id> --note "..."
 devflow task resume <task-id>                # continues the same Claude session
 ```
+
+`devflow task resume` also continues a task whose run was cut off because DevFlow
+stopped (it refuses while the old `claude` process is still alive). For the cloud
+routine runtime, `devflow task collect <task-id>` completes a dispatched task from the
+branch the cloud session pushed.
 
 Lessons proposed by completed tasks wait for review and are used as context only
 after you validate them:
