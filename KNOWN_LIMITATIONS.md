@@ -1,0 +1,56 @@
+# Known limitations
+
+## Claude Code integration
+
+- **No programmatic access to Claude Code on the web sessions.** There is no
+  supported API to list, read, stream, archive or delete them. The routine trigger
+  can only start one and return its URL; DevFlow cannot show its output. Results
+  must be reviewed on claude.ai or collected from the branch the routine pushes
+  (collection is not implemented yet).
+- **The routine trigger is an experimental research preview.** It may change
+  without notice. It was tested only against a local server that implements the
+  documented contract.
+- **The CLI runtime needs Claude Code installed and signed in on the machine that
+  runs DevFlow.** DevFlow cannot run as a service inside a cloud session.
+- **Effort cannot be verified.** The CLI does not report the applied effort level and
+  silently ignores unsupported levels and applies admin caps. DevFlow validates
+  against a dated table and marks effort as unverified on every run.
+- **Model options come from documentation, not the account.** Claude Code has no
+  command that lists the models an account may use. An unavailable model fails at
+  run time with the CLI's error.
+- **Approvals are deny-and-resume, not inline.** A blocked action ends the turn; the
+  task continues only after the user decides and resumes. Approving a non-Bash tool
+  allows all calls of that tool for the resumed session.
+- **`acceptEdits` lets Claude edit files inside the project folder without asking.**
+  That is Claude Code's own permission mode; anything else that would prompt is
+  blocked and becomes an approval request.
+- **Claude Code transcripts are retained.** DevFlow does not delete the CLI's local
+  session files; the cleanup report says so.
+- If DevFlow is killed while a run is active, the `claude` child (started in its own
+  process group so cancel can signal it) is not stopped with DevFlow and may keep
+  running until it finishes or fails writing to its closed output pipe. DevFlow
+  marks the task interrupted at next start but cannot re-attach to the run.
+
+## Chat and context
+
+- One active task per conversation; follow-ups are rejected until the task
+  finishes, its approvals are resolved, or it is cancelled.
+- Context budget is measured in characters, not tokens. Retrieval is keyword (FTS5)
+  only. Project files are not indexed.
+- Lessons are proposed by the model in its structured outcome and filtered by
+  rules. Runs that fail outright are not mined for lessons yet; lessons from runs
+  whose validation failed are kept only as low-confidence hypotheses. Nothing
+  reaches context without human validation.
+- No attachments or images.
+
+## Web interface
+
+- Loopback only, no user authentication, single user. Not suitable for exposing on
+  a network; remote and phone access are not implemented.
+- Messages are shown as plain text (no Markdown rendering).
+
+## Platform
+
+- Tests use a POSIX shell wrapper for the fake CLI, so the adapter integration tests
+  skip on Windows. Windows-specific code paths (CTRL_BREAK cancel, process groups)
+  are written against documented Python APIs but not exercised in CI.

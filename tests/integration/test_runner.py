@@ -238,10 +238,16 @@ def test_routine_dispatch_keeps_task_executing_and_survives_recovery(home: Path)
             "claude_code_session_url": "https://claude.ai/code/session_01AB",
         }
     ).encode()
+    sent: list[bytes] = []
+
+    def opener(request: object, timeout: float) -> _FireOK:
+        sent.append(request.data)  # type: ignore[attr-defined]
+        return _FireOK(body)
+
     adapter = ClaudeRoutineAdapter(
         RoutineProfile(name="cloud", routine_id="trig_1", token_ref="env:T"),
         secret_resolver=lambda ref: "sk-ant-oat01-" + "Z" * 30,
-        opener=lambda request, timeout: _FireOK(body),
+        opener=opener,
     )
     ctx, runner = _ctx(home, [adapter])
     task = ctx.tasks.submit("refactor the module in the cloud")
@@ -254,6 +260,8 @@ def test_routine_dispatch_keeps_task_executing_and_survives_recovery(home: Path)
     assert ctx.tasks.recover_interrupted() == []
     kinds = [e.kind for e in ctx.tasks.events(task.id)]
     assert "task.dispatched" in kinds and "session.cleanup" not in kinds
+    text = json.loads(sent[0])["text"]
+    assert text.startswith(f"DevFlow task: {task.id}\n\n") and text.endswith("in the cloud")
 
 
 def test_pure_helpers() -> None:

@@ -1,1 +1,105 @@
 # DevFlow
+
+DevFlow is a local-first, provider-neutral orchestration engine for AI-assisted
+development. You describe a task in plain language; DevFlow adds the right project
+context, runs it on an execution runtime (today: Claude Code), streams progress,
+asks you before sensitive actions, records a structured outcome, and keeps only
+the lessons you approve for future work.
+
+The product specification is [`DEVFLOW_MASTER_SPEC.md`](DEVFLOW_MASTER_SPEC.md).
+What is built so far, and how it was verified, is in
+[`IMPLEMENTATION_STATUS.md`](IMPLEMENTATION_STATUS.md).
+
+## Status
+
+Version 0.1.0, early. Working today:
+
+- Durable tasks with an explicit state machine, SQLite storage, crash recovery.
+- **Claude Code CLI runtime**: runs your own signed-in `claude` binary headless,
+  streams its events, validates model and effort choices, turns blocked tool calls
+  into approval requests, and resumes the same session after you decide.
+- **Claude Code cloud routine runtime** (experimental Anthropic interface): starts a
+  cloud session through a routine's API trigger.
+- **Unified Chat**: persistent conversations per project, context built from
+  project instructions, validated lessons and compacted history, a local web chat
+  with live activity, approvals and lesson review.
+
+Not built yet: research engine, workflow execution engine, MCP and Roblox
+integrations, phone access. See [`ROADMAP.md`](ROADMAP.md) and
+[`KNOWN_LIMITATIONS.md`](KNOWN_LIMITATIONS.md).
+
+## How Claude is used
+
+DevFlow never handles Claude credentials. You install Claude Code and sign in with
+`claude auth login` yourself; DevFlow starts that unmodified CLI as a subprocess.
+In the default `billing_mode = "subscription"` DevFlow removes `ANTHROPIC_API_KEY`
+and similar variables from the CLI's environment and stops any run whose CLI reports
+API-key authentication, so a run is never silently billed to an API account.
+Details and sources: [`docs/claude-integration.md`](docs/claude-integration.md).
+
+## Install
+
+Requires Python 3.11 or newer. For the Claude runtime, install
+[Claude Code](https://code.claude.com/docs) on the same machine and sign in.
+
+```bash
+python -m venv .venv
+. .venv/bin/activate            # Windows: .venv\Scripts\activate
+pip install -e ".[web]"          # add ",dev" for tests and linters
+```
+
+## Quickstart
+
+```bash
+devflow init                                   # data dir, config, database
+devflow project add mygame --path ~/games/mygame
+devflow runtimes list                          # is the Claude CLI found and signed in?
+devflow runtimes models                        # model aliases and effort levels
+
+# One-off task in the project folder:
+devflow run "Add a coin pickup script" --project mygame --model sonnet --effort medium
+
+# Durable conversation:
+devflow chat new --project mygame
+devflow chat send <conversation-id> "Now make the coins spin"
+
+# Local web chat on http://127.0.0.1:8765/
+devflow serve --open
+```
+
+When Claude needs a permission DevFlow has not granted (for example a shell
+command), the run stops cleanly and you get an approval request:
+
+```bash
+devflow approvals list
+devflow approvals approve <approval-id>      # or: deny <approval-id> --note "..."
+devflow task resume <task-id>                # continues the same Claude session
+```
+
+Lessons proposed by completed tasks wait for review and are used as context only
+after you validate them:
+
+```bash
+devflow experience list
+devflow experience promote <record-id>       # or: reject <record-id> --reason "..."
+```
+
+`devflow --help` and `devflow <command> --help` list every option.
+
+## Where data lives
+
+`$DEVFLOW_HOME`, or by default `~/.local/share/devflow` (Linux),
+`~/Library/Application Support/DevFlow` (macOS), `%LOCALAPPDATA%\DevFlow` (Windows).
+It holds `config.toml` (no secrets, only references such as `env:NAME`), the
+SQLite database, and logs. Nothing there belongs in version control.
+
+## Documentation
+
+- [`docs/claude-integration.md`](docs/claude-integration.md): supported Claude Code
+  interfaces, what DevFlow uses, and what it deliberately does not.
+- [`docs/routine-setup.md`](docs/routine-setup.md): setting up a cloud routine for
+  the routine runtime.
+- [`docs/development.md`](docs/development.md): code layout, tests, conventions.
+- [`ARCHITECTURE_DECISIONS.md`](ARCHITECTURE_DECISIONS.md),
+  [`IMPLEMENTATION_STATUS.md`](IMPLEMENTATION_STATUS.md),
+  [`KNOWN_LIMITATIONS.md`](KNOWN_LIMITATIONS.md), [`ROADMAP.md`](ROADMAP.md).

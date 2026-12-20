@@ -1,0 +1,114 @@
+# Implementation status
+
+Updated 2026-12-20, version 0.1.0, branch `claude/festive-bohr-5x42ss`.
+Status values: **done** (implemented and tested), **partial** (the named part is
+implemented and tested, the rest is not), **not started**. Nothing listed as done
+relies on simulated behaviour; where a test uses a double (the fake `claude`
+executable, a local HTTP server) that is stated.
+
+## Verification
+
+| Check | Result |
+|---|---|
+| `pytest -q` | 255 passed, 2 skipped (live tests, opt-in) |
+| `DEVFLOW_LIVE_CLAUDE=1 pytest tests/live` | 2 passed against Claude Code 2.1.353 (real CLI, `haiku`, effort `low`) |
+| `ruff check src tests`, `ruff format` | clean |
+| `mypy src` (strict) | no issues in 67 source files |
+| Manual browser check | `devflow serve` + Playwright: a chat message on `haiku`/`low` ran the real CLI, created the requested file in the project folder, reply and metadata shown; desktop and 390 px mobile layouts checked |
+
+Live CLI behaviour recorded (sanitized) in `tests/fixtures/claude_cli/`: structured
+output, permission denial, resume with an allow rule, invalid model, and the exact
+command DevFlow builds. The routine trigger was tested only against a local server
+implementing the documented contract; it was not fired against Anthropic.
+
+## Foundation (spec 11, 14.1)
+
+| Area | Status | Evidence |
+|---|---|---|
+| src layout, `pyproject.toml`, CLI entry point | done | `tests/integration/test_cli_foundation.py` |
+| Configuration (TOML + `DEVFLOW_*`, secret references, data dir per OS) | done | `tests/unit/test_settings.py` |
+| Logging (JSON lines file, console) and redaction | done | `tests/unit/test_redaction.py` |
+| Typed domain models, workflow schema with DAG validation | done | `tests/unit/test_workflow.py` |
+| SQLite storage with migrations (v1 core, v2 chat and experience) | done | `tests/unit/test_storage.py`, `test_conversations_repo.py` |
+
+## Orchestrator (5.1)
+
+| ID | Status | Notes |
+|---|---|---|
+| ORC-001 | done | `devflow task submit`, `devflow run`, chat messages |
+| ORC-002 | done | all 100 state pairs tested (`test_lifecycle.py`) |
+| ORC-003 | partial | context, runtime execution, validation, learning, cleanup are coordinated; research, planning and tool steps are not implemented |
+| ORC-004 | partial | leases and startup recovery mark interrupted tasks; tasks paused for approval resume in the same Claude session. Restarting an interrupted run from its last checkpoint is not implemented |
+| ORC-005 | done | every runtime event (tool calls, results, denials, errors) and decision is in the redacted event log |
+| ORC-006 | partial | runtime tool permissions become approvals before they run; DevFlow itself performs no other sensitive actions yet |
+| ORC-007 | not started | |
+| ORC-008 | done | cancel (SIGINT, kill fallback), cleanup reports |
+| ORC-009 | not started | |
+
+## Conversation and session manager (5.1A) and Unified Chat (4.3)
+
+| ID | Status | Notes |
+|---|---|---|
+| CONV-001 | done | messages stored independently of runtime transcripts |
+| CONV-002 | done | `execution_sessions` with checked lifecycle states |
+| CONV-003 | done | model/effort validated before a run (`test_claude_cli_adapter.py`) |
+| CONV-004 | done | CLI live printer; web server-sent events |
+| CONV-005 | done | learning runs before cleanup (`test_chat_service.py`) |
+| CONV-006 | done | cleanup stores an exact report; conversation survives cleanup |
+| CONV-007 | partial | event stream replay (`after`, `Last-Event-ID`), startup recovery; re-attaching to a run after DevFlow itself restarts is not possible |
+| CONV-008 | not started | retention policy is fixed to "retain" |
+| CHAT-001 | done | web chat and `devflow chat` with history, status, cancel, results |
+| CHAT-002 | done | project selection; plain-language requests |
+| CHAT-003 | partial | model and effort selection; options come from the documented alias/effort table, not from the account (Claude Code has no command to list entitled models) |
+| CHAT-004 | partial | runtime, model, effort and warnings shown before a run; reported model after; usage limits shown only when hit |
+| CHAT-005 | done | project instructions, validated lessons, compacted history (`test_context_builder.py`) |
+| CHAT-006 | done | unmodified `claude` CLI signed in by the user |
+| CHAT-007 | done | tool activity, approvals, final reply |
+| CHAT-008 | not started | a busy conversation rejects new requests instead of queueing |
+| CHAT-009 | partial | many conversations per project, keyword search; per-task threads not implemented |
+| CHAT-010 | not started | |
+
+## Context, experience, models
+
+| ID | Status | Notes |
+|---|---|---|
+| CTX-001 | partial | project and task scope; no domain/global context store beyond experience records |
+| CTX-002 | partial | FTS keyword retrieval of validated lessons |
+| CTX-003 | done | deterministic compaction from task outcomes |
+| CTX-004 | not started | no project file indexing |
+| CTX-005 | partial | provenance and timestamps on experience records |
+| CTX-006 | partial | keyword only, no semantic retrieval |
+| CTX-007 | partial | precedence order applied; no conflict detection |
+| CTX-008 | partial | character budget, not per-model tokens |
+| CTX-009 | partial | context section stats stored per task; usefulness not tracked |
+| EXP-002, EXP-003 | done | candidates from outcomes, project scope by default, explicit global promotion |
+| EXP-001 | partial | inputs, outputs, validation and failures recorded per task |
+| EXP-008, EXP-009 | partial | invalidation with reason; confidence per record |
+| other EXP | not started | |
+| MOD-001 | done | `RuntimeAdapter` interface with two adapters |
+| MOD-002 | partial | runtime capability flags; no modality metadata |
+| MOD-005 | partial | model requested and reported, effort requested, turns, duration; token counts not stored |
+| MOD-006 | partial | default model/effort in config |
+| MOD-008 | done | runtime claims kept apart from DevFlow-verified checks |
+| other MOD | not started | |
+| WFE-003 | done | versioned workflow definitions, validation, registration |
+| other WFE | not started | workflows are not executed yet |
+
+## Not started
+
+Intent interpretation (INT), research (RES), skills and capabilities (SKL),
+quality engine (QLT), MCP client, Roblox and Maya integrations, mobile companion
+(MOB), benchmarks. The architecture keeps room for mobile: approvals record a
+channel, and the event log can be replayed by any client.
+
+## Acceptance (16.1A)
+
+| Item | Status | Evidence |
+|---|---|---|
+| Submit and follow a task entirely from DevFlow Chat | done | `test_web.py::test_chat_round_trip_with_stream`, manual browser run |
+| Claude Code runtime with the user's own authentication | done | live tests |
+| Unsupported model/effort rejected clearly | done | `test_chat_service.py::test_unsupported_options_write_nothing`, `test_web.py::test_bad_options_and_busy_conversation` |
+| Conversation remains after session cleanup | done | `test_chat_service.py::test_send_runs_task_learns_and_keeps_history` |
+| Learning keeps only evidence-backed records, no secrets or raw transcripts | done | `test_experience.py` |
+| Paired mobile client | not started | |
+| Phone approvals cannot bypass desktop policy | not started | |

@@ -1,0 +1,129 @@
+# Architecture decisions
+
+Short records of decisions that shape the code. Newest last. Status is "accepted"
+unless stated.
+
+## ADR-001: Python, src layout, small dependency set
+
+Python 3.11+, hatchling, `src/devflow`. Runtime dependencies: pydantic (typed,
+validated records) and PyYAML (workflow files). The web UI adds FastAPI and uvicorn
+as the optional `web` extra. Standard library for the CLI (argparse), HTTP client
+(urllib), TOML (tomllib) and SQLite. Rationale: spec 11.1 asks for an inspectable,
+local-first system; fewer dependencies mean fewer supply-chain and upgrade risks.
+
+## ADR-002: SQLite with hand-written SQL, no ORM
+
+One database file in the DevFlow home, WAL mode, foreign keys on, versioned SQL
+migrations, one connection per unit of work (`transaction()` uses `BEGIN
+IMMEDIATE`). Repositories are plain functions over a connection. FTS5 provides
+keyword search for messages and experience. Rationale: inspectable data (spec 10),
+no ORM magic, safe concurrent use by the CLI, the web server and worker threads.
+
+## ADR-003: Explicit task state machine with gated completion
+
+Task states are exactly those of ORC-002, transitions are checked in one table, and
+every transition is an event. `completed` requires a stored outcome with a
+validation record. Pending approvals expire when a task ends. Rationale: the spec
+forbids claiming success without evidence (9.2).
+
+## ADR-004: Leases for crash recovery
+
+A running task holds a 60-second lease renewed every 20 seconds. An active task
+without a live lease was interrupted: its local sessions are marked failed and a
+single `task.interrupted` event is written; nothing is retried automatically.
+Tasks dispatched to an external cloud session are exempt. The web server runs
+recovery at startup.
+
+## ADR-005: Runtime choice: Claude Code CLI first, routine trigger second (option C)
+
+One provider-neutral `RuntimeAdapter` interface with two adapters: the local
+headless CLI (full fidelity: streaming, model/effort, approvals, resume) and the
+cloud routine trigger (dispatch only). Rejected: automating Claude Code on the web
+through browser sessions or internal endpoints (unsupported and prohibited);
+embedding the Agent SDK with subscription login (the SDK docs require API keys for
+third-party products); silently using the Anthropic API (the user asked for plan
+usage). API-key providers can be added later as explicit, separate adapters. See
+`docs/claude-integration.md`.
+
+## ADR-006: Billing guard in subscription mode
+
+The CLI prefers an API key when one is in its environment. In
+`billing_mode = "subscription"` DevFlow removes API-billing variables from the
+child environment and interrupts any run whose `init` event reports an
+`apiKeySource` other than `none`. Never uses `--bare`, which only supports API keys.
+
+## ADR-007: DevFlow validates model and effort itself
+
+Claude Code silently ignores unsupported effort levels, applies admin caps
+silently, and lets `CLAUDE_CODE_EFFORT_LEVEL` override `--effort`. DevFlow keeps a
+dated model/effort table from the official model-config page, rejects known-bad
+combinations before a run, warns on unknown models, strips the override variable
+when an effort is requested, checks the reported model after the run, and always
+lists the effort as unverified because the CLI does not report the applied level.
+
+## ADR-008: Approvals through deny-and-resume
+
+Runs use `--permission-mode acceptEdits --permission-prompts none`: edits inside
+the working folder proceed, and anything that would prompt is denied by Claude Code
+itself and reported. DevFlow turns each denial into an approval request
+(category `runtime_tool_permission`, with the exact allow rule). After the user
+decides, DevFlow resumes the same Claude session with `--resume` and the approved
+rules. `bypassPermissions` requires an explicit config opt-in. An inline
+permission-prompt tool (answering prompts mid-run) is deferred because it needs a
+DevFlow MCP server.
+
+## ADR-009: Structured outcomes; DevFlow checks are separate from runtime claims
+
+Every CLI run requests a JSON schema (`response`, `summary`, `changed_files`,
+`decisions`, `open_issues`, `checks`, `lessons`). The validation record lists what
+DevFlow verified (exit status, schema shape, reported model) in `checks_passed`,
+puts the runtime's own "passed" claims and the effort level in `unverified`, and
+treats runtime-reported failures as failed checks.
+
+## ADR-010: Redaction before persistence
+
+Known token formats, `key=value` secrets, private keys and every secret value
+DevFlow resolves are replaced before logs, events, messages or JSON columns are
+written. Key-name based blanking skips descriptive fields such as `apiKeySource`
+but still scans their values.
+
+## ADR-011: Context precedence and deterministic compaction
+
+Context order follows spec 5.4: request (appended last and declared to win),
+explicit project instructions, validated knowledge, compacted earlier work, recent
+messages. Older messages are replaced by their tasks' structured outcomes rather
+than by a model-written summary, so compaction is reproducible and costs no model
+call. A character budget trims the lowest-precedence sections first (newest recent
+messages are kept). Token-accurate budgets need a tokenizer per model and are
+deferred.
+
+## ADR-012: Selective learning with human validation
+
+Lessons come only from the structured outcome of a completed task, pass filters
+(no secrets, temporary paths, transcripts, missing evidence; speculative wording
+becomes a low-confidence hypothesis), are stored as project-scoped candidates with
+provenance, and reach future context only after a person validates them. Promotion
+to global scope is a separate explicit choice (spec 10.3). Learning runs before
+session cleanup and a learning failure never loses the outcome.
+
+## ADR-013: One active task per conversation
+
+A conversation accepts a new request only when its previous task has finished,
+had its approvals decided and resumed, or been cancelled. Two sessions editing the
+same folder at once could conflict. Queueing follow-ups (CHAT-008) is future work.
+
+## ADR-014: Local web chat security for this milestone
+
+`devflow serve` binds loopback addresses only and refuses others. No user
+authentication yet, so two checks protect against other web pages: an allowed Host
+header list (DNS rebinding) and a required `X-DevFlow-Client` header on every
+state-changing request (a cross-site page cannot send it without a CORS preflight,
+which the server never approves). All server text is inserted in the page with
+`textContent`. Phone access waits for pairing and authentication (MOB-007).
+
+## ADR-015: Synchronous adapters, threads for concurrency
+
+Adapters expose a synchronous `execute` with an event callback and a cancel token.
+The web server runs each turn in a worker thread and serves events from the
+database. Rationale: subprocess and SQLite code stays simple and testable; the
+event log already decouples producers from consumers.

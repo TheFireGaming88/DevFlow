@@ -235,3 +235,11 @@ def test_serve_refuses_non_loopback(capsys: pytest.CaptureFixture[str]) -> None:
     capsys.readouterr()
     assert main(["serve", "--host", "0.0.0.0"]) == 2
     assert "only listens on loopback" in capsys.readouterr().err
+
+
+def test_hidden_attribute_wins_over_view_layout() -> None:
+    # Regression: `.view { display: flex }` once overrode `hidden`, stacking every view.
+    from devflow.web.app import STATIC_DIR
+
+    css = (STATIC_DIR / "style.css").read_text(encoding="utf-8")
+    assert css.lstrip().startswith("[hidden] { display: none !important; }")

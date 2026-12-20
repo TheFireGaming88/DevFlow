@@ -190,8 +190,13 @@ class ExecutionRunner:
             )
         adapter = self.registry.get(runtime)
         workdir = cwd or self._project_root(task)
+        prompt = self._prompt(task, context_text)
+        if adapter.capabilities().result_retrieval == "external":
+            # The result comes back outside DevFlow (a branch, a web page); the task id
+            # lets the remote session label it (see docs/routine-setup.md).
+            prompt = f"DevFlow task: {task.id}\n\n{prompt}"
         request = RunRequest(
-            prompt=self._prompt(task, context_text),
+            prompt=prompt,
             cwd=workdir,
             model=model,
             effort=effort,

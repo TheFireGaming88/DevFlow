@@ -1,3 +1,4 @@
+[hidden] { display: none !important; }
 :root {
   --bg: #f6f7f9; --panel: #ffffff; --text: #1d2330; --muted: #5d6675; --line: #dde1e7;
   --accent: #2f5bd3; --accent-text: #ffffff; --danger: #b3261e; --ok: #1e7b3a; --warn: #8a5a00;
