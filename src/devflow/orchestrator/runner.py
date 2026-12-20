@@ -16,7 +16,8 @@ Responsibilities (spec ORC-003..006, CONV-003..007):
 from __future__ import annotations
 
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -391,8 +392,7 @@ class ExecutionRunner:
                     "with `devflow project add --path`"
                 )
             repo = GitRepo(root)
-        owner = self.tasks.acquire_lease(task_id)
-        try:
+        with self._lease(task_id):
             found = fetch_branch_result(repo, task_id, remote=remote, base_branch=base_branch)
             if found is None:
                 return None
@@ -467,8 +467,6 @@ class ExecutionRunner:
                 result=result,
                 outcome=outcome,
             )
-        finally:
-            self.tasks.release_lease(task_id, owner)
 
     def _adapter_or_none(self, name: str) -> RuntimeAdapter | None:
         try:
@@ -486,15 +484,7 @@ class ExecutionRunner:
         on_event: EventCallback | None,
         cancel: CancelToken | None,
     ) -> RunSummary:
-        owner = self.tasks.acquire_lease(task_id)
-        stop_renewal = threading.Event()
-        renewal = threading.Thread(
-            target=self._renew_lease_loop,
-            args=(task_id, owner, stop_renewal),
-            name="devflow-lease",
-            daemon=True,
-        )
-        try:
+        with self._lease(task_id):
             if self.tasks.get(task_id).state != TaskState.EXECUTING:  # interrupted runs stay
                 self.tasks.transition(
                     task_id, TaskState.EXECUTING, reason=f"running on {adapter.name}"
@@ -517,7 +507,6 @@ class ExecutionRunner:
             self.tasks.add_event(
                 task_id, "session.started", {"runtime": adapter.name}, session_id=session.id
             )
-            renewal.start()
 
             def sink(event: RuntimeEvent) -> None:
                 self.tasks.add_event(task_id, event.kind.value, event.data, session_id=session.id)
@@ -549,10 +538,24 @@ class ExecutionRunner:
                 self.tasks.fail(task_id, f"runtime error: {exc}")
                 raise
             return self._settle(task_id, session.id, adapter, run, result)
+
+    @contextmanager
+    def _lease(self, task_id: str) -> Iterator[str]:
+        """Hold the task's lease, renewed in the background, for the block's duration."""
+        owner = self.tasks.acquire_lease(task_id)
+        stop = threading.Event()
+        renewal = threading.Thread(
+            target=self._renew_lease_loop,
+            args=(task_id, owner, stop),
+            name="devflow-lease",
+            daemon=True,
+        )
+        renewal.start()
+        try:
+            yield owner
         finally:
-            stop_renewal.set()
-            if renewal.is_alive():
-                renewal.join(timeout=5)
+            stop.set()
+            renewal.join(timeout=5)
             self.tasks.release_lease(task_id, owner)
 
     def _settle(

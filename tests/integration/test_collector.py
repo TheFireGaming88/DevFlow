@@ -376,3 +376,35 @@ def test_web_collect(home: Path, tmp_path: Path) -> None:
         messages = client.get(f"/api/conversations/{conversation.id}").json()["messages"]
         assert messages[-1]["content"] == GOOD["response"]
         assert client.post(url, headers=headers).status_code == 409
+
+
+def test_collect_keeps_the_lease_alive(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import time
+
+    from devflow.orchestrator import runner as runner_module
+
+    repos = Repos(tmp_path)
+    ctx, runner, _ = _setup(home, repos)
+    task = ctx.tasks.submit("update", project="demo")
+    runner.run_task(task.id, runtime="routine:cloud")
+    repos.push_result(task.id, outcome=GOOD)
+
+    class SlowRepo(GitRepo):
+        def remote_default_branch(self, remote: str) -> str:
+            time.sleep(0.4)  # a slow network call
+            return super().remote_default_branch(remote)
+
+    renewals: list[str] = []
+    original = ctx.tasks.renew_lease
+
+    def spy(task_id: str, owner: str) -> bool:
+        renewals.append(task_id)
+        return original(task_id, owner)
+
+    monkeypatch.setattr(runner_module, "LEASE_RENEW_SECONDS", 0.05)
+    monkeypatch.setattr(ctx.tasks, "renew_lease", spy)
+    summary = runner.collect_result(task.id, repo=SlowRepo(repos.project))
+    assert summary is not None and summary.task.state == TaskState.COMPLETED
+    assert renewals and set(renewals) == {task.id}
