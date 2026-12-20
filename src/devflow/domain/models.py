@@ -65,15 +65,22 @@ class ProjectProfile(Record):
     inspected_at: str
 
 
+class ProjectCheckDef(Record):
+    """One of the project's own checks (for example its tests): argv, no shell."""
+
+    name: str = Field(pattern=r"^[a-z][a-z0-9_]{0,30}$")
+    command: list[str] = Field(min_length=1, max_length=100)
+    timeout_seconds: int = Field(default=600, ge=1, le=24 * 3600)
+
+
 class Project(Record):
     id: str
     name: str
     root_path: str | None = None
     description: str = ""
     instructions: str = ""
-    # The project's own check (for example its test command): argv, no shell.
-    check_command: list[str] | None = None
-    check_timeout_seconds: int = 600
+    # DevFlow runs these itself after work in the project, in order (ADR-024).
+    checks: list[ProjectCheckDef] = Field(default_factory=list)
     profile: ProjectProfile | None = None
     created_at: str
     updated_at: str

@@ -2,19 +2,25 @@ from __future__ import annotations
 
 import sqlite3
 
+from pydantic import ValidationError as PydanticValidationError
+
 from devflow.core.clock import utcnow_iso
 from devflow.core.ids import new_id
-from devflow.domain.models import Project, ProjectProfile
+from devflow.domain.models import Project, ProjectCheckDef, ProjectProfile
 from devflow.errors import NotFoundError, ValidationError
 from devflow.storage.db import dumps, loads
 
 MAX_CHECK_ARGS = 100
+MAX_CHECKS = 10
+DEFAULT_CHECK = "check"
 
 
 def _row(row: sqlite3.Row) -> Project:
     data = dict(row)
-    raw = data.pop("check_command_json", None)
-    data["check_command"] = loads(raw) if raw else None
+    data.pop("check_command_json", None)  # moved to checks_json (migration 0009)
+    data.pop("check_timeout_seconds", None)
+    raw = data.pop("checks_json", None)
+    data["checks"] = [ProjectCheckDef.model_validate(c) for c in loads(raw)] if raw else []
     profile = data.pop("profile_json", None)
     data["profile"] = ProjectProfile.model_validate(loads(profile)) if profile else None
     return Project(**data)
@@ -98,22 +104,54 @@ def set_profile(
 def set_check(
     conn: sqlite3.Connection,
     project_id: str,
-    command: list[str] | None,
+    command: list[str],
     *,
     timeout_seconds: int = 600,
+    name: str = DEFAULT_CHECK,
 ) -> Project:
-    """Set (or clear, with None) the project's check command."""
-    get(conn, project_id)
-    if command is not None:
-        if not command or not command[0].strip():
-            raise ValidationError("the check command needs a program name")
-        if len(command) > MAX_CHECK_ARGS:
-            raise ValidationError(f"the check command has more than {MAX_CHECK_ARGS} arguments")
+    """Add the named check, or replace it in place if the project has it."""
+    project = get(conn, project_id)
+    if not command or not command[0].strip():
+        raise ValidationError("the check command needs a program name")
+    if len(command) > MAX_CHECK_ARGS:
+        raise ValidationError(f"the check command has more than {MAX_CHECK_ARGS} arguments")
     if not 1 <= timeout_seconds <= 24 * 3600:
         raise ValidationError("the check timeout must be between 1 second and 24 hours")
+    try:
+        check = ProjectCheckDef(name=name, command=command, timeout_seconds=timeout_seconds)
+    except PydanticValidationError as exc:
+        raise ValidationError(
+            f"check name {name!r}: use lowercase letters, digits and _ (start with a letter)"
+        ) from exc
+    checks = list(project.checks)
+    names = [c.name for c in checks]
+    if name in names:
+        checks[names.index(name)] = check
+    elif len(checks) >= MAX_CHECKS:
+        raise ValidationError(f"a project has at most {MAX_CHECKS} checks")
+    else:
+        checks.append(check)
+    return _store_checks(conn, project_id, checks)
+
+
+def clear_checks(conn: sqlite3.Connection, project_id: str, name: str | None = None) -> Project:
+    """Remove the named check, or all of them."""
+    project = get(conn, project_id)
+    if name is not None and name not in [c.name for c in project.checks]:
+        raise NotFoundError(f"project {project.name} has no check named {name!r}")
+    kept = [c for c in project.checks if name is not None and c.name != name]
+    return _store_checks(conn, project_id, kept)
+
+
+def _store_checks(
+    conn: sqlite3.Connection, project_id: str, checks: list[ProjectCheckDef]
+) -> Project:
     conn.execute(
-        "UPDATE projects SET check_command_json = ?, check_timeout_seconds = ?, updated_at = ?"
-        " WHERE id = ?",
-        (dumps(command) if command else None, timeout_seconds, utcnow_iso(), project_id),
+        "UPDATE projects SET checks_json = ?, updated_at = ? WHERE id = ?",
+        (
+            dumps([c.model_dump() for c in checks]) if checks else None,
+            utcnow_iso(),
+            project_id,
+        ),
     )
     return get(conn, project_id)

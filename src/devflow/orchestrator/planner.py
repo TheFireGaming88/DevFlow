@@ -76,12 +76,18 @@ class ProjectCheck:
 
     command: list[str]
     timeout_seconds: int = 600
+    name: str = "check"
+
+    @property
+    def step_id(self) -> str:
+        # The unnamed check keeps the step id plans had before checks had names.
+        return CHECK_STEP if self.name == "check" else f"check_{self.name}"
 
     @classmethod
-    def of(cls, project: Project | None) -> ProjectCheck | None:
-        if project is None or not project.check_command:
-            return None
-        return cls(list(project.check_command), project.check_timeout_seconds)
+    def all_of(cls, project: Project | None) -> list[ProjectCheck]:
+        if project is None:
+            return []
+        return [cls(list(c.command), c.timeout_seconds, c.name) for c in project.checks]
 
 
 def build_plan(
@@ -89,17 +95,18 @@ def build_plan(
     brief: TaskBrief | None,
     *,
     stepwise: bool = True,
-    check: ProjectCheck | None = None,
+    checks: list[ProjectCheck] | None = None,
     fix_cycles: int = 2,
 ) -> tuple[WorkflowDefinition | None, list[str]]:
     """The task as a workflow, or None with the reasons.
 
     ``stepwise``: one runtime step per subtask (2 to ``MAX_PLAN_STEPS`` subtasks);
-    otherwise a single runtime step for the whole task. ``check``: DevFlow runs the
-    project's check after the work, and on failure the session fixes and the check
-    runs again, at most ``fix_cycles`` times. Without a split and without a check
-    there is nothing to plan.
+    otherwise a single runtime step for the whole task. ``checks``: DevFlow runs the
+    project's checks after the work, and when any fails the session fixes and the
+    failing checks run again, at most ``fix_cycles`` times. Without a split and
+    without checks there is nothing to plan.
     """
+    checks = list(checks or [])
     subtasks = brief.subtasks if brief else []
     reasons: list[str] = []
     split = stepwise and 2 <= len(subtasks) <= MAX_PLAN_STEPS
@@ -107,7 +114,7 @@ def build_plan(
         reasons.append("the brief has fewer than two subtasks, so it runs as one call")
     elif stepwise and len(subtasks) > MAX_PLAN_STEPS:
         reasons.append(f"the brief has more than {MAX_PLAN_STEPS} subtasks")
-    if not split and check is None:
+    if not split and not checks:
         return None, reasons or ["there is nothing to plan"]
     ids: dict[str, str] = {}
     for i, sub in enumerate(subtasks if split else [], start=1):
@@ -138,25 +145,35 @@ def build_plan(
                     success_criteria=list(brief.acceptance_criteria) if brief else [],
                 )
             ]
-        if check is not None:
+        if checks:
             work = [s.id for s in steps]
-            steps.append(
-                WorkflowStep(
-                    id=CHECK_STEP,
-                    type=StepType.DETERMINISTIC_VALIDATION,
-                    description=f"DevFlow runs the project check `{shlex.join(check.command)}`",
-                    depends_on=work,
-                    command=list(check.command),
-                    timeout_seconds=check.timeout_seconds,
+            for check in checks:
+                label = "" if check.name == "check" else f" {check.name}"
+                steps.append(
+                    WorkflowStep(
+                        id=check.step_id,
+                        type=StepType.DETERMINISTIC_VALIDATION,
+                        description=f"DevFlow runs the project check{label} "
+                        f"`{shlex.join(check.command)}`",
+                        depends_on=work,
+                        command=list(check.command),
+                        timeout_seconds=check.timeout_seconds,
+                    )
                 )
+            check_ids = [c.step_id for c in checks]
+            condition = (
+                StepCondition(step=check_ids[0], status=["failed"])
+                if len(check_ids) == 1
+                else StepCondition(steps=check_ids, status=["failed"])
             )
+            which = "it fails" if len(check_ids) == 1 else "any fails"
             steps.append(
                 WorkflowStep(
                     id=FIX_STEP,
                     type=StepType.CONDITIONAL_REFINEMENT,
-                    description=f"If it fails: fix and check again (at most {fix_cycles} times)",
-                    depends_on=[CHECK_STEP],
-                    condition=StepCondition(step=CHECK_STEP, status=["failed"]),
+                    description=f"If {which}: fix and check again (at most {fix_cycles} times)",
+                    depends_on=check_ids,
+                    condition=condition,
                 )
             )
         summary = brief.summary if brief else task.title
@@ -190,15 +207,15 @@ def ensure_plan(
     stepwise: bool,
     fix_cycles: int = 2,
 ) -> tuple[WorkflowVersionRecord | None, list[str]]:
-    """Build and register the task's plan, with the project's check if it has one.
+    """Build and register the task's plan, with the project's checks if it has any.
 
     The same version is reused when nothing changed; a changed plan (for example a
     new project check) becomes the next version.
     """
     task = tasks.get(task_id)
-    check = project_check_for(db, task)
+    checks = project_checks_for(db, task)
     definition, warnings = build_plan(
-        task, task.brief, stepwise=stepwise, check=check, fix_cycles=fix_cycles
+        task, task.brief, stepwise=stepwise, checks=checks, fix_cycles=fix_cycles
     )
     if definition is None:
         return None, warnings
@@ -223,24 +240,25 @@ def ensure_plan(
             "workflow_id": definition.id,
             "version": record.version,
             "steps": [s.id for s in definition.steps],
-            "check": check is not None,
+            "check": bool(checks),
+            "checks": [c.name for c in checks],
         },
     )
     return record, warnings
 
 
-def project_check_for(db: Database, task: Task) -> ProjectCheck | None:
+def project_checks_for(db: Database, task: Task) -> list[ProjectCheck]:
     if not task.project_id:
-        return None
+        return []
     with db.read() as conn:
-        return ProjectCheck.of(projects_repo.get(conn, task.project_id))
+        return ProjectCheck.all_of(projects_repo.get(conn, task.project_id))
 
 
 def wants_plan(db: Database, tasks: TaskService, task_id: str) -> bool:
-    """Whether the task runs as a generated plan: step by step, or a project check."""
+    """Whether the task runs as a generated plan: step by step, or project checks."""
     if plan_options(tasks, task_id).stepwise:
         return True
-    return project_check_for(db, tasks.get(task_id)) is not None
+    return bool(project_checks_for(db, tasks.get(task_id)))
 
 
 def plan_preview(
@@ -251,7 +269,7 @@ def plan_preview(
         task,
         task.brief,
         stepwise=stepwise,
-        check=project_check_for(db, task),
+        checks=project_checks_for(db, task),
         fix_cycles=fix_cycles,
     )
     return definition

@@ -13,6 +13,7 @@ the orchestrator's job. Validation guarantees:
 from __future__ import annotations
 
 import json
+import re
 from enum import StrEnum
 from pathlib import Path
 from typing import Any, Literal
@@ -60,10 +61,28 @@ class RetryPolicy(_Model):
 
 
 class StepCondition(_Model):
-    """Run the step only when another step ended in one of ``status``."""
+    """Run the step only when another step ended in one of ``status``.
 
-    step: str = Field(pattern=_SLUG)
+    ``step`` names one step; ``steps`` names several, and the condition holds when
+    any of them ended in one of ``status`` (for example a fix after any failed check).
+    """
+
+    step: str | None = Field(default=None, pattern=_SLUG)
+    steps: list[str] = Field(default_factory=list, max_length=20)
     status: list[Literal["completed", "failed", "skipped"]] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _one_form(self) -> StepCondition:
+        if (self.step is None) == (not self.steps):
+            raise ValueError("a condition names either step or steps")
+        for s in self.steps:
+            if not re.match(_SLUG, s):
+                raise ValueError(f"condition step {s!r} is not a valid step id")
+        return self
+
+    @property
+    def targets(self) -> list[str]:
+        return [self.step] if self.step is not None else list(self.steps)
 
 
 class WorkflowStep(_Model):
@@ -132,11 +151,12 @@ class WorkflowDefinition(_Model):
         self.topological_order()  # raises on cycles
         ancestors = self._ancestors()
         for step in self.steps:
-            if step.condition and step.condition.step not in ancestors[step.id]:
-                raise ValueError(
-                    f"step {step.id!r} has a condition on {step.condition.step!r}, "
-                    "which is not one of its dependencies"
-                )
+            for target in step.condition.targets if step.condition else []:
+                if target not in ancestors[step.id]:
+                    raise ValueError(
+                        f"step {step.id!r} has a condition on {target!r}, "
+                        "which is not one of its dependencies"
+                    )
         input_names = [i.name for i in self.inputs]
         if len(input_names) != len(set(input_names)):
             raise ValueError("duplicate input names")

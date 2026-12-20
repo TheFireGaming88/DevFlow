@@ -524,8 +524,8 @@ async function renderProjects() {
   view.replaceChildren(form, ...projects.map((p) => el("div", { class: "card" },
     el("h3", {}, p.name), el("div", { class: "muted" }, p.root_path || "no folder"),
     p.instructions ? el("pre", {}, p.instructions) : null,
-    p.check_command ? el("div", { class: "muted", title: "DevFlow runs this itself after work in this project (set with devflow project set-check)" },
-      `check: ${p.check_command.join(" ")} (timeout ${p.check_timeout_seconds}s)`) : null,
+    ...p.checks.map((c) => el("div", { class: "muted", title: "DevFlow runs this itself after work in this project (set with devflow project set-check)" },
+      `check ${c.name}: ${c.command.join(" ")} (timeout ${c.timeout_seconds}s)`)),
     renderProfile(p),
     renderCapabilities(p, caps.filter((c) => c.project_id === p.id)))));
 }
@@ -551,7 +551,7 @@ function renderProfile(project) {
   }
   for (const c of p.suggested_checks) {
     box.append(el("div", { class: "muted", title: c.reason }, "suggested check: ",
-      el("code", {}, `devflow project set-check ${project.name} -- ${c.command.join(" ")}`)));
+      el("code", {}, `devflow project set-check ${project.name} --name ${c.name} -- ${c.command.join(" ")}`)));
   }
   for (const w of p.warnings) box.append(el("div", { class: "muted err" }, w));
   return box;

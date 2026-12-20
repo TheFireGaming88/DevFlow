@@ -169,16 +169,16 @@ def execution_issues(
                 issues.append(f"step {step.id}: a check must come after a runtime_execution step")
         if step.type == StepType.CONDITIONAL_REFINEMENT:
             cond = step.condition
-            target = by_id.get(cond.step) if cond else None
+            targets = [by_id.get(t) for t in cond.targets] if cond else []
             if (
                 cond is None
-                or target is None
-                or target.type != StepType.DETERMINISTIC_VALIDATION
+                or not targets
+                or any(t is None or t.type != StepType.DETERMINISTIC_VALIDATION for t in targets)
                 or cond.status != ["failed"]
             ):
                 issues.append(
-                    f"step {step.id}: conditional_refinement needs a condition on a "
-                    "deterministic_validation step with status [failed]"
+                    f"step {step.id}: conditional_refinement needs a condition on "
+                    "deterministic_validation steps with status [failed]"
                 )
         if step.type == StepType.HUMAN_APPROVAL and has_ancestor(
             step, StepType.DETERMINISTIC_VALIDATION
@@ -578,12 +578,12 @@ class _Run:
 
     def _condition_unmet(self, step: WorkflowStep) -> bool:
         cond = step.condition
-        return cond is not None and self.status.get(cond.step) not in cond.status
+        return cond is not None and not any(self.status.get(t) in cond.status for t in cond.targets)
 
     def _should_run(self, step: WorkflowStep) -> bool:
         cond = step.condition
         for dep in step.depends_on:
-            if cond is not None and dep == cond.step:
+            if cond is not None and dep in cond.targets:
                 continue
             if self.status.get(dep) not in ("completed", "not_needed"):
                 return False
@@ -593,7 +593,7 @@ class _Run:
         """A failure is handled when a later step runs on it (a refinement)."""
         return any(
             s.condition is not None
-            and s.condition.step == step.id
+            and step.id in s.condition.targets
             and "failed" in s.condition.status
             for s in self.wf.steps
         )

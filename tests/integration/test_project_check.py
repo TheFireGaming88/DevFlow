@@ -113,8 +113,16 @@ def test_set_check_refuses_bad_values(home: Path, fake_claude: FakeClaude, tmp_p
             projects_repo.set_check(conn, project.id, [" "])
         with pytest.raises(ValidationError, match="timeout"):
             projects_repo.set_check(conn, project.id, ["true"], timeout_seconds=0)
-        cleared = projects_repo.set_check(conn, project.id, None)
-    assert cleared.check_command is None
+        with pytest.raises(ValidationError, match="check name"):
+            projects_repo.set_check(conn, project.id, ["true"], name="Bad Name")
+        two = projects_repo.set_check(conn, project.id, ["true"], name="lint")
+        assert [c.name for c in two.checks] == ["check", "lint"]
+        replaced = projects_repo.set_check(conn, project.id, ["false"], name="check")
+        assert [c.command for c in replaced.checks] == [["false"], ["true"]]  # in place
+        one = projects_repo.clear_checks(conn, project.id, "check")
+        assert [c.name for c in one.checks] == ["lint"]
+        cleared = projects_repo.clear_checks(conn, project.id)
+    assert cleared.checks == []
 
 
 def test_cli_set_check_then_run(
@@ -130,7 +138,7 @@ def test_cli_set_check_then_run(
     assert run(capsys, "project", "add", "game", "--path", str(work))[0] == 0
     code, out, err = run(capsys, "project", "set-check", "game", "--timeout", "30", "--", *HAS_OK)
     assert code == 0, err
-    assert "DevFlow will run" in out and "(timeout 30s)" in out
+    assert "DevFlow runs in the project folder: check:" in out and "(timeout 30s)" in out
     code, out, _ = run(capsys, "project", "show", "game")
     assert "import pathlib" in out
 
@@ -140,4 +148,50 @@ def test_cli_set_check_then_run(
 
     assert run(capsys, "project", "clear-check", "game")[0] == 0
     code, out, _ = run(capsys, "project", "show", "game", "--json")
-    assert json.loads(out)["check_command"] is None
+    assert json.loads(out)["checks"] == []
+
+
+def test_named_checks_run_after_the_work_and_one_fix_handles_both(
+    home: Path, fake_claude: FakeClaude, tmp_path: Path
+) -> None:
+    # ok.txt exists from the work; lint.txt only after the fix.
+    env = _env(home, fake_claude, tmp_path, {"1": {"ok.txt": "x"}, "2": {"lint.txt": "x"}})
+    has_lint = [*HAS_OK[:2], HAS_OK[2].replace("ok.txt", "lint.txt")]
+    with env.ctx.db.transaction() as conn:
+        project = projects_repo.find(conn, "game")
+        projects_repo.set_check(conn, project.id, has_lint, timeout_seconds=30, name="lint")
+    turn = env.chat.execute(_turn(env))
+
+    assert turn.task.state == TaskState.COMPLETED, turn.workflow
+    assert turn.workflow is not None
+    assert [s.id for s in turn.workflow.steps] == ["work", "project_check", "check_lint", "fix"]
+    statuses = {s.id: s.status for s in turn.workflow.steps}
+    assert statuses["fix"] == "completed"
+    _, fix = env.fake.calls()
+    assert "--resume" in fix["argv"]  # type: ignore[operator]
+    assert (
+        "lint.txt" in str(fix["stdin"])
+        and "ok.txt" not in str(fix["stdin"]).split("DevFlow ran these checks and they failed")[1]
+    )
+    assert turn.workflow.outcome is not None
+    passed = turn.workflow.outcome.validation.checks_passed
+    assert any(p.startswith("DevFlow check check_lint:") for p in passed)
+
+
+def test_migration_moves_the_single_check(tmp_path: Path) -> None:
+    from devflow.storage.db import Database
+
+    db = Database(tmp_path / "old.db")
+    db.migrate(target=8)
+    with db.transaction() as conn:
+        conn.execute(
+            "INSERT INTO projects (id, name, check_command_json, check_timeout_seconds, "
+            "created_at, updated_at) VALUES ('prj_1', 'old', '[\"make\", \"test\"]', 42, "
+            "'2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')"
+        )
+    db.migrate()
+    with db.read() as conn:
+        project = projects_repo.get(conn, "prj_1")
+    assert [(c.name, c.command, c.timeout_seconds) for c in project.checks] == [
+        ("check", ["make", "test"], 42)
+    ]

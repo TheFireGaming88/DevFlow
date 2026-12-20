@@ -9,6 +9,7 @@ from typing import Any
 
 from devflow.app_context import open_app
 from devflow.cli.output import emit_json, kv, table
+from devflow.domain.models import Project, ProjectCheckDef
 from devflow.errors import ValidationError
 from devflow.inspection.service import profile_lines, refresh_profile
 from devflow.storage.repositories import projects as projects_repo
@@ -37,18 +38,21 @@ def register(sub: Any) -> None:
 
     ck = psub.add_parser(
         "set-check",
-        help="set the command DevFlow runs itself to check work in this project",
+        help="add or replace a command DevFlow runs itself to check work in this project",
         description="Example: devflow project set-check mygame -- python -m pytest -q. "
         "The command runs as an argument list (no shell) in the project folder, with "
-        "your permissions; exit code 0 passes.",
+        "your permissions; exit code 0 passes. Several checks (for example --name "
+        "stylua and --name selene) all run after the work, in the order added.",
     )
     ck.add_argument("project", help="project id or name")
+    ck.add_argument("--name", default="check", help="check name (default: check)")
     ck.add_argument("--timeout", type=int, default=600, help="seconds (default 600)")
     ck.add_argument("check_command", nargs="*", help="-- program and arguments")
     ck.set_defaults(handler=cmd_set_check)
 
-    cc = psub.add_parser("clear-check", help="remove the project's check command")
+    cc = psub.add_parser("clear-check", help="remove one of the project's checks, or all")
     cc.add_argument("project", help="project id or name")
+    cc.add_argument("--name", help="the check to remove (default: all of them)")
     cc.set_defaults(handler=cmd_clear_check)
 
     ins = psub.add_parser(
@@ -105,7 +109,7 @@ def cmd_inspect(args: argparse.Namespace) -> int:
     for check in profile.suggested_checks:
         print(
             f"suggested check ({check.reason}):\n"
-            f"  devflow project set-check {shlex.quote(project.name)} -- "
+            f"  devflow project set-check {shlex.quote(project.name)} --name {check.name} -- "
             f"{shlex.join(check.command)}"
         )
     return 0
@@ -136,7 +140,7 @@ def cmd_show(args: argparse.Namespace) -> int:
                 ("path", project.root_path or "-"),
                 ("description", project.description or "-"),
                 ("instructions", project.instructions or "-"),
-                ("check", _check_text(project.check_command, project.check_timeout_seconds)),
+                ("checks", _checks_text(project) or "-"),
                 ("created", project.created_at),
             ]
         )
@@ -147,8 +151,12 @@ def cmd_show(args: argparse.Namespace) -> int:
     return 0
 
 
-def _check_text(command: list[str] | None, timeout: int) -> str:
-    return f"`{shlex.join(command)}` (timeout {timeout}s)" if command else "-"
+def _check_text(check: ProjectCheckDef) -> str:
+    return f"{check.name}: `{shlex.join(check.command)}` (timeout {check.timeout_seconds}s)"
+
+
+def _checks_text(project: Project) -> str:
+    return "; ".join(_check_text(c) for c in project.checks)
 
 
 def cmd_set_check(args: argparse.Namespace) -> int:
@@ -158,11 +166,12 @@ def cmd_set_check(args: argparse.Namespace) -> int:
     ctx = open_app(args.home)
     with ctx.db.transaction() as conn:
         project = projects_repo.find(conn, args.project)
-        project = projects_repo.set_check(conn, project.id, command, timeout_seconds=args.timeout)
+        project = projects_repo.set_check(
+            conn, project.id, command, timeout_seconds=args.timeout, name=args.name
+        )
     print(
-        f"project {project.name}: DevFlow will run "
-        f"{_check_text(project.check_command, project.check_timeout_seconds)} "
-        "in the project folder after work there"
+        f"project {project.name}: after work there, DevFlow runs in the project folder: "
+        f"{_checks_text(project)}"
     )
     return 0
 
@@ -171,6 +180,8 @@ def cmd_clear_check(args: argparse.Namespace) -> int:
     ctx = open_app(args.home)
     with ctx.db.transaction() as conn:
         project = projects_repo.find(conn, args.project)
-        projects_repo.set_check(conn, project.id, None)
-    print(f"project {project.name}: check removed")
+        project = projects_repo.clear_checks(conn, project.id, args.name)
+    left = _checks_text(project)
+    removed = f"check {args.name}" if args.name else "checks"
+    print(f"project {project.name}: {removed} removed" + (f"; still runs {left}" if left else ""))
     return 0

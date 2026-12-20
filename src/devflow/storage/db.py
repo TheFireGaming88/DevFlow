@@ -108,8 +108,8 @@ class Database:
         migrations = _migrations()
         return migrations[-1][0] if migrations else 0
 
-    def migrate(self) -> list[int]:
-        """Apply pending migrations. Returns the versions applied in this call."""
+    def migrate(self, target: int | None = None) -> list[int]:
+        """Apply pending migrations (up to ``target``). Returns the versions applied."""
         conn = self._open()
         applied: list[int] = []
         try:
@@ -120,6 +120,8 @@ class Database:
             )
             done = {r["version"] for r in conn.execute("SELECT version FROM schema_migrations")}
             for version, name, sql in _migrations():
+                if target is not None and version > target:
+                    break
                 if version in done:
                     continue
                 try:

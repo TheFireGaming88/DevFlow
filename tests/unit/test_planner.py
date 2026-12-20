@@ -93,7 +93,7 @@ CHECK = ProjectCheck(["python3", "-c", "raise SystemExit(0)"], 30)
 
 
 def test_a_project_check_makes_a_one_step_plan_with_a_bounded_fix() -> None:
-    wf, warnings = build_plan(_task(), None, stepwise=False, check=CHECK, fix_cycles=1)
+    wf, warnings = build_plan(_task(), None, stepwise=False, checks=[CHECK], fix_cycles=1)
     assert wf is not None and warnings == []
     assert [s.id for s in wf.steps] == ["work", "project_check", "fix"]
     check, fix = wf.step("project_check"), wf.step("fix")
@@ -101,7 +101,7 @@ def test_a_project_check_makes_a_one_step_plan_with_a_bounded_fix() -> None:
     assert check.command == CHECK.command and check.timeout_seconds == 30
     assert check.depends_on == ["work"]
     assert fix.type == StepType.CONDITIONAL_REFINEMENT and fix.condition is not None
-    assert fix.condition.step == "project_check" and fix.condition.status == ["failed"]
+    assert fix.condition.targets == ["project_check"] and fix.condition.status == ["failed"]
     assert wf.budgets.max_refinement_cycles == 1
     assert execution_issues(wf, inputs={}) == []
     assert plan_steps_message(wf).splitlines()[2].startswith("2. DevFlow runs the project check")
@@ -111,7 +111,7 @@ def test_a_project_check_makes_a_one_step_plan_with_a_bounded_fix() -> None:
 def test_stepwise_with_a_check_checks_after_every_subtask() -> None:
     brief, _ = parse_brief(BRIEF, source="test")
     assert brief is not None
-    wf, _ = build_plan(_task(), brief, stepwise=True, check=CHECK)
+    wf, _ = build_plan(_task(), brief, stepwise=True, checks=[CHECK])
     assert wf is not None
     assert wf.step("project_check").depends_on == ["s_s1", "s_s2", "s_s3"]
     order = execution_order(wf)
@@ -120,6 +120,20 @@ def test_stepwise_with_a_check_checks_after_every_subtask() -> None:
     assert "last subtask" in (wf.step(runtime_last).prompt or "")
     # A brief that cannot be split still gets the check, with the reason.
     one = TaskBrief(summary="x", subtasks=[SubtaskBrief(key="a", title="A")])
-    wf, warnings = build_plan(_task(), one, stepwise=True, check=CHECK)
+    wf, warnings = build_plan(_task(), one, stepwise=True, checks=[CHECK])
     assert wf is not None and [s.id for s in wf.steps] == ["work", "project_check", "fix"]
     assert warnings == ["the brief has fewer than two subtasks, so it runs as one call"]
+
+
+def test_named_checks_each_get_a_step_and_one_fix_handles_any() -> None:
+    style = ProjectCheck(["stylua", "--check", "src"], 30, "stylua")
+    lint = ProjectCheck(["selene", "src"], 30, "selene")
+    wf, _ = build_plan(_task(), None, stepwise=False, checks=[style, lint], fix_cycles=2)
+    assert wf is not None
+    assert [s.id for s in wf.steps] == ["work", "check_stylua", "check_selene", "fix"]
+    assert wf.step("check_selene").depends_on == ["work"]  # runs even if stylua fails
+    fix = wf.step("fix")
+    assert fix.condition is not None and fix.condition.steps == ["check_stylua", "check_selene"]
+    assert fix.description.startswith("If any fails")
+    assert execution_issues(wf, inputs={}) == []
+    assert "project check stylua `stylua --check src`" in plan_steps_message(wf)
