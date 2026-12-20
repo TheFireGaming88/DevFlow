@@ -38,6 +38,9 @@ class Project(Record):
     root_path: str | None = None
     description: str = ""
     instructions: str = ""
+    # The project's own check (for example its test command): argv, no shell.
+    check_command: list[str] | None = None
+    check_timeout_seconds: int = 600
     created_at: str
     updated_at: str
 

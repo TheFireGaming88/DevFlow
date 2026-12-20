@@ -176,6 +176,8 @@ class PlanningSettings(_Strict):
 
     stepwise: bool = False
     review: bool = False
+    # A project with a check command: fix-and-recheck rounds after a failed check.
+    fix_cycles: int = Field(default=2, ge=0, le=10)
 
 
 class Settings(_Strict):
@@ -322,6 +324,7 @@ in_plan = true                 # research the brief's research questions before 
 # call each, same session), and/or wait for your "go ahead" before running.
 stepwise = false
 review = false
+fix_cycles = 2                 # with a project check: fix-and-recheck rounds after a failure
 
 # Routing: after "plan first", pick model and effort from the brief. The first
 # matching rule wins; a model or effort you chose for the message always wins.

@@ -77,6 +77,8 @@ devflow chat run-queued <conversation-id>      # run waiting follow-ups now
 # Your next message in the conversation is the answer.
 devflow chat send <conversation-id> "Make a low-poly dog" --plan
 devflow run "Make a low-poly dog" --project mygame --plan   # then: devflow task answer <id> "..."
+# DevFlow runs your tests itself after every run in the project, and fixes (max 2):
+devflow project set-check mygame -- python -m pytest -q
 # Show the plan first, then run each subtask as its own checkpointed step:
 devflow run "Add a shop UI and its server script" --plan --review --stepwise
 devflow task answer <task-id> "go ahead"

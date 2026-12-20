@@ -32,10 +32,11 @@ from devflow.orchestrator.planner import (
     OPTIONS_EVENT,
     REVIEW_QUESTION,
     PlanOptions,
-    build_plan,
     ensure_plan,
     plan_options,
+    plan_preview,
     plan_steps_message,
+    wants_plan,
 )
 from devflow.orchestrator.runner import (
     EventCallback,
@@ -472,9 +473,9 @@ class ChatService:
         if (
             prepared.workflow is None
             and self.workflows is not None
-            and plan_options(self.tasks, prepared.task.id).stepwise
+            and wants_plan(self.db, self.tasks, prepared.task.id)
         ):
-            prepared.workflow = self._stepwise_plan(prepared)
+            prepared.workflow = self._generated_plan(prepared)
         if prepared.workflow is not None:
             return self._run_workflow(
                 prepared, model, effort, routing, interpretation, on_event, cancel, timeout_seconds
@@ -580,10 +581,11 @@ class ChatService:
             # Plan review: wait for "go ahead" (or changes) before anything runs.
             self.tasks.mark_awaiting_input(task_id, [REVIEW_QUESTION])
             parts = [plan_message(brief)]
-            if options.stepwise:
-                definition, _ = build_plan(task, brief)
-                if definition is not None:
-                    parts.append(plan_steps_message(definition))
+            definition = plan_preview(
+                self.db, task, stepwise=options.stepwise, fix_cycles=self.planning.fix_cycles
+            )
+            if definition is not None:
+                parts.append(plan_steps_message(definition))
             parts.append(REVIEW_QUESTION)
             message = self._add_reply(
                 conversation_id,
@@ -783,11 +785,17 @@ class ChatService:
             review=self.planning.review if review is None else review,
         )
 
-    def _stepwise_plan(self, prepared: PreparedTurn) -> dict[str, Any] | None:
-        """Register the brief's plan and pin it; None (with a note) to run as one call."""
+    def _generated_plan(self, prepared: PreparedTurn) -> dict[str, Any] | None:
+        """Register the task's plan and pin it; None (with a note) to run as one call."""
         assert self.workflows is not None
         task_id, conversation_id = prepared.task.id, prepared.conversation.id
-        record, warnings = ensure_plan(self.db, self.tasks, task_id)
+        record, warnings = ensure_plan(
+            self.db,
+            self.tasks,
+            task_id,
+            stepwise=plan_options(self.tasks, task_id).stepwise,
+            fix_cycles=self.planning.fix_cycles,
+        )
         reasons = warnings
         if record is not None:
             _, wf, reasons = self.workflows.check(
@@ -803,10 +811,11 @@ class ChatService:
                 role=MessageRole.SYSTEM,
             )
             return None
+        note = f"Not running step by step: {'; '.join(warnings)}.\n\n" if warnings else ""
         self._add_reply(
             conversation_id,
             task_id,
-            plan_steps_message(wf),
+            note + plan_steps_message(wf),
             {"task_state": state, "plan_workflow": record.workflow_id},
             role=MessageRole.SYSTEM,
         )

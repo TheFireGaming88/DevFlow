@@ -117,9 +117,14 @@
 
 ## Planning
 
-- **Plans contain runtime steps only.** A step-by-step plan does not add checks,
-  research, approval gates or validation it could choose for the task (WFE-002);
-  acceptance criteria stay unverified unless a registered workflow checks them.
+- **Plans add only the project check.** A generated plan adds the project's check
+  command when one is set, and no research, approval gates or other validation
+  chosen for the task (WFE-002); acceptance criteria stay unverified unless a check
+  covers them.
+- **The project check runs with your permissions,** in the project folder, as an
+  argument list (no shell), after every run in that project. It is set and cleared
+  only from the CLI. A slow test suite makes every run in the project slower; a
+  check that needs a tool the host lacks fails every run.
 - **Changes in a plan review do not re-plan.** "Change X" is kept as a
   clarification the runtime sees; the subtask list and the generated steps stay as
   they were. To change the steps, send a new request.

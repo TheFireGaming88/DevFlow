@@ -16,15 +16,16 @@ from devflow.cli.live import (
     report_interpretation,
 )
 from devflow.cli.output import emit_json, kv, table
-from devflow.cli.plan import add_plan_flags, run_stepwise
+from devflow.cli.plan import add_plan_flags, run_plan
 from devflow.domain.enums import TaskState
 from devflow.errors import DevFlowError, ValidationError
 from devflow.orchestrator.planner import (
     REVIEW_QUESTION,
     PlanOptions,
-    build_plan,
+    plan_preview,
     plan_steps_message,
     record_options,
+    wants_plan,
 )
 from devflow.runtimes import model_catalog
 from devflow.runtimes.base import CancelToken
@@ -201,10 +202,14 @@ def cmd_run(args: argparse.Namespace) -> int:
                 return EXIT_CANCELLED
             if brief is not None and options.review:
                 ctx.tasks.mark_awaiting_input(task.id, [REVIEW_QUESTION])
-                if options.stepwise:
-                    definition, _ = build_plan(ctx.tasks.get(task.id), brief)
-                    if definition is not None:
-                        print("\n" + plan_steps_message(definition))
+                definition = plan_preview(
+                    ctx.db,
+                    ctx.tasks.get(task.id),
+                    stepwise=options.stepwise,
+                    fix_cycles=ctx.settings.planning.fix_cycles,
+                )
+                if definition is not None:
+                    print("\n" + plan_steps_message(definition))
                 print(f"\n{REVIEW_QUESTION}")
                 print(f'answer with `devflow task answer {task.id} "go ahead"`')
                 return EXIT_AWAITING_INPUT
@@ -218,8 +223,8 @@ def cmd_run(args: argparse.Namespace) -> int:
     if not args.quiet:
         done = "planned" if args.plan else "submitted"
         print(f"task {task.id} {done}; running on {args.runtime} (Ctrl+C cancels)")
-    if args.plan and options.stepwise and ctx.tasks.get(task.id).brief is not None:
-        code = run_stepwise(
+    if wants_plan(ctx.db, ctx.tasks, task.id):
+        code = run_plan(
             ctx,
             task.id,
             runtime=args.runtime,

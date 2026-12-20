@@ -8,6 +8,7 @@ from devflow.domain.workflow import StepType
 from devflow.orchestrator.interpreter import parse_brief
 from devflow.orchestrator.planner import (
     MAX_PLAN_STEPS,
+    ProjectCheck,
     build_plan,
     is_plan,
     plan_id,
@@ -86,3 +87,39 @@ def test_no_plan_for_one_subtask_too_many_or_a_cycle() -> None:
     )
     wf, warnings = build_plan(_task(), cycle)
     assert wf is None and "do not form a plan" in warnings[0] and "cycle" in warnings[0]
+
+
+CHECK = ProjectCheck(["python3", "-c", "raise SystemExit(0)"], 30)
+
+
+def test_a_project_check_makes_a_one_step_plan_with_a_bounded_fix() -> None:
+    wf, warnings = build_plan(_task(), None, stepwise=False, check=CHECK, fix_cycles=1)
+    assert wf is not None and warnings == []
+    assert [s.id for s in wf.steps] == ["work", "project_check", "fix"]
+    check, fix = wf.step("project_check"), wf.step("fix")
+    assert check.type == StepType.DETERMINISTIC_VALIDATION
+    assert check.command == CHECK.command and check.timeout_seconds == 30
+    assert check.depends_on == ["work"]
+    assert fix.type == StepType.CONDITIONAL_REFINEMENT and fix.condition is not None
+    assert fix.condition.step == "project_check" and fix.condition.status == ["failed"]
+    assert wf.budgets.max_refinement_cycles == 1
+    assert execution_issues(wf, inputs={}) == []
+    assert plan_steps_message(wf).splitlines()[2].startswith("2. DevFlow runs the project check")
+    assert build_plan(_task(), None, stepwise=False) == (None, ["there is nothing to plan"])
+
+
+def test_stepwise_with_a_check_checks_after_every_subtask() -> None:
+    brief, _ = parse_brief(BRIEF, source="test")
+    assert brief is not None
+    wf, _ = build_plan(_task(), brief, stepwise=True, check=CHECK)
+    assert wf is not None
+    assert wf.step("project_check").depends_on == ["s_s1", "s_s2", "s_s3"]
+    order = execution_order(wf)
+    assert order[-2:] == ["project_check", "fix"]
+    runtime_last = [i for i in order if i.startswith("s_")][-1]
+    assert "last subtask" in (wf.step(runtime_last).prompt or "")
+    # A brief that cannot be split still gets the check, with the reason.
+    one = TaskBrief(summary="x", subtasks=[SubtaskBrief(key="a", title="A")])
+    wf, warnings = build_plan(_task(), one, stepwise=True, check=CHECK)
+    assert wf is not None and [s.id for s in wf.steps] == ["work", "project_check", "fix"]
+    assert warnings == ["the brief has fewer than two subtasks, so it runs as one call"]

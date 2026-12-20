@@ -79,7 +79,7 @@ def test_stepwise_runs_one_step_per_subtask_in_one_session(
     assert "This is the last subtask" in str(third["stdin"])
 
     notes = [m.content for m in env.chat.messages(conv.id) if m.role == MessageRole.SYSTEM]
-    assert any(n.startswith(f"Runs step by step ({plan_id(turn.task.id)} v1):") for n in notes)
+    assert any(n.startswith(f"Plan {plan_id(turn.task.id)} v1:") for n in notes)
     kinds = [e.kind for e in env.ctx.tasks.events(turn.task.id)]
     assert PLAN_EVENT in kinds and "workflow.started" in kinds
     with env.ctx.db.read() as conn:
@@ -99,7 +99,7 @@ def test_review_waits_for_go_ahead_then_runs_the_plan_stepwise(
     assert first.assistant_message.metadata["review"] is True
     content = first.assistant_message.content
     assert content.startswith("Plan: Make a low-poly dog")
-    assert "Runs step by step" in content and content.endswith(REVIEW_QUESTION)
+    assert "Plan plan.task_" in content and content.endswith(REVIEW_QUESTION)
     assert len(env.fake.calls()) == 1
 
     answer = _send(env, conv.id, "go ahead")
@@ -115,7 +115,7 @@ def test_review_alone_runs_one_call_after_the_answer(
     env = _env(home, fake_claude, tmp_path, runs=1)
     conv = env.chat.create_conversation()
     first = env.chat.execute(_send(env, conv.id, "make a dog", plan=True, review=True))
-    assert first.awaiting_input and "Runs step by step" not in first.assistant_message.content
+    assert first.awaiting_input and "Plan plan.task_" not in first.assistant_message.content
     done = env.chat.execute(_send(env, conv.id, "use a corgi shape"))
     assert done.task.state == TaskState.COMPLETED and done.workflow is None
     assert "use a corgi shape" in str(env.fake.calls()[1]["stdin"])
@@ -176,7 +176,7 @@ def test_cli_run_plan_stepwise_and_review(
         capsys, "run", "make a dog", "--plan", "--stepwise", "--review", "--cwd", str(work)
     )
     assert code == 75, out + err
-    assert "Runs step by step" in out and REVIEW_QUESTION in out
+    assert "Plan plan.task_" in out and REVIEW_QUESTION in out
     task_id = out.split("devflow task answer ")[1].split()[0]
 
     code, out, err = run(capsys, "task", "answer", task_id, "go ahead", "--cwd", str(work))
@@ -203,7 +203,8 @@ def test_api_message_with_stepwise(
     from tests.integration.test_web import H, _wait_task
 
     client, runs, _ = client_factory("", FAKE_CLAUDE_SEQUENCE=_sequence(tmp_path, BRIEF, 3))
-    assert client.get("/api/status").json()["planning"] == {"stepwise": False, "review": False}
+    planning = client.get("/api/status").json()["planning"]
+    assert planning == {"stepwise": False, "review": False, "fix_cycles": 2}
     conv = client.post("/api/conversations", json={}, headers=H).json()
     url = f"/api/conversations/{conv['id']}/messages"
     bad = client.post(url, json={"text": "x", "stepwise": True}, headers=H)

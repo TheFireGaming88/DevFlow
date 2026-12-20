@@ -313,3 +313,31 @@ Rejected: asking a model to write the workflow (its output would need the same
 checks, and the brief already holds the structure); a separate plan table (the
 workflow registry already versions, validates and runs definitions); running
 subtasks in parallel (WFE-007 needs isolated workspaces first).
+
+## ADR-024: A project check is the user's command, run by DevFlow
+
+Status: accepted (M7c).
+
+A project can name one check command (`devflow project set-check <project> --
+python -m pytest -q`), stored as an argv list with a timeout. When it is set, every
+run in the project goes through a generated plan (ADR-023): the work (one runtime
+step, or one per subtask with step by step), then the check, then at most
+`[planning] fix_cycles` rounds of "fix in the same session, check again". The
+check's result is a DevFlow-verified line in the outcome; a check that still fails
+fails the task with its outcome recorded.
+
+- **Who sets it.** Only the user, from the CLI. The web API cannot set it and a
+  runtime never can: the command runs with the user's permissions, so it is
+  reviewed where it is typed, like a registered workflow's commands.
+- **No shell.** The command is an argv list started in the project folder; exit
+  code 0 passes. Shell features need an explicit `sh -c`, which the user then sees.
+- **Versioned plans.** A changed check gives the task's plan a new version instead
+  of rewriting the one that ran.
+- **Fallback.** A runtime that cannot continue a session (the cloud routine) runs
+  the request as one call, with a note that the check did not run.
+
+Rejected: asking the runtime to run the tests and report (a claim, not a check);
+running the check only with "plan first" (the check is about the project, not about
+how the request was phrased); several named checks per project (one command can
+call a script; more can follow when there is a need).
+

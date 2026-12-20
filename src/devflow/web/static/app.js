@@ -522,6 +522,8 @@ async function renderProjects() {
   view.replaceChildren(form, ...projects.map((p) => el("div", { class: "card" },
     el("h3", {}, p.name), el("div", { class: "muted" }, p.root_path || "no folder"),
     p.instructions ? el("pre", {}, p.instructions) : null,
+    p.check_command ? el("div", { class: "muted", title: "DevFlow runs this itself after work in this project (set with devflow project set-check)" },
+      `check: ${p.check_command.join(" ")} (timeout ${p.check_timeout_seconds}s)`) : null,
     renderCapabilities(p, caps.filter((c) => c.project_id === p.id)))));
 }
 

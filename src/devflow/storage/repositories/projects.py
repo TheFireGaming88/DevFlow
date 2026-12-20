@@ -6,10 +6,16 @@ from devflow.core.clock import utcnow_iso
 from devflow.core.ids import new_id
 from devflow.domain.models import Project
 from devflow.errors import NotFoundError, ValidationError
+from devflow.storage.db import dumps, loads
+
+MAX_CHECK_ARGS = 100
 
 
 def _row(row: sqlite3.Row) -> Project:
-    return Project(**dict(row))
+    data = dict(row)
+    raw = data.pop("check_command_json", None)
+    data["check_command"] = loads(raw) if raw else None
+    return Project(**data)
 
 
 def create(
@@ -71,5 +77,29 @@ def update_instructions(conn: sqlite3.Connection, project_id: str, instructions:
     conn.execute(
         "UPDATE projects SET instructions = ?, updated_at = ? WHERE id = ?",
         (instructions, utcnow_iso(), project_id),
+    )
+    return get(conn, project_id)
+
+
+def set_check(
+    conn: sqlite3.Connection,
+    project_id: str,
+    command: list[str] | None,
+    *,
+    timeout_seconds: int = 600,
+) -> Project:
+    """Set (or clear, with None) the project's check command."""
+    get(conn, project_id)
+    if command is not None:
+        if not command or not command[0].strip():
+            raise ValidationError("the check command needs a program name")
+        if len(command) > MAX_CHECK_ARGS:
+            raise ValidationError(f"the check command has more than {MAX_CHECK_ARGS} arguments")
+    if not 1 <= timeout_seconds <= 24 * 3600:
+        raise ValidationError("the check timeout must be between 1 second and 24 hours")
+    conn.execute(
+        "UPDATE projects SET check_command_json = ?, check_timeout_seconds = ?, updated_at = ?"
+        " WHERE id = ?",
+        (dumps(command) if command else None, timeout_seconds, utcnow_iso(), project_id),
     )
     return get(conn, project_id)

@@ -15,18 +15,29 @@ follows them.
 from __future__ import annotations
 
 import re
+import shlex
 from dataclasses import dataclass
 
 from pydantic import ValidationError as PydanticValidationError
 
-from devflow.domain.models import Task, TaskBrief, WorkflowVersionRecord
-from devflow.domain.workflow import StepType, WorkflowDefinition, WorkflowStep
+from devflow.domain.models import Project, Task, TaskBrief, WorkflowVersionRecord
+from devflow.domain.workflow import (
+    StepCondition,
+    StepType,
+    WorkflowBudgets,
+    WorkflowDefinition,
+    WorkflowStep,
+)
 from devflow.orchestrator.task_service import TaskService
 from devflow.orchestrator.workflow_runner import execution_order
 from devflow.storage.db import Database
+from devflow.storage.repositories import projects as projects_repo
 from devflow.storage.repositories import workflows as workflows_repo
 
 PLAN_PREFIX = "plan."
+WORK_STEP = "work"
+CHECK_STEP = "project_check"
+FIX_STEP = "fix"
 PLAN_EVENT = "plan.created"
 OPTIONS_EVENT = "plan.options"
 MAX_PLAN_STEPS = 12
@@ -59,40 +70,104 @@ def _slug(text: str | None, fallback: str) -> str:
     return slug if slug and slug[0].isalpha() else fallback
 
 
-def build_plan(task: Task, brief: TaskBrief) -> tuple[WorkflowDefinition | None, list[str]]:
-    """The brief's subtasks as a workflow; None (with the reason) when it has fewer
-    than two, too many, or dependencies that do not form an order."""
-    subtasks = brief.subtasks
-    if len(subtasks) < 2:
-        return None, ["the brief has fewer than two subtasks, so it runs as one call"]
-    if len(subtasks) > MAX_PLAN_STEPS:
-        return None, [f"the brief has more than {MAX_PLAN_STEPS} subtasks"]
+@dataclass(frozen=True)
+class ProjectCheck:
+    """The project's own check command, run by DevFlow (never by the runtime)."""
+
+    command: list[str]
+    timeout_seconds: int = 600
+
+    @classmethod
+    def of(cls, project: Project | None) -> ProjectCheck | None:
+        if project is None or not project.check_command:
+            return None
+        return cls(list(project.check_command), project.check_timeout_seconds)
+
+
+def build_plan(
+    task: Task,
+    brief: TaskBrief | None,
+    *,
+    stepwise: bool = True,
+    check: ProjectCheck | None = None,
+    fix_cycles: int = 2,
+) -> tuple[WorkflowDefinition | None, list[str]]:
+    """The task as a workflow, or None with the reasons.
+
+    ``stepwise``: one runtime step per subtask (2 to ``MAX_PLAN_STEPS`` subtasks);
+    otherwise a single runtime step for the whole task. ``check``: DevFlow runs the
+    project's check after the work, and on failure the session fixes and the check
+    runs again, at most ``fix_cycles`` times. Without a split and without a check
+    there is nothing to plan.
+    """
+    subtasks = brief.subtasks if brief else []
+    reasons: list[str] = []
+    split = stepwise and 2 <= len(subtasks) <= MAX_PLAN_STEPS
+    if stepwise and len(subtasks) < 2:
+        reasons.append("the brief has fewer than two subtasks, so it runs as one call")
+    elif stepwise and len(subtasks) > MAX_PLAN_STEPS:
+        reasons.append(f"the brief has more than {MAX_PLAN_STEPS} subtasks")
+    if not split and check is None:
+        return None, reasons or ["there is nothing to plan"]
     ids: dict[str, str] = {}
-    for i, sub in enumerate(subtasks, start=1):
+    for i, sub in enumerate(subtasks if split else [], start=1):
         base = "s_" + (re.sub(r"[^a-z0-9_]+", "_", sub.key.lower()).strip("_") or str(i))
-        step_id = base if base not in ids.values() else f"{base}_{i}"
-        ids[sub.key] = step_id
+        ids[sub.key] = base if base not in ids.values() else f"{base}_{i}"
 
     def definition_with(last: str | None) -> WorkflowDefinition:
-        steps = [
-            WorkflowStep(
-                id=ids[sub.key],
-                type=StepType.RUNTIME_EXECUTION,
-                description=sub.title,
-                prompt=f"Subtask {sub.key}: {sub.title}\n\n{_STEP_NOTE}"
-                + (f" {_LAST_NOTE}" if ids[sub.key] == last else ""),
-                success_criteria=list(sub.acceptance_criteria),
-                depends_on=[ids[d] for d in sub.depends_on if d in ids],
+        if split:
+            steps = [
+                WorkflowStep(
+                    id=ids[sub.key],
+                    type=StepType.RUNTIME_EXECUTION,
+                    description=sub.title,
+                    prompt=f"Subtask {sub.key}: {sub.title}\n\n{_STEP_NOTE}"
+                    + (f" {_LAST_NOTE}" if ids[sub.key] == last else ""),
+                    success_criteria=list(sub.acceptance_criteria),
+                    depends_on=[ids[d] for d in sub.depends_on if d in ids],
+                )
+                for sub in subtasks
+            ]
+        else:
+            steps = [
+                WorkflowStep(
+                    id=WORK_STEP,
+                    type=StepType.RUNTIME_EXECUTION,
+                    description="The task",
+                    prompt="Do the task described above.",
+                    success_criteria=list(brief.acceptance_criteria) if brief else [],
+                )
+            ]
+        if check is not None:
+            work = [s.id for s in steps]
+            steps.append(
+                WorkflowStep(
+                    id=CHECK_STEP,
+                    type=StepType.DETERMINISTIC_VALIDATION,
+                    description=f"DevFlow runs the project check `{shlex.join(check.command)}`",
+                    depends_on=work,
+                    command=list(check.command),
+                    timeout_seconds=check.timeout_seconds,
+                )
             )
-            for sub in subtasks
-        ]
+            steps.append(
+                WorkflowStep(
+                    id=FIX_STEP,
+                    type=StepType.CONDITIONAL_REFINEMENT,
+                    description=f"If it fails: fix and check again (at most {fix_cycles} times)",
+                    depends_on=[CHECK_STEP],
+                    condition=StepCondition(step=CHECK_STEP, status=["failed"]),
+                )
+            )
+        summary = brief.summary if brief else task.title
         return WorkflowDefinition(
             id=plan_id(task.id),
             version=1,
-            domain=_slug(brief.domain, "general"),
-            description=f"Plan for task {task.id}: {brief.summary}"[:500],
+            domain=_slug(brief.domain if brief else None, "general"),
+            description=f"Plan for task {task.id}: {summary}"[:500],
             steps=steps,
-            acceptance=list(brief.acceptance_criteria),
+            acceptance=list(brief.acceptance_criteria) if brief else [],
+            budgets=WorkflowBudgets(max_refinement_cycles=fix_cycles),
         )
 
     try:
@@ -100,25 +175,47 @@ def build_plan(task: Task, brief: TaskBrief) -> tuple[WorkflowDefinition | None,
     except PydanticValidationError as exc:
         reason = exc.errors()[0].get("msg", str(exc)) if exc.errors() else str(exc)
         return None, [f"the subtasks do not form a plan: {reason}"]
-    # The step that runs last reports on the whole task.
-    definition = definition_with(execution_order(draft)[-1])
-    return definition, []
+    if not split:
+        return draft, reasons
+    # The runtime step that runs last reports on the whole task.
+    runtime = [i for i in execution_order(draft) if i in ids.values()]
+    return definition_with(runtime[-1]), reasons
 
 
 def ensure_plan(
-    db: Database, tasks: TaskService, task_id: str
+    db: Database,
+    tasks: TaskService,
+    task_id: str,
+    *,
+    stepwise: bool,
+    fix_cycles: int = 2,
 ) -> tuple[WorkflowVersionRecord | None, list[str]]:
-    """Build and register the task's plan (the same version if it already exists)."""
+    """Build and register the task's plan, with the project's check if it has one.
+
+    The same version is reused when nothing changed; a changed plan (for example a
+    new project check) becomes the next version.
+    """
     task = tasks.get(task_id)
-    if task.brief is None:
-        return None, ["the task has no brief"]
-    definition, warnings = build_plan(task, task.brief)
+    check = project_check_for(db, task)
+    definition, warnings = build_plan(
+        task, task.brief, stepwise=stepwise, check=check, fix_cycles=fix_cycles
+    )
     if definition is None:
         return None, warnings
     with db.transaction() as conn:
-        record = workflows_repo.register_version(
-            conn, definition, provenance={"source": "brief", "task_id": task.id}
-        )
+        versions = workflows_repo.list_versions(conn, workflow_id=definition.id)
+        payload = definition.model_dump(mode="json")
+        same = next((v for v in versions if {**v.definition, "version": 1} == payload), None)
+        if same is not None:
+            record = same
+        else:
+            if versions:
+                definition = definition.model_copy(
+                    update={"version": max(v.version for v in versions) + 1}
+                )
+            record = workflows_repo.register_version(
+                conn, definition, provenance={"source": "brief", "task_id": task.id}
+            )
     tasks.add_event(
         task_id,
         PLAN_EVENT,
@@ -126,9 +223,38 @@ def ensure_plan(
             "workflow_id": definition.id,
             "version": record.version,
             "steps": [s.id for s in definition.steps],
+            "check": check is not None,
         },
     )
     return record, warnings
+
+
+def project_check_for(db: Database, task: Task) -> ProjectCheck | None:
+    if not task.project_id:
+        return None
+    with db.read() as conn:
+        return ProjectCheck.of(projects_repo.get(conn, task.project_id))
+
+
+def wants_plan(db: Database, tasks: TaskService, task_id: str) -> bool:
+    """Whether the task runs as a generated plan: step by step, or a project check."""
+    if plan_options(tasks, task_id).stepwise:
+        return True
+    return project_check_for(db, tasks.get(task_id)) is not None
+
+
+def plan_preview(
+    db: Database, task: Task, *, stepwise: bool, fix_cycles: int = 2
+) -> WorkflowDefinition | None:
+    """The plan the task would run, without registering it (for a plan review)."""
+    definition, _ = build_plan(
+        task,
+        task.brief,
+        stepwise=stepwise,
+        check=project_check_for(db, task),
+        fix_cycles=fix_cycles,
+    )
+    return definition
 
 
 def plan_steps_message(definition: dict[str, object] | WorkflowDefinition) -> str:
@@ -139,7 +265,7 @@ def plan_steps_message(definition: dict[str, object] | WorkflowDefinition) -> st
     )
     order = execution_order(wf)
     titles = {s.id: s.description for s in wf.steps}
-    lines = [f"Runs step by step ({wf.id} v{wf.version}):"]
+    lines = [f"Plan {wf.id} v{wf.version}:"]
     lines += [f"{n}. {titles[i]}" for n, i in enumerate(order, start=1)]
     return "\n".join(lines)
 

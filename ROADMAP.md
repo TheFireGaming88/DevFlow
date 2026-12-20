@@ -37,12 +37,14 @@ Dependency-ordered. Each milestone ends with passing tests and updated status do
   generated, versioned workflow in one session; "review plan" waits for the user's
   go-ahead before anything runs.
 
+- **M7c Project checks**: a project's own check command runs after every run in
+  the project, with bounded fixes in the same session.
+
 ## Next
 
-1. **M7c Plan quality**
-   - Add checks to generated plans when the project defines a test command;
-     research bundles retrievable across tasks of a project; re-plan on requested
-     changes.
+1. **M7d Plan and context quality**
+   - Research bundles retrievable across tasks of a project; re-plan on requested
+     changes in a plan review.
 2. **M8 Roblox workflows**
    - Roblox project detection, Luau validation (selene/stylua where installed),
      Rojo-based sync, Roblox Studio MCP integration when available on the host.
