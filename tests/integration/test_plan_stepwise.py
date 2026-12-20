@@ -37,8 +37,9 @@ def _env(
     brief: object = BRIEF,
     runs: int = 3,
     planning: PlanningSettings | None = None,
+    sequence: str | None = None,
 ) -> Env:
-    env = Env(home, fake, "", FAKE_CLAUDE_SEQUENCE=_sequence(tmp_path, brief, runs))
+    env = Env(home, fake, "", FAKE_CLAUDE_SEQUENCE=sequence or _sequence(tmp_path, brief, runs))
     context = ContextBuilder(env.ctx.db, env.ctx.settings.context)
     workflows = WorkflowExecutor(env.ctx.db, env.ctx.tasks, env.runner, env.ctx.approvals, context)
     env.chat = ChatService(
@@ -109,16 +110,16 @@ def test_review_waits_for_go_ahead_then_runs_the_plan_stepwise(
     assert len(env.fake.calls()) == 4
 
 
-def test_review_alone_runs_one_call_after_the_answer(
+def test_review_alone_runs_one_call_after_the_go_ahead(
     home: Path, fake_claude: FakeClaude, tmp_path: Path
 ) -> None:
     env = _env(home, fake_claude, tmp_path, runs=1)
     conv = env.chat.create_conversation()
     first = env.chat.execute(_send(env, conv.id, "make a dog", plan=True, review=True))
     assert first.awaiting_input and "Plan plan.task_" not in first.assistant_message.content
-    done = env.chat.execute(_send(env, conv.id, "use a corgi shape"))
+    done = env.chat.execute(_send(env, conv.id, "Go ahead!"))
     assert done.task.state == TaskState.COMPLETED and done.workflow is None
-    assert "use a corgi shape" in str(env.fake.calls()[1]["stdin"])
+    assert len(env.fake.calls()) == 2
 
 
 def test_one_subtask_runs_as_one_call_with_a_note(
@@ -204,7 +205,7 @@ def test_api_message_with_stepwise(
 
     client, runs, _ = client_factory("", FAKE_CLAUDE_SEQUENCE=_sequence(tmp_path, BRIEF, 3))
     planning = client.get("/api/status").json()["planning"]
-    assert planning == {"stepwise": False, "review": False, "fix_cycles": 2}
+    assert planning == {"stepwise": False, "review": False, "fix_cycles": 2, "max_revisions": 3}
     conv = client.post("/api/conversations", json={}, headers=H).json()
     url = f"/api/conversations/{conv['id']}/messages"
     bad = client.post(url, json={"text": "x", "stepwise": True}, headers=H)

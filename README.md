@@ -81,7 +81,8 @@ devflow run "Make a low-poly dog" --project mygame --plan   # then: devflow task
 devflow project set-check mygame -- python -m pytest -q
 # Show the plan first, then run each subtask as its own checkpointed step:
 devflow run "Add a shop UI and its server script" --plan --review --stepwise
-devflow task answer <task-id> "go ahead"
+devflow task answer <task-id> "put the shop button top right"   # revises the plan
+devflow task answer <task-id> "go ahead"                        # runs it
 
 # MCP servers from the project's .mcp.json run only after you approve them:
 devflow capability scan mygame

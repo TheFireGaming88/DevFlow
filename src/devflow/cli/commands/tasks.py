@@ -17,7 +17,7 @@ from devflow.cli.live import (
     report_interpretation,
 )
 from devflow.cli.output import emit_json, kv, table
-from devflow.cli.plan import run_plan
+from devflow.cli.plan import review_answer, run_plan
 from devflow.domain.enums import TaskState
 from devflow.errors import ValidationError
 from devflow.orchestrator.collector import result_branch
@@ -260,6 +260,10 @@ def cmd_answer(args: argparse.Namespace) -> int:
     if task.runtime is None:
         raise ValidationError(f"task {task.id} has no runtime to run on")
     printer = None if args.quiet else EventPrinter()
+    cwd = Path(args.cwd).expanduser().resolve() if args.cwd else None
+    stopped = review_answer(ctx, task.id, args.answer, cwd=cwd, printer=printer, quiet=args.quiet)
+    if stopped is not None:
+        return stopped
     decision = ctx.runner.route_task(
         task.id, runtime=task.runtime, model=task.requested_model, effort=task.requested_effort
     )
@@ -267,7 +271,6 @@ def cmd_answer(args: argparse.Namespace) -> int:
         if decision.rule:
             print(f"routing: {'; '.join(decision.reasons)}")
         print(f"answer recorded; running task {task.id} on {task.runtime} (Ctrl+C cancels)")
-    cwd = Path(args.cwd).expanduser().resolve() if args.cwd else None
     if wants_plan(ctx.db, ctx.tasks, task.id):
         code = run_plan(
             ctx,

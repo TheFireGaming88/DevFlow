@@ -139,22 +139,27 @@ def research_brief(
     cwd: Path | None,
     printer: EventPrinter | None,
     quiet: bool,
+    questions: list[str] | None = None,
 ) -> bool:
     """Research the brief's questions before running (``run --plan``).
 
+    ``questions`` narrows that to some of them (after a plan revision, the new ones).
     Returns False when the task was cancelled. A research call that cannot run or
     finds nothing is reported and the run goes on without it.
     """
     if not ctx.research.settings.in_plan:
         return True
-    task = ctx.tasks.get(task_id)
-    questions = task.brief.research_questions if task.brief else []
+    if questions is None:
+        task = ctx.tasks.get(task_id)
+        questions = task.brief.research_questions if task.brief else []
     if not questions:
         return True
     if not quiet:
         print(f"researching {len(questions)} question(s) on {ctx.research.settings.runtime}")
     try:
-        run = ctx.research.for_brief(task_id, cwd=cwd, on_event=printer, cancel=CancelToken())
+        run = ctx.research.for_brief(
+            task_id, cwd=cwd, on_event=printer, cancel=CancelToken(), questions=questions
+        )
     except DevFlowError as exc:
         print(f"could not research first: {exc}; continuing without research")
         return True

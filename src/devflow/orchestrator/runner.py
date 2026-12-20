@@ -62,9 +62,12 @@ from devflow.orchestrator.interpreter import (
     BRIEF_SCHEMA,
     INTERPRETER_NOTE,
     READ_ONLY_TOOLS,
+    REVISED_EVENT,
+    REVISION_NOTE,
     brief_section,
     interpretation_prompt,
     parse_brief,
+    revision_prompt,
 )
 from devflow.orchestrator.outcome_schema import (
     OUTCOME_SCHEMA,
@@ -453,6 +456,78 @@ class ExecutionRunner:
             raise InvalidTransitionError(
                 f"task {task_id} is {task.state.value}; only new tasks are interpreted"
             )
+        return self._interpret(
+            task,
+            runtime=runtime,
+            prompt=interpretation_prompt(task, context_text),
+            note=INTERPRETER_NOTE,
+            previous=None,
+            model=model,
+            effort=effort,
+            on_event=on_event,
+            cancel=cancel,
+            timeout_seconds=timeout_seconds,
+            cwd=cwd,
+        )
+
+    def revise_task(
+        self,
+        task_id: str,
+        feedback: str,
+        *,
+        runtime: str,
+        model: str | None = None,
+        effort: str | None = None,
+        context_text: str | None = None,
+        on_event: EventCallback | None = None,
+        cancel: CancelToken | None = None,
+        timeout_seconds: int | None = None,
+        cwd: Path | None = None,
+    ) -> InterpretSummary:
+        """Revise a planning task's brief with the changes a plan review asked for.
+
+        Same read-only call as :meth:`interpret_task`, given the brief the user saw
+        and their feedback. The task moves planning -> interpreting -> planning. The
+        revised brief keeps the user's earlier answers; if no usable brief comes back
+        the earlier one stays. Each attempt is recorded as a ``plan.revised`` event.
+        """
+        task = self.tasks.get(task_id)
+        if task.state != TaskState.PLANNING or task.brief is None:
+            raise InvalidTransitionError(
+                f"task {task_id} is {task.state.value}; only a planned task with a brief "
+                "can be revised"
+            )
+        if not feedback.strip():
+            raise ValidationError("say what to change in the plan")
+        return self._interpret(
+            task,
+            runtime=runtime,
+            prompt=revision_prompt(task, task.brief, redact_text(feedback.strip()), context_text),
+            note=REVISION_NOTE,
+            previous=task.brief,
+            model=model,
+            effort=effort,
+            on_event=on_event,
+            cancel=cancel,
+            timeout_seconds=timeout_seconds,
+            cwd=cwd,
+        )
+
+    def _interpret(
+        self,
+        task: Task,
+        *,
+        runtime: str,
+        prompt: str,
+        note: str,
+        previous: TaskBrief | None,
+        model: str | None,
+        effort: str | None,
+        on_event: EventCallback | None,
+        cancel: CancelToken | None,
+        timeout_seconds: int | None,
+        cwd: Path | None,
+    ) -> InterpretSummary:
         adapter = self.registry.get(runtime)
         caps = adapter.capabilities()
         if not caps.structured_output or caps.result_retrieval != "inline":
@@ -461,12 +536,12 @@ class ExecutionRunner:
                 "with a local runtime such as claude-cli"
             )
         request = RunRequest(
-            prompt=interpretation_prompt(task, context_text),
+            prompt=prompt,
             cwd=cwd or self._project_root(task),  # where the work will run
             model=model,
             effort=effort,
             output_schema=BRIEF_SCHEMA,
-            append_system_prompt=INTERPRETER_NOTE.format(task_id=task.id),
+            append_system_prompt=note.format(task_id=task.id),
             timeout_seconds=timeout_seconds,
             tools=READ_ONLY_TOOLS,
         )
@@ -474,7 +549,11 @@ class ExecutionRunner:
         status = adapter.describe()
         if not status.available:
             raise RuntimeUnavailableError(f"{runtime}: {status.detail}")
-        self.tasks.transition(task.id, TaskState.INTERPRETING, reason=f"interpreting on {runtime}")
+        self.tasks.transition(
+            task.id,
+            TaskState.INTERPRETING,
+            reason=f"{'revising the plan' if previous else 'interpreting'} on {runtime}",
+        )
         with self._lease(task.id):
             session_id = self._open_session(task.id, adapter, validated, purpose="interpret")
             try:
@@ -512,6 +591,15 @@ class ExecutionRunner:
                     )
                 else:
                     warnings = [result.error or f"interpretation {result.status}"]
+                if brief is not None and previous is not None:
+                    brief = brief.model_copy(update={"clarifications": previous.clarifications})
+                if previous is not None:
+                    self.tasks.add_event(
+                        task.id,
+                        REVISED_EVENT,
+                        {"revised": brief is not None, "warnings": warnings},
+                        session_id=session_id,
+                    )
                 if brief is not None:
                     with self.db.transaction() as conn:
                         tasks_repo.set_brief(conn, task.id, brief)
@@ -536,11 +624,13 @@ class ExecutionRunner:
                         {"reasons": warnings},
                         session_id=session_id,
                     )
-                self.tasks.transition(
-                    task.id,
-                    TaskState.PLANNING,
-                    reason="brief recorded" if brief else "no usable brief; continuing without",
-                )
+                if brief is not None:
+                    reason = "revised brief recorded" if previous else "brief recorded"
+                elif previous is not None:
+                    reason = "no usable revision; the earlier brief stays"
+                else:
+                    reason = "no usable brief; continuing without"
+                self.tasks.transition(task.id, TaskState.PLANNING, reason=reason)
         with self.db.read() as conn:
             session = sessions_repo.get(conn, session_id)
         return InterpretSummary(

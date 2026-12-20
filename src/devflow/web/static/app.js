@@ -234,6 +234,8 @@ function describeEvent(event) {
     case "research.bundle": return `research: ${p.sources} source(s), ${p.fetched} fetched, ${p.findings} finding(s)`;
     case "research.failed": return ["err", `research gave nothing usable: ${(p.reasons || []).join("; ")}`];
     case "plan.created": return `plan: ${(p.steps || []).length} step(s) from the brief`;
+    case "plan.revised": return p.revised ? "plan revised with your changes" : ["err", `could not revise the plan: ${(p.warnings || []).join("; ")}`];
+    case "plan.approved": return "plan approved; running";
     case "workflow.started": return `workflow ${p.workflow_id} v${p.version}: ${(p.order || []).join(" -> ")}`;
     case "workflow.step": return [p.status === "failed" ? "err" : "", `step ${p.step} ${p.status}${p.detail ? `: ${p.detail}` : ""}`];
     case "workflow.paused": return `paused at ${p.step}: ${p.detail}`;
@@ -266,7 +268,7 @@ function connectStream(after) {
       $("activity-log").append(el("li", { class: cls }, text));
       $("activity").scrollTop = $("activity").scrollHeight;
     }
-    if (["task.state_changed", "approval.requested", "task.response", "workflow.paused", "task.interrupted", "task.resume", "task.queued", "task.dequeued", "task.brief", "task.awaiting_input", "task.input_received", "research.bundle", "research.failed"].includes(event.kind)) {
+    if (["task.state_changed", "approval.requested", "task.response", "workflow.paused", "task.interrupted", "task.resume", "task.queued", "task.dequeued", "task.brief", "task.awaiting_input", "task.input_received", "research.bundle", "research.failed", "plan.revised"].includes(event.kind)) {
       refreshConversation();
     }
   };

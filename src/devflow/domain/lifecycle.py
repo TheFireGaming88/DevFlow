@@ -18,8 +18,16 @@ TASK_TRANSITIONS: dict[TaskState, frozenset[TaskState]] = {
     ),
     _T.RESEARCHING: frozenset({_T.PLANNING, _T.CANCELLED, _T.FAILED}),
     # planning -> researching: the brief names questions documentation can answer.
+    # planning -> interpreting: a plan review asked for changes, so the brief is revised.
     _T.PLANNING: frozenset(
-        {_T.RESEARCHING, _T.AWAITING_APPROVAL, _T.EXECUTING, _T.CANCELLED, _T.FAILED}
+        {
+            _T.INTERPRETING,
+            _T.RESEARCHING,
+            _T.AWAITING_APPROVAL,
+            _T.EXECUTING,
+            _T.CANCELLED,
+            _T.FAILED,
+        }
     ),
     _T.AWAITING_APPROVAL: frozenset({_T.PLANNING, _T.EXECUTING, _T.CANCELLED, _T.FAILED}),
     _T.EXECUTING: frozenset({_T.VALIDATING, _T.AWAITING_APPROVAL, _T.CANCELLED, _T.FAILED}),

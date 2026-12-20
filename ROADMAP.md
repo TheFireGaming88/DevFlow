@@ -42,17 +42,17 @@ Dependency-ordered. Each milestone ends with passing tests and updated status do
 
 - **M7d Research in context**: earlier research of a project comes back, dated
   and at the lowest precedence, for later requests that match it; trimming keeps
-  precedence.
+  precedence; research older than `[context] research_stale_days` is marked stale.
+
+- **M7e Re-planning**: a plan review answer that is not a plain approval revises
+  the brief and the plan, shown again for review (bounded).
 
 ## Next
 
-1. **M7e Re-planning**
-   - Re-interpret and re-plan when a plan review asks for changes. (Marking stale
-     earlier research by age is done.)
-2. **M8 Roblox workflows**
+1. **M8 Roblox workflows**
    - Roblox project detection, Luau validation (selene/stylua where installed),
      Rojo-based sync, Roblox Studio MCP integration when available on the host.
-3. **M9 Mobile companion**
+2. **M9 Mobile companion**
    - Threat model, device pairing, authenticated remote API, notifications,
      approvals from the phone that obey desktop policy (MOB-001..007).
 

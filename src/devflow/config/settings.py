@@ -182,6 +182,8 @@ class PlanningSettings(_Strict):
     review: bool = False
     # A project with a check command: fix-and-recheck rounds after a failed check.
     fix_cycles: int = Field(default=2, ge=0, le=10)
+    # Plan review: how many times an answer that asks for changes revises the plan.
+    max_revisions: int = Field(default=3, ge=0, le=10)
 
 
 class Settings(_Strict):
@@ -331,6 +333,7 @@ in_plan = true                 # research the brief's research questions before 
 stepwise = false
 review = false
 fix_cycles = 2                 # with a project check: fix-and-recheck rounds after a failure
+max_revisions = 3              # plan review: revisions from answers that ask for changes
 
 # Routing: after "plan first", pick model and effort from the brief. The first
 # matching rule wins; a model or effort you chose for the message always wins.

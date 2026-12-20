@@ -20,6 +20,8 @@ MAX_ITEMS = 30
 MAX_ITEM_CHARS = 1_000
 MAX_SUBTASKS = 20
 MAX_RESEARCH_QUESTIONS = 3
+# Recorded for every attempt to revise a brief after a plan review (see review.py).
+REVISED_EVENT = "plan.revised"
 
 _STR_LIST: dict[str, Any] = {"type": "array", "items": {"type": "string"}}
 
@@ -102,9 +104,27 @@ INTERPRETER_NOTE = (
 )
 
 
+REVISION_NOTE = INTERPRETER_NOTE + (
+    " The user reviewed the plan from an earlier brief and asked for changes: return "
+    "the whole revised brief. Apply the requested changes, keep everything they did "
+    "not ask to change, and put the changes they asked for under explicit_requirements."
+)
+
+
 def interpretation_prompt(task: Task, context_text: str | None) -> str:
     request = f"# Request to interpret\n\n{task.request_text}"
     return f"{context_text}\n\n{request}" if context_text else request
+
+
+def revision_prompt(task: Task, brief: TaskBrief, feedback: str, context_text: str | None) -> str:
+    """The request, the brief the user reviewed, and the changes they asked for."""
+    parts = [context_text] if context_text else []
+    parts += [
+        f"# Request to interpret\n\n{task.request_text}",
+        "# The brief the user reviewed\n\n" + brief_section(brief),
+        f"# Changes the user asked for\n\n{feedback}",
+    ]
+    return "\n\n".join(parts)
 
 
 def _clean_list(value: Any) -> list[str]:

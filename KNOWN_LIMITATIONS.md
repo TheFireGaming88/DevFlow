@@ -125,11 +125,16 @@
   argument list (no shell), after every run in that project. It is set and cleared
   only from the CLI. A slow test suite makes every run in the project slower; a
   check that needs a tool the host lacks fails every run.
-- **Changes in a plan review do not re-plan.** "Change X" is kept as a
-  clarification the runtime sees; the subtask list and the generated steps stay as
-  they were. To change the steps, send a new request.
-- **Answering questions is the go-ahead.** When the brief has blocking questions,
-  the answer runs the task; the plan is not shown again for review.
+- **Approval is a fixed list of words.** In a plan review only a whole answer such
+  as "go ahead", "ok", "yes" or "procedi" runs the plan; anything longer, even "go
+  ahead, thanks", revises it instead (one more runtime call on your plan). Other
+  languages' approvals are not recognized.
+- **Revisions are bounded and not live-tested.** At most `[planning] max_revisions`
+  (3) revisions per task; then the plan runs as shown or you cancel. The revision
+  call was tested with the fake CLI only; the revised brief is only as good as the
+  interpreter's reading of your changes.
+- **Without review, answering questions is the go-ahead.** When the brief has
+  blocking questions and review is off, the answer runs the task.
 - **More runtime calls.** Step by step makes one runtime call per subtask (plus the
   interpretation call), each on your plan's usage.
 

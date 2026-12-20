@@ -34,10 +34,10 @@ from devflow.orchestrator.planner import (
     PlanOptions,
     ensure_plan,
     plan_options,
-    plan_preview,
     plan_steps_message,
     wants_plan,
 )
+from devflow.orchestrator.review import ReviewStep, after_answer, limit_message, request_review
 from devflow.orchestrator.runner import (
     EventCallback,
     ExecutionRunner,
@@ -462,6 +462,10 @@ class ChatService:
             stopped, interpretation = self._interpret(prepared, on_event, cancel)
             if stopped is not None:
                 return stopped
+        elif prepared.answer:
+            stopped, _ = self._review_answer(prepared, on_event, cancel)
+            if stopped is not None:
+                return stopped
         model, effort = prepared.model, prepared.effort
         routing: dict[str, Any] | None = None
         if self.tasks.get(prepared.task.id).brief is not None:
@@ -579,27 +583,7 @@ class ChatService:
         options = plan_options(self.tasks, task_id)
         if brief is not None and options.review:
             # Plan review: wait for "go ahead" (or changes) before anything runs.
-            self.tasks.mark_awaiting_input(task_id, [REVIEW_QUESTION])
-            parts = [plan_message(brief)]
-            definition = plan_preview(
-                self.db, task, stepwise=options.stepwise, fix_cycles=self.planning.fix_cycles
-            )
-            if definition is not None:
-                parts.append(plan_steps_message(definition))
-            parts.append(REVIEW_QUESTION)
-            message = self._add_reply(
-                conversation_id,
-                task_id,
-                "\n\n".join(parts),
-                {
-                    "task_state": task.state.value,
-                    "awaiting_input": True,
-                    "review": True,
-                    "questions": [REVIEW_QUESTION],
-                    "brief_source": brief.source,
-                },
-            )
-            return ChatTurn(task, prepared.user_message, message, None, interpreted), interpreted
+            return self._ask_review(prepared, interpreted), interpreted
         if brief is not None:
             text = plan_message(brief)
         else:
@@ -614,21 +598,145 @@ class ChatService:
         )
         return None, interpreted
 
+    def _ask_review(
+        self,
+        prepared: PreparedTurn,
+        interpreted: InterpretSummary | None = None,
+        *,
+        intro: str | None = None,
+    ) -> ChatTurn:
+        """Show the plan and wait for the user's review."""
+        task_id = prepared.task.id
+        text = request_review(self.db, self.tasks, task_id, fix_cycles=self.planning.fix_cycles)
+        task = self.tasks.get(task_id)
+        assert task.brief is not None
+        message = self._add_reply(
+            prepared.conversation.id,
+            task_id,
+            f"{intro}\n\n{text}" if intro else text,
+            {
+                "task_state": task.state.value,
+                "awaiting_input": True,
+                "review": True,
+                "questions": [REVIEW_QUESTION],
+                "brief_source": task.brief.source,
+            },
+        )
+        return ChatTurn(task, prepared.user_message, message, None, interpreted)
+
+    def _review_answer(
+        self,
+        prepared: PreparedTurn,
+        on_event: EventCallback | None,
+        cancel: CancelToken | None,
+    ) -> tuple[ChatTurn | None, InterpretSummary | None]:
+        """The user answered: run, review the plan, or revise it with their changes."""
+        conversation_id, task_id = prepared.conversation.id, prepared.task.id
+        answer = prepared.user_message.content
+        step = after_answer(self.tasks, task_id, answer, max_revisions=self.planning.max_revisions)
+        if step == ReviewStep.RUN:
+            return None, None
+        if step == ReviewStep.REVIEW:
+            return self._ask_review(prepared), None
+        if step == ReviewStep.LIMIT:
+            self.tasks.mark_awaiting_input(task_id, [REVIEW_QUESTION], review=True)
+            task = self.tasks.get(task_id)
+            message = self._add_reply(
+                conversation_id,
+                task_id,
+                limit_message(self.planning.max_revisions),
+                {
+                    "task_state": task.state.value,
+                    "awaiting_input": True,
+                    "review": True,
+                    "questions": [REVIEW_QUESTION],
+                },
+            )
+            return ChatTurn(task, prepared.user_message, message, None), None
+        previous = self.tasks.get(task_id).brief
+        settings = self.interpretation
+        try:
+            revised = self.runner.revise_task(
+                task_id,
+                answer,
+                runtime=settings.runtime,
+                model=settings.model,
+                effort=settings.effort,
+                context_text=prepared.context.text or None,
+                on_event=on_event,
+                cancel=cancel,
+                timeout_seconds=settings.timeout_seconds,
+                cwd=prepared.cwd,
+            )
+        except DevFlowError as exc:
+            task = self.tasks.get(task_id)
+            if task.state == TaskState.PLANNING:
+                # Nothing ran: the plan stands and the review is still open.
+                return self._ask_review(
+                    prepared, intro=f"Could not revise the plan: {exc}. It is unchanged."
+                ), None
+            message = self._add_reply(
+                conversation_id,
+                task_id,
+                f"The task could not run: {exc}",
+                {"task_state": task.state.value, "error": str(exc)},
+                role=MessageRole.SYSTEM,
+            )
+            return ChatTurn(task, prepared.user_message, message, None), None
+        if revised.task.state == TaskState.CANCELLED:
+            message = self._add_reply(
+                conversation_id, task_id, "Cancelled.", {"task_state": revised.task.state.value}
+            )
+            return ChatTurn(revised.task, prepared.user_message, message, None, revised), revised
+        brief = revised.brief
+        if brief is None:
+            reasons = "; ".join(revised.warnings) or "no usable brief"
+            return self._ask_review(
+                prepared, revised, intro=f"Could not revise the plan ({reasons}). It is unchanged."
+            ), revised
+        asked = previous.research_questions if previous else []
+        new_questions = [q for q in brief.research_questions if q not in asked]
+        stopped = self._research(prepared, brief, on_event, cancel, questions=new_questions)
+        if stopped is not None:
+            return stopped, revised
+        if brief.blocking_questions:
+            self.tasks.mark_awaiting_input(task_id, brief.blocking_questions)
+            task = self.tasks.get(task_id)
+            message = self._add_reply(
+                conversation_id,
+                task_id,
+                questions_message(brief),
+                {
+                    "task_state": task.state.value,
+                    "awaiting_input": True,
+                    "questions": brief.blocking_questions,
+                    "brief_source": brief.source,
+                },
+            )
+            return ChatTurn(task, prepared.user_message, message, None, revised), revised
+        return self._ask_review(
+            prepared, revised, intro="Revised the plan with your changes."
+        ), revised
+
     def _research(
         self,
         prepared: PreparedTurn,
         brief: TaskBrief | None,
         on_event: EventCallback | None,
         cancel: CancelToken | None,
+        *,
+        questions: list[str] | None = None,
     ) -> ChatTurn | None:
         """Research the brief's research questions before asking or running (INT-004).
 
         Posts what was found; a failed or unavailable research call is noted and the
         turn goes on. Returns a turn only when the task was cancelled.
         """
+        if questions is None:
+            questions = brief.research_questions if brief else []
         if (
             brief is None
-            or not brief.research_questions
+            or not questions
             or self.research is None
             or not self.research.settings.in_plan
         ):
@@ -636,7 +744,7 @@ class ChatService:
         conversation_id, task_id = prepared.conversation.id, prepared.task.id
         try:
             run = self.research.for_brief(
-                task_id, cwd=prepared.cwd, on_event=on_event, cancel=cancel
+                task_id, cwd=prepared.cwd, on_event=on_event, cancel=cancel, questions=questions
             )
         except DevFlowError as exc:
             self._add_reply(

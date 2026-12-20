@@ -7,8 +7,28 @@ from pathlib import Path
 from typing import Any
 
 from devflow.app_context import AppContext
-from devflow.cli.live import EventPrinter
-from devflow.orchestrator.planner import ensure_plan, plan_options, plan_steps_message
+from devflow.cli.commands.research import research_brief
+from devflow.cli.live import (
+    EXIT_AWAITING_INPUT,
+    EXIT_CANCELLED,
+    EventPrinter,
+    report_interpretation,
+)
+from devflow.domain.enums import TaskState
+from devflow.errors import DevFlowError
+from devflow.orchestrator.planner import (
+    REVIEW_QUESTION,
+    ensure_plan,
+    plan_options,
+    plan_steps_message,
+)
+from devflow.orchestrator.review import (
+    REVIEW_HINT,
+    ReviewStep,
+    after_answer,
+    limit_message,
+    request_review,
+)
 from devflow.runtimes.base import CancelToken
 
 
@@ -27,6 +47,83 @@ def add_plan_flags(parser: Any) -> None:
         help="with --plan: show the plan and wait for your go-ahead before running "
         "(default: [planning] review)",
     )
+
+
+def review_answer(
+    ctx: AppContext,
+    task_id: str,
+    answer: str,
+    *,
+    cwd: Path | None,
+    printer: EventPrinter | None,
+    quiet: bool,
+) -> int | None:
+    """After `devflow task answer`: run (None), or show the plan again and stop.
+
+    A plan-review answer that is not a plain approval revises the brief with it and
+    shows the revised plan; an answer to blocking questions is reviewed first when
+    the task was sent with review on. See devflow.orchestrator.review.
+    """
+    planning = ctx.settings.planning
+    step = after_answer(ctx.tasks, task_id, answer, max_revisions=planning.max_revisions)
+    if step == ReviewStep.RUN:
+        return None
+    hint = REVIEW_HINT.format(task_id=task_id)
+    if step == ReviewStep.LIMIT:
+        ctx.tasks.mark_awaiting_input(task_id, [REVIEW_QUESTION], review=True)
+        print(limit_message(planning.max_revisions))
+        print(hint)
+        return EXIT_AWAITING_INPUT
+    if step == ReviewStep.REVISE:
+        previous = ctx.tasks.get(task_id).brief
+        settings = ctx.settings.interpretation
+        if not quiet:
+            print(f"revising the plan on {settings.runtime}")
+        try:
+            revised = ctx.runner.revise_task(
+                task_id,
+                answer,
+                runtime=settings.runtime,
+                model=settings.model,
+                effort=settings.effort,
+                cancel=CancelToken(),
+                timeout_seconds=settings.timeout_seconds,
+                cwd=cwd,
+            )
+        except DevFlowError as exc:
+            if ctx.tasks.get(task_id).state != TaskState.PLANNING:
+                raise
+            print(f"could not revise the plan: {exc}; it is unchanged")
+        else:
+            if revised.task.state == TaskState.CANCELLED:
+                return EXIT_CANCELLED
+            brief = revised.brief
+            if brief is None:
+                reasons = "; ".join(revised.warnings) or "no usable brief"
+                print(f"could not revise the plan ({reasons}); it is unchanged")
+            else:
+                asked = previous.research_questions if previous else []
+                new = [q for q in brief.research_questions if q not in asked]
+                if new and not research_brief(
+                    ctx, task_id, cwd=cwd, printer=printer, quiet=quiet, questions=new
+                ):
+                    return EXIT_CANCELLED
+                if brief.blocking_questions:
+                    ctx.tasks.mark_awaiting_input(task_id, brief.blocking_questions)
+                    report_interpretation(revised)
+                    print(f'\nanswer with `devflow task answer {task_id} "..."`')
+                    return EXIT_AWAITING_INPUT
+                print("revised the plan with your changes")
+                report_interpretation(revised)
+                text = request_review(
+                    ctx.db, ctx.tasks, task_id, fix_cycles=planning.fix_cycles, with_brief=False
+                )
+                print(f"\n{text}")
+                print(hint)
+                return EXIT_AWAITING_INPUT
+    print(request_review(ctx.db, ctx.tasks, task_id, fix_cycles=planning.fix_cycles))
+    print(hint)
+    return EXIT_AWAITING_INPUT
 
 
 def run_plan(

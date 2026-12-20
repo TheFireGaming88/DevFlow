@@ -305,8 +305,7 @@ composer's selector, since it belongs to one task.
 - **Plan review reuses questions.** "Review plan" marks the task as waiting for the
   user's answer with a fixed review question, so the existing answer path (chat
   message, `task answer`, web) carries "go ahead" or the requested changes. Changes
-  are kept as a clarification and reach the run's prompt; the subtasks themselves
-  are not re-planned.
+  revise the brief and the plan (ADR-025).
 - **Choices recorded on the task.** Step by step and review are recorded as a
   `plan.options` event when the request is sent, so an answer, a queued start or a
   resume follows them without the caller repeating them.
@@ -342,4 +341,34 @@ Rejected: asking the runtime to run the tests and report (a claim, not a check);
 running the check only with "plan first" (the check is about the project, not about
 how the request was phrased); several named checks per project (one command can
 call a script; more can follow when there is a need).
+
+## ADR-025: Plan review answers are read by code; changes revise the brief
+
+Status: accepted (M7e).
+
+With review on, the user's answer either approves the plan or asks for changes.
+DevFlow decides which with plain code: only a short approval that is the whole
+answer ("go ahead", "ok", "yes", "procedi", ignoring case and punctuation) runs the
+plan. Anything else, including "go ahead but use a corgi", is a change request.
+
+- **Revision is one read-only call.** The interpreter gets the request, the brief
+  the user reviewed and the requested changes, and returns a whole new brief, which
+  DevFlow checks like the first one. The task goes planning -> interpreting ->
+  planning (a new lifecycle edge). The user's answers carry over, so the run's
+  prompt still has them. If the call returns nothing usable the earlier brief and
+  plan stay, and the review stays open.
+- **Show it again.** The revised plan is shown for review; new blocking questions
+  are asked first; new research questions are researched, earlier ones are not
+  repeated. A task whose blocking questions were answered is reviewed before it
+  runs, when review is on.
+- **Bounded.** At most `[planning] max_revisions` (3) revision calls per task; after
+  that DevFlow answers without a runtime call that the plan can run as shown or the
+  task can be cancelled.
+- **Recorded.** `plan.revised` (each attempt, with whether it produced a brief) and
+  `plan.approved` events, so the CLI, the chat and the web agree.
+
+Rejected: asking a model whether the answer approves (an unclear answer would run
+work the user did not approve; a plain list fails safe, toward one more review);
+patching the old brief in code (the change request is free text; the interpreter
+already turns free text into a checked brief).
 

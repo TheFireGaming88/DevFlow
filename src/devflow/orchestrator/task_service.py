@@ -260,9 +260,18 @@ class TaskService:
         with self.db.transaction() as conn:
             tasks_repo.release_lease(conn, task_id, owner)
 
-    def mark_awaiting_input(self, task_id: str, questions: list[str]) -> None:
-        """The task waits for the user's answers (it is paused, not interrupted)."""
-        self.add_event(task_id, "task.awaiting_input", {"questions": questions})
+    def mark_awaiting_input(
+        self, task_id: str, questions: list[str], *, review: bool = False
+    ) -> None:
+        """The task waits for the user's answers (it is paused, not interrupted).
+
+        ``review``: the question is a plan review, so the answer approves the plan or
+        says what to change.
+        """
+        payload: dict[str, Any] = {"questions": questions}
+        if review:
+            payload["review"] = True
+        self.add_event(task_id, "task.awaiting_input", payload)
 
     def record_input(self, task_id: str, text: str) -> Task:
         """Store the user's answer to the task's questions; the task can run after."""

@@ -220,14 +220,18 @@ class ResearchService:
         cwd: Path | None = None,
         on_event: EventCallback | None = None,
         cancel: CancelToken | None = None,
+        questions: list[str] | None = None,
     ) -> ResearchRun | None:
         """Research the brief's research questions before the work starts (INT-004).
 
-        None when there is nothing to research. The task returns to planning whatever
-        the research returned; a failed research call is recorded, not fatal.
+        ``questions`` narrows that to some of them (a revised brief researches only
+        the questions the earlier brief did not have). None when there is nothing to
+        research. The task returns to planning whatever the research returned; a
+        failed research call is recorded, not fatal.
         """
         task = self.tasks.get(task_id)
-        questions = task.brief.research_questions if task.brief else []
+        if questions is None:
+            questions = task.brief.research_questions if task.brief else []
         if not questions:
             return None
         if task.state != TaskState.PLANNING:

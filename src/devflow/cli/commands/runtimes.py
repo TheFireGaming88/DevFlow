@@ -19,14 +19,8 @@ from devflow.cli.output import emit_json, kv, table
 from devflow.cli.plan import add_plan_flags, run_plan
 from devflow.domain.enums import TaskState
 from devflow.errors import DevFlowError, ValidationError
-from devflow.orchestrator.planner import (
-    REVIEW_QUESTION,
-    PlanOptions,
-    plan_preview,
-    plan_steps_message,
-    record_options,
-    wants_plan,
-)
+from devflow.orchestrator.planner import PlanOptions, record_options, wants_plan
+from devflow.orchestrator.review import REVIEW_HINT, request_review
 from devflow.runtimes import model_catalog
 from devflow.runtimes.base import CancelToken
 from devflow.runtimes.claude_cli import NAME as CLAUDE_CLI
@@ -201,17 +195,11 @@ def cmd_run(args: argparse.Namespace) -> int:
             if interpreted.task.state == TaskState.CANCELLED:
                 return EXIT_CANCELLED
             if brief is not None and options.review:
-                ctx.tasks.mark_awaiting_input(task.id, [REVIEW_QUESTION])
-                definition = plan_preview(
-                    ctx.db,
-                    ctx.tasks.get(task.id),
-                    stepwise=options.stepwise,
-                    fix_cycles=ctx.settings.planning.fix_cycles,
+                text = request_review(
+                    ctx.db, ctx.tasks, task.id, fix_cycles=planning.fix_cycles, with_brief=False
                 )
-                if definition is not None:
-                    print("\n" + plan_steps_message(definition))
-                print(f"\n{REVIEW_QUESTION}")
-                print(f'answer with `devflow task answer {task.id} "go ahead"`')
+                print(f"\n{text}")
+                print(REVIEW_HINT.format(task_id=task.id))
                 return EXIT_AWAITING_INPUT
             if brief is not None:
                 decision = ctx.runner.route_task(
