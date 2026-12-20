@@ -27,6 +27,7 @@ class _Model(BaseModel):
 
 
 class EventKind(StrEnum):
+    PROCESS = "runtime.process"  # a local runtime process was spawned (pid, command)
     STARTED = "runtime.started"
     TEXT = "runtime.text"
     TOOL_USE = "runtime.tool_use"

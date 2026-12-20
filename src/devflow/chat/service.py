@@ -229,9 +229,26 @@ class ChatService:
         on_event: EventCallback | None = None,
         cancel: CancelToken | None = None,
         timeout_seconds: int | None = None,
+        force: bool = False,
     ) -> ChatTurn:
+        task = self.tasks.get(task_id)
+        context_text = None
+        if task.state != TaskState.AWAITING_APPROVAL and task.conversation_id:
+            # Used only if an interrupted run has to start over.
+            pack = self.context.build(
+                task.request_text,
+                project_id=task.project_id,
+                conversation_id=task.conversation_id,
+                exclude_task_id=task.id,
+            )
+            context_text = pack.text or None
         summary = self.runner.resume_task(
-            task_id, on_event=on_event, cancel=cancel, timeout_seconds=timeout_seconds
+            task_id,
+            context_text=context_text,
+            on_event=on_event,
+            cancel=cancel,
+            timeout_seconds=timeout_seconds,
+            force=force,
         )
         conversation_id = summary.task.conversation_id
         if conversation_id is None:

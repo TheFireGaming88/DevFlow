@@ -84,7 +84,9 @@ def test_successful_structured_run(fake_claude: FakeClaude, tmp_path: Path) -> N
     assert result.external_session_id == "00000000-0000-4000-8000-000000000001"
     assert result.metrics["claude_code_version"] == "2.1.353"
     assert result.warnings == []
-    assert events[0].kind == EventKind.STARTED and events[-1].kind == EventKind.RESULT
+    assert events[0].kind == EventKind.PROCESS and isinstance(events[0].data["pid"], int)
+    assert events[0].data["command"] == "claude"
+    assert events[1].kind == EventKind.STARTED and events[-1].kind == EventKind.RESULT
 
     call = fake_claude.calls()[0]
     argv = call["argv"]
@@ -201,7 +203,7 @@ def test_garbage_output_without_result(fake_claude: FakeClaude) -> None:
     assert result.error_type == "no_result"
     assert result.exit_code == 3
     assert "sk-ant-oat01" not in (result.error or "")  # stderr is redacted
-    assert events[0].kind == EventKind.WARNING
+    assert [e.kind for e in events[:2]] == [EventKind.PROCESS, EventKind.WARNING]
 
 
 def test_cancel_sends_interrupt_and_reports_cancelled(fake_claude: FakeClaude) -> None:

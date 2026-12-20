@@ -122,7 +122,7 @@ async function openConversation(id) {
   state.conversation = data.conversation;
   state.activeTask = data.active_task;
   renderMessages(data.messages);
-  setActivity(data.active_task);
+  setActivity(data.active_task, data.active_task_interrupted);
   show("chat");
   loadConversations();
   connectStream(data.last_event_id);
@@ -166,11 +166,13 @@ function renderMessages(messages) {
 
 // --- live activity ------------------------------------------------------------------
 
-function setActivity(task) {
+function setActivity(task, interrupted = false) {
   state.activeTask = task;
   const running = task && ["received", "planning", "executing", "validating"].includes(task.state);
   $("activity").hidden = !running;
   $("send").disabled = Boolean(task);
+  $("resume-task").hidden = !(running && interrupted);
+  $("activity-label").textContent = running && interrupted ? "Interrupted" : "Running";
   if (running) {
     $("activity-task").textContent = `${task.id} (${task.state})`;
   } else {
@@ -196,6 +198,8 @@ function describeEvent(event) {
     case "runtime.dispatched": return `dispatched to cloud session ${p.url || p.external_session_id}`;
     case "result.collected": return `result collected from ${p.branch} (${p.commit_count} commit(s))`;
     case "session.detached": return ["err", p.note];
+    case "task.interrupted": return ["err", "interrupted: DevFlow stopped during this run"];
+    case "task.resume": return `resumed${p.after === "interrupted" ? ` after interruption (${p.mode})` : ""}`;
     case "task.state_changed": return `state: ${p.from} -> ${p.to}`;
     case "learning.done": return `learning: ${(p.created || []).length} candidate lesson(s)`;
     default: return null;
@@ -221,7 +225,7 @@ function connectStream(after) {
       $("activity-log").append(el("li", { class: cls }, text));
       $("activity").scrollTop = $("activity").scrollHeight;
     }
-    if (["task.state_changed", "approval.requested", "task.response"].includes(event.kind)) {
+    if (["task.state_changed", "approval.requested", "task.response", "task.interrupted", "task.resume"].includes(event.kind)) {
       refreshConversation();
     }
   };
@@ -233,7 +237,7 @@ function refreshConversation() {
   refreshTimer = setTimeout(async () => {
     if (!state.conversation) return;
     const data = await api(`/api/conversations/${state.conversation.id}`);
-    setActivity(data.active_task);
+    setActivity(data.active_task, data.active_task_interrupted);
     renderMessages(data.messages);
     updateApprovalCount();
     if (state.conversation.title !== data.conversation.title) {
@@ -268,6 +272,15 @@ async function send(event) {
   } catch (err) {
     toast(err.message);
   }
+}
+
+async function resumeTask() {
+  if (!state.activeTask) return;
+  try {
+    await api(`/api/tasks/${state.activeTask.id}/resume`, { method: "POST" });
+    toast("resumed");
+    refreshConversation();
+  } catch (err) { toast(err.message); }
 }
 
 async function cancelTask() {
@@ -436,6 +449,7 @@ function init() {
     if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) $("composer").requestSubmit();
   });
   $("cancel-task").addEventListener("click", cancelTask);
+  $("resume-task").addEventListener("click", resumeTask);
   $("new-chat").addEventListener("click", () => {
     state.conversation = null;
     if (state.source) state.source.close();

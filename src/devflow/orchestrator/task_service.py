@@ -230,6 +230,16 @@ class TaskService:
         with self.db.transaction() as conn:
             tasks_repo.release_lease(conn, task_id, owner)
 
+    def is_interrupted(self, task_id: str) -> bool:
+        """Whether the task's last run was marked interrupted and has not restarted since."""
+        with self.db.read() as conn:
+            row = conn.execute(
+                "SELECT kind FROM events WHERE task_id = ? AND kind IN "
+                "('task.interrupted', 'session.started') ORDER BY id DESC LIMIT 1",
+                (task_id,),
+            ).fetchone()
+        return row is not None and row["kind"] == "task.interrupted"
+
     def recover_interrupted(self) -> list[Task]:
         """Find active tasks whose runner is gone and mark their sessions interrupted.
 

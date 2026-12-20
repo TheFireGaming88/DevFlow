@@ -43,10 +43,17 @@ def register(sub: Any) -> None:
     c.add_argument("--reason", default="cancelled by user")
     c.set_defaults(handler=cmd_cancel)
 
-    rs = tsub.add_parser("resume", help="continue a task after deciding its approvals")
+    rs = tsub.add_parser(
+        "resume", help="continue a task after deciding its approvals, or after an interruption"
+    )
     rs.add_argument("task_id")
     rs.add_argument("--timeout", type=int, help="seconds before the run is interrupted")
     rs.add_argument("--quiet", action="store_true", help="print only the final result")
+    rs.add_argument(
+        "--force",
+        action="store_true",
+        help="resume an interrupted task even if its old runtime process looks alive",
+    )
     rs.set_defaults(handler=cmd_resume)
 
     co = tsub.add_parser(
@@ -141,12 +148,20 @@ def cmd_resume(args: argparse.Namespace) -> int:
     if ctx.tasks.get(args.task_id).conversation_id:
         # Chat tasks also get the reply recorded in their conversation.
         turn = ctx.chat.resume(
-            args.task_id, on_event=printer, cancel=cancel, timeout_seconds=args.timeout
+            args.task_id,
+            on_event=printer,
+            cancel=cancel,
+            timeout_seconds=args.timeout,
+            force=args.force,
         )
         assert turn.summary is not None
         return print_summary(turn.summary, printer)
     summary = ctx.runner.resume_task(
-        args.task_id, on_event=printer, cancel=cancel, timeout_seconds=args.timeout
+        args.task_id,
+        on_event=printer,
+        cancel=cancel,
+        timeout_seconds=args.timeout,
+        force=args.force,
     )
     return print_summary(summary, printer)
 

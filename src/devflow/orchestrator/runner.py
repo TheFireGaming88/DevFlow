@@ -23,6 +23,7 @@ from typing import Any
 
 from devflow.core.clock import utcnow_iso
 from devflow.core.logging_setup import get_logger
+from devflow.core.processes import process_running
 from devflow.core.redaction import redact, redact_text
 from devflow.domain.enums import (
     ActionCategory,
@@ -93,6 +94,16 @@ WORKER_NOTE = (
     "When you finish, return the structured outcome: put the full answer for the user in "
     "'response', list only checks you actually ran, and propose lessons only when this "
     "task produced evidence for them."
+)
+
+INTERRUPTED_RESUME_PROMPT = (
+    "DevFlow stopped while you were working on this task, before your previous turn "
+    "finished, so nothing after that point was recorded. Check the current state of the "
+    "workspace first, then continue the original task and finish it."
+)
+INTERRUPTED_RESTART_NOTE = (
+    "Note: a previous attempt at this task was interrupted and may have left partial "
+    "changes in the workspace. Check the current state before you start."
 )
 
 EventCallback = Callable[[RuntimeEvent], None]
@@ -206,15 +217,32 @@ class ExecutionRunner:
         self,
         task_id: str,
         *,
+        context_text: str | None = None,
         on_event: EventCallback | None = None,
         cancel: CancelToken | None = None,
         timeout_seconds: int | None = None,
+        force: bool = False,
     ) -> RunSummary:
-        """Continue a task paused for approvals, in the same runtime session."""
+        """Continue a task paused for approvals, or one whose run was interrupted.
+
+        Approvals: the same runtime session continues with the approved rules.
+        Interrupted (DevFlow stopped mid-run): the runtime session continues if it had
+        started and the runtime can resume; otherwise the request runs again from the
+        start. Either way the runtime is told to check the workspace first, because the
+        interrupted run may have left partial changes. ``context_text`` is used only for
+        a restart from the start. An interrupted run whose runtime process is still
+        alive is refused unless ``force`` is set, so two processes never work on the
+        same workspace at once.
+        """
         task = self.tasks.get(task_id)
         if task.state != TaskState.AWAITING_APPROVAL:
-            raise InvalidTransitionError(
-                f"task {task_id} is {task.state.value}; only tasks awaiting approval resume"
+            return self._resume_interrupted(
+                task,
+                context_text=context_text,
+                on_event=on_event,
+                cancel=cancel,
+                timeout_seconds=timeout_seconds,
+                force=force,
             )
         task_approvals = self.approvals.list_approvals(task_id=task_id)
         pending = [a for a in task_approvals if a.state == ApprovalState.PENDING]
@@ -252,6 +280,78 @@ class ExecutionRunner:
             task.id,
             "task.resume",
             {"external_session_id": previous.external_handle, "allowed": approved_rules},
+        )
+        return self._execute(task.id, adapter, validated, on_event, cancel)
+
+    def _resume_interrupted(
+        self,
+        task: Task,
+        *,
+        context_text: str | None,
+        on_event: EventCallback | None,
+        cancel: CancelToken | None,
+        timeout_seconds: int | None,
+        force: bool,
+    ) -> RunSummary:
+        # Recovery is idempotent; running it here means the user need not run it first.
+        self.tasks.recover_interrupted()
+        task = self.tasks.get(task.id)
+        resumable = (TaskState.PLANNING, TaskState.EXECUTING, TaskState.VALIDATING)
+        if task.state not in resumable or not self.tasks.is_interrupted(task.id):
+            raise InvalidTransitionError(
+                f"task {task.id} is {task.state.value}; only tasks awaiting approval or "
+                "interrupted tasks resume"
+            )
+        if task.runtime is None:
+            raise ValidationError(f"task {task.id} never chose a runtime; run it again")
+        adapter = self.registry.get(task.runtime)
+        if adapter.capabilities().result_retrieval == "external":
+            raise ValidationError(
+                f"runtime {task.runtime} runs outside DevFlow; check the cloud session on "
+                "claude.ai, then collect or cancel the task"
+            )
+        with self.db.read() as conn:
+            sessions = sessions_repo.list_for_task(conn, task.id)
+        if not force:
+            _refuse_if_orphan_running(sessions)
+        previous = next((s for s in reversed(sessions) if s.external_handle), None)
+        approved_rules = _unique(
+            str(a.resolution_hint["allow_rule"])
+            for a in self.approvals.list_approvals(task_id=task.id)
+            if a.state == ApprovalState.APPROVED and a.resolution_hint.get("allow_rule")
+        )
+        continue_session = previous is not None and adapter.capabilities().resume
+        if continue_session:
+            assert previous is not None
+            prompt = INTERRUPTED_RESUME_PROMPT
+            cwd = self._session_cwd(previous) or self._project_root(task)
+        else:
+            prompt = f"{INTERRUPTED_RESTART_NOTE}\n\n{self._prompt(task, context_text)}"
+            cwd = self._project_root(task)
+        request = RunRequest(
+            prompt=prompt,
+            cwd=cwd,
+            model=task.requested_model,
+            effort=task.requested_effort,
+            output_schema=OUTCOME_SCHEMA if adapter.capabilities().structured_output else None,
+            resume_session_id=previous.external_handle if continue_session and previous else None,
+            extra_allowed_tools=approved_rules,
+            append_system_prompt=WORKER_NOTE.format(task_id=task.id),
+            timeout_seconds=timeout_seconds,
+        )
+        validated = adapter.validate(request)
+        status = adapter.describe()
+        if not status.available:
+            raise RuntimeUnavailableError(f"{task.runtime}: {status.detail}")
+        self.tasks.add_event(
+            task.id,
+            "task.resume",
+            {
+                "after": "interrupted",
+                "mode": "continue_session" if continue_session else "restart",
+                "external_session_id": request.resume_session_id,
+                "allowed": approved_rules,
+            },
         )
         return self._execute(task.id, adapter, validated, on_event, cancel)
 
@@ -395,7 +495,10 @@ class ExecutionRunner:
             daemon=True,
         )
         try:
-            self.tasks.transition(task_id, TaskState.EXECUTING, reason=f"running on {adapter.name}")
+            if self.tasks.get(task_id).state != TaskState.EXECUTING:  # interrupted runs stay
+                self.tasks.transition(
+                    task_id, TaskState.EXECUTING, reason=f"running on {adapter.name}"
+                )
             with self.db.transaction() as conn:
                 session = sessions_repo.create(
                     conn,
@@ -418,6 +521,16 @@ class ExecutionRunner:
 
             def sink(event: RuntimeEvent) -> None:
                 self.tasks.add_event(task_id, event.kind.value, event.data, session_id=session.id)
+                if event.kind == EventKind.PROCESS and isinstance(event.data.get("pid"), int):
+                    with self.db.transaction() as conn:
+                        sessions_repo.update_runtime_info(
+                            conn,
+                            session.id,
+                            metadata={
+                                "pid": event.data["pid"],
+                                "command": event.data.get("command"),
+                            },
+                        )
                 if event.kind == EventKind.STARTED and event.data.get("external_session_id"):
                     with self.db.transaction() as conn:
                         sessions_repo.update_runtime_info(
@@ -661,6 +774,20 @@ def _resume_prompt(latest: list[Approval]) -> str:
         ]
     lines.append("Continue the original task and finish it.")
     return "\n".join(lines)
+
+
+def _refuse_if_orphan_running(sessions: list[ExecutionSession]) -> None:
+    for session in sessions:
+        pid = session.metadata.get("pid")
+        if not isinstance(pid, int) or not session.metadata.get("interrupted_at"):
+            continue
+        hint = session.metadata.get("command")
+        if process_running(pid, name_hint=hint if isinstance(hint, str) else None):
+            raise ValidationError(
+                f"the interrupted runtime process (pid {pid}) is still running and may still "
+                "be changing the workspace; wait for it to finish or stop it, then resume "
+                "(or resume with force if you are sure it is a different process)"
+            )
 
 
 def _unique(values: Any) -> list[str]:

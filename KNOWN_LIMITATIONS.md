@@ -35,7 +35,12 @@
 - If DevFlow is killed while a run is active, the `claude` child (started in its own
   process group so cancel can signal it) is not stopped with DevFlow and may keep
   running until it finishes or fails writing to its closed output pipe. DevFlow
-  marks the task interrupted at next start but cannot re-attach to the run.
+  cannot re-attach to its output. `devflow task resume` continues the task in the
+  same Claude session (or restarts it if the session never started), and refuses
+  while the old process is still alive. That liveness check uses the recorded pid
+  (and, on Linux, its command line); it is skipped on Windows, and a reused pid on
+  macOS can make it refuse wrongly (`--force` overrides). Work the old process did
+  after its last recorded event is not in DevFlow's log.
 
 ## Chat and context
 

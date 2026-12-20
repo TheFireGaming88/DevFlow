@@ -348,6 +348,10 @@ class ClaudeCliAdapter:
             )
         except OSError as exc:
             raise RuntimeUnavailableError(f"could not start {exe}: {exc}") from exc
+        # Recorded so a later DevFlow process can tell whether this child outlived it.
+        on_event(
+            RuntimeEvent(kind=EventKind.PROCESS, data={"pid": proc.pid, "command": Path(exe).name})
+        )
 
         state = StreamState()
         stderr_tail: deque[str] = deque(maxlen=STDERR_TAIL_LINES)

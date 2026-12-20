@@ -26,7 +26,7 @@ from pydantic import BaseModel, Field
 from devflow import __version__
 from devflow.app_context import AppContext
 from devflow.core.logging_setup import get_logger
-from devflow.domain.enums import ApprovalState, KnowledgeStatus, Scope
+from devflow.domain.enums import ApprovalState, KnowledgeStatus, Scope, TaskState
 from devflow.domain.lifecycle import is_terminal
 from devflow.errors import (
     DevFlowError,
@@ -269,6 +269,7 @@ def create_app(
                 "conversation": conv.model_dump(mode="json"),
                 "messages": [m.model_dump(mode="json") for m in ctx.chat.messages(conv.id)],
                 "active_task": active.model_dump(mode="json") if active else None,
+                "active_task_interrupted": bool(active and ctx.tasks.is_interrupted(active.id)),
                 "last_event_id": last_event,
             }
 
@@ -332,6 +333,13 @@ def create_app(
     @app.post("/api/tasks/{task_id}/resume", status_code=202)
     async def resume_task(task_id: str) -> dict[str, Any]:
         task = await call(ctx.tasks.get, task_id)
+        if task.state != TaskState.AWAITING_APPROVAL:
+            await call(ctx.tasks.recover_interrupted)
+            if not await call(ctx.tasks.is_interrupted, task_id):
+                raise InvalidTransitionError(
+                    f"task {task_id} is {task.state.value}; only tasks awaiting approval or "
+                    "interrupted tasks resume"
+                )
         if task.conversation_id:
             runs.start(task_id, lambda token: ctx.chat.resume(task_id, cancel=token))
         else:

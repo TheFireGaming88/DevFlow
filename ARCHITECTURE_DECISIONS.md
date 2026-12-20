@@ -142,3 +142,16 @@ pushes, or deletes anything; collection is read and fetch only. Collection is
 manual (a command or button) rather than polling, because each check is a network
 call the user should control.
 
+## ADR-017: Resuming interrupted runs
+
+A run is interrupted when DevFlow stops while it is executing (startup recovery finds
+an active task without a lease). Resuming is explicit (`devflow task resume`, or
+**Resume** in the web chat), never automatic. If the Claude session had started,
+DevFlow continues it with `--resume <session id>` and tells Claude that nothing
+after its last turn was recorded; otherwise it runs the request again with a note
+that the workspace may hold partial changes. Approvals granted earlier in the task
+still apply. Because the CLI child lives in its own process group, it can outlive
+DevFlow; DevFlow records its pid and refuses to resume while that process is alive,
+so two processes never edit the same workspace. DevFlow never signals a process
+from an earlier run, since its pid may have been reused.
+
