@@ -161,6 +161,10 @@ class ClaudeRoutineAdapter:
                 f"{self.name}: resuming sessions and granting tools are not available through "
                 "the trigger; continue on claude.ai"
             )
+        if request.tools is not None:
+            raise UnsupportedOptionError(
+                f"{self.name}: tools are fixed by the routine's environment on claude.ai"
+            )
         if request.output_schema is not None:
             raise UnsupportedOptionError(
                 f"{self.name}: structured output cannot be requested through the trigger"

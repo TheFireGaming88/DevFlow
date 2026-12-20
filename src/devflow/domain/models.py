@@ -7,7 +7,7 @@ validation.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -40,19 +40,38 @@ class Project(Record):
     updated_at: str
 
 
+class SubtaskBrief(Record):
+    """A measurable part of a decomposed request (spec INT-005, INT-006)."""
+
+    key: str
+    title: str
+    domain: str | None = None
+    depends_on: list[str] = Field(default_factory=list)
+    acceptance_criteria: list[str] = Field(default_factory=list)
+
+
 class TaskBrief(Record):
-    """Structured interpretation of a request (spec INT-001, INT-002, INT-007).
+    """Structured interpretation of a request (spec INT-001..INT-008).
 
     ``explicit_requirements`` hold what the user actually said; ``inferred_assumptions``
     hold anything DevFlow or a model filled in, so the two are never confused.
+    ``clarifications`` are the user's answers to ``blocking_questions``.
     """
 
     summary: str = ""
     domain: str | None = None
+    intended_output: str | None = None
+    style: str | None = None
+    complexity: Literal["low", "medium", "high"] | None = None
+    constraints: list[str] = Field(default_factory=list)
+    likely_tools: list[str] = Field(default_factory=list)
     explicit_requirements: list[str] = Field(default_factory=list)
     inferred_assumptions: list[str] = Field(default_factory=list)
     blocking_questions: list[str] = Field(default_factory=list)
     acceptance_criteria: list[str] = Field(default_factory=list)
+    subtasks: list[SubtaskBrief] = Field(default_factory=list)
+    clarifications: list[str] = Field(default_factory=list)
+    source: str | None = None  # runtime and model that produced it
 
 
 class Task(Record):

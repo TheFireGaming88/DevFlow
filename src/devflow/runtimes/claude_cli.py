@@ -304,6 +304,9 @@ class ClaudeCliAdapter:
             cmd += ["--json-schema", json.dumps(req.output_schema, separators=(",", ":"))]
         if req.append_system_prompt:
             cmd += ["--append-system-prompt", req.append_system_prompt]
+        if req.tools is not None:
+            # Verified with Claude Code 2.1.353: StructuredOutput stays available.
+            cmd += ["--tools", ",".join(req.tools)]
         allowed = [*self.settings.allowed_tools, *req.extra_allowed_tools]
         if self.settings.disallowed_tools:
             cmd += ["--disallowedTools", *self.settings.disallowed_tools]

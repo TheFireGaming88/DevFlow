@@ -86,6 +86,8 @@ class RunRequest(_Model):
     extra_allowed_tools: list[str] = Field(default_factory=list)
     append_system_prompt: str | None = None
     timeout_seconds: int | None = Field(default=None, ge=1)
+    # Restrict the runtime's built-in tools to these (None: the runtime's default set).
+    tools: list[str] | None = None
 
 
 class ValidatedRun(_Model):

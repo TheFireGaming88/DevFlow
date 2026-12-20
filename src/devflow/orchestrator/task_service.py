@@ -260,6 +260,14 @@ class TaskService:
         with self.db.transaction() as conn:
             tasks_repo.release_lease(conn, task_id, owner)
 
+    def mark_awaiting_input(self, task_id: str, questions: list[str]) -> None:
+        """The task waits for the user's answers (it is paused, not interrupted)."""
+        self.add_event(task_id, "task.awaiting_input", {"questions": questions})
+
+    def is_awaiting_input(self, task_id: str) -> bool:
+        with self.db.read() as conn:
+            return awaiting_input(conn, task_id)
+
     def is_interrupted(self, task_id: str) -> bool:
         """Whether the task's last run was marked interrupted and has not restarted since."""
         with self.db.read() as conn:
@@ -286,6 +294,8 @@ class TaskService:
                 if last is not None and last["kind"] == "task.interrupted":
                     recovered.append(task)
                     continue
+                if awaiting_input(conn, task.id):
+                    continue  # paused for the user's answers, nothing was running
                 sessions = sessions_repo.list_for_task(conn, task.id)
                 live = [
                     s for s in sessions if s.state in (SessionState.CREATED, SessionState.RUNNING)
@@ -351,3 +361,13 @@ class TaskService:
                 channel="system",
                 note="task reached a terminal state",
             )
+
+
+def awaiting_input(conn: Any, task_id: str) -> bool:
+    """Whether the task's latest input marker is a request for the user's answers."""
+    row = conn.execute(
+        "SELECT kind FROM events WHERE task_id = ? AND kind IN "
+        "('task.awaiting_input', 'task.input_received') ORDER BY id DESC LIMIT 1",
+        (task_id,),
+    ).fetchone()
+    return row is not None and row["kind"] == "task.awaiting_input"

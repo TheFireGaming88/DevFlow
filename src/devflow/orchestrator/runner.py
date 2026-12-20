@@ -39,6 +39,7 @@ from devflow.domain.models import (
     Approval,
     ExecutionSession,
     Task,
+    TaskBrief,
     TaskOutcome,
     ValidationRecord,
 )
@@ -53,6 +54,14 @@ from devflow.orchestrator.collector import (
     delivery_instructions,
     fetch_branch_result,
     response_text,
+)
+from devflow.orchestrator.interpreter import (
+    BRIEF_SCHEMA,
+    INTERPRETER_NOTE,
+    READ_ONLY_TOOLS,
+    brief_section,
+    interpretation_prompt,
+    parse_brief,
 )
 from devflow.orchestrator.outcome_schema import (
     OUTCOME_SCHEMA,
@@ -111,6 +120,15 @@ EventCallback = Callable[[RuntimeEvent], None]
 # Selective learning hook, run after the outcome is recorded and before cleanup
 # (spec 4.3). Returns a JSON-safe report.
 Learner = Callable[[Task, TaskOutcome, str], dict[str, Any]]
+
+
+@dataclass
+class InterpretSummary:
+    task: Task
+    brief: TaskBrief | None
+    session: ExecutionSession
+    result: RunResult
+    warnings: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -252,7 +270,7 @@ class ExecutionRunner:
             raise ValidationError(f"decide the pending approvals first: {ids}")
         with self.db.read() as conn:
             sessions = sessions_repo.list_for_task(conn, task_id)
-        previous = next((s for s in reversed(sessions) if s.external_handle), None)
+        previous = next((s for s in reversed(sessions) if _resumable_session(s)), None)
         if previous is None or task.runtime is None:
             raise ValidationError(f"task {task_id} has no runtime session to resume")
         adapter = self.registry.get(task.runtime)
@@ -297,15 +315,26 @@ class ExecutionRunner:
         # Recovery is idempotent; running it here means the user need not run it first.
         self.tasks.recover_interrupted()
         task = self.tasks.get(task.id)
-        resumable = (TaskState.PLANNING, TaskState.EXECUTING, TaskState.VALIDATING)
+        resumable = (
+            TaskState.INTERPRETING,
+            TaskState.PLANNING,
+            TaskState.EXECUTING,
+            TaskState.VALIDATING,
+        )
         if task.state not in resumable or not self.tasks.is_interrupted(task.id):
             raise InvalidTransitionError(
                 f"task {task.id} is {task.state.value}; only tasks awaiting approval or "
                 "interrupted tasks resume"
             )
-        if task.runtime is None:
+        runtime = task.runtime
+        if runtime is None:
             raise ValidationError(f"task {task.id} never chose a runtime; run it again")
-        adapter = self.registry.get(task.runtime)
+        if task.state == TaskState.INTERPRETING:
+            # The interpretation was cut off; carry on without a brief.
+            task = self.tasks.transition(
+                task.id, TaskState.PLANNING, reason="interpretation interrupted; no brief"
+            )
+        adapter = self.registry.get(runtime)
         if adapter.capabilities().result_retrieval == "external":
             raise ValidationError(
                 f"runtime {task.runtime} runs outside DevFlow; check the cloud session on "
@@ -315,7 +344,7 @@ class ExecutionRunner:
             sessions = sessions_repo.list_for_task(conn, task.id)
         if not force:
             _refuse_if_orphan_running(sessions)
-        previous = next((s for s in reversed(sessions) if s.external_handle), None)
+        previous = next((s for s in reversed(sessions) if _resumable_session(s)), None)
         approved_rules = _unique(
             str(a.resolution_hint["allow_rule"])
             for a in self.approvals.list_approvals(task_id=task.id)
@@ -355,6 +384,127 @@ class ExecutionRunner:
             },
         )
         return self._execute(task.id, adapter, validated, on_event, cancel)
+
+    def interpret_task(
+        self,
+        task_id: str,
+        *,
+        runtime: str,
+        model: str | None = None,
+        effort: str | None = None,
+        context_text: str | None = None,
+        on_event: EventCallback | None = None,
+        cancel: CancelToken | None = None,
+        timeout_seconds: int | None = None,
+    ) -> InterpretSummary:
+        """Turn a new task's request into a checked TaskBrief (spec 5.2).
+
+        One read-only runtime call with BRIEF_SCHEMA. The task moves received ->
+        interpreting -> planning; if no usable brief comes back it still reaches
+        planning, without a brief, and the reasons are recorded.
+        """
+        task = self.tasks.get(task_id)
+        if task.state != TaskState.RECEIVED:
+            raise InvalidTransitionError(
+                f"task {task_id} is {task.state.value}; only new tasks are interpreted"
+            )
+        adapter = self.registry.get(runtime)
+        caps = adapter.capabilities()
+        if not caps.structured_output or caps.result_retrieval != "inline":
+            raise ValidationError(
+                f"runtime {runtime} cannot return a structured brief to DevFlow; interpret "
+                "with a local runtime such as claude-cli"
+            )
+        request = RunRequest(
+            prompt=interpretation_prompt(task, context_text),
+            cwd=self._project_root(task),
+            model=model,
+            effort=effort,
+            output_schema=BRIEF_SCHEMA,
+            append_system_prompt=INTERPRETER_NOTE.format(task_id=task.id),
+            timeout_seconds=timeout_seconds,
+            tools=READ_ONLY_TOOLS,
+        )
+        validated = adapter.validate(request)
+        status = adapter.describe()
+        if not status.available:
+            raise RuntimeUnavailableError(f"{runtime}: {status.detail}")
+        self.tasks.transition(task.id, TaskState.INTERPRETING, reason=f"interpreting on {runtime}")
+        with self._lease(task.id):
+            session_id = self._open_session(task.id, adapter, validated, purpose="interpret")
+            try:
+                result = adapter.execute(
+                    validated, self._sink(task.id, session_id, on_event), cancel
+                )
+            except Exception as exc:
+                self._finish_session(session_id, SessionState.FAILED, None)
+                self.tasks.fail(task.id, f"runtime error during interpretation: {exc}")
+                raise
+            state = {
+                "succeeded": SessionState.COMPLETED,
+                "cancelled": SessionState.CANCELLED,
+            }.get(result.status, SessionState.FAILED)
+            self._finish_session(session_id, state, result)
+            with self.db.transaction() as conn:
+                sessions_repo.set_learning_state(conn, session_id, LearningState.SKIPPED)
+            report = adapter.cleanup(result)
+            with self.db.transaction() as conn:
+                sessions_repo.set_cleanup(conn, session_id, CleanupState.DONE, report.model_dump())
+            self.tasks.add_event(
+                task.id, "session.cleanup", report.model_dump(), session_id=session_id
+            )
+            brief: TaskBrief | None = None
+            warnings: list[str] = []
+            if result.status == "cancelled":
+                self.tasks.transition(
+                    task.id, TaskState.CANCELLED, reason=result.error or "cancelled"
+                )
+            else:
+                if result.status == "succeeded":
+                    models = ", ".join(result.effective_models) or validated.model or "default"
+                    brief, warnings = parse_brief(
+                        result.structured_output, source=f"{runtime} ({models})"
+                    )
+                else:
+                    warnings = [result.error or f"interpretation {result.status}"]
+                if brief is not None:
+                    with self.db.transaction() as conn:
+                        tasks_repo.set_brief(conn, task.id, brief)
+                    self.tasks.add_event(
+                        task.id,
+                        "task.brief",
+                        {
+                            "summary": brief.summary,
+                            "domain": brief.domain,
+                            "complexity": brief.complexity,
+                            "blocking_questions": brief.blocking_questions,
+                            "acceptance_criteria": len(brief.acceptance_criteria),
+                            "subtasks": len(brief.subtasks),
+                            "warnings": warnings,
+                        },
+                        session_id=session_id,
+                    )
+                else:
+                    self.tasks.add_event(
+                        task.id,
+                        "interpretation.failed",
+                        {"reasons": warnings},
+                        session_id=session_id,
+                    )
+                self.tasks.transition(
+                    task.id,
+                    TaskState.PLANNING,
+                    reason="brief recorded" if brief else "no usable brief; continuing without",
+                )
+        with self.db.read() as conn:
+            session = sessions_repo.get(conn, session_id)
+        return InterpretSummary(
+            task=self.tasks.get(task.id),
+            brief=brief,
+            session=session,
+            result=result,
+            warnings=warnings,
+        )
 
     def collect_result(
         self,
@@ -489,55 +639,70 @@ class ExecutionRunner:
                 self.tasks.transition(
                     task_id, TaskState.EXECUTING, reason=f"running on {adapter.name}"
                 )
-            with self.db.transaction() as conn:
-                session = sessions_repo.create(
-                    conn,
-                    task_id=task_id,
-                    runtime=adapter.name,
-                    model=run.model,
-                    effort=run.effort,
-                    metadata={
-                        "cwd": str(run.request.cwd) if run.request.cwd else None,
-                        "resumed_from": run.request.resume_session_id,
-                        "model_status": run.model_status,
-                        "effort_status": run.effort_status,
-                    },
-                )
-                session = sessions_repo.set_state(conn, session.id, SessionState.RUNNING)
-            self.tasks.add_event(
-                task_id, "session.started", {"runtime": adapter.name}, session_id=session.id
-            )
-
-            def sink(event: RuntimeEvent) -> None:
-                self.tasks.add_event(task_id, event.kind.value, event.data, session_id=session.id)
-                if event.kind == EventKind.PROCESS and isinstance(event.data.get("pid"), int):
-                    with self.db.transaction() as conn:
-                        sessions_repo.update_runtime_info(
-                            conn,
-                            session.id,
-                            metadata={
-                                "pid": event.data["pid"],
-                                "command": event.data.get("command"),
-                            },
-                        )
-                if event.kind == EventKind.STARTED and event.data.get("external_session_id"):
-                    with self.db.transaction() as conn:
-                        sessions_repo.update_runtime_info(
-                            conn,
-                            session.id,
-                            external_handle=str(event.data["external_session_id"]),
-                            effective_model=event.data.get("model"),
-                        )
-                if on_event is not None:
-                    on_event(event)
+            session_id = self._open_session(task_id, adapter, run)
+            sink = self._sink(task_id, session_id, on_event)
 
             try:
                 result = adapter.execute(run, sink, cancel)
             except Exception as exc:
-                self._finish_session(session.id, SessionState.FAILED, None)
+                self._finish_session(session_id, SessionState.FAILED, None)
                 self.tasks.fail(task_id, f"runtime error: {exc}")
                 raise
-            return self._settle(task_id, session.id, adapter, run, result)
+            return self._settle(task_id, session_id, adapter, run, result)
+
+    def _open_session(
+        self, task_id: str, adapter: RuntimeAdapter, run: ValidatedRun, *, purpose: str = "execute"
+    ) -> str:
+        with self.db.transaction() as conn:
+            session = sessions_repo.create(
+                conn,
+                task_id=task_id,
+                runtime=adapter.name,
+                model=run.model,
+                effort=run.effort,
+                metadata={
+                    "purpose": purpose,
+                    "cwd": str(run.request.cwd) if run.request.cwd else None,
+                    "resumed_from": run.request.resume_session_id,
+                    "model_status": run.model_status,
+                    "effort_status": run.effort_status,
+                },
+            )
+            sessions_repo.set_state(conn, session.id, SessionState.RUNNING)
+        self.tasks.add_event(
+            task_id,
+            "session.started",
+            {"runtime": adapter.name, "purpose": purpose},
+            session_id=session.id,
+        )
+        return session.id
+
+    def _sink(
+        self, task_id: str, session_id: str, on_event: EventCallback | None
+    ) -> Callable[[RuntimeEvent], None]:
+        """Persist each runtime event and keep the session record current."""
+
+        def sink(event: RuntimeEvent) -> None:
+            self.tasks.add_event(task_id, event.kind.value, event.data, session_id=session_id)
+            if event.kind == EventKind.PROCESS and isinstance(event.data.get("pid"), int):
+                with self.db.transaction() as conn:
+                    sessions_repo.update_runtime_info(
+                        conn,
+                        session_id,
+                        metadata={"pid": event.data["pid"], "command": event.data.get("command")},
+                    )
+            if event.kind == EventKind.STARTED and event.data.get("external_session_id"):
+                with self.db.transaction() as conn:
+                    sessions_repo.update_runtime_info(
+                        conn,
+                        session_id,
+                        external_handle=str(event.data["external_session_id"]),
+                        effective_model=event.data.get("model"),
+                    )
+            if on_event is not None:
+                on_event(event)
+
+        return sink
 
     @contextmanager
     def _lease(self, task_id: str) -> Iterator[str]:
@@ -600,7 +765,9 @@ class ExecutionRunner:
                 approvals = self._request_approvals(task_id, session_id, adapter, result)
             else:
                 self.tasks.transition(task_id, TaskState.VALIDATING, reason="run finished")
-                outcome = self.tasks.record_outcome(build_outcome(task_id, run, result))
+                outcome = self.tasks.record_outcome(
+                    build_outcome(task_id, run, result, brief=self.tasks.get(task_id).brief)
+                )
                 self.tasks.transition(task_id, TaskState.COMPLETED, reason="outcome recorded")
                 self._learn(task_id, session_id, outcome)
 
@@ -728,9 +895,10 @@ class ExecutionRunner:
 
     @staticmethod
     def _prompt(task: Task, context_text: str | None) -> str:
-        if not context_text:
+        parts = [p for p in (context_text, brief_section(task.brief) if task.brief else None) if p]
+        if not parts:
             return task.request_text
-        return f"{context_text}\n\n# Request\n\n{task.request_text}"
+        return "\n\n".join([*parts, f"# Request\n\n{task.request_text}"])
 
 
 # --- pure functions (unit tested) ---------------------------------------------
@@ -779,6 +947,11 @@ def _resume_prompt(latest: list[Approval]) -> str:
     return "\n".join(lines)
 
 
+def _resumable_session(session: ExecutionSession) -> bool:
+    """An execution session with a runtime handle (interpretation sessions never are)."""
+    return bool(session.external_handle) and session.metadata.get("purpose", "execute") == "execute"
+
+
 def _refuse_if_orphan_running(sessions: list[ExecutionSession]) -> None:
     for session in sessions:
         pid = session.metadata.get("pid")
@@ -801,11 +974,16 @@ def _unique(values: Any) -> list[str]:
     return seen
 
 
-def build_outcome(task_id: str, run: ValidatedRun, result: RunResult) -> TaskOutcome:
+def build_outcome(
+    task_id: str, run: ValidatedRun, result: RunResult, *, brief: TaskBrief | None = None
+) -> TaskOutcome:
     """Build the TaskOutcome; runtime claims are kept apart from DevFlow's own checks."""
     passed: list[str] = ["runtime finished without error"]
     failed: list[str] = []
-    unverified: list[str] = []
+    unverified: list[str] = [
+        f"acceptance criterion (not checked by DevFlow): {c}"
+        for c in (brief.acceptance_criteria if brief else [])
+    ]
     structured = result.structured_output
     if run.request.output_schema is not None:
         problems = check_outcome_shape(structured)
