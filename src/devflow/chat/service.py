@@ -1,0 +1,1109 @@
+"""ChatService: the durable conversation in front of bounded execution sessions.
+
+One user message becomes one task. DevFlow builds the task's context from project
+data, validated knowledge, and the compacted conversation (CHAT-005), runs it on the
+chosen runtime through the ExecutionRunner, and stores the reply as a message that
+outlives the execution session (CONV-001, CONV-006).
+
+``prepare`` does all checks and writes synchronously and returns quickly, so an
+interface can answer at once and then call ``execute`` in a worker thread.
+
+A turn can ask to *plan first*: DevFlow interprets the request into a brief before
+any work starts (spec 5.2). If the brief has blocking questions the task waits, and
+the user's next message in the conversation is taken as the answer (CHAT-008).
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from devflow.config.settings import InterpretationSettings, PlanningSettings
+from devflow.context.builder import ContextBuilder, ContextPack
+from devflow.core.logging_setup import get_logger
+from devflow.domain.enums import MessageRole, StepState, TaskState
+from devflow.domain.models import Conversation, Message, Task, TaskBrief
+from devflow.errors import DevFlowError, ValidationError
+from devflow.orchestrator.interpreter import plan_message, questions_message
+from devflow.orchestrator.planner import (
+    OPTIONS_EVENT,
+    REVIEW_QUESTION,
+    PlanOptions,
+    ensure_plan,
+    plan_options,
+    plan_steps_message,
+    wants_plan,
+)
+from devflow.orchestrator.review import ReviewStep, after_answer, limit_message, request_review
+from devflow.orchestrator.runner import (
+    EventCallback,
+    ExecutionRunner,
+    InterpretSummary,
+    RunSummary,
+)
+from devflow.orchestrator.task_service import (
+    ACTIVE_STATES,
+    TaskService,
+    awaiting_input,
+    make_title,
+    record_input,
+)
+from devflow.orchestrator.workflow_runner import STARTED_EVENT as WORKFLOW_STARTED
+from devflow.orchestrator.workflow_runner import WorkflowExecutor, WorkflowSummary
+from devflow.research.bundle import research_message
+from devflow.research.service import ResearchService
+from devflow.runtimes.base import CancelToken
+from devflow.storage.db import Database
+from devflow.storage.repositories import conversations as conversations_repo
+from devflow.storage.repositories import events as events_repo
+from devflow.storage.repositories import projects as projects_repo
+from devflow.storage.repositories import queue as queue_repo
+from devflow.storage.repositories import tasks as tasks_repo
+
+log = get_logger("chat")
+
+DEFAULT_TITLE = "New conversation"
+# A conversation runs one task at a time: two sessions editing the same workspace at
+# once could conflict. A task waiting for approval also holds the conversation.
+BUSY_STATES = [TaskState.RECEIVED, *ACTIVE_STATES, TaskState.AWAITING_APPROVAL]
+
+
+@dataclass
+class PreparedTurn:
+    conversation: Conversation
+    task: Task
+    user_message: Message
+    context: ContextPack
+    runtime: str
+    model: str | None
+    effort: str | None
+    cwd: Path | None
+    plan: bool = False  # interpret into a brief before running
+    answer: bool = False  # the message answered the task's questions
+    # A registered workflow to run instead of one runtime call:
+    # {"id": ..., "version": ..., "inputs": {...}}, pinned when the message was sent.
+    workflow: dict[str, Any] | None = None
+
+
+@dataclass
+class QueuedTurn:
+    """A request waiting behind the conversation's active task; not running yet."""
+
+    conversation: Conversation
+    task: Task
+    user_message: Message
+    position: int
+    behind: str
+
+
+@dataclass
+class ChatTurn:
+    task: Task
+    user_message: Message | None
+    assistant_message: Message
+    summary: RunSummary | None
+    interpretation: InterpretSummary | None = None
+    workflow: WorkflowSummary | None = None
+
+    @property
+    def awaiting_input(self) -> bool:
+        """The task stopped to ask the user questions; their next message answers."""
+        return bool(self.assistant_message.metadata.get("awaiting_input"))
+
+
+class ChatService:
+    def __init__(
+        self,
+        db: Database,
+        tasks: TaskService,
+        runner: ExecutionRunner,
+        context: ContextBuilder,
+        interpretation: InterpretationSettings | None = None,
+        workflows: WorkflowExecutor | None = None,
+        research: ResearchService | None = None,
+        planning: PlanningSettings | None = None,
+    ) -> None:
+        self.db = db
+        self.planning = planning or PlanningSettings()
+        self.tasks = tasks
+        self.runner = runner
+        self.context = context
+        self.interpretation = interpretation or InterpretationSettings()
+        self.workflows = workflows
+        self.research = research
+
+    # --- conversations -------------------------------------------------------------
+
+    def create_conversation(
+        self, *, title: str | None = None, project: str | None = None
+    ) -> Conversation:
+        with self.db.transaction() as conn:
+            project_id = projects_repo.find(conn, project).id if project else None
+            return conversations_repo.create(
+                conn, title=(title or DEFAULT_TITLE).strip()[:200], project_id=project_id
+            )
+
+    def list_conversations(self, *, project: str | None = None) -> list[Conversation]:
+        with self.db.read() as conn:
+            project_id = projects_repo.find(conn, project).id if project else None
+            return conversations_repo.list_all(conn, project_id=project_id)
+
+    def get_conversation(self, conversation_id: str) -> Conversation:
+        with self.db.read() as conn:
+            return conversations_repo.get(conn, conversation_id)
+
+    def messages(self, conversation_id: str, *, limit: int | None = None) -> list[Message]:
+        with self.db.read() as conn:
+            conversations_repo.get(conn, conversation_id)
+            return conversations_repo.list_messages(conn, conversation_id, limit=limit)
+
+    def search(
+        self, text: str, *, conversation_id: str | None = None, project: str | None = None
+    ) -> list[Message]:
+        with self.db.read() as conn:
+            project_id = projects_repo.find(conn, project).id if project else None
+            return conversations_repo.search_messages(
+                conn, text, conversation_id=conversation_id, project_id=project_id
+            )
+
+    def active_task(self, conversation_id: str) -> Task | None:
+        """The task holding the conversation (running, waiting, or about to run)."""
+        with self.db.read() as conn:
+            return _busy_task(conn, conversation_id)
+
+    def queued_tasks(self, conversation_id: str) -> list[Task]:
+        with self.db.read() as conn:
+            return [tasks_repo.get(conn, t) for t in queue_repo.task_ids(conn, conversation_id)]
+
+    # --- turns ----------------------------------------------------------------------
+
+    def submit(
+        self,
+        conversation_id: str,
+        text: str,
+        *,
+        runtime: str,
+        model: str | None = None,
+        effort: str | None = None,
+        cwd: Path | None = None,
+        queue_if_busy: bool = True,
+        plan: bool = False,
+        workflow: str | None = None,
+        workflow_version: int | None = None,
+        inputs: dict[str, str] | None = None,
+        stepwise: bool | None = None,
+        review: bool | None = None,
+    ) -> PreparedTurn | QueuedTurn:
+        """Record a user message and either prepare it to run now or queue it (CHAT-008).
+
+        A message queues when another task holds the conversation or earlier messages
+        are already queued, so requests always run in the order they were sent. The
+        decision and the task are written in one transaction, so two concurrent sends
+        never both run. A queued request gets its context when it starts, so it sees
+        the answer to the request before it.
+
+        When the task holding the conversation is waiting for the user's answers, the
+        message is that answer: it joins the waiting task, which then runs on the
+        options chosen when it was sent, instead of becoming a new task.
+
+        ``workflow`` runs a registered workflow for the request. It is checked before
+        anything is written, and the version is pinned, so a queued request runs the
+        version that was checked.
+
+        With ``plan``, ``stepwise`` and ``review`` (None: the ``[planning]`` defaults)
+        are recorded on the task, so its answer and its resume follow them.
+        """
+        conversation = self.get_conversation(conversation_id)
+        if not text.strip():
+            raise ValidationError("the message is empty")
+        # Reject unsupported runtime/model/effort before anything is written (CHAT-004).
+        self.runner.check_options(runtime, model=model, effort=effort, cwd=cwd)
+        pinned = self._check_workflow(workflow, workflow_version, inputs, runtime)
+        options = self._plan_choice(plan, stepwise, review, pinned)
+        position, behind = 0, ""
+        with self.db.transaction() as conn:
+            busy = _busy_task(conn, conversation.id)
+            if busy is not None and awaiting_input(conn, busy.id):
+                task = record_input(conn, busy.id, text)
+                user_message = conversations_repo.add_message(
+                    conn,
+                    conversation_id=conversation.id,
+                    role=MessageRole.USER,
+                    content=text,
+                    task_id=task.id,
+                    metadata={"answer": True},
+                )
+                answered = True
+                queued = False
+            else:
+                answered = False
+                ahead = queue_repo.task_ids(conn, conversation.id)
+                if (busy or ahead) and not queue_if_busy:
+                    holder = busy or tasks_repo.get(conn, ahead[0])
+                    raise ValidationError(
+                        f"task {holder.id} is still {holder.state.value} in this conversation; "
+                        "let it finish, decide its approvals, or cancel it before sending "
+                        "another request"
+                    )
+                queued = bool(busy or ahead)
+                task = self.tasks.insert_in(
+                    conn,
+                    text,
+                    project=conversation.project_id,
+                    conversation_id=conversation.id,
+                    runtime=runtime,
+                    model=model,
+                    effort=effort,
+                )
+                user_message = conversations_repo.add_message(
+                    conn,
+                    conversation_id=conversation.id,
+                    role=MessageRole.USER,
+                    content=text,
+                    task_id=task.id,
+                    metadata={
+                        "runtime": runtime,
+                        "model": model,
+                        "effort": effort,
+                        "queued": queued,
+                        "plan": plan,
+                        **({"workflow": pinned} if pinned else {}),
+                        **(
+                            {"stepwise": options.stepwise, "review": options.review}
+                            if options
+                            else {}
+                        ),
+                    },
+                )
+                if options is not None:
+                    events_repo.append(
+                        conn,
+                        OPTIONS_EVENT,
+                        {"stepwise": options.stepwise, "review": options.review},
+                        task_id=task.id,
+                    )
+                if conversation.title == DEFAULT_TITLE:
+                    conversations_repo.rename(conn, conversation.id, make_title(text, 60))
+                if queued:
+                    position = queue_repo.enqueue(
+                        conn, conversation.id, task.id, cwd=str(cwd) if cwd else None
+                    )
+                    # The request directly ahead in line: the last queued one, else the holder.
+                    behind = ahead[-1] if ahead else (busy.id if busy else "")
+                    events_repo.append(
+                        conn,
+                        "task.queued",
+                        {"position": position, "behind": behind},
+                        task_id=task.id,
+                    )
+        if queued:
+            return QueuedTurn(conversation, task, user_message, position, behind)
+        return self._prepared(
+            conversation,
+            task,
+            user_message,
+            cwd,
+            plan=plan,
+            answer=answered,
+            workflow=None if answered else pinned,
+        )
+
+    def prepare(
+        self,
+        conversation_id: str,
+        text: str,
+        *,
+        runtime: str,
+        model: str | None = None,
+        effort: str | None = None,
+        cwd: Path | None = None,
+        plan: bool = False,
+        workflow: str | None = None,
+        workflow_version: int | None = None,
+        inputs: dict[str, str] | None = None,
+        stepwise: bool | None = None,
+        review: bool | None = None,
+    ) -> PreparedTurn:
+        """``submit`` that refuses instead of queueing when the conversation is busy."""
+        turn = self.submit(
+            conversation_id,
+            text,
+            runtime=runtime,
+            model=model,
+            effort=effort,
+            cwd=cwd,
+            queue_if_busy=False,
+            plan=plan,
+            workflow=workflow,
+            workflow_version=workflow_version,
+            inputs=inputs,
+            stepwise=stepwise,
+            review=review,
+        )
+        assert isinstance(turn, PreparedTurn)
+        return turn
+
+    def start_queued(self, conversation_id: str) -> PreparedTurn | None:
+        """Take the next queued request if nothing holds the conversation; else None."""
+        with self.db.transaction() as conn:
+            if _busy_task(conn, conversation_id) is not None:
+                return None
+            ids = queue_repo.task_ids(conn, conversation_id)
+            if not ids:
+                return None
+            task_id = ids[0]
+            cwd = queue_repo.cwd(conn, task_id)
+            queue_repo.remove(conn, task_id)
+            events_repo.append(conn, "task.dequeued", {"remaining": len(ids) - 1}, task_id=task_id)
+            conversation = conversations_repo.get(conn, conversation_id)
+            task = tasks_repo.get(conn, task_id)
+            user_message = next(
+                m
+                for m in conversations_repo.messages_for_task(conn, task_id)
+                if m.role == MessageRole.USER
+            )
+        return self._prepared(
+            conversation,
+            task,
+            user_message,
+            Path(cwd) if cwd else None,
+            plan=bool(user_message.metadata.get("plan")),
+            workflow=user_message.metadata.get("workflow"),
+        )
+
+    def run_queued(
+        self,
+        conversation_id: str,
+        *,
+        on_start: Callable[[PreparedTurn], None] | None = None,
+        on_event: EventCallback | None = None,
+        cancel: CancelToken | None = None,
+        timeout_seconds: int | None = None,
+    ) -> list[ChatTurn]:
+        """Run queued requests in order; stop when one does not complete."""
+        turns: list[ChatTurn] = []
+        while not (cancel and cancel.cancelled):
+            prepared = self.start_queued(conversation_id)
+            if prepared is None:
+                break
+            if on_start is not None:
+                on_start(prepared)
+            turn = self.execute(
+                prepared, on_event=on_event, cancel=cancel, timeout_seconds=timeout_seconds
+            )
+            turns.append(turn)
+            if turn.task.state != TaskState.COMPLETED:
+                break
+        return turns
+
+    def _prepared(
+        self,
+        conversation: Conversation,
+        task: Task,
+        user_message: Message,
+        cwd: Path | None,
+        *,
+        plan: bool = False,
+        answer: bool = False,
+        workflow: dict[str, Any] | None = None,
+    ) -> PreparedTurn:
+        if answer and workflow is None:
+            # The answer continues the task it answers, on that task's workflow, if any.
+            with self.db.read() as conn:
+                first = next(
+                    (
+                        m
+                        for m in conversations_repo.messages_for_task(conn, task.id)
+                        if m.role == MessageRole.USER and not m.metadata.get("answer")
+                    ),
+                    None,
+                )
+            workflow = first.metadata.get("workflow") if first else None
+        pack = self.context.build(
+            task.request_text,
+            project_id=conversation.project_id,
+            conversation_id=conversation.id,
+            exclude_task_id=task.id,
+        )
+        with self.db.transaction() as conn:
+            tasks_repo.start_step(conn, task.id, "context", "context")
+            tasks_repo.finish_step(
+                conn, task.id, "context", StepState.COMPLETED, output=pack.stats()
+            )
+        self.tasks.add_event(task.id, "context.built", pack.stats())
+        assert task.runtime is not None
+        return PreparedTurn(
+            conversation,
+            task,
+            user_message,
+            pack,
+            task.runtime,
+            task.requested_model,
+            task.requested_effort,
+            cwd,
+            plan=plan,
+            answer=answer,
+            workflow=workflow,
+        )
+
+    def execute(
+        self,
+        prepared: PreparedTurn,
+        *,
+        on_event: EventCallback | None = None,
+        cancel: CancelToken | None = None,
+        timeout_seconds: int | None = None,
+    ) -> ChatTurn:
+        interpretation: InterpretSummary | None = None
+        if prepared.plan and prepared.task.state == TaskState.RECEIVED:
+            stopped, interpretation = self._interpret(prepared, on_event, cancel)
+            if stopped is not None:
+                return stopped
+        elif prepared.answer:
+            stopped, _ = self._review_answer(prepared, on_event, cancel)
+            if stopped is not None:
+                return stopped
+        model, effort = prepared.model, prepared.effort
+        routing: dict[str, Any] | None = None
+        if self.tasks.get(prepared.task.id).brief is not None:
+            decision = self.runner.route_task(
+                prepared.task.id, runtime=prepared.runtime, model=model, effort=effort
+            )
+            model, effort = decision.model, decision.effort
+            routing = decision.payload() if decision.rule else None
+        if (
+            prepared.workflow is None
+            and self.workflows is not None
+            and wants_plan(self.db, self.tasks, prepared.task.id)
+        ):
+            prepared.workflow = self._generated_plan(prepared)
+        if prepared.workflow is not None:
+            return self._run_workflow(
+                prepared, model, effort, routing, interpretation, on_event, cancel, timeout_seconds
+            )
+        try:
+            summary = self.runner.run_task(
+                prepared.task.id,
+                runtime=prepared.runtime,
+                model=model,
+                effort=effort,
+                cwd=prepared.cwd,
+                context_text=prepared.context.text or None,
+                on_event=on_event,
+                cancel=cancel,
+                timeout_seconds=timeout_seconds,
+            )
+        except DevFlowError as exc:
+            task = self.tasks.get(prepared.task.id)
+            message = self._add_reply(
+                prepared.conversation.id,
+                task.id,
+                f"The task could not run: {exc}",
+                {"task_state": task.state.value, "error": str(exc)},
+                role=MessageRole.SYSTEM,
+            )
+            return ChatTurn(task, prepared.user_message, message, None, interpretation)
+        metadata = reply_metadata(summary)
+        if routing is not None:
+            metadata["routing"] = routing
+        message = self._add_reply(
+            prepared.conversation.id, summary.task.id, render_reply(summary), metadata
+        )
+        return ChatTurn(summary.task, prepared.user_message, message, summary, interpretation)
+
+    def _interpret(
+        self,
+        prepared: PreparedTurn,
+        on_event: EventCallback | None,
+        cancel: CancelToken | None,
+    ) -> tuple[ChatTurn | None, InterpretSummary | None]:
+        """Plan first. Returns a turn when the task stops here (questions, cancel, error)."""
+        conversation_id = prepared.conversation.id
+        task_id = prepared.task.id
+        settings = self.interpretation
+        try:
+            interpreted = self.runner.interpret_task(
+                task_id,
+                runtime=settings.runtime,
+                model=settings.model,
+                effort=settings.effort,
+                context_text=prepared.context.text or None,
+                on_event=on_event,
+                cancel=cancel,
+                timeout_seconds=settings.timeout_seconds,
+                cwd=prepared.cwd,
+            )
+        except DevFlowError as exc:
+            task = self.tasks.get(task_id)
+            if task.state == TaskState.RECEIVED:
+                # Nothing ran: say so, then run the request as written.
+                self._add_reply(
+                    conversation_id,
+                    task_id,
+                    f"Could not plan first: {exc}. Running the request as written.",
+                    {"task_state": task.state.value, "interpretation": "skipped"},
+                    role=MessageRole.SYSTEM,
+                )
+                return None, None
+            message = self._add_reply(
+                conversation_id,
+                task_id,
+                f"The task could not run: {exc}",
+                {"task_state": task.state.value, "error": str(exc)},
+                role=MessageRole.SYSTEM,
+            )
+            return ChatTurn(task, prepared.user_message, message, None), None
+        task, brief = interpreted.task, interpreted.brief
+        if task.state == TaskState.CANCELLED:
+            message = self._add_reply(
+                conversation_id, task_id, "Cancelled.", {"task_state": task.state.value}
+            )
+            return ChatTurn(task, prepared.user_message, message, None, interpreted), interpreted
+        stopped = self._research(prepared, brief, on_event, cancel)
+        if stopped is not None:
+            return stopped, interpreted
+        task = self.tasks.get(task_id)
+        if brief is not None and brief.blocking_questions:
+            self.tasks.mark_awaiting_input(task_id, brief.blocking_questions)
+            message = self._add_reply(
+                conversation_id,
+                task_id,
+                questions_message(brief),
+                {
+                    "task_state": task.state.value,
+                    "awaiting_input": True,
+                    "questions": brief.blocking_questions,
+                    "brief_source": brief.source,
+                },
+            )
+            return ChatTurn(task, prepared.user_message, message, None, interpreted), interpreted
+        options = plan_options(self.tasks, task_id)
+        if brief is not None and options.review:
+            # Plan review: wait for "go ahead" (or changes) before anything runs.
+            return self._ask_review(prepared, interpreted), interpreted
+        if brief is not None:
+            text = plan_message(brief)
+        else:
+            reasons = "; ".join(interpreted.warnings) or "no usable brief"
+            text = f"Could not build a brief ({reasons}). Running the request as written."
+        self._add_reply(
+            conversation_id,
+            task_id,
+            text,
+            {"task_state": task.state.value, "brief": brief is not None},
+            role=MessageRole.SYSTEM,
+        )
+        return None, interpreted
+
+    def _ask_review(
+        self,
+        prepared: PreparedTurn,
+        interpreted: InterpretSummary | None = None,
+        *,
+        intro: str | None = None,
+    ) -> ChatTurn:
+        """Show the plan and wait for the user's review."""
+        task_id = prepared.task.id
+        text = request_review(self.db, self.tasks, task_id, fix_cycles=self.planning.fix_cycles)
+        task = self.tasks.get(task_id)
+        assert task.brief is not None
+        message = self._add_reply(
+            prepared.conversation.id,
+            task_id,
+            f"{intro}\n\n{text}" if intro else text,
+            {
+                "task_state": task.state.value,
+                "awaiting_input": True,
+                "review": True,
+                "questions": [REVIEW_QUESTION],
+                "brief_source": task.brief.source,
+            },
+        )
+        return ChatTurn(task, prepared.user_message, message, None, interpreted)
+
+    def _review_answer(
+        self,
+        prepared: PreparedTurn,
+        on_event: EventCallback | None,
+        cancel: CancelToken | None,
+    ) -> tuple[ChatTurn | None, InterpretSummary | None]:
+        """The user answered: run, review the plan, or revise it with their changes."""
+        conversation_id, task_id = prepared.conversation.id, prepared.task.id
+        answer = prepared.user_message.content
+        step = after_answer(self.tasks, task_id, answer, max_revisions=self.planning.max_revisions)
+        if step == ReviewStep.RUN:
+            return None, None
+        if step == ReviewStep.REVIEW:
+            return self._ask_review(prepared), None
+        if step == ReviewStep.LIMIT:
+            self.tasks.mark_awaiting_input(task_id, [REVIEW_QUESTION], review=True)
+            task = self.tasks.get(task_id)
+            message = self._add_reply(
+                conversation_id,
+                task_id,
+                limit_message(self.planning.max_revisions),
+                {
+                    "task_state": task.state.value,
+                    "awaiting_input": True,
+                    "review": True,
+                    "questions": [REVIEW_QUESTION],
+                },
+            )
+            return ChatTurn(task, prepared.user_message, message, None), None
+        previous = self.tasks.get(task_id).brief
+        settings = self.interpretation
+        try:
+            revised = self.runner.revise_task(
+                task_id,
+                answer,
+                runtime=settings.runtime,
+                model=settings.model,
+                effort=settings.effort,
+                context_text=prepared.context.text or None,
+                on_event=on_event,
+                cancel=cancel,
+                timeout_seconds=settings.timeout_seconds,
+                cwd=prepared.cwd,
+            )
+        except DevFlowError as exc:
+            task = self.tasks.get(task_id)
+            if task.state == TaskState.PLANNING:
+                # Nothing ran: the plan stands and the review is still open.
+                return self._ask_review(
+                    prepared, intro=f"Could not revise the plan: {exc}. It is unchanged."
+                ), None
+            message = self._add_reply(
+                conversation_id,
+                task_id,
+                f"The task could not run: {exc}",
+                {"task_state": task.state.value, "error": str(exc)},
+                role=MessageRole.SYSTEM,
+            )
+            return ChatTurn(task, prepared.user_message, message, None), None
+        if revised.task.state == TaskState.CANCELLED:
+            message = self._add_reply(
+                conversation_id, task_id, "Cancelled.", {"task_state": revised.task.state.value}
+            )
+            return ChatTurn(revised.task, prepared.user_message, message, None, revised), revised
+        brief = revised.brief
+        if brief is None:
+            reasons = "; ".join(revised.warnings) or "no usable brief"
+            return self._ask_review(
+                prepared, revised, intro=f"Could not revise the plan ({reasons}). It is unchanged."
+            ), revised
+        asked = previous.research_questions if previous else []
+        new_questions = [q for q in brief.research_questions if q not in asked]
+        stopped = self._research(prepared, brief, on_event, cancel, questions=new_questions)
+        if stopped is not None:
+            return stopped, revised
+        if brief.blocking_questions:
+            self.tasks.mark_awaiting_input(task_id, brief.blocking_questions)
+            task = self.tasks.get(task_id)
+            message = self._add_reply(
+                conversation_id,
+                task_id,
+                questions_message(brief),
+                {
+                    "task_state": task.state.value,
+                    "awaiting_input": True,
+                    "questions": brief.blocking_questions,
+                    "brief_source": brief.source,
+                },
+            )
+            return ChatTurn(task, prepared.user_message, message, None, revised), revised
+        return self._ask_review(
+            prepared, revised, intro="Revised the plan with your changes."
+        ), revised
+
+    def _research(
+        self,
+        prepared: PreparedTurn,
+        brief: TaskBrief | None,
+        on_event: EventCallback | None,
+        cancel: CancelToken | None,
+        *,
+        questions: list[str] | None = None,
+    ) -> ChatTurn | None:
+        """Research the brief's research questions before asking or running (INT-004).
+
+        Posts what was found; a failed or unavailable research call is noted and the
+        turn goes on. Returns a turn only when the task was cancelled.
+        """
+        if questions is None:
+            questions = brief.research_questions if brief else []
+        if (
+            brief is None
+            or not questions
+            or self.research is None
+            or not self.research.settings.in_plan
+        ):
+            return None
+        conversation_id, task_id = prepared.conversation.id, prepared.task.id
+        try:
+            run = self.research.for_brief(
+                task_id, cwd=prepared.cwd, on_event=on_event, cancel=cancel, questions=questions
+            )
+        except DevFlowError as exc:
+            self._add_reply(
+                conversation_id,
+                task_id,
+                f"Could not research first: {exc}. Continuing without research.",
+                {"task_state": self.tasks.get(task_id).state.value, "research": "skipped"},
+                role=MessageRole.SYSTEM,
+            )
+            return None
+        task = self.tasks.get(task_id)
+        if task.state == TaskState.CANCELLED:
+            message = self._add_reply(
+                conversation_id, task_id, "Cancelled.", {"task_state": task.state.value}
+            )
+            return ChatTurn(task, prepared.user_message, message, None)
+        if run is None:
+            return None
+        if run.bundle is not None:
+            text = research_message(run.bundle)
+            meta: dict[str, Any] = {"research_bundle": run.bundle.id}
+        else:
+            text = "Research gave nothing usable (" + "; ".join(run.warnings) + "). Continuing."
+            meta = {"research": "failed"}
+        self._add_reply(
+            conversation_id,
+            task_id,
+            text,
+            {"task_state": task.state.value, **meta, "warnings": run.warnings},
+            role=MessageRole.SYSTEM,
+        )
+        return None
+
+    def send(
+        self,
+        conversation_id: str,
+        text: str,
+        *,
+        runtime: str,
+        model: str | None = None,
+        effort: str | None = None,
+        cwd: Path | None = None,
+        plan: bool = False,
+        workflow: str | None = None,
+        inputs: dict[str, str] | None = None,
+        stepwise: bool | None = None,
+        review: bool | None = None,
+        on_event: EventCallback | None = None,
+        cancel: CancelToken | None = None,
+        timeout_seconds: int | None = None,
+    ) -> ChatTurn:
+        prepared = self.prepare(
+            conversation_id,
+            text,
+            runtime=runtime,
+            model=model,
+            effort=effort,
+            cwd=cwd,
+            plan=plan,
+            workflow=workflow,
+            inputs=inputs,
+            stepwise=stepwise,
+            review=review,
+        )
+        return self.execute(
+            prepared, on_event=on_event, cancel=cancel, timeout_seconds=timeout_seconds
+        )
+
+    def resume(
+        self,
+        task_id: str,
+        *,
+        on_event: EventCallback | None = None,
+        cancel: CancelToken | None = None,
+        timeout_seconds: int | None = None,
+        force: bool = False,
+    ) -> ChatTurn:
+        task = self.tasks.get(task_id)
+        if self.workflows is not None and self.tasks.has_event(task_id, WORKFLOW_STARTED):
+            if task.conversation_id is None:
+                raise ValidationError(f"task {task_id} does not belong to a conversation")
+            ws = self.workflows.resume(task_id, on_event=on_event, cancel=cancel, force=force)
+            message = self._add_reply(
+                task.conversation_id, task_id, render_workflow_reply(ws), workflow_metadata(ws)
+            )
+            return ChatTurn(ws.task, None, message, None, workflow=ws)
+        context_text = None
+        if task.state != TaskState.AWAITING_APPROVAL and task.conversation_id:
+            # Used only if an interrupted run has to start over.
+            pack = self.context.build(
+                task.request_text,
+                project_id=task.project_id,
+                conversation_id=task.conversation_id,
+                exclude_task_id=task.id,
+            )
+            context_text = pack.text or None
+        summary = self.runner.resume_task(
+            task_id,
+            context_text=context_text,
+            on_event=on_event,
+            cancel=cancel,
+            timeout_seconds=timeout_seconds,
+            force=force,
+        )
+        conversation_id = summary.task.conversation_id
+        if conversation_id is None:
+            raise ValidationError(f"task {task_id} does not belong to a conversation")
+        message = self._add_reply(
+            conversation_id, task_id, render_reply(summary), reply_metadata(summary)
+        )
+        return ChatTurn(summary.task, None, message, summary)
+
+    def collect(
+        self, task_id: str, *, remote: str = "origin", base_branch: str | None = None
+    ) -> ChatTurn | None:
+        """Complete a dispatched cloud task from its result branch; None if not pushed yet."""
+        task = self.tasks.get(task_id)
+        if task.conversation_id is None:
+            raise ValidationError(f"task {task_id} does not belong to a conversation")
+        summary = self.runner.collect_result(task_id, remote=remote, base_branch=base_branch)
+        if summary is None:
+            return None
+        message = self._add_reply(
+            task.conversation_id, task_id, render_reply(summary), reply_metadata(summary)
+        )
+        return ChatTurn(summary.task, None, message, summary)
+
+    def _plan_choice(
+        self,
+        plan: bool,
+        stepwise: bool | None,
+        review: bool | None,
+        workflow: dict[str, Any] | None,
+    ) -> PlanOptions | None:
+        if not plan:
+            if stepwise or review:
+                raise ValidationError("step by step and plan review need plan first")
+            return None
+        if stepwise and workflow is not None:
+            raise ValidationError(
+                "a request runs either a registered workflow or a step-by-step plan, not both"
+            )
+        return PlanOptions(
+            stepwise=(self.planning.stepwise if stepwise is None else stepwise)
+            and workflow is None,
+            review=self.planning.review if review is None else review,
+        )
+
+    def _generated_plan(self, prepared: PreparedTurn) -> dict[str, Any] | None:
+        """Register the task's plan and pin it; None (with a note) to run as one call."""
+        assert self.workflows is not None
+        task_id, conversation_id = prepared.task.id, prepared.conversation.id
+        record, warnings = ensure_plan(
+            self.db,
+            self.tasks,
+            task_id,
+            stepwise=plan_options(self.tasks, task_id).stepwise,
+            fix_cycles=self.planning.fix_cycles,
+        )
+        reasons = warnings
+        if record is not None:
+            _, wf, reasons = self.workflows.check(
+                record.workflow_id, version=record.version, runtime=prepared.runtime
+            )
+        state = self.tasks.get(task_id).state.value
+        if record is None or reasons:
+            self._add_reply(
+                conversation_id,
+                task_id,
+                "Not running step by step: " + "; ".join(reasons) + ". Running as one call.",
+                {"task_state": state, "stepwise": "skipped"},
+                role=MessageRole.SYSTEM,
+            )
+            return None
+        note = f"Not running step by step: {'; '.join(warnings)}.\n\n" if warnings else ""
+        self._add_reply(
+            conversation_id,
+            task_id,
+            note + plan_steps_message(wf),
+            {"task_state": state, "plan_workflow": record.workflow_id},
+            role=MessageRole.SYSTEM,
+        )
+        return {"id": record.workflow_id, "version": record.version, "inputs": {}}
+
+    def _check_workflow(
+        self,
+        workflow: str | None,
+        version: int | None,
+        inputs: dict[str, str] | None,
+        runtime: str,
+    ) -> dict[str, Any] | None:
+        if workflow is None:
+            if inputs:
+                raise ValidationError("workflow inputs were given without a workflow")
+            return None
+        if self.workflows is None:
+            raise ValidationError("workflows are not available in this chat service")
+        record, wf, issues = self.workflows.check(
+            workflow, version=version, inputs=inputs or {}, runtime=runtime
+        )
+        if issues:
+            raise ValidationError(
+                f"workflow {wf.id} v{wf.version} cannot run: " + "; ".join(issues)
+            )
+        return {"id": wf.id, "version": record.version, "inputs": dict(inputs or {})}
+
+    def _run_workflow(
+        self,
+        prepared: PreparedTurn,
+        model: str | None,
+        effort: str | None,
+        routing: dict[str, Any] | None,
+        interpretation: InterpretSummary | None,
+        on_event: EventCallback | None,
+        cancel: CancelToken | None,
+        timeout_seconds: int | None,
+    ) -> ChatTurn:
+        assert self.workflows is not None and prepared.workflow is not None
+        spec = prepared.workflow
+        try:
+            ws = self.workflows.run_task(
+                prepared.task.id,
+                str(spec["id"]),
+                version=int(spec["version"]),
+                inputs=dict(spec.get("inputs") or {}),
+                runtime=prepared.runtime,
+                model=model,
+                effort=effort,
+                cwd=prepared.cwd,
+                timeout_seconds=timeout_seconds,
+                context_text=prepared.context.text or None,
+                on_event=on_event,
+                cancel=cancel,
+            )
+        except DevFlowError as exc:
+            task = self.tasks.get(prepared.task.id)
+            message = self._add_reply(
+                prepared.conversation.id,
+                task.id,
+                f"The workflow could not run: {exc}",
+                {"task_state": task.state.value, "error": str(exc), "workflow": spec},
+                role=MessageRole.SYSTEM,
+            )
+            return ChatTurn(task, prepared.user_message, message, None, interpretation)
+        metadata = workflow_metadata(ws)
+        if routing is not None:
+            metadata["routing"] = routing
+        message = self._add_reply(
+            prepared.conversation.id, ws.task.id, render_workflow_reply(ws), metadata
+        )
+        return ChatTurn(ws.task, prepared.user_message, message, None, interpretation, workflow=ws)
+
+    def _add_reply(
+        self,
+        conversation_id: str,
+        task_id: str,
+        content: str,
+        metadata: dict[str, Any],
+        *,
+        role: MessageRole = MessageRole.ASSISTANT,
+    ) -> Message:
+        with self.db.transaction() as conn:
+            return conversations_repo.add_message(
+                conn,
+                conversation_id=conversation_id,
+                role=role,
+                content=content,
+                task_id=task_id,
+                metadata=metadata,
+            )
+
+
+def _busy_task(conn: sqlite3.Connection, conversation_id: str) -> Task | None:
+    row = conn.execute(
+        f"SELECT id FROM tasks WHERE conversation_id = ? AND state IN "
+        f"({','.join('?' for _ in BUSY_STATES)}) AND id NOT IN "
+        "(SELECT task_id FROM conversation_queue) ORDER BY created_at DESC LIMIT 1",
+        [conversation_id, *[s.value for s in BUSY_STATES]],
+    ).fetchone()
+    return tasks_repo.get(conn, row["id"]) if row else None
+
+
+def render_reply(summary: RunSummary) -> str:
+    result = summary.result
+    task = summary.task
+    structured = result.structured_output or {}
+    response = structured.get("response") if isinstance(structured.get("response"), str) else None
+    response = (response or result.text or "").strip()
+    if result.status == "dispatched":
+        where = result.external_url or result.external_session_id
+        return (
+            f"Sent to a Claude Code cloud session: {where}. DevFlow cannot read that "
+            "session's output; review the result there."
+        )
+    if task.state == TaskState.CANCELLED:
+        return "Cancelled." + (f"\n\n{response}" if response else "")
+    if task.state == TaskState.FAILED:
+        return f"The task failed: {result.error or 'unknown error'}"
+    if task.state == TaskState.AWAITING_APPROVAL:
+        blocked = "These actions were blocked and need your approval before I continue:\n"
+        blocked += "\n".join(f"- {a.description} ({a.id})" for a in summary.approvals)
+        return f"{response}\n\n{blocked}" if response else blocked
+    return response or "(the run finished without a reply)"
+
+
+def reply_metadata(summary: RunSummary) -> dict[str, Any]:
+    result = summary.result
+    return {
+        "task_state": summary.task.state.value,
+        "status": result.status,
+        "runtime": result.runtime,
+        "requested_model": result.requested_model,
+        "effective_models": result.effective_models,
+        "requested_effort": result.requested_effort,
+        "validation": summary.outcome.validation.status.value if summary.outcome else None,
+        "approvals": [a.id for a in summary.approvals],
+        "external_url": result.external_url,
+        "warnings": result.warnings,
+    }
+
+
+def render_workflow_reply(ws: WorkflowSummary) -> str:
+    """The runtime's reply, then what each step did and what DevFlow checked."""
+    task = ws.task
+    lines = [f"Workflow {ws.workflow}:"]
+    for step in ws.steps:
+        if step.status == "done earlier":
+            continue
+        detail = f": {step.detail}" if step.detail else ""
+        lines.append(f"- {step.id} {step.status}{detail}")
+    if ws.outcome is not None:
+        v = ws.outcome.validation
+        # DevFlow's checks are the step lines above; add what else failed validation.
+        lines += [f"- failed: {c}" for c in v.checks_failed if not c.startswith("DevFlow check")]
+    steps = "\n".join(lines)
+    response = (ws.response or "").strip()
+    if task.state == TaskState.AWAITING_APPROVAL:
+        waiting = "The workflow is paused and needs your approval to continue:\n" + "\n".join(
+            f"- {a.description} ({a.id})" for a in ws.approvals
+        )
+        return "\n\n".join(p for p in (response, steps, waiting) if p)
+    if task.state == TaskState.CANCELLED:
+        return "\n\n".join(p for p in ("Cancelled.", steps) if p)
+    if task.state == TaskState.FAILED:
+        reason = (task.error or {}).get("message") or "unknown error"
+        return "\n\n".join(p for p in (f"The workflow failed: {reason}", steps, response) if p)
+    return "\n\n".join(p for p in (response or "(the workflow finished without a reply)", steps))
+
+
+def workflow_metadata(ws: WorkflowSummary) -> dict[str, Any]:
+    return {
+        "task_state": ws.task.state.value,
+        "workflow": ws.workflow,
+        "steps": [
+            {"id": s.id, "type": s.type, "status": s.status, "detail": s.detail} for s in ws.steps
+        ],
+        "validation": ws.outcome.validation.status.value if ws.outcome else None,
+        "approvals": [a.id for a in ws.approvals],
+        "runtime": ws.task.runtime,
+        "requested_model": ws.task.requested_model,
+        "requested_effort": ws.task.requested_effort,
+    }

@@ -1,0 +1,657 @@
+"""FastAPI application for the local DevFlow chat (spec CHAT-001, CHAT-007, CONV-004).
+
+Security model for this milestone: the server binds to a loopback address only and
+has no user authentication. Two checks protect it from other websites the user
+visits: requests must carry an allowed Host header (defeats DNS rebinding), and
+every state-changing request must carry the ``X-DevFlow-Client`` header, which a
+cross-site form or simple request cannot set without a CORS preflight that this
+server never approves. Remote and mobile access need pairing and authentication
+first (spec MOB-007) and are not offered yet.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Any, ParamSpec, TypeVar
+
+from fastapi import FastAPI, Request
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from devflow import __version__
+from devflow.app_context import AppContext
+from devflow.chat.service import PreparedTurn, QueuedTurn
+from devflow.core.logging_setup import get_logger
+from devflow.domain.enums import ApprovalState, KnowledgeStatus, Scope, TaskState
+from devflow.domain.lifecycle import is_terminal
+from devflow.domain.workflow import parse_workflow
+from devflow.errors import (
+    DevFlowError,
+    GitError,
+    InvalidTransitionError,
+    NotFoundError,
+    PolicyError,
+    RuntimeUnavailableError,
+    UnsupportedOptionError,
+    ValidationError,
+)
+from devflow.inspection.service import refresh_profile
+from devflow.orchestrator.collector import result_branch
+from devflow.orchestrator.planner import is_plan
+from devflow.orchestrator.workflow_runner import STARTED_EVENT as WORKFLOW_STARTED
+from devflow.runtimes import model_catalog
+from devflow.runtimes.base import CancelToken
+from devflow.runtimes.claude_cli import NAME as CLAUDE_CLI
+from devflow.storage.repositories import events as events_repo
+from devflow.storage.repositories import projects as projects_repo
+from devflow.storage.repositories import sessions as sessions_repo
+from devflow.storage.repositories import workflows as workflows_repo
+from devflow.web.runs import RunManager
+
+log = get_logger("web")
+
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+CLIENT_HEADER = "x-devflow-client"
+SSE_POLL_SECONDS = 0.4
+SSE_HEARTBEAT_SECONDS = 15.0
+
+P = ParamSpec("P")
+T = TypeVar("T")
+
+_STATUS_BY_ERROR: list[tuple[type[DevFlowError], int]] = [
+    (NotFoundError, 404),
+    (InvalidTransitionError, 409),
+    (UnsupportedOptionError, 422),
+    (ValidationError, 422),
+    (PolicyError, 403),
+    (RuntimeUnavailableError, 503),
+    (GitError, 502),
+]
+
+
+class _Guard:
+    """ASGI middleware: Host allow-list and client header on mutating requests."""
+
+    def __init__(self, app: Any, allowed_hosts: set[str]) -> None:
+        self.app = app
+        self.allowed_hosts = allowed_hosts
+
+    async def __call__(self, scope: dict[str, Any], receive: Any, send: Any) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope["headers"]}
+        host = headers.get("host", "")
+        if host not in self.allowed_hosts:
+            await _reject(send, 421, "host not allowed")
+            return
+        if scope["method"] not in ("GET", "HEAD", "OPTIONS") and not headers.get(CLIENT_HEADER):
+            await _reject(send, 403, f"missing {CLIENT_HEADER} header")
+            return
+        await self.app(scope, receive, send)
+
+
+async def _reject(send: Any, status: int, message: str) -> None:
+    body = json.dumps({"error": message}).encode()
+    await send(
+        {
+            "type": "http.response.start",
+            "status": status,
+            "headers": [(b"content-type", b"application/json")],
+        }
+    )
+    await send({"type": "http.response.body", "body": body})
+
+
+# --- request bodies ---------------------------------------------------------------
+
+
+class ProjectIn(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    path: str | None = None
+    description: str = ""
+    instructions: str = ""
+
+
+class ConversationIn(BaseModel):
+    title: str | None = None
+    project: str | None = None
+
+
+class MessageIn(BaseModel):
+    text: str = Field(min_length=1, max_length=200_000)
+    runtime: str = CLAUDE_CLI
+    model: str | None = None
+    effort: str | None = None
+    queue: bool = True  # queue behind a busy conversation instead of refusing
+    plan: bool = False  # interpret into a brief first; may stop to ask questions
+    workflow: str | None = Field(default=None, max_length=128)  # a registered workflow id
+    workflow_version: int | None = Field(default=None, ge=1)
+    inputs: dict[str, str] = Field(default_factory=dict)
+    # With plan: run the brief's subtasks step by step / wait for a plan review.
+    # None uses the [planning] defaults.
+    stepwise: bool | None = None
+    review: bool | None = None
+
+
+class CollectIn(BaseModel):
+    remote: str = Field(default="origin", min_length=1, max_length=100)
+    base: str | None = Field(default=None, max_length=250)
+
+
+class DecisionIn(BaseModel):
+    approve: bool
+    note: str | None = None
+
+
+class PromoteIn(BaseModel):
+    scope: Scope | None = None
+    confidence: float | None = None
+    note: str | None = None
+
+
+class ReasonIn(BaseModel):
+    reason: str = Field(min_length=1, max_length=2_000)
+
+
+class NoteIn(BaseModel):
+    note: str | None = Field(default=None, max_length=2_000)
+
+
+def allowed_hosts_for(host: str, port: int) -> set[str]:
+    names = {host, "127.0.0.1", "localhost", "[::1]"}
+    return {f"{n}:{port}" for n in names} | names
+
+
+def create_app(
+    ctx: AppContext,
+    *,
+    allowed_hosts: set[str],
+    runs: RunManager | None = None,
+) -> FastAPI:
+    runs = runs or RunManager()
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        recovered = await asyncio.to_thread(ctx.tasks.recover_interrupted)
+        if recovered:
+            log.warning("marked %d interrupted tasks on startup", len(recovered))
+        yield
+        await asyncio.to_thread(runs.shutdown)
+
+    app = FastAPI(
+        title="DevFlow", version=__version__, lifespan=lifespan, docs_url=None, redoc_url=None
+    )
+    app.add_middleware(_Guard, allowed_hosts=allowed_hosts)
+    app.state.ctx = ctx
+    app.state.runs = runs
+
+    @app.exception_handler(DevFlowError)
+    async def _devflow_error(_: Request, exc: DevFlowError) -> JSONResponse:
+        status = next((code for cls, code in _STATUS_BY_ERROR if isinstance(exc, cls)), 400)
+        return JSONResponse({"error": str(exc), "type": type(exc).__name__}, status_code=status)
+
+    async def call(fn: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T:
+        return await asyncio.to_thread(fn, *args, **kwargs)
+
+    # --- status --------------------------------------------------------------------
+
+    @app.get("/api/status")
+    async def status(refresh: bool = False) -> dict[str, Any]:
+        def collect() -> list[dict[str, Any]]:
+            return [
+                ctx.runtimes.get(name).describe(refresh=refresh).model_dump(mode="json")
+                for name in ctx.runtimes.names()
+            ]
+
+        return {
+            "version": __version__,
+            "runtimes": await call(collect),
+            "models": {
+                "aliases": list(model_catalog.ALIASES),
+                "effort_levels": list(model_catalog.EFFORT_LEVELS),
+                "source": model_catalog.CATALOG_SOURCE,
+                "date": model_catalog.CATALOG_DATE,
+            },
+            "active_tasks": runs.active(),
+            "planning": ctx.settings.planning.model_dump(mode="json"),
+        }
+
+    @app.get("/api/models/check")
+    async def check_model(
+        runtime: str = CLAUDE_CLI, model: str | None = None, effort: str | None = None
+    ) -> dict[str, Any]:
+        run = await call(
+            ctx.runner.check_options, runtime, model=model or None, effort=effort or None
+        )
+        return {
+            "model": run.model,
+            "effort": run.effort,
+            "model_status": run.model_status,
+            "effort_status": run.effort_status,
+            "warnings": run.warnings,
+        }
+
+    # --- projects --------------------------------------------------------------------
+
+    @app.get("/api/projects")
+    async def list_projects() -> list[dict[str, Any]]:
+        def q() -> list[dict[str, Any]]:
+            with ctx.db.read() as conn:
+                return [p.model_dump(mode="json") for p in projects_repo.list_all(conn)]
+
+        return await call(q)
+
+    @app.post("/api/projects", status_code=201)
+    async def create_project(body: ProjectIn) -> dict[str, Any]:
+        def create() -> dict[str, Any]:
+            path = None
+            if body.path:
+                resolved = Path(body.path).expanduser().resolve()
+                if not resolved.is_dir():
+                    raise ValidationError(f"{resolved} is not a directory")
+                path = str(resolved)
+            with ctx.db.transaction() as conn:
+                project = projects_repo.create(
+                    conn,
+                    body.name,
+                    root_path=path,
+                    description=body.description,
+                    instructions=body.instructions,
+                )
+            if path:
+                project = refresh_profile(ctx.db, project.id)
+            return project.model_dump(mode="json")
+
+        return await call(create)
+
+    @app.post("/api/projects/{project}/inspect")
+    async def inspect(project: str) -> dict[str, Any]:
+        """Re-read the project's files for conventions and tools (spec 6.4)."""
+        updated = await call(refresh_profile, ctx.db, project)
+        return updated.model_dump(mode="json")
+
+    # --- capabilities (MCP servers) ------------------------------------------------------
+
+    @app.post("/api/projects/{project}/capabilities/scan")
+    async def scan_capabilities(project: str) -> dict[str, Any]:
+        report = await call(ctx.capabilities.scan, project)
+        return dict(report.__dict__)
+
+    @app.get("/api/capabilities")
+    async def list_capabilities(project: str | None = None) -> list[dict[str, Any]]:
+        caps = await call(ctx.capabilities.list_capabilities, project=project)
+        return [{**c.model_dump(mode="json"), "enabled": c.enabled} for c in caps]
+
+    @app.post("/api/capabilities/{capability_id}/approve")
+    async def approve_capability(capability_id: str, body: NoteIn | None = None) -> dict[str, Any]:
+        cap = await call(ctx.capabilities.approve, capability_id, note=body.note if body else None)
+        return {**cap.model_dump(mode="json"), "enabled": cap.enabled}
+
+    @app.post("/api/capabilities/{capability_id}/disable")
+    async def disable_capability(capability_id: str, body: NoteIn | None = None) -> dict[str, Any]:
+        cap = await call(
+            ctx.capabilities.disable, capability_id, reason=body.note if body else None
+        )
+        return {**cap.model_dump(mode="json"), "enabled": cap.enabled}
+
+    @app.post("/api/capabilities/{capability_id}/reject")
+    async def reject_capability(capability_id: str, body: ReasonIn) -> dict[str, Any]:
+        cap = await call(ctx.capabilities.reject, capability_id, reason=body.reason)
+        return {**cap.model_dump(mode="json"), "enabled": cap.enabled}
+
+    # --- conversations ----------------------------------------------------------------
+
+    @app.get("/api/conversations")
+    async def list_conversations(project: str | None = None) -> list[dict[str, Any]]:
+        items = await call(ctx.chat.list_conversations, project=project)
+        return [c.model_dump(mode="json") for c in items]
+
+    @app.post("/api/conversations", status_code=201)
+    async def create_conversation(body: ConversationIn) -> dict[str, Any]:
+        conv = await call(ctx.chat.create_conversation, title=body.title, project=body.project)
+        return dict(conv.model_dump(mode="json"))
+
+    @app.get("/api/conversations/{conversation_id}")
+    async def get_conversation(conversation_id: str) -> dict[str, Any]:
+        def q() -> dict[str, Any]:
+            conv = ctx.chat.get_conversation(conversation_id)
+            active = ctx.chat.active_task(conversation_id)
+            with ctx.db.read() as conn:
+                last_event = events_repo.latest_id(conn)
+            return {
+                "conversation": conv.model_dump(mode="json"),
+                "messages": [m.model_dump(mode="json") for m in ctx.chat.messages(conv.id)],
+                "active_task": active.model_dump(mode="json") if active else None,
+                "active_task_interrupted": bool(active and ctx.tasks.is_interrupted(active.id)),
+                "active_task_awaiting_input": bool(
+                    active and ctx.tasks.is_awaiting_input(active.id)
+                ),
+                "queued_task_ids": [t.id for t in ctx.chat.queued_tasks(conv.id)],
+                "last_event_id": last_event,
+            }
+
+        return await call(q)
+
+    def start_turn(prepared: PreparedTurn) -> None:
+        conversation_id = prepared.conversation.id
+
+        def job(token: CancelToken) -> None:
+            turn = ctx.chat.execute(prepared, cancel=token)
+            if turn.task.state == TaskState.COMPLETED:
+                start_next(conversation_id)
+
+        runs.start(prepared.task.id, job)
+
+    def start_next(conversation_id: str) -> str | None:
+        """Start the conversation's next queued request, if it is free (CHAT-008)."""
+        prepared = ctx.chat.start_queued(conversation_id)
+        if prepared is None:
+            return None
+        start_turn(prepared)
+        return prepared.task.id
+
+    @app.post("/api/conversations/{conversation_id}/messages", status_code=202)
+    async def send_message(conversation_id: str, body: MessageIn) -> dict[str, Any]:
+        turn = await call(
+            ctx.chat.submit,
+            conversation_id,
+            body.text,
+            runtime=body.runtime,
+            model=body.model or None,
+            effort=body.effort or None,
+            queue_if_busy=body.queue,
+            plan=body.plan,
+            workflow=body.workflow or None,
+            workflow_version=body.workflow_version,
+            inputs=body.inputs or None,
+            stepwise=body.stepwise,
+            review=body.review,
+        )
+        out: dict[str, Any] = {
+            "task": turn.task.model_dump(mode="json"),
+            "user_message": turn.user_message.model_dump(mode="json"),
+        }
+        if isinstance(turn, QueuedTurn):
+            return {**out, "queued": True, "position": turn.position, "behind": turn.behind}
+        start_turn(turn)
+        return {
+            **out,
+            "queued": False,
+            "answer": turn.answer,
+            "plan": turn.plan,
+            "workflow": turn.workflow,
+            "context": turn.context.stats(),
+        }
+
+    @app.post("/api/conversations/{conversation_id}/queue/run")
+    async def run_queue(conversation_id: str) -> dict[str, Any]:
+        started = await call(start_next, conversation_id)
+        if started is None:
+            active = await call(ctx.chat.active_task, conversation_id)
+            if active is not None:
+                raise InvalidTransitionError(
+                    f"task {active.id} is still {active.state.value}; the queue runs after it"
+                )
+        return {"conversation_id": conversation_id, "started": started}
+
+    @app.get("/api/workflows")
+    async def list_workflows(runtime: str = CLAUDE_CLI) -> list[dict[str, Any]]:
+        """The latest version of each registered workflow and whether it can run here."""
+
+        def q() -> list[dict[str, Any]]:
+            with ctx.db.read() as conn:
+                versions = workflows_repo.list_versions(conn)
+            latest: dict[str, Any] = {}
+            for record in versions:
+                latest[record.workflow_id] = record
+            out = []
+            for record in latest.values():
+                if is_plan(record.workflow_id):
+                    continue  # generated from one task's brief; not offered for new requests
+                # Inputs are supplied in the composer, so check with placeholders.
+                wf = parse_workflow(record.definition, record.workflow_id)
+                placeholders = {i.name: "x" for i in wf.inputs}
+                _, _, issues = ctx.workflows.check(
+                    record.workflow_id,
+                    version=record.version,
+                    inputs=placeholders,
+                    runtime=runtime,
+                )
+                out.append(
+                    {
+                        "id": wf.id,
+                        "version": wf.version,
+                        "status": record.status.value,
+                        "description": wf.description,
+                        "inputs": [i.model_dump() for i in wf.inputs],
+                        "steps": [{"id": s.id, "type": s.type.value} for s in wf.steps],
+                        "runnable": not issues,
+                        "issues": issues,
+                    }
+                )
+            return out
+
+        return await call(q)
+
+    @app.get("/api/search")
+    async def search(
+        q: str, conversation_id: str | None = None, project: str | None = None
+    ) -> list[dict[str, Any]]:
+        hits = await call(ctx.chat.search, q, conversation_id=conversation_id, project=project)
+        return [m.model_dump(mode="json") for m in hits]
+
+    # --- tasks -----------------------------------------------------------------------
+
+    @app.get("/api/tasks/{task_id}")
+    async def get_task(task_id: str) -> dict[str, Any]:
+        def q() -> dict[str, Any]:
+            task = ctx.tasks.get(task_id)
+            outcome = ctx.tasks.outcome(task_id)
+            with ctx.db.read() as conn:
+                sessions = sessions_repo.list_for_task(conn, task_id)
+            return {
+                "task": task.model_dump(mode="json"),
+                "outcome": outcome.model_dump(mode="json") if outcome else None,
+                "approvals": [
+                    a.model_dump(mode="json") for a in ctx.approvals.list_approvals(task_id=task_id)
+                ],
+                "sessions": [s.model_dump(mode="json") for s in sessions],
+                "running_here": task_id in runs.active(),
+            }
+
+        return await call(q)
+
+    @app.post("/api/tasks/{task_id}/cancel")
+    async def cancel_task(task_id: str) -> dict[str, Any]:
+        if runs.cancel(task_id):
+            return {"task_id": task_id, "cancel": "requested"}
+        task = await call(ctx.tasks.cancel, task_id, "cancelled from the web UI")
+        return {"task_id": task_id, "cancel": "done", "state": task.state.value}
+
+    @app.post("/api/tasks/{task_id}/resume", status_code=202)
+    async def resume_task(task_id: str) -> dict[str, Any]:
+        task = await call(ctx.tasks.get, task_id)
+        if task.state != TaskState.AWAITING_APPROVAL:
+            await call(ctx.tasks.recover_interrupted)
+            if not await call(ctx.tasks.is_interrupted, task_id):
+                raise InvalidTransitionError(
+                    f"task {task_id} is {task.state.value}; only tasks awaiting approval or "
+                    "interrupted tasks resume"
+                )
+        if task.conversation_id:
+            conversation_id = task.conversation_id
+
+            def job(token: CancelToken) -> None:
+                turn = ctx.chat.resume(task_id, cancel=token)
+                if turn.task.state == TaskState.COMPLETED:
+                    start_next(conversation_id)
+
+            runs.start(task_id, job)
+        elif await call(ctx.tasks.has_event, task_id, WORKFLOW_STARTED):
+            runs.start(task_id, lambda token: ctx.workflows.resume(task_id, cancel=token))
+        else:
+            runs.start(task_id, lambda token: ctx.runner.resume_task(task_id, cancel=token))
+        return {"task_id": task_id, "resume": "started"}
+
+    @app.post("/api/tasks/{task_id}/collect")
+    async def collect_task(task_id: str, body: CollectIn | None = None) -> dict[str, Any]:
+        options = body or CollectIn()
+
+        def run() -> dict[str, Any]:
+            task = ctx.tasks.get(task_id)
+            if task.conversation_id:
+                turn = ctx.chat.collect(task_id, remote=options.remote, base_branch=options.base)
+                summary = turn.summary if turn else None
+                if summary is not None and summary.task.state == TaskState.COMPLETED:
+                    start_next(task.conversation_id)
+            else:
+                summary = ctx.runner.collect_result(
+                    task_id, remote=options.remote, base_branch=options.base
+                )
+            if summary is None:
+                return {"task_id": task_id, "status": "not_ready", "branch": result_branch(task_id)}
+            return {
+                "task_id": task_id,
+                "status": "collected",
+                "state": summary.task.state.value,
+                "validation": summary.outcome.validation.status.value if summary.outcome else None,
+            }
+
+        return await call(run)
+
+    # --- approvals ---------------------------------------------------------------------
+
+    @app.get("/api/approvals")
+    async def list_approvals(
+        state: ApprovalState | None = ApprovalState.PENDING, task_id: str | None = None
+    ) -> list[dict[str, Any]]:
+        items = await call(ctx.approvals.list_approvals, state=state, task_id=task_id)
+        return [a.model_dump(mode="json") for a in items]
+
+    @app.post("/api/approvals/{approval_id}/decision")
+    async def decide(approval_id: str, body: DecisionIn) -> dict[str, Any]:
+        approval = await call(
+            ctx.approvals.decide,
+            approval_id,
+            approve=body.approve,
+            decided_by="user",
+            channel="web",
+            note=body.note,
+        )
+        return dict(approval.model_dump(mode="json"))
+
+    # --- experience ----------------------------------------------------------------------
+
+    @app.get("/api/experience")
+    async def list_experience(
+        status: KnowledgeStatus = KnowledgeStatus.CANDIDATE,
+    ) -> list[dict[str, Any]]:
+        items = await call(ctx.experience.list_records, status=status)
+        return [r.model_dump(mode="json") for r in items]
+
+    @app.post("/api/experience/{record_id}/promote")
+    async def promote(record_id: str, body: PromoteIn) -> dict[str, Any]:
+        r = await call(
+            ctx.experience.promote,
+            record_id,
+            scope=body.scope,
+            confidence=body.confidence,
+            note=body.note,
+            channel="web",
+        )
+        return dict(r.model_dump(mode="json"))
+
+    @app.post("/api/experience/{record_id}/reject")
+    async def reject(record_id: str, body: ReasonIn) -> dict[str, Any]:
+        r = await call(ctx.experience.reject, record_id, reason=body.reason, channel="web")
+        return dict(r.model_dump(mode="json"))
+
+    @app.post("/api/experience/{record_id}/invalidate")
+    async def invalidate(record_id: str, body: ReasonIn) -> dict[str, Any]:
+        r = await call(ctx.experience.invalidate, record_id, reason=body.reason, channel="web")
+        return dict(r.model_dump(mode="json"))
+
+    # --- events ---------------------------------------------------------------------------
+
+    def fetch_events(
+        after: int, task_id: str | None, conversation_id: str | None
+    ) -> list[dict[str, Any]]:
+        with ctx.db.read() as conn:
+            if task_id:
+                items = events_repo.list_for_task(conn, task_id, after_id=after, limit=500)
+            elif conversation_id:
+                items = events_repo.list_for_conversation(
+                    conn, conversation_id, after_id=after, limit=500
+                )
+            else:
+                items = events_repo.list_after(conn, after, limit=500)
+        return [e.model_dump(mode="json") for e in items]
+
+    @app.get("/api/events")
+    async def list_events(
+        after: int = 0, task_id: str | None = None, conversation_id: str | None = None
+    ) -> list[dict[str, Any]]:
+        return await call(fetch_events, after, task_id, conversation_id)
+
+    @app.get("/api/stream")
+    async def stream(
+        request: Request,
+        after: int = 0,
+        task_id: str | None = None,
+        conversation_id: str | None = None,
+        once: bool = False,
+    ) -> StreamingResponse:
+        """Server-sent events, replayable with ``after`` or ``Last-Event-ID`` (CONV-007)."""
+        last_header = request.headers.get("last-event-id")
+        start = int(last_header) if last_header and last_header.isdigit() else after
+
+        async def gen() -> AsyncIterator[str]:
+            last = start
+            quiet = 0.0
+            yield "retry: 2000\n\n"
+            while True:
+                batch = await call(fetch_events, last, task_id, conversation_id)
+                for event in batch:
+                    last = event["id"]
+                    yield f"id: {last}\ndata: {json.dumps(event)}\n\n"
+                if batch:
+                    quiet = 0.0
+                    continue
+                if once:
+                    return
+                if task_id:
+                    finished: bool = await call(_task_finished, task_id)
+                    if finished:
+                        yield 'data: {"kind": "stream.end"}\n\n'
+                        return
+                if await request.is_disconnected():
+                    return
+                await asyncio.sleep(SSE_POLL_SECONDS)
+                quiet += SSE_POLL_SECONDS
+                if quiet >= SSE_HEARTBEAT_SECONDS:
+                    quiet = 0.0
+                    yield ": keep-alive\n\n"
+
+        return StreamingResponse(
+            gen(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
+
+    def _task_finished(task_id: str) -> bool:
+        return is_terminal(ctx.tasks.get(task_id).state) and task_id not in runs.active()
+
+    # --- UI ----------------------------------------------------------------------------
+
+    @app.get("/", include_in_schema=False)
+    async def index() -> FileResponse:
+        return FileResponse(STATIC_DIR / "index.html", headers={"Cache-Control": "no-cache"})
+
+    app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+    return app

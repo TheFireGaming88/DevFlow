@@ -1,0 +1,73 @@
+# Roadmap
+
+Dependency-ordered. Each milestone ends with passing tests and updated status docs.
+
+## Done (0.1.0)
+
+- **M1 Foundation**: config, domain, lifecycle, SQLite, task service, approvals, CLI.
+- **M2 Runtime layer**: adapter interface, Claude CLI adapter, routine trigger
+  adapter, execution runner with approvals and resume.
+- **M3 Unified Chat slice**: conversations, context builder, selective learning,
+  local web chat with live events.
+- **M4 Cloud results, recovery, follow-ups**: routine results collected from git,
+  interrupted runs resumed (with an orphan-process guard), follow-up queue per
+  conversation.
+- **M5a Intent interpreter**: "plan first" turns a request into a checked brief
+  (explicit vs inferred requirements, acceptance criteria, subtasks) with one
+  read-only call, pauses on blocking questions, and routes the user's answer back
+  to the waiting task.
+- **M5b Rule-based routing**: `[[routing.rules]]` choose model and effort from the
+  brief; explicit user choices win; decisions recorded with reasons.
+- **M5c MCP approval and capability registry**: project `.mcp.json` servers are
+  registered, reviewed and approved per project; CLI runs use
+  `--strict-mcp-config` with only approved, unchanged definitions.
+- **M6a Workflow execution**: registered workflows run step by step with
+  checkpoints: runtime steps in one continued session, checks DevFlow runs itself,
+  bounded refinement when a check fails, approval gates, budgets, resume after a
+  pause or an interruption. Unsupported steps are refused, not simulated.
+- **M6b Workflows from the chat**: a chat turn (CLI or web) can run a registered
+  workflow with the conversation's context; approvals, resume and the follow-up
+  queue work as for single runs.
+
+- **M7a Research engine**: read-only research calls with cited sources; DevFlow
+  marks a source fetched only when it saw the fetch; used by `research ask`,
+  plan-first research questions and the workflow `research` step.
+
+- **M7b Plans from briefs**: "step by step" runs the brief's subtasks as a
+  generated, versioned workflow in one session; "review plan" waits for the user's
+  go-ahead before anything runs.
+
+- **M7c Project checks**: a project's own check command runs after every run in
+  the project, with bounded fixes in the same session.
+
+- **M7d Research in context**: earlier research of a project comes back, dated
+  and at the lowest precedence, for later requests that match it; trimming keeps
+  precedence; research older than `[context] research_stale_days` is marked stale.
+
+- **M7e Re-planning**: a plan review answer that is not a plain approval revises
+  the brief and the plan, shown again for review (bounded).
+
+- **M8a Project inspection**: Rojo, toolchain pins, Wally, StyLua, selene and
+  `.luaurc` read from the project's files; Luau conventions and host tools in the
+  context; suggested StyLua/selene checks, verified with the real tools.
+
+## Next
+
+1. **M8b Roblox code workflow**
+   - Several named checks per project (StyLua and selene together), a Luau change
+     workflow, and a bounded Luau task in a test repository with checks and fixes
+     (Phase 5 exit criteria); Rojo build check; Roblox Studio MCP integration when
+     available on the host.
+2. **M9 Mobile companion**
+   - Threat model, device pairing, authenticated remote API, notifications,
+     approvals from the phone that obey desktop policy (MOB-001..007).
+
+## Later
+
+Capabilities beyond MCP servers (skills, CLI tools such as selene and Rojo, per-task
+activation, inferring needed capabilities from the brief, SKL-002/003/006..009);
+DevFlow as an MCP server for other clients.
+
+Retention settings for failed-task artifacts (CONV-008), research refresh and
+ranking (RES-007/008/010), quality engine and multimodal evaluation,
+semantic retrieval, API-key provider adapters as explicit opt-ins, benchmarks.

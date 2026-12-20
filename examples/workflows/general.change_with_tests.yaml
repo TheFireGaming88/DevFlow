@@ -1,0 +1,39 @@
+# A workflow DevFlow can run today (M6a): build context, one runtime step, a check
+# DevFlow runs itself, and a bounded refinement loop when the check fails.
+# Change `command` to your project's test runner. It runs as an argv list (no shell)
+# in the project folder or the --cwd you give.
+#
+#   devflow workflow register examples/workflows/general.change_with_tests.yaml
+#   devflow workflow run general.change_with_tests "add a slugify helper" --cwd ./myproj
+id: general.change_with_tests
+version: 1
+domain: general
+description: Make a change, run the tests, and fix failures up to three times.
+
+steps:
+  - id: context
+    type: context
+  - id: implement
+    type: runtime_execution
+    depends_on: [context]
+    prompt: Make the requested change with tests. Keep the change focused.
+    success_criteria:
+      - the change is implemented
+      - tests cover it
+  - id: tests
+    type: deterministic_validation
+    depends_on: [implement]
+    command: [python, -m, pytest, -q]
+    timeout_seconds: 900
+  - id: fix
+    type: conditional_refinement
+    depends_on: [tests]
+    condition: {step: tests, status: [failed]}
+    prompt: Fix the code so the tests pass. Do not delete, skip, or weaken tests.
+  - id: learn
+    type: learning
+    depends_on: [fix]
+
+budgets:
+  max_refinement_cycles: 3
+  max_runtime_calls: 5

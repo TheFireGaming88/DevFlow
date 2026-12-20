@@ -1,0 +1,100 @@
+"""Composition root: wires settings, storage, and services for an entry point."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+
+from devflow.capabilities.service import CapabilityService
+from devflow.chat.service import ChatService
+from devflow.config.settings import Settings, load_settings, write_default_config
+from devflow.context.builder import ContextBuilder
+from devflow.core.logging_setup import configure_logging
+from devflow.experience.service import ExperienceService
+from devflow.orchestrator.runner import ExecutionRunner
+from devflow.orchestrator.task_service import TaskService
+from devflow.orchestrator.workflow_runner import WorkflowExecutor
+from devflow.policy.approvals import ApprovalService
+from devflow.research.service import ResearchService
+from devflow.runtimes.registry import RuntimeRegistry
+from devflow.storage.db import Database
+
+
+@dataclass
+class AppContext:
+    settings: Settings
+    db: Database
+    tasks: TaskService
+    approvals: ApprovalService
+    runtimes: RuntimeRegistry
+    runner: ExecutionRunner
+    experience: ExperienceService
+    context: ContextBuilder
+    chat: ChatService
+    capabilities: CapabilityService
+    workflows: WorkflowExecutor
+    research: ResearchService
+
+
+def initialize(home: str | Path | None = None) -> tuple[AppContext, list[int], bool]:
+    """Create the data directory, default config, and schema. Idempotent."""
+    settings = load_settings(home)
+    settings.home.mkdir(parents=True, exist_ok=True)
+    wrote_config = write_default_config(settings.config_path)
+    settings = load_settings(settings.home)
+    configure_logging(settings.log_level, settings.log_dir)
+    db = Database(settings.db_path)
+    applied = db.migrate()
+    return _context(settings, db), applied, wrote_config
+
+
+def open_app(home: str | Path | None = None, *, require_ready: bool = True) -> AppContext:
+    settings = load_settings(home)
+    configure_logging(settings.log_level, settings.log_dir if settings.home.exists() else None)
+    db = Database(settings.db_path)
+    if require_ready:
+        db.check_ready()
+    return _context(settings, db)
+
+
+def _context(settings: Settings, db: Database) -> AppContext:
+    tasks = TaskService(db)
+    approvals = ApprovalService(db)
+    runtimes = RuntimeRegistry.from_settings(settings)
+    experience = ExperienceService(db)
+    capabilities = CapabilityService(db)
+    runner = ExecutionRunner(
+        db,
+        tasks,
+        approvals,
+        runtimes,
+        learner=experience.learner,
+        routing_rules=settings.routing.rules,
+        capabilities=capabilities,
+    )
+    context = ContextBuilder(db, settings.context)
+    research = ResearchService(db, tasks, runner, settings.research)
+    workflows = WorkflowExecutor(db, tasks, runner, approvals, context, research)
+    return AppContext(
+        settings=settings,
+        db=db,
+        tasks=tasks,
+        approvals=approvals,
+        runtimes=runtimes,
+        runner=runner,
+        experience=experience,
+        context=context,
+        chat=ChatService(
+            db,
+            tasks,
+            runner,
+            context,
+            settings.interpretation,
+            workflows,
+            research,
+            settings.planning,
+        ),
+        capabilities=capabilities,
+        workflows=workflows,
+        research=research,
+    )

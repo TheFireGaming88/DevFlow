@@ -1,0 +1,184 @@
+# Known limitations
+
+## Claude Code integration
+
+- **No programmatic access to Claude Code on the web sessions.** There is no
+  supported API to list, read, stream, archive or delete them. The routine trigger
+  can only start one and return its URL; DevFlow cannot show its output or its
+  progress. DevFlow collects the result from the branch the session pushes
+  (`devflow task collect`), which works only if the session follows the delivery
+  instructions in the fire text. Collection is manual; DevFlow does not poll.
+- **Cancelling a dispatched task does not stop the cloud session.** DevFlow stops
+  tracking it and tells you to stop or archive it on claude.ai.
+- **Collection needs a local git checkout** of the routine's repository with fetch
+  access, and the outcome file is committed to the result branch (remove it before
+  merging if unwanted).
+- **The routine trigger is an experimental research preview.** It may change
+  without notice. It was tested only against a local server that implements the
+  documented contract.
+- **The CLI runtime needs Claude Code installed and signed in on the machine that
+  runs DevFlow.** DevFlow cannot run as a service inside a cloud session.
+- **Effort cannot be verified.** The CLI does not report the applied effort level and
+  silently ignores unsupported levels and applies admin caps. DevFlow validates
+  against a dated table and marks effort as unverified on every run.
+- **Model options come from documentation, not the account.** Claude Code has no
+  command that lists the models an account may use. An unavailable model fails at
+  run time with the CLI's error.
+- **Approvals are deny-and-resume, not inline.** A blocked action ends the turn; the
+  task continues only after the user decides and resumes. Approving a non-Bash tool
+  allows all calls of that tool for the resumed session.
+- **MCP servers run only when approved in DevFlow.** With the default
+  `mcp = "approved"`, runs use `--strict-mcp-config`, which also skips MCP servers you
+  added to Claude Code itself (user or local scope in `~/.claude.json`). DevFlow does
+  not read that file, so such servers cannot be approved in DevFlow yet: declare them
+  in the project's `.mcp.json`, or set `mcp = "claude_config"`, which brings back
+  Claude Code's behaviour of starting project servers in print mode without asking.
+  Only `.mcp.json` servers are registered; skills, plugins and hooks that Claude Code
+  loads from the project are not controlled by DevFlow. Tool calls of an approved
+  server still go through Claude Code's permissions (deny-and-resume).
+- **`acceptEdits` lets Claude edit files inside the project folder without asking.**
+  That is Claude Code's own permission mode; anything else that would prompt is
+  blocked and becomes an approval request.
+- **Claude Code transcripts are retained.** DevFlow does not delete the CLI's local
+  session files; the cleanup report says so.
+- If DevFlow is killed while a run is active, the `claude` child (started in its own
+  process group so cancel can signal it) is not stopped with DevFlow and may keep
+  running until it finishes or fails writing to its closed output pipe. DevFlow
+  cannot re-attach to its output. `devflow task resume` continues the task in the
+  same Claude session (or restarts it if the session never started), and refuses
+  while the old process is still alive. That liveness check uses the recorded pid
+  (and, on Linux, its command line); it is skipped on Windows, and a reused pid on
+  macOS can make it refuse wrongly (`--force` overrides). Work the old process did
+  after its last recorded event is not in DevFlow's log.
+
+## Chat and context
+
+- One active task per conversation. Follow-ups queue behind it and run in order;
+  they are not sent into the running Claude turn. Queued requests continue
+  automatically only in the process that ran the previous task (the web server, or
+  the `devflow chat send` that is waiting), and only after it completes; otherwise
+  use **Run queued** or `devflow chat run-queued`.
+- **Plan first is opt-in and asks once.** While a task waits for answers, the next
+  message in its conversation is always taken as the answer; to send a new request
+  instead, cancel the waiting task first. After the answer DevFlow runs the task
+  without interpreting again, on the runtime, model and effort chosen with the
+  original message. Interpretation needs a runtime that returns structured output
+  inline (the CLI); a cloud routine cannot interpret, so "plan first" on a routine
+  task interprets on the configured `[interpretation] runtime` and dispatches after.
+- The brief is the model's reading of the request. DevFlow checks its shape and
+  keeps stated requirements apart from assumptions, but cannot check that the
+  reading is right; acceptance criteria are reported as unverified unless a check
+  covers them.
+- **Routing is rule-based and needs a brief.** Rules match only the brief's domain
+  and complexity, so they apply after "plan first" (or `task answer`), not to plain
+  messages. The runtime is never changed by a rule, only model and effort. The web
+  chat sends the runtime selected in the composer, which DevFlow cannot tell apart
+  from a default, so rules do not choose runtimes yet.
+- Context budget is measured in characters, not tokens. Retrieval is keyword (FTS5)
+  only. Project files are not indexed.
+- Lessons are proposed by the model in its structured outcome and filtered by
+  rules. Runs that fail outright are not mined for lessons yet; lessons from runs
+  whose validation failed are kept only as low-confidence hypotheses. Nothing
+  reaches context without human validation.
+- No attachments or images.
+
+## Web interface
+
+- Loopback only, no user authentication, single user. Not suitable for exposing on
+  a network; remote and phone access are not implemented.
+- Messages are shown as plain text (no Markdown rendering).
+
+## Workflows
+
+- **Only some step types run.** `capability_discovery`, `tool`, `model`,
+  `model_and_tool` and `multimodal_evaluation` steps, and any step with an
+  `integration`, are refused with the reason (`devflow workflow check`). The Roblox
+  example is a schema example and cannot run yet.
+- **Checks run with your permissions.** A `deterministic_validation` command runs as
+  an argv list (no shell) in the project folder with the DevFlow process's
+  environment. Register only workflows whose commands you have read; registering is
+  the review step, there is no separate approval per command.
+- **One step at a time, one runtime per run.** Steps never run in parallel. All
+  runtime steps use the run's runtime, model and effort, and continue one session;
+  the cloud routine runtime cannot run workflows (it returns no result inline).
+- **Approval gates must come before the checks** (a task cannot go back from
+  validating to awaiting approval). DevFlow refuses workflows that need it.
+- **A refinement that hits a blocked tool call stops.** It is recorded as failed
+  with the reason; approving the tool and re-running starts a new run.
+- **`max_duration_seconds`** counts time spent in steps (runtime calls and checks),
+  not time waiting for approvals, and also caps each runtime call's timeout.
+  `outputs`, `checkpoint: false` and `require_approval_for_external_install` are
+  stored but not enforced: every step is checkpointed.
+- **Workflows are chosen explicitly.** A chat turn runs a registered workflow only
+  when you pick one (`--workflow`, or the composer's selector); DevFlow does not pick
+  one from the brief yet (it only builds a plan from the brief's subtasks when asked
+  to run step by step). The web UI shows step events and the step list in the reply, not a
+  live step diagram.
+
+## Planning
+
+- **Plans add only the project check.** A generated plan adds the project's check
+  command when one is set, and no research, approval gates or other validation
+  chosen for the task (WFE-002); acceptance criteria stay unverified unless a check
+  covers them.
+- **The project check runs with your permissions,** in the project folder, as an
+  argument list (no shell), after every run in that project. It is set and cleared
+  only from the CLI. A slow test suite makes every run in the project slower; a
+  check that needs a tool the host lacks fails every run.
+- **Approval is a fixed list of words.** In a plan review only a whole answer such
+  as "go ahead", "ok", "yes" or "procedi" runs the plan; anything longer, even "go
+  ahead, thanks", revises it instead (one more runtime call on your plan). Other
+  languages' approvals are not recognized.
+- **Revisions are bounded and not live-tested.** At most `[planning] max_revisions`
+  (3) revisions per task; then the plan runs as shown or you cancel. The revision
+  call was tested with the fake CLI only; the revised brief is only as good as the
+  interpreter's reading of your changes.
+- **Without review, answering questions is the go-ahead.** When the brief has
+  blocking questions and review is off, the answer runs the task.
+- **More runtime calls.** Step by step makes one runtime call per subtask (plus the
+  interpretation call), each on your plan's usage.
+
+## Research
+
+- **A fetch is not a reading.** DevFlow checks that a cited page was fetched in the
+  run, not that the page says what the finding says, and the `documented` /
+  `third_party_claim` / `hypothesis` labels and the source kind are the model's. In
+  a live run a finding marked documented cited the fetched page for a claim that
+  came from a search result.
+- **Web access comes from the runtime.** Research needs a runtime with web tools and
+  inline structured results (the Claude CLI). The cloud routine runtime cannot
+  research. A network policy that blocks a site shows up as a failed fetch, so the
+  source stays unverified.
+- **No refresh or ranking.** Staleness is judged by age alone: a bundle older than
+  `[context] research_stale_days` is marked STALE in the context, but nothing
+  re-checks its sources or ranks them (RES-007, RES-008, RES-010). Earlier research
+  of the same project comes back into a later request's context by keyword match
+  only, with its date, at the lowest precedence; a younger bundle can still be
+  outdated.
+- **Research uses plan usage.** Each research call is a runtime call on your plan;
+  set `[research] model` and `effort` to keep it small, or `in_plan = false` to stop
+  plan-first research.
+
+## Project inspection (Roblox and Luau)
+
+- **Files only, refreshed on request.** Inspection reads the project's files when the
+  project is added and when you run `devflow project inspect` (or press Inspect);
+  it does not watch for changes, so a stale profile stays in the context until then.
+- **Roblox Studio is not involved.** Nothing reads a place file or talks to Studio;
+  the instance mapping comes from the Rojo project file only.
+- **selene's Roblox standard library needs a download.** With `std = "roblox"`,
+  selene fetches Roblox's API dump the first time; on a network that blocks it (as
+  this cloud environment does) the selene check fails with "Could not collect
+  standard library". Generating it once with network access fixes that.
+- **One check command per project.** StyLua and selene are suggested separately; to
+  run both, use a script or a registered workflow with two check steps. No `rojo
+  build` check is suggested (it writes a place file).
+- **Known formats only.** Rojo, Rokit, Aftman, Foreman, Wally, StyLua, selene and
+  `.luaurc` are recognized; a `.luaurc` with comments or trailing commas is reported
+  as unreadable. Other ecosystems get only git and manifest names.
+
+## Platform
+
+- Tests use a POSIX shell wrapper for the fake CLI, so the adapter integration tests
+  skip on Windows. Windows-specific code paths (CTRL_BREAK cancel, process groups)
+  are written against documented Python APIs but not exercised in CI.

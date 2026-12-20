@@ -1,0 +1,399 @@
+# Architecture decisions
+
+Short records of decisions that shape the code. Newest last. Status is "accepted"
+unless stated.
+
+## ADR-001: Python, src layout, small dependency set
+
+Python 3.11+, hatchling, `src/devflow`. Runtime dependencies: pydantic (typed,
+validated records) and PyYAML (workflow files). The web UI adds FastAPI and uvicorn
+as the optional `web` extra. Standard library for the CLI (argparse), HTTP client
+(urllib), TOML (tomllib) and SQLite. Rationale: spec 11.1 asks for an inspectable,
+local-first system; fewer dependencies mean fewer supply-chain and upgrade risks.
+
+## ADR-002: SQLite with hand-written SQL, no ORM
+
+One database file in the DevFlow home, WAL mode, foreign keys on, versioned SQL
+migrations, one connection per unit of work (`transaction()` uses `BEGIN
+IMMEDIATE`). Repositories are plain functions over a connection. FTS5 provides
+keyword search for messages and experience. Rationale: inspectable data (spec 10),
+no ORM magic, safe concurrent use by the CLI, the web server and worker threads.
+
+## ADR-003: Explicit task state machine with gated completion
+
+Task states are exactly those of ORC-002, transitions are checked in one table, and
+every transition is an event. `completed` requires a stored outcome with a
+validation record. Pending approvals expire when a task ends. Rationale: the spec
+forbids claiming success without evidence (9.2).
+
+## ADR-004: Leases for crash recovery
+
+A running task holds a 60-second lease renewed every 20 seconds. An active task
+without a live lease was interrupted: its local sessions are marked failed and a
+single `task.interrupted` event is written; nothing is retried automatically.
+Tasks dispatched to an external cloud session are exempt. The web server runs
+recovery at startup.
+
+## ADR-005: Runtime choice: Claude Code CLI first, routine trigger second (option C)
+
+One provider-neutral `RuntimeAdapter` interface with two adapters: the local
+headless CLI (full fidelity: streaming, model/effort, approvals, resume) and the
+cloud routine trigger (dispatch only). Rejected: automating Claude Code on the web
+through browser sessions or internal endpoints (unsupported and prohibited);
+embedding the Agent SDK with subscription login (the SDK docs require API keys for
+third-party products); silently using the Anthropic API (the user asked for plan
+usage). API-key providers can be added later as explicit, separate adapters. See
+`docs/claude-integration.md`.
+
+## ADR-006: Billing guard in subscription mode
+
+The CLI prefers an API key when one is in its environment. In
+`billing_mode = "subscription"` DevFlow removes API-billing variables from the
+child environment and interrupts any run whose `init` event reports an
+`apiKeySource` other than `none`. Never uses `--bare`, which only supports API keys.
+
+## ADR-007: DevFlow validates model and effort itself
+
+Claude Code silently ignores unsupported effort levels, applies admin caps
+silently, and lets `CLAUDE_CODE_EFFORT_LEVEL` override `--effort`. DevFlow keeps a
+dated model/effort table from the official model-config page, rejects known-bad
+combinations before a run, warns on unknown models, strips the override variable
+when an effort is requested, checks the reported model after the run, and always
+lists the effort as unverified because the CLI does not report the applied level.
+
+## ADR-008: Approvals through deny-and-resume
+
+Runs use `--permission-mode acceptEdits --permission-prompts none`: edits inside
+the working folder proceed, and anything that would prompt is denied by Claude Code
+itself and reported. DevFlow turns each denial into an approval request
+(category `runtime_tool_permission`, with the exact allow rule). After the user
+decides, DevFlow resumes the same Claude session with `--resume` and the approved
+rules. `bypassPermissions` requires an explicit config opt-in. An inline
+permission-prompt tool (answering prompts mid-run) is deferred because it needs a
+DevFlow MCP server.
+
+## ADR-009: Structured outcomes; DevFlow checks are separate from runtime claims
+
+Every CLI run requests a JSON schema (`response`, `summary`, `changed_files`,
+`decisions`, `open_issues`, `checks`, `lessons`). The validation record lists what
+DevFlow verified (exit status, schema shape, reported model) in `checks_passed`,
+puts the runtime's own "passed" claims and the effort level in `unverified`, and
+treats runtime-reported failures as failed checks.
+
+## ADR-010: Redaction before persistence
+
+Known token formats, `key=value` secrets, private keys and every secret value
+DevFlow resolves are replaced before logs, events, messages or JSON columns are
+written. Key-name based blanking skips descriptive fields such as `apiKeySource`
+but still scans their values.
+
+## ADR-011: Context precedence and deterministic compaction
+
+Context order follows spec 5.4: request (appended last and declared to win),
+explicit project instructions, validated knowledge, compacted earlier work, recent
+messages. Older messages are replaced by their tasks' structured outcomes rather
+than by a model-written summary, so compaction is reproducible and costs no model
+call. A character budget trims the lowest-precedence sections first (newest recent
+messages are kept). Token-accurate budgets need a tokenizer per model and are
+deferred.
+
+## ADR-012: Selective learning with human validation
+
+Lessons come only from the structured outcome of a completed task, pass filters
+(no secrets, temporary paths, transcripts, missing evidence; speculative wording
+becomes a low-confidence hypothesis), are stored as project-scoped candidates with
+provenance, and reach future context only after a person validates them. Promotion
+to global scope is a separate explicit choice (spec 10.3). Learning runs before
+session cleanup and a learning failure never loses the outcome.
+
+## ADR-013: One active task per conversation, follow-ups queue
+
+A conversation runs one task at a time: two sessions editing the same folder at
+once could conflict. A message sent while a task holds the conversation (running,
+awaiting approval, interrupted, or dispatched to the cloud) becomes a new task in
+state `received` recorded in `conversation_queue` (CHAT-008); it is never shown as
+running before it starts. The run-or-queue decision and the task insert happen in
+one write transaction, so two concurrent sends never both run. A queued request
+gets its context when it starts, so it sees the answer before it. The queue
+continues automatically only after a task completes; after a failure or cancel it
+waits until the user runs it or removes entries, since later requests may depend on
+the one that did not complete. Routing a follow-up into the running Claude turn is
+not done: the CLI's print mode has no documented way to add a message to a turn in
+progress.
+
+## ADR-014: Local web chat security for this milestone
+
+`devflow serve` binds loopback addresses only and refuses others. No user
+authentication yet, so two checks protect against other web pages: an allowed Host
+header list (DNS rebinding) and a required `X-DevFlow-Client` header on every
+state-changing request (a cross-site page cannot send it without a CORS preflight,
+which the server never approves). All server text is inserted in the page with
+`textContent`. Phone access waits for pairing and authentication (MOB-007).
+
+## ADR-015: Synchronous adapters, threads for concurrency
+
+Adapters expose a synchronous `execute` with an event callback and a cancel token.
+The web server runs each turn in a worker thread and serves events from the
+database. Rationale: subprocess and SQLite code stays simple and testable; the
+event log already decouples producers from consumers.
+
+## ADR-016: Cloud results come back through git
+
+There is no supported API to read a Claude Code cloud session's output, so DevFlow
+does not try. The fire text asks the session to push `claude/devflow-<task id>` with
+a JSON outcome file; `devflow task collect` fetches that branch with the user's own
+git credentials into remote-tracking refs and records what git shows. The branch
+name keeps the `claude/` prefix cloud sessions use by default, so it also works
+with rulesets that only allow those branches. Git facts (branch, commits, changed
+files) are verified checks; everything in the outcome file is a claim, and claimed
+files missing from the diff fail validation. DevFlow never checks out, merges,
+pushes, or deletes anything; collection is read and fetch only. Collection is
+manual (a command or button) rather than polling, because each check is a network
+call the user should control.
+
+## ADR-017: Resuming interrupted runs
+
+A run is interrupted when DevFlow stops while it is executing (startup recovery finds
+an active task without a lease). Resuming is explicit (`devflow task resume`, or
+**Resume** in the web chat), never automatic. If the Claude session had started,
+DevFlow continues it with `--resume <session id>` and tells Claude that nothing
+after its last turn was recorded; otherwise it runs the request again with a note
+that the workspace may hold partial changes. Approvals granted earlier in the task
+still apply. Because the CLI child lives in its own process group, it can outlive
+DevFlow; DevFlow records its pid and refuses to resume while that process is alive,
+so two processes never edit the same workspace. DevFlow never signals a process
+from an earlier run, since its pid may have been reused.
+
+## ADR-018: Intent interpretation as a separate read-only call
+
+"Plan first" sends one extra runtime call before the work: the request, its context,
+and a JSON schema for the brief (spec 5.2), with the tools limited to Read, Glob and
+Grep so the interpreter can look at the project but cannot change it. The brief is
+parsed defensively (redacted, de-duplicated, bad subtask keys dropped with
+warnings) and stored on the task; the execution prompt then carries it, and its
+acceptance criteria appear in the outcome as unverified until a check covers them.
+A separate call, rather than asking the worker to plan inside its own turn, keeps
+the questions in DevFlow's hands: the task pauses in `planning` with an
+`task.awaiting_input` event, startup recovery leaves it alone, and the user's next
+message in the conversation is recorded as the answer on the same task instead of
+becoming a new one. The interpretation runtime, model and effort are configured
+separately (`[interpretation]`), so a small model can do this step. It is opt-in
+because it costs one more call per request.
+
+## ADR-019: Deterministic routing rules, user choice first
+
+Model and effort routing (spec MOD-003) is a first-match list of rules in
+config.toml, matched on the brief's domain and complexity, not a model call: the
+decision is cheap, repeatable and explainable. Routing only fills what the user left
+open; a model or effort chosen with the message is kept and the rule's alternative
+is noted. A routed option is checked against the runtime first and dropped, with
+the reason, if the runtime rejects it, so a stale rule cannot fail a run. Every
+decision is stored as a `task.routed` event and in the reply's metadata. Cost,
+latency and measured quality are not inputs yet; they need usage data DevFlow does
+not collect, and the spec rules out building a telemetry product to get it.
+
+## ADR-020: DevFlow decides which MCP servers run
+
+Claude Code starts a project's `.mcp.json` servers without asking in print mode
+(documented, and verified with 2.1.353), so any repository DevFlow works in could
+run programs on the host. By default the CLI adapter therefore passes
+`--strict-mcp-config` on every run and adds only servers the user approved in
+DevFlow, through a private temporary `--mcp-config` file rather than the command
+line. Approval is per project and pinned to a SHA-256 fingerprint of the full
+definition; `.mcp.json` is read again before each run, so an edit after approval
+takes the server out until it is approved again. The registry keeps a reviewable
+summary (transport, command, arguments, URL, env and header names) and never the
+configured values; Claude Code expands `${VAR}` references itself. As defence in
+depth the adapter stops a run whose `init` still lists a server from Claude Code's
+own configuration. The cost is that servers added to Claude Code at user or local
+scope stop loading in DevFlow runs; `mcp = "claude_config"` restores Claude Code's
+behaviour for users who accept it.
+
+## ADR-021: Workflow execution runs only steps that are real today
+
+Registered workflows (WFE-003) now execute, but only step types
+DevFlow can carry out without simulation: a runtime call, a check command DevFlow
+runs itself, a bounded refinement that continues the runtime session with the
+failed check's output, an approval gate, and the built-in context, learning and
+cleanup phases. Everything else, including any `integration`, is refused before a
+task is created, with the reasons listed, rather than skipped or faked.
+
+- **One session per run.** The first runtime step starts a session with the task's
+  request and context; later runtime and refinement steps continue it with
+  `--resume`, so the runtime keeps its own working memory and DevFlow does not
+  replay history.
+- **Checks are DevFlow's, not the runtime's.** A `deterministic_validation` step's
+  argv command runs in the project folder with no shell; exit code 0 passes. Its
+  result is a DevFlow-verified line in the outcome, kept apart from what the runtime
+  claims (MOD-008). A required check that still fails after refinement fails the
+  task, with its outcome recorded.
+- **Checkpoints in `task_steps`.** Each step is a row keyed `wf.<id>`; the run's
+  definition and options are pinned in the `workflow.started` event. Resume skips
+  finished steps and restores the session id and the last runtime outcome from their
+  outputs, so it works after a pause and after an interruption (the interrupted
+  runtime step is told to check the workspace first, as in ADR-017).
+- **Order.** Steps run in dependency order; among ready steps, gates and runtime
+  work go before checks, so a gate never has to follow validation (the task state
+  machine does not allow validating -> awaiting approval). Gates that depend on a
+  check are refused.
+- **Budgets.** `max_runtime_calls`, `max_refinement_cycles` and
+  `max_duration_seconds` are enforced; each stop is recorded with its reason.
+
+- **From the chat.** A chat turn names its workflow explicitly. The choice is checked
+  before the message is written and pinned (id, version, inputs) in the message, so
+  a queued turn runs what was checked. The conversation's context replaces the
+  workflow's own `context` step, and the reply lists the steps.
+
+Rejected: running steps in parallel now (conflicting edits in one workspace, WFE-007
+needs isolation first); a new step state for "paused" (the step stays `running` with
+its approvals in its output, which the existing schema already holds); letting the
+runtime run the check commands (its report would be a claim, not a verification).
+
+## ADR-022: Research is a separate read-only call; DevFlow checks the fetches
+
+Status: accepted (M7a).
+
+Research (spec 5.3) uses the same runtime adapter as execution, as its own call:
+`--tools WebSearch,WebFetch,Read,Glob,Grep` with the two web tools pre-allowed, a
+JSON schema for summary, findings and sources, and a note that web content is
+untrusted. It never changes files or runs commands, and its session is never
+resumed as the task's session or used for learning.
+
+- **Provenance from the stream, not the answer.** The CLI's stream carries each
+  WebFetch result's URL and HTTP status (`tool_use_result.code`, recorded live in
+  `research_web.jsonl`). A cited source is "fetched" only if DevFlow saw that URL
+  return 200-399 in the same run; the retrieval time is set only then. Everything
+  else the model says about its sources stays a claim and is shown as such.
+- **Where it runs.** `devflow research ask` makes research the task itself (the
+  bundle is the outcome; fetched sources are the checks passed, unfetched ones are
+  unverified). With "plan first", the brief's `research_questions` are researched
+  while the task is planning (planning -> researching -> planning), before blocking
+  questions are asked. A workflow `research` step does the same inside a run.
+- **How it is used.** Bundles go into later runtime prompts as a labelled, capped
+  section: in full for a new session, only the new bundles when a session is
+  continued. Later requests in the same project get matching earlier bundles
+  (keyword index, M7d) as the lowest-precedence context section, dated and labelled
+  untrusted, so it is the first thing cut when the budget is tight.
+- **Failures do not block work.** A research call that cannot run or returns nothing
+  usable is recorded and the task goes on without it; only `research ask` fails.
+
+Rejected (research): a separate search API or HTTP fetcher in DevFlow (a new dependency and
+network surface when the signed-in runtime already has web tools); trusting the
+runtime's "I read this" (no evidence); asking the user before researching what
+documentation can answer (INT-004).
+
+## ADR-023: A plan is a workflow built by code from the brief
+
+Status: accepted (M7b).
+
+WFE-001 asks for a structured execution plan from the task brief. DevFlow already
+has a versioned workflow format and an executor with checkpoints, budgets,
+approvals and resume, so a plan is not a new structure: it is a workflow definition
+that code builds from the brief's subtasks (MOD-004), one `runtime_execution` step
+per subtask, in dependency order, each with the subtask's acceptance criteria as
+success criteria. It is registered as `plan.<task id>` v1 with provenance
+`{"source": "brief", "task_id": ...}` and hidden from workflow lists and the
+composer's selector, since it belongs to one task.
+
+- **Opt-in.** "Step by step" runs the plan; without it the brief still goes into
+  one call. Each step is a runtime call on the user's plan, so the default stays
+  one call (`[planning] stepwise = false`). A brief with fewer than 2 or more than
+  12 subtasks, or a runtime that cannot continue a session, runs as one call with a
+  note saying why.
+- **One session.** Steps continue one session, as in ADR-021: the runtime keeps its
+  working memory, and the step that runs last is told to report on the whole task.
+- **Plan review reuses questions.** "Review plan" marks the task as waiting for the
+  user's answer with a fixed review question, so the existing answer path (chat
+  message, `task answer`, web) carries "go ahead" or the requested changes. Changes
+  revise the brief and the plan (ADR-025).
+- **Choices recorded on the task.** Step by step and review are recorded as a
+  `plan.options` event when the request is sent, so an answer, a queued start or a
+  resume follows them without the caller repeating them.
+
+Rejected: asking a model to write the workflow (its output would need the same
+checks, and the brief already holds the structure); a separate plan table (the
+workflow registry already versions, validates and runs definitions); running
+subtasks in parallel (WFE-007 needs isolated workspaces first).
+
+## ADR-024: A project check is the user's command, run by DevFlow
+
+Status: accepted (M7c).
+
+A project can name one check command (`devflow project set-check <project> --
+python -m pytest -q`), stored as an argv list with a timeout. When it is set, every
+run in the project goes through a generated plan (ADR-023): the work (one runtime
+step, or one per subtask with step by step), then the check, then at most
+`[planning] fix_cycles` rounds of "fix in the same session, check again". The
+check's result is a DevFlow-verified line in the outcome; a check that still fails
+fails the task with its outcome recorded.
+
+- **Who sets it.** Only the user, from the CLI. The web API cannot set it and a
+  runtime never can: the command runs with the user's permissions, so it is
+  reviewed where it is typed, like a registered workflow's commands.
+- **No shell.** The command is an argv list started in the project folder; exit
+  code 0 passes. Shell features need an explicit `sh -c`, which the user then sees.
+- **Versioned plans.** A changed check gives the task's plan a new version instead
+  of rewriting the one that ran.
+- **Fallback.** A runtime that cannot continue a session (the cloud routine) runs
+  the request as one call, with a note that the check did not run.
+
+Rejected: asking the runtime to run the tests and report (a claim, not a check);
+running the check only with "plan first" (the check is about the project, not about
+how the request was phrased); several named checks per project (one command can
+call a script; more can follow when there is a need).
+
+## ADR-025: Plan review answers are read by code; changes revise the brief
+
+Status: accepted (M7e).
+
+With review on, the user's answer either approves the plan or asks for changes.
+DevFlow decides which with plain code: only a short approval that is the whole
+answer ("go ahead", "ok", "yes", "procedi", ignoring case and punctuation) runs the
+plan. Anything else, including "go ahead but use a corgi", is a change request.
+
+- **Revision is one read-only call.** The interpreter gets the request, the brief
+  the user reviewed and the requested changes, and returns a whole new brief, which
+  DevFlow checks like the first one. The task goes planning -> interpreting ->
+  planning (a new lifecycle edge). The user's answers carry over, so the run's
+  prompt still has them. If the call returns nothing usable the earlier brief and
+  plan stay, and the review stays open.
+- **Show it again.** The revised plan is shown for review; new blocking questions
+  are asked first; new research questions are researched, earlier ones are not
+  repeated. A task whose blocking questions were answered is reviewed before it
+  runs, when review is on.
+- **Bounded.** At most `[planning] max_revisions` (3) revision calls per task; after
+  that DevFlow answers without a runtime call that the plan can run as shown or the
+  task can be cancelled.
+- **Recorded.** `plan.revised` (each attempt, with whether it produced a brief) and
+  `plan.approved` events, so the CLI, the chat and the web agree.
+
+Rejected: asking a model whether the answer approves (an unclear answer would run
+work the user did not approve; a plain list fails safe, toward one more review);
+patching the old brief in code (the change request is free text; the interpreter
+already turns free text into a checked brief).
+
+## ADR-026: Project inspection reads files; the profile is context, not policy
+
+Status: accepted (M8a).
+
+Spec 6.4 asks DevFlow to inspect a project's conventions before editing. DevFlow
+reads them from the project's own files with plain code, per ecosystem detector
+(Roblox and Luau first; git and manifests for everything), and stores the result
+as a profile on the project: kinds, the files read, one-line facts, the tools the
+project uses and whether this host has them, and suggested checks.
+
+- **Read, do not guess.** Each fact quotes a file (the Rojo tree, a tool pin, a
+  StyLua option). Formats follow each tool's documentation; unreadable files are
+  warnings, not errors.
+- **Running anything is limited to `--version`** of tools the project names, found
+  on PATH, in the project folder, with a 5 second timeout.
+- **Context, not policy.** The facts go into every run's context in the project,
+  after the user's own project instructions. Suggested checks are only suggestions:
+  setting one stays a CLI action by the user (ADR-024).
+- **Refreshed on request** (`project inspect`, project add, the web Inspect button),
+  so a run never pays for a scan and the profile has a date.
+
+Rejected: asking a model to describe the project (slow, uses plan usage, can invent
+conventions); scanning at every run (cost on large repositories, and a changing
+context between runs of one conversation); running the suggested checks on their
+own (they are the user's commands to approve).
