@@ -27,7 +27,7 @@ def _tool_detail(data: dict[str, Any]) -> str:
     tool_input = data.get("input") or data.get("tool_input") or {}
     if not isinstance(tool_input, dict):
         return ""
-    for key in ("command", "file_path", "path", "pattern", "url", "description"):
+    for key in ("command", "file_path", "path", "pattern", "url", "query", "description"):
         value = tool_input.get(key)
         if isinstance(value, str) and value:
             first = value.splitlines()[0] if value.splitlines() else value

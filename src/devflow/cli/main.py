@@ -13,6 +13,7 @@ from devflow.cli.commands import (
     chat,
     core,
     projects,
+    research,
     runtimes,
     serve,
     tasks,
@@ -30,6 +31,7 @@ COMMAND_MODULES = [
     approvals,
     capabilities,
     workflows,
+    research,
     serve,
 ]
 

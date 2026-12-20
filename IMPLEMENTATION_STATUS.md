@@ -1,6 +1,6 @@
 # Implementation status
 
-Updated 2026-12-20 (after M6b), version 0.1.0, branch `claude/festive-bohr-5x42ss`.
+Updated 2026-12-20 (after M7a), version 0.1.0, branch `claude/festive-bohr-5x42ss`.
 Status values: **done** (implemented and tested), **partial** (the named part is
 implemented and tested, the rest is not), **not started**. Nothing listed as done
 relies on simulated behaviour; where a test uses a double (the fake `claude`
@@ -10,12 +10,13 @@ executable, a local HTTP server) that is stated.
 
 | Check | Result |
 |---|---|
-| `pytest -q` | 342 passed, 3 skipped (live tests, opt-in) |
-| `DEVFLOW_LIVE_CLAUDE=1 pytest tests/live` | 2 passed against Claude Code 2.1.353 (real CLI, `haiku`, effort `low`); the workflow test (3rd) passed in a separate run: one real runtime step wrote `ok.txt`, DevFlow's own check verified its content, task completed |
+| `pytest -q` | 362 passed, 4 skipped (live tests, opt-in) |
+| `DEVFLOW_LIVE_CLAUDE=1 pytest tests/live` | 2 passed against Claude Code 2.1.353 (real CLI, `haiku`, effort `low`); the workflow test (3rd) passed in a separate run: one real runtime step wrote `ok.txt`, DevFlow's own check verified its content, task completed; the research test (4th) passed in its own run: one real call used WebSearch and WebFetch, DevFlow recorded the fetched python.org page as fetched (HTTP 200) and kept the cited bundle |
 | `ruff check src tests`, `ruff format` | clean |
-| `mypy src` (strict) | no issues in 81 source files |
+| `mypy src` (strict) | no issues in 86 source files |
 | Live MCP policy | real CLI: a plain `claude -p` started a project `.mcp.json` server unasked; with `--strict-mcp-config --mcp-config` only the passed server loaded; a `devflow run` in a project with one approved and one unapproved server loaded only the approved one (`source: dynamic`) |
 | Live interpretation | `devflow task interpret --model haiku --effort low` on the real CLI: brief schema accepted with `--tools Read,Glob,Grep`, brief parsed with no warnings, defaults assumed instead of questions asked |
+| Live research | `devflow research ask` on the real CLI (`haiku`, `low`, from a minimal environment): one WebSearch and one WebFetch, 2 sources cited, the fetched sqlite.org page marked fetched, the cited but unfetched release-log page marked not fetched and listed as unverified, task completed. The research events were not checked in a browser |
 | Manual browser check | `devflow serve` + Playwright: a chat message on `haiku`/`low` ran the real CLI, created the requested file in the project folder, reply and metadata shown; desktop and 390 px mobile layouts checked. Follow-up queue checked the same way with the fake CLI: queued badge and Remove shown, second request ran after the first completed, no console errors. Plan first checked the same way: question shown, label "Waiting for your answer", the reply ran the same task to completion, no console errors. Projects view: Scan listed both MCP servers with command, package and env/header names, Approve enabled one, no console errors. Workflow turn (fake CLI, real check command): the selector listed the runnable workflow and greyed out the Roblox example, a missing input was refused (422), the gate paused the turn with its question, Approve then Resume task in the Approvals view ran the build and the check, and the reply listed each step; the only console error was the intended 422 |
 
 Live CLI behaviour recorded (sanitized) in `tests/fixtures/claude_cli/`: structured
@@ -97,7 +98,7 @@ a clone that pushes the result branch), not against a real cloud session.
 | MOD-008 | done | runtime claims kept apart from DevFlow-verified checks |
 | other MOD | not started | |
 | WFE-003 | done | versioned workflow definitions, validation, registration |
-| WFE-005 | partial | `devflow workflow run` executes `runtime_execution` (a runtime call; later steps continue the same session), `deterministic_validation` (an argv command DevFlow runs itself, no shell; exit 0 passes), `conditional_refinement` (continues the session with the failed output, re-runs the failed checks, bounded by `max_refinement_cycles`), `human_approval` (pauses on a `workflow_gate` approval, `workflow resume` continues), and `context`/`learning`/`cleanup`. Also from the chat: `chat send --workflow ID [--input k=v]` and the web composer's workflow selector; the workflow is checked before the message is written, its version is pinned for queued turns, the first runtime call gets the conversation's context, an answer to plan-first questions continues on the same workflow, and the reply lists each step (`test_chat_workflows.py`, `test_web.py`). Each step is checkpointed (`wf.<id>` in `task_steps`), so a paused or interrupted run continues after its last finished step. Any other step type and any `integration` is refused before a task is created (`test_workflow_runner.py`, `test_cli_workflows.py`, live test) |
+| WFE-005 | partial | `devflow workflow run` executes `runtime_execution` (a runtime call; later steps continue the same session), `deterministic_validation` (an argv command DevFlow runs itself, no shell; exit 0 passes), `conditional_refinement` (continues the session with the failed output, re-runs the failed checks, bounded by `max_refinement_cycles`), `human_approval` (pauses on a `workflow_gate` approval, `workflow resume` continues), and `context`/`learning`/`cleanup`. Also from the chat: `chat send --workflow ID [--input k=v]` and the web composer's workflow selector; the workflow is checked before the message is written, its version is pinned for queued turns, the first runtime call gets the conversation's context, an answer to plan-first questions continues on the same workflow, and the reply lists each step (`test_chat_workflows.py`, `test_web.py`). Each step is checkpointed (`wf.<id>` in `task_steps`), so a paused or interrupted run continues after its last finished step. `research` runs one research call (planning -> researching -> planning before any runtime step) and its bundle goes into the next runtime call's prompt, also when that call continues the session. Any other step type and any `integration` is refused before a task is created (`test_workflow_runner.py`, `test_cli_workflows.py`, live test) |
 | WFE-006 | partial | per-step `success_criteria` go into the runtime prompt; a check's command, exit code and output tail are recorded and become DevFlow-verified lines in the outcome, apart from runtime claims; `outputs` are not checked |
 | other WFE | not started | no plan is built from the brief (WFE-001), nothing is selected automatically (WFE-002), steps run one at a time (WFE-007), no adaptation or rollback |
 
@@ -112,11 +113,31 @@ does the understanding, so the quality of a brief is not something DevFlow verif
 | INT-001 | done | domain, intended output, style, constraints, likely tools (`test_interpreter.py`, live run) |
 | INT-002 | done | `explicit_requirements` and `inferred_assumptions` kept apart and shown apart |
 | INT-003 | done | blocking questions pause the task; the next chat message (or `task answer`) is the answer (`test_chat_plan.py`, `test_cli_plan.py`) |
-| INT-004 | partial | the instructions say to assume rather than ask, and the interpreter may read project files; there is no research step yet |
+| INT-004 | partial | the interpreter is told to put questions documentation can answer in `research_questions` (at most 3) and keep `blocking_questions` for what only the user knows; with "plan first", DevFlow researches those questions before asking or running (`run --plan`, chat, `test_research.py`, `test_cli_research.py`). Whether the model sorts a question correctly is not checked |
 | INT-005 | done | subtasks with keys and acceptance criteria; bad keys dropped with warnings |
 | INT-006 | partial | dependencies by key between subtasks; subtasks are not run separately yet |
 | INT-007 | done | brief and acceptance criteria added to the run prompt; criteria listed as unverified in the outcome |
 | INT-008 | partial | the instructions ask the model to keep the user's terms; not checked by DevFlow |
+
+## Research engine (5.3)
+
+One read-only runtime call (`--tools WebSearch,WebFetch,Read,Glob,Grep`, web tools
+pre-allowed) with a JSON schema returns a summary, findings and sources. DevFlow
+does not take the runtime's word for what it read: it watches the WebFetch results
+in the event stream and marks a cited source "fetched" only if that URL came back
+with HTTP 200-399 in the same run. Bundles and sources are stored
+(`research_bundles`, `research_sources`) and given to later runtime calls as an
+untrusted, capped context section.
+
+| ID | Status | Notes |
+|---|---|---|
+| RES-001 | done | `devflow research ask`, plan-first research questions, and the workflow `research` step search without user-given references (`test_research.py`, live) |
+| RES-002 | partial | the instructions ask for official documentation first and each source carries `official_docs`/`third_party`/`other`; the label is the model's, not checked against the domain |
+| RES-003 | done | URL, title, retrieval time (only when DevFlow saw the fetch), excerpt or summary, HTTP status, and whether the URL appeared in search results (`test_research_bundle.py`) |
+| RES-004 | partial | findings carry `documented`/`third_party_claim`/`hypothesis` and the indexes of their sources; DevFlow adds `backed_by_fetch` and warns on a "documented" finding without a fetched source. Whether a fetched page actually states the finding is not checked |
+| RES-005 | partial | `version_notes` are asked for, stored and passed on; no version is checked against the project |
+| RES-009 | partial | at most 10 sources, 20 findings and short excerpts are kept; the context section is capped at 6,000 characters |
+| RES-006..008, RES-010 | not started | no visual/audio references, ranking, staleness detection or scheduled research |
 
 ## Skills and capabilities (5.7)
 
@@ -132,7 +153,7 @@ does the understanding, so the quality of a brief is not something DevFlow verif
 
 ## Not started
 
-Research (RES), skills beyond MCP servers,
+Research beyond the parts above, skills beyond MCP servers,
 quality engine (QLT), DevFlow's own MCP client and server, Roblox and Maya integrations, mobile companion
 (MOB), benchmarks. The architecture keeps room for mobile: approvals record a
 channel, and the event log can be replayed by any client.

@@ -104,6 +104,8 @@ class TaskBrief(Record):
     explicit_requirements: list[str] = Field(default_factory=list)
     inferred_assumptions: list[str] = Field(default_factory=list)
     blocking_questions: list[str] = Field(default_factory=list)
+    # Questions documentation or the web can answer: researched, not asked (INT-004).
+    research_questions: list[str] = Field(default_factory=list)
     acceptance_criteria: list[str] = Field(default_factory=list)
     subtasks: list[SubtaskBrief] = Field(default_factory=list)
     clarifications: list[str] = Field(default_factory=list)
@@ -260,3 +262,57 @@ class ExperienceRecord(Record):
     created_at: str
     updated_at: str
     invalidated_reason: str | None = None
+
+
+class ResearchSource(Record):
+    """A source a research call cited, with what DevFlow observed about it (RES-003).
+
+    ``kind`` is the runtime's classification; ``fetched``/``http_status`` and
+    ``in_search_results`` are DevFlow's own observations from the run's tool results.
+    ``retrieved_at`` is set only for sources DevFlow saw fetched.
+    """
+
+    id: str
+    bundle_id: str
+    project_id: str | None = None
+    position: int
+    url: str
+    title: str
+    kind: Literal["official_docs", "third_party", "other"]
+    excerpt: str
+    fetched: bool
+    http_status: int | None = None
+    in_search_results: bool
+    retrieved_at: str | None = None
+    created_at: str
+
+
+class ResearchFinding(Record):
+    """A statement from research, kept apart from proof (RES-004).
+
+    ``basis`` is the runtime's claim; ``backed_by_fetch`` is DevFlow's check that at
+    least one cited source was fetched successfully in the same run. Neither proves the
+    statement: DevFlow does not read the pages itself.
+    """
+
+    statement: str
+    basis: Literal["documented", "third_party_claim", "hypothesis"]
+    sources: list[int] = Field(default_factory=list)  # positions in the bundle's sources
+    backed_by_fetch: bool = False
+
+
+class ResearchBundle(Record):
+    id: str
+    task_id: str
+    project_id: str | None = None
+    session_id: str | None = None
+    question: str
+    summary: str
+    findings: list[ResearchFinding] = Field(default_factory=list)
+    sources: list[ResearchSource] = Field(default_factory=list)
+    version_notes: list[str] = Field(default_factory=list)
+    open_questions: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+    runtime: str
+    model: str | None = None
+    created_at: str

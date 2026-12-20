@@ -268,7 +268,8 @@ def test_unsupported_steps_are_refused_before_anything_runs(env: Env) -> None:
     example = load_workflow_file(REPO_ROOT / "examples/workflows/roblox.organic_character.yaml")
     issues = execution_issues(example, inputs={})
     joined = "\n".join(issues)
-    assert "type research cannot run yet" in joined
+    assert "type capability_discovery cannot run yet" in joined
+    assert "type research cannot run yet" not in joined
     assert "integration 'maya' is not available" in joined
     assert "technical_validation: deterministic_validation needs a command" in joined
     assert "missing inputs: character_description, style" in joined

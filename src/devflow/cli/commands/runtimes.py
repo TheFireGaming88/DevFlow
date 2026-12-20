@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from devflow.app_context import open_app
+from devflow.cli.commands.research import research_brief
 from devflow.cli.live import (
     EXIT_AWAITING_INPUT,
     EXIT_CANCELLED,
@@ -168,6 +169,8 @@ def cmd_run(args: argparse.Namespace) -> int:
                 raise
             print(f"could not plan first: {exc}; running the request as written")
         else:
+            if not research_brief(ctx, task.id, cwd=cwd, printer=printer, quiet=args.quiet):
+                return EXIT_CANCELLED
             brief = interpreted.brief
             if brief is not None and brief.blocking_questions:
                 ctx.tasks.mark_awaiting_input(task.id, brief.blocking_questions)

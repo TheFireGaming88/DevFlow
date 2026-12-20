@@ -19,6 +19,7 @@ READ_ONLY_TOOLS = ["Read", "Glob", "Grep"]
 MAX_ITEMS = 30
 MAX_ITEM_CHARS = 1_000
 MAX_SUBTASKS = 20
+MAX_RESEARCH_QUESTIONS = 3
 
 _STR_LIST: dict[str, Any] = {"type": "array", "items": {"type": "string"}}
 
@@ -46,8 +47,15 @@ BRIEF_SCHEMA: dict[str, Any] = {
         },
         "blocking_questions": {
             **_STR_LIST,
-            "description": "Only questions whose answer blocks the work and cannot be found "
-            "in the project or reasonably assumed. Usually empty.",
+            "description": "Only questions only the user can answer (their preferences, "
+            "their private context) that block the work and cannot be found in the project "
+            "or reasonably assumed. Usually empty.",
+        },
+        "research_questions": {
+            **_STR_LIST,
+            "description": "Technical questions that official documentation or the web can "
+            "answer (API behaviour, versions, compatibility). DevFlow researches these "
+            "instead of asking the user. At most three; usually empty.",
         },
         "acceptance_criteria": {
             **_STR_LIST,
@@ -86,7 +94,9 @@ INTERPRETER_NOTE = (
     "the structured brief only. Keep the user's own terminology and style words exactly. "
     "Put in explicit_requirements only what the user said; put anything you filled in "
     "under inferred_assumptions. Ask a blocking question only when the work cannot "
-    "sensibly start without the answer; otherwise assume and say so. Split into "
+    "sensibly start without the answer and only the user knows it; put questions that "
+    "documentation can answer in research_questions instead. Otherwise assume and say "
+    "so. Split into "
     "subtasks only when the request has separable parts, each with measurable "
     "acceptance criteria and dependencies by key."
 )
@@ -174,6 +184,7 @@ def parse_brief(data: dict[str, Any] | None, *, source: str) -> tuple[TaskBrief 
         explicit_requirements=_clean_list(data.get("explicit_requirements")),
         inferred_assumptions=_clean_list(data.get("inferred_assumptions")),
         blocking_questions=_clean_list(data.get("blocking_questions")),
+        research_questions=_clean_list(data.get("research_questions"))[:MAX_RESEARCH_QUESTIONS],
         acceptance_criteria=_clean_list(data.get("acceptance_criteria")),
         subtasks=subtasks,
         source=source,

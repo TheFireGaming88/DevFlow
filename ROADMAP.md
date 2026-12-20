@@ -29,11 +29,15 @@ Dependency-ordered. Each milestone ends with passing tests and updated status do
   workflow with the conversation's context; approvals, resume and the follow-up
   queue work as for single runs.
 
+- **M7a Research engine**: read-only research calls with cited sources; DevFlow
+  marks a source fetched only when it saw the fetch; used by `research ask`,
+  plan-first research questions and the workflow `research` step.
+
 ## Next
 
-1. **M7 Planning and research**
-   - Run brief subtasks as dependent steps; research step before asking (INT-004,
-     RES); plan review in the chat before execution.
+1. **M7b Planning**
+   - Run brief subtasks as dependent steps; plan review in the chat before
+     execution; research bundles retrievable across tasks of a project.
 2. **M8 Roblox workflows**
    - Roblox project detection, Luau validation (selene/stylua where installed),
      Rojo-based sync, Roblox Studio MCP integration when available on the host.
@@ -47,6 +51,6 @@ Capabilities beyond MCP servers (skills, CLI tools such as selene and Rojo, per-
 activation, inferring needed capabilities from the brief, SKL-002/003/006..009);
 DevFlow as an MCP server for other clients.
 
-Retention settings for failed-task artifacts (CONV-008), research engine with source
-provenance, quality engine and multimodal evaluation,
+Retention settings for failed-task artifacts (CONV-008), research refresh and
+ranking (RES-007/008/010), quality engine and multimodal evaluation,
 semantic retrieval, API-key provider adapters as explicit opt-ins, benchmarks.

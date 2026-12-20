@@ -127,3 +127,28 @@ def test_live_workflow_with_a_devflow_check(home: Path, tmp_path: Path) -> None:
     assert any(
         p.startswith("DevFlow check check:") for p in summary.outcome.validation.checks_passed
     )
+
+
+def test_live_research_fetches_and_cites(home: Path, tmp_path: Path) -> None:
+    """One real research call: DevFlow sees the fetch itself and keeps a cited bundle."""
+    from devflow.config.settings import ResearchSettings
+    from devflow.research.service import ResearchService
+
+    ctx, _, _ = initialize(home)
+    runner = ExecutionRunner(ctx.db, ctx.tasks, ctx.approvals, RuntimeRegistry([_adapter()]))
+    research = ResearchService(
+        ctx.db,
+        ctx.tasks,
+        runner,
+        ResearchSettings(model="haiku", effort="low", timeout_seconds=300),
+    )
+    summary = research.ask(
+        "What is the latest stable Python release listed on https://www.python.org/downloads/ ?"
+        " Fetch that page and cite it.",
+        cwd=tmp_path,
+    )
+    assert summary.task.state == TaskState.COMPLETED, summary.task.error
+    assert summary.run is not None and summary.run.bundle is not None
+    bundle = summary.run.bundle
+    assert any(s.fetched and "python.org" in s.url for s in bundle.sources), bundle.sources
+    assert summary.outcome is not None and summary.outcome.validation.checks_passed

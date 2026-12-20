@@ -68,9 +68,12 @@ from devflow.orchestrator.runner import (
 )
 from devflow.orchestrator.task_service import TaskService
 from devflow.policy.approvals import ApprovalService
+from devflow.research.bundle import research_section
+from devflow.research.service import ResearchService
 from devflow.runtimes.base import CancelToken, RunRequest, RunResult, RuntimeAdapter
 from devflow.storage.db import Database, dumps
 from devflow.storage.repositories import approvals as approvals_repo
+from devflow.storage.repositories import research as research_repo
 from devflow.storage.repositories import sessions as sessions_repo
 from devflow.storage.repositories import tasks as tasks_repo
 from devflow.storage.repositories import workflows as workflows_repo
@@ -82,6 +85,7 @@ STEP_PREFIX = "wf."
 MARKERS = {StepType.LEARNING, StepType.CLEANUP}
 EXECUTABLE = MARKERS | {
     StepType.CONTEXT,
+    StepType.RESEARCH,
     StepType.RUNTIME_EXECUTION,
     StepType.DETERMINISTIC_VALIDATION,
     StepType.CONDITIONAL_REFINEMENT,
@@ -90,6 +94,7 @@ EXECUTABLE = MARKERS | {
 # Ready steps run in this order, so approval gates and runtime work come before checks.
 _RANK = {
     StepType.CONTEXT: 0,
+    StepType.RESEARCH: 0,
     StepType.HUMAN_APPROVAL: 1,
     StepType.RUNTIME_EXECUTION: 2,
     StepType.DETERMINISTIC_VALIDATION: 3,
@@ -136,7 +141,11 @@ def execution_order(wf: WorkflowDefinition) -> list[str]:
 
 
 def execution_issues(
-    wf: WorkflowDefinition, *, inputs: dict[str, str], can_resume: bool = True
+    wf: WorkflowDefinition,
+    *,
+    inputs: dict[str, str],
+    can_resume: bool = True,
+    can_research: bool = True,
 ) -> list[str]:
     """Why this workflow cannot run as defined; empty when it can."""
     issues: list[str] = []
@@ -151,6 +160,8 @@ def execution_issues(
             issues.append(f"step {step.id}: type {step.type.value} cannot run yet")
         if step.integration:
             issues.append(f"step {step.id}: integration {step.integration!r} is not available")
+        if step.type == StepType.RESEARCH and not can_research:
+            issues.append(f"step {step.id}: research is not available ([research] runtime)")
         if step.type == StepType.DETERMINISTIC_VALIDATION:
             if not step.command:
                 issues.append(f"step {step.id}: deterministic_validation needs a command")
@@ -210,12 +221,14 @@ class WorkflowExecutor:
         runner: ExecutionRunner,
         approvals: ApprovalService,
         context: ContextBuilder | None = None,
+        research: ResearchService | None = None,
     ) -> None:
         self.db = db
         self.tasks = tasks
         self.runner = runner
         self.approvals = approvals
         self.context = context
+        self.research = research
 
     # --- entry points ------------------------------------------------------------
 
@@ -237,7 +250,16 @@ class WorkflowExecutor:
             can_resume = caps.resume
             if caps.result_retrieval != "inline":
                 issues.append(f"{runtime} does not return results to DevFlow during the run")
-        issues += execution_issues(wf, inputs=inputs or {}, can_resume=can_resume)
+        can_research = self.research is not None
+        if can_research and any(s.type == StepType.RESEARCH for s in wf.steps):
+            assert self.research is not None
+            try:
+                self.research.check_runtime()
+            except DevFlowError:
+                can_research = False
+        issues += execution_issues(
+            wf, inputs=inputs or {}, can_resume=can_resume, can_research=can_research
+        )
         return record, wf, issues
 
     def start(
@@ -512,6 +534,7 @@ class _Run:
         self.seconds = 0.0
         self.started = time.monotonic()
         self.interrupted = False
+        self.new_research: list[str] = []  # bundles the session has not seen yet
 
     # --- driver ------------------------------------------------------------------
 
@@ -586,6 +609,10 @@ class _Run:
             self.outcome = TaskOutcome.model_validate(output["outcome"])
         if isinstance(output.get("context_text"), str):
             self.context_text = output["context_text"]
+        if output.get("bundle_id"):
+            self.new_research.append(str(output["bundle_id"]))
+        if output.get("external_session_id") and step.type != StepType.RESEARCH:
+            self.new_research = []  # a later runtime call already saw them
         self.runtime_calls += int(output.get("runtime_calls", 0))
         self.seconds += float(output.get("seconds", 0.0))
         self.reports.append(StepReport(step.id, step.type.value, "done earlier", state.value))
@@ -600,6 +627,8 @@ class _Run:
     # --- steps -------------------------------------------------------------------------
 
     def _step(self, step: WorkflowStep, paused: dict[str, Any]) -> str:
+        if step.type == StepType.RESEARCH:
+            return self._research(step)
         if step.type == StepType.CONTEXT:
             self._start(step)
             self._finish(step, StepState.COMPLETED, self._build_context(), detail="context built")
@@ -624,6 +653,48 @@ class _Run:
             self._finish(step, state, check, detail=_check_line(step, check, with_id=False))
             return "done"
         return self._refine(step)
+
+    def _research(self, step: WorkflowStep) -> str:
+        """A research call; its bundle goes into the next runtime call's prompt."""
+        assert self.x.research is not None
+        if not self._budget_ok():
+            self._start(step)
+            self._finish(step, StepState.FAILED, {"error": "max_runtime_calls reached"})
+            return "done"
+        task = self.x.tasks.get(self.task_id)
+        question = step.prompt or step.description or task.request_text
+        planning = task.state == TaskState.PLANNING
+        if planning:
+            self._enter(TaskState.RESEARCHING, f"workflow step {step.id}")
+        self._start(step)
+        started = time.monotonic()
+        self.runtime_calls += 1
+        run = self.x.research.run(
+            self.task_id, question, cwd=self._cwd(), on_event=self.on_event, cancel=self.cancel
+        )
+        if run.result.status == "cancelled" or self.cancel.cancelled:
+            self._cancel()
+            return "stopped"
+        if planning:
+            self._enter(TaskState.PLANNING, f"{step.id} finished")
+        output: dict[str, Any] = {
+            "runtime_calls": 1,
+            "seconds": round(time.monotonic() - started, 3),
+            "warnings": run.warnings,
+        }
+        if run.bundle is None:
+            self._finish(
+                step, StepState.FAILED, output, detail="; ".join(run.warnings) or "no result"
+            )
+            return "done"
+        fetched = sum(s.fetched for s in run.bundle.sources)
+        output.update(
+            {"bundle_id": run.bundle.id, "sources": len(run.bundle.sources), "fetched": fetched}
+        )
+        self.new_research.append(run.bundle.id)
+        detail = f"{len(run.bundle.sources)} source(s), {fetched} fetched"
+        self._finish(step, StepState.COMPLETED, output, detail=detail)
+        return "done"
 
     def _build_context(self) -> dict[str, Any]:
         if self.context_given:
@@ -853,7 +924,7 @@ class _Run:
         parts: list[str] = []
         if self.session_id is None:
             task = self.x.tasks.get(self.task_id)
-            parts.append(self.x.runner._prompt(task, self.context_text))
+            parts.append(self.x.runner._prompt(task, self.context_text))  # with all research
             inputs = self.info.get("inputs") or {}
             if inputs:
                 parts.append(
@@ -870,6 +941,13 @@ class _Run:
                 "DevFlow runs these checks itself afterwards:\n"
                 + "\n".join(f"- `{' '.join(c.command or [])}`" for c in checks)
             )
+        elif self.new_research:
+            with self.x.db.read() as conn:
+                found = [research_repo.get(conn, b) for b in self.new_research]
+            section = research_section(found)
+            if section:
+                parts.append(section)
+        self.new_research = []
         parts.append("\n\n".join(lines))
         return "\n\n".join(parts)
 

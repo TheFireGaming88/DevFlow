@@ -90,7 +90,7 @@
 
 ## Workflows
 
-- **Only some step types run.** `research`, `capability_discovery`, `tool`, `model`,
+- **Only some step types run.** `capability_discovery`, `tool`, `model`,
   `model_and_tool` and `multimodal_evaluation` steps, and any step with an
   `integration`, are refused with the reason (`devflow workflow check`). The Roblox
   example is a schema example and cannot run yet.
@@ -113,6 +113,25 @@
   pick one (`--workflow`, or the composer's selector); DevFlow does not pick one from
   the brief yet. The web UI shows step events and the step list in the reply, not a
   live step diagram.
+
+## Research
+
+- **A fetch is not a reading.** DevFlow checks that a cited page was fetched in the
+  run, not that the page says what the finding says, and the `documented` /
+  `third_party_claim` / `hypothesis` labels and the source kind are the model's. In
+  a live run a finding marked documented cited the fetched page for a claim that
+  came from a search result.
+- **Web access comes from the runtime.** Research needs a runtime with web tools and
+  inline structured results (the Claude CLI). The cloud routine runtime cannot
+  research. A network policy that blocks a site shows up as a failed fetch, so the
+  source stays unverified.
+- **No refresh or ranking.** Bundles are kept per task; nothing detects that a
+  stored finding is stale, re-checks a source later, or ranks sources (RES-007,
+  RES-008, RES-010). Past bundles are listed with `devflow research sources`, not
+  retrieved into other tasks' context.
+- **Research uses plan usage.** Each research call is a runtime call on your plan;
+  set `[research] model` and `effort` to keep it small, or `in_plan = false` to stop
+  plan-first research.
 
 ## Platform
 

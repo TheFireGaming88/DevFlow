@@ -82,6 +82,11 @@ Observed facts used by the parser (fixtures in `tests/fixtures/claude_cli/`):
   to stdin.
 - `rate_limit_event` carries plan utilization windows (`five_hour`, `seven_day`);
   DevFlow stores them with the run and shows a status line only when a limit is hit.
+- Research calls (ADR-022) add `--tools WebSearch,WebFetch,Read,Glob,Grep` and
+  `--allowedTools WebSearch WebFetch`; in print mode both web tools ran with no
+  denial (live, 2.1.353). A WebFetch result's `tool_use_result` carries `url`,
+  `code` (HTTP status) and `bytes`; a WebSearch result's carries the result links.
+  DevFlow reads these to decide which cited sources were really fetched.
 
 ### MCP servers
 

@@ -262,16 +262,39 @@ def _user(msg: dict[str, Any], state: StreamState) -> list[RuntimeEvent]:
         return []
     content = (msg.get("message") or {}).get("content") or []
     events: list[RuntimeEvent] = []
+    web = _web_evidence(msg.get("tool_use_result"))
     for block in content if isinstance(content, list) else []:
         if isinstance(block, dict) and block.get("type") == "tool_result":
-            events.append(
-                RuntimeEvent(
-                    kind=EventKind.TOOL_RESULT,
-                    data={
-                        "tool_use_id": block.get("tool_use_id"),
-                        "is_error": bool(block.get("is_error")),
-                        "content": _clip(_tool_result_text(block.get("content")), 2_000),
-                    },
-                )
-            )
+            data: dict[str, Any] = {
+                "tool_use_id": block.get("tool_use_id"),
+                "is_error": bool(block.get("is_error")),
+                "content": _clip(_tool_result_text(block.get("content")), 2_000),
+            }
+            data.update(web)
+            events.append(RuntimeEvent(kind=EventKind.TOOL_RESULT, data=data))
     return events
+
+
+def _web_evidence(result: Any) -> dict[str, Any]:
+    """What a WebFetch or WebSearch call actually did, from Claude Code's tool result.
+
+    WebFetch reports the final URL, the HTTP status and the byte count; WebSearch the
+    links it returned. DevFlow uses these to check which cited sources were really
+    retrieved in the run (spec RES-003, RES-004).
+    """
+    if not isinstance(result, dict):
+        return {}
+    if isinstance(result.get("url"), str) and isinstance(result.get("code"), int):
+        fetch = {"url": result["url"][:2_000], "code": result["code"]}
+        if isinstance(result.get("bytes"), int):
+            fetch["bytes"] = result["bytes"]
+        return {"fetch": fetch}
+    links: list[dict[str, str]] = []
+    for entry in result.get("results") or []:
+        items = entry.get("content") if isinstance(entry, dict) else None
+        for item in items if isinstance(items, list) else []:
+            if isinstance(item, dict) and isinstance(item.get("url"), str):
+                links.append(
+                    {"url": item["url"][:2_000], "title": str(item.get("title", ""))[:300]}
+                )
+    return {"links": links[:50]} if links else {}

@@ -76,6 +76,7 @@ from devflow.orchestrator.outcome_schema import (
 from devflow.orchestrator.routing import RouteDecision, route
 from devflow.orchestrator.task_service import TaskService
 from devflow.policy.approvals import ApprovalService
+from devflow.research.bundle import research_section
 from devflow.runtimes import model_catalog
 from devflow.runtimes.base import (
     CancelToken,
@@ -91,6 +92,7 @@ from devflow.runtimes.base import (
 from devflow.runtimes.registry import RuntimeRegistry
 from devflow.storage.db import Database
 from devflow.storage.repositories import projects as projects_repo
+from devflow.storage.repositories import research as research_repo
 from devflow.storage.repositories import sessions as sessions_repo
 from devflow.storage.repositories import tasks as tasks_repo
 from devflow.vcs.git import GitRepo
@@ -706,11 +708,14 @@ class ExecutionRunner:
         *,
         on_event: EventCallback | None = None,
         cancel: CancelToken | None = None,
+        purpose: str = "execute",
     ) -> tuple[ExecutionSession, ValidatedRun, RunResult]:
         """One runtime call as a step of a larger run. The caller holds the lease and
-        owns the task's state; this records the session, the reply and the cleanup."""
+        owns the task's state; this records the session, the reply and the cleanup.
+        Only ``execute`` calls produce the task's reply; other purposes (research) are
+        never resumed as the task's session."""
         validated = adapter.validate(request)
-        session_id = self._open_session(task_id, adapter, validated, purpose="execute")
+        session_id = self._open_session(task_id, adapter, validated, purpose=purpose)
         try:
             result = adapter.execute(validated, self._sink(task_id, session_id, on_event), cancel)
         except Exception:
@@ -721,8 +726,11 @@ class ExecutionRunner:
             "cancelled": SessionState.CANCELLED,
         }.get(result.status, SessionState.FAILED)
         self._finish_session(session_id, state, result)
-        if result.status == "succeeded":
+        if result.status == "succeeded" and purpose == "execute":
             self._emit_response(task_id, session_id, result)
+        if purpose != "execute":
+            with self.db.transaction() as conn:
+                sessions_repo.set_learning_state(conn, session_id, LearningState.SKIPPED)
         report = adapter.cleanup(result)
         with self.db.transaction() as conn:
             sessions_repo.set_cleanup(conn, session_id, CleanupState.DONE, report.model_dump())
@@ -1005,9 +1013,11 @@ class ExecutionRunner:
         cwd = session.metadata.get("cwd")
         return Path(cwd) if isinstance(cwd, str) and cwd else None
 
-    @staticmethod
-    def _prompt(task: Task, context_text: str | None) -> str:
-        parts = [p for p in (context_text, brief_section(task.brief) if task.brief else None) if p]
+    def _prompt(self, task: Task, context_text: str | None) -> str:
+        with self.db.read() as conn:
+            research = research_section(research_repo.list_for_task(conn, task.id))
+        brief = brief_section(task.brief) if task.brief else None
+        parts = [p for p in (context_text, brief, research) if p]
         if not parts:
             return task.request_text
         return "\n\n".join([*parts, f"# Request\n\n{task.request_text}"])

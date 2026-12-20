@@ -123,6 +123,20 @@ class InterpretationSettings(_Strict):
     timeout_seconds: int = Field(default=300, ge=10, le=3600)
 
 
+class ResearchSettings(_Strict):
+    """The read-only research call (spec 5.3): web search and fetch, project reads.
+
+    ``in_plan``: after "plan first", research the brief's research questions before
+    the work starts instead of asking the user (INT-004).
+    """
+
+    runtime: str = "claude-cli"
+    model: str | None = None
+    effort: str | None = None
+    timeout_seconds: int = Field(default=600, ge=10, le=3600)
+    in_plan: bool = True
+
+
 Complexity = Literal["low", "medium", "high"]
 Effort = Literal["low", "medium", "high", "xhigh", "max"]
 
@@ -160,6 +174,7 @@ class Settings(_Strict):
     retention: RetentionSettings = Field(default_factory=RetentionSettings)
     context: ContextSettings = Field(default_factory=ContextSettings)
     interpretation: InterpretationSettings = Field(default_factory=InterpretationSettings)
+    research: ResearchSettings = Field(default_factory=ResearchSettings)
     routing: RoutingSettings = Field(default_factory=RoutingSettings)
 
     @property
@@ -278,6 +293,15 @@ runtime = "claude-cli"
 # model = "haiku"              # unset: the runtime's default model
 # effort = "low"
 timeout_seconds = 300
+
+[research]
+# One read-only call with WebSearch and WebFetch (no file changes, no commands).
+# DevFlow records each cited source and whether the run actually fetched it.
+runtime = "claude-cli"
+# model = "haiku"
+# effort = "low"
+timeout_seconds = 600
+in_plan = true                 # research the brief's research questions before the work
 
 # Routing: after "plan first", pick model and effort from the brief. The first
 # matching rule wins; a model or effort you chose for the message always wins.

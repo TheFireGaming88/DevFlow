@@ -15,6 +15,7 @@ from devflow.orchestrator.runner import ExecutionRunner
 from devflow.orchestrator.task_service import TaskService
 from devflow.orchestrator.workflow_runner import WorkflowExecutor
 from devflow.policy.approvals import ApprovalService
+from devflow.research.service import ResearchService
 from devflow.runtimes.registry import RuntimeRegistry
 from devflow.storage.db import Database
 
@@ -32,6 +33,7 @@ class AppContext:
     chat: ChatService
     capabilities: CapabilityService
     workflows: WorkflowExecutor
+    research: ResearchService
 
 
 def initialize(home: str | Path | None = None) -> tuple[AppContext, list[int], bool]:
@@ -71,7 +73,8 @@ def _context(settings: Settings, db: Database) -> AppContext:
         capabilities=capabilities,
     )
     context = ContextBuilder(db, settings.context)
-    workflows = WorkflowExecutor(db, tasks, runner, approvals, context)
+    research = ResearchService(db, tasks, runner, settings.research)
+    workflows = WorkflowExecutor(db, tasks, runner, approvals, context, research)
     return AppContext(
         settings=settings,
         db=db,
@@ -81,7 +84,8 @@ def _context(settings: Settings, db: Database) -> AppContext:
         runner=runner,
         experience=experience,
         context=context,
-        chat=ChatService(db, tasks, runner, context, settings.interpretation, workflows),
+        chat=ChatService(db, tasks, runner, context, settings.interpretation, workflows, research),
         capabilities=capabilities,
         workflows=workflows,
+        research=research,
     )

@@ -25,6 +25,7 @@ EXPECTED_ALLOWED = {
     ("researching", "planning"),
     ("researching", "cancelled"),
     ("researching", "failed"),
+    ("planning", "researching"),
     ("planning", "awaiting_approval"),
     ("planning", "executing"),
     ("planning", "cancelled"),

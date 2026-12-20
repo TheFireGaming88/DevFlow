@@ -14,6 +14,7 @@ paths) were replaced or removed. Nothing else was edited.
 | `invalid_model.jsonl` (+ `.stderr`) | `--model not-a-real-model-xyz` | API error message, result with `is_error: true` while `subtype` is still `success`, exit code 1 |
 | `outcome_schema_success.jsonl` | the exact command DevFlow builds (DevFlow outcome schema, worker note, prompt on stdin) | structured outcome with `response` and `summary` |
 | `mcp_project_loaded.jsonl` | `--tools ""` in a folder whose `.mcp.json` defines server `probe` (`/bin/true`) | init lists `probe` with `source: "project"`: print mode starts project servers without approval |
+| `research_web.jsonl` | `--tools WebSearch,WebFetch --allowedTools WebSearch WebFetch`, asked for the latest Python release on python.org | WebSearch input `{query, mode}` and a `tool_use_result` with result links; WebFetch input `{url, prompt}` and a `tool_use_result` with `code` (HTTP status), `bytes` and `url`; no `structured_output` (tests add one) |
 | `mcp_strict_dynamic.jsonl` | the same folder with `--strict-mcp-config --mcp-config <file defining "approved">` | init lists only `approved`, `source: "dynamic"` |
 
 The two MCP files keep only the init, assistant text and result events (hook and

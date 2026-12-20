@@ -25,7 +25,7 @@ from devflow.config.settings import InterpretationSettings
 from devflow.context.builder import ContextBuilder, ContextPack
 from devflow.core.logging_setup import get_logger
 from devflow.domain.enums import MessageRole, StepState, TaskState
-from devflow.domain.models import Conversation, Message, Task
+from devflow.domain.models import Conversation, Message, Task, TaskBrief
 from devflow.errors import DevFlowError, ValidationError
 from devflow.orchestrator.interpreter import plan_message, questions_message
 from devflow.orchestrator.runner import (
@@ -43,6 +43,8 @@ from devflow.orchestrator.task_service import (
 )
 from devflow.orchestrator.workflow_runner import STARTED_EVENT as WORKFLOW_STARTED
 from devflow.orchestrator.workflow_runner import WorkflowExecutor, WorkflowSummary
+from devflow.research.bundle import research_message
+from devflow.research.service import ResearchService
 from devflow.runtimes.base import CancelToken
 from devflow.storage.db import Database
 from devflow.storage.repositories import conversations as conversations_repo
@@ -111,6 +113,7 @@ class ChatService:
         context: ContextBuilder,
         interpretation: InterpretationSettings | None = None,
         workflows: WorkflowExecutor | None = None,
+        research: ResearchService | None = None,
     ) -> None:
         self.db = db
         self.tasks = tasks
@@ -118,6 +121,7 @@ class ChatService:
         self.context = context
         self.interpretation = interpretation or InterpretationSettings()
         self.workflows = workflows
+        self.research = research
 
     # --- conversations -------------------------------------------------------------
 
@@ -513,6 +517,10 @@ class ChatService:
                 conversation_id, task_id, "Cancelled.", {"task_state": task.state.value}
             )
             return ChatTurn(task, prepared.user_message, message, None, interpreted), interpreted
+        stopped = self._research(prepared, brief, on_event, cancel)
+        if stopped is not None:
+            return stopped, interpreted
+        task = self.tasks.get(task_id)
         if brief is not None and brief.blocking_questions:
             self.tasks.mark_awaiting_input(task_id, brief.blocking_questions)
             message = self._add_reply(
@@ -540,6 +548,62 @@ class ChatService:
             role=MessageRole.SYSTEM,
         )
         return None, interpreted
+
+    def _research(
+        self,
+        prepared: PreparedTurn,
+        brief: TaskBrief | None,
+        on_event: EventCallback | None,
+        cancel: CancelToken | None,
+    ) -> ChatTurn | None:
+        """Research the brief's research questions before asking or running (INT-004).
+
+        Posts what was found; a failed or unavailable research call is noted and the
+        turn goes on. Returns a turn only when the task was cancelled.
+        """
+        if (
+            brief is None
+            or not brief.research_questions
+            or self.research is None
+            or not self.research.settings.in_plan
+        ):
+            return None
+        conversation_id, task_id = prepared.conversation.id, prepared.task.id
+        try:
+            run = self.research.for_brief(
+                task_id, cwd=prepared.cwd, on_event=on_event, cancel=cancel
+            )
+        except DevFlowError as exc:
+            self._add_reply(
+                conversation_id,
+                task_id,
+                f"Could not research first: {exc}. Continuing without research.",
+                {"task_state": self.tasks.get(task_id).state.value, "research": "skipped"},
+                role=MessageRole.SYSTEM,
+            )
+            return None
+        task = self.tasks.get(task_id)
+        if task.state == TaskState.CANCELLED:
+            message = self._add_reply(
+                conversation_id, task_id, "Cancelled.", {"task_state": task.state.value}
+            )
+            return ChatTurn(task, prepared.user_message, message, None)
+        if run is None:
+            return None
+        if run.bundle is not None:
+            text = research_message(run.bundle)
+            meta: dict[str, Any] = {"research_bundle": run.bundle.id}
+        else:
+            text = "Research gave nothing usable (" + "; ".join(run.warnings) + "). Continuing."
+            meta = {"research": "failed"}
+        self._add_reply(
+            conversation_id,
+            task_id,
+            text,
+            {"task_state": task.state.value, **meta, "warnings": run.warnings},
+            role=MessageRole.SYSTEM,
+        )
+        return None
 
     def send(
         self,

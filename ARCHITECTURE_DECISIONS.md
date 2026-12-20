@@ -248,3 +248,34 @@ Rejected: running steps in parallel now (conflicting edits in one workspace, WFE
 needs isolation first); a new step state for "paused" (the step stays `running` with
 its approvals in its output, which the existing schema already holds); letting the
 runtime run the check commands (its report would be a claim, not a verification).
+
+## ADR-022: Research is a separate read-only call; DevFlow checks the fetches
+
+Status: accepted (M7a).
+
+Research (spec 5.3) uses the same runtime adapter as execution, as its own call:
+`--tools WebSearch,WebFetch,Read,Glob,Grep` with the two web tools pre-allowed, a
+JSON schema for summary, findings and sources, and a note that web content is
+untrusted. It never changes files or runs commands, and its session is never
+resumed as the task's session or used for learning.
+
+- **Provenance from the stream, not the answer.** The CLI's stream carries each
+  WebFetch result's URL and HTTP status (`tool_use_result.code`, recorded live in
+  `research_web.jsonl`). A cited source is "fetched" only if DevFlow saw that URL
+  return 200-399 in the same run; the retrieval time is set only then. Everything
+  else the model says about its sources stays a claim and is shown as such.
+- **Where it runs.** `devflow research ask` makes research the task itself (the
+  bundle is the outcome; fetched sources are the checks passed, unfetched ones are
+  unverified). With "plan first", the brief's `research_questions` are researched
+  while the task is planning (planning -> researching -> planning), before blocking
+  questions are asked. A workflow `research` step does the same inside a run.
+- **How it is used.** Bundles go into later runtime prompts as a labelled, capped
+  section: in full for a new session, only the new bundles when a session is
+  continued.
+- **Failures do not block work.** A research call that cannot run or returns nothing
+  usable is recorded and the task goes on without it; only `research ask` fails.
+
+Rejected: a separate search API or HTTP fetcher in DevFlow (a new dependency and
+network surface when the signed-in runtime already has web tools); trusting the
+runtime's "I read this" (no evidence); asking the user before researching what
+documentation can answer (INT-004).
