@@ -47,11 +47,17 @@ Dependency-ordered. Each milestone ends with passing tests and updated status do
 - **M7e Re-planning**: a plan review answer that is not a plain approval revises
   the brief and the plan, shown again for review (bounded).
 
+- **M8a Project inspection**: Rojo, toolchain pins, Wally, StyLua, selene and
+  `.luaurc` read from the project's files; Luau conventions and host tools in the
+  context; suggested StyLua/selene checks, verified with the real tools.
+
 ## Next
 
-1. **M8 Roblox workflows**
-   - Roblox project detection, Luau validation (selene/stylua where installed),
-     Rojo-based sync, Roblox Studio MCP integration when available on the host.
+1. **M8b Roblox code workflow**
+   - Several named checks per project (StyLua and selene together), a Luau change
+     workflow, and a bounded Luau task in a test repository with checks and fixes
+     (Phase 5 exit criteria); Rojo build check; Roblox Studio MCP integration when
+     available on the host.
 2. **M9 Mobile companion**
    - Threat model, device pairing, authenticated remote API, notifications,
      approvals from the phone that obey desktop policy (MOB-001..007).

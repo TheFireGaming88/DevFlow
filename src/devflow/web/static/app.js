@@ -526,7 +526,35 @@ async function renderProjects() {
     p.instructions ? el("pre", {}, p.instructions) : null,
     p.check_command ? el("div", { class: "muted", title: "DevFlow runs this itself after work in this project (set with devflow project set-check)" },
       `check: ${p.check_command.join(" ")} (timeout ${p.check_timeout_seconds}s)`) : null,
+    renderProfile(p),
     renderCapabilities(p, caps.filter((c) => c.project_id === p.id)))));
+}
+
+// What DevFlow read from the project's files; it goes into the context of runs here.
+// Suggested checks are shown, not set: only the CLI sets a check command.
+function renderProfile(project) {
+  const box = el("div", { class: "caps" }, el("h4", {}, "Files and tools"));
+  if (project.root_path) {
+    box.append(el("button", { class: "small", onclick: async () => {
+      try { await api(`/api/projects/${project.id}/inspect`, { method: "POST", body: {} }); renderProjects(); } catch (err) { toast(err.message); }
+    } }, "Inspect"));
+  }
+  const p = project.profile;
+  if (!p) { box.append(el("div", { class: "muted" }, "not inspected")); return box; }
+  box.append(el("div", { class: "muted" }, `${p.kinds.join(", ") || "nothing recognized"} (inspected ${p.inspected_at.slice(0, 16).replace("T", " ")})`));
+  if (p.facts.length) box.append(el("ul", { class: "facts" }, ...p.facts.map((f) => el("li", {}, f))));
+  if (p.tools.length) {
+    box.append(el("div", { class: "muted" }, "Tools here: " + p.tools.map((t) => {
+      const state = t.version && t.version.toLowerCase().startsWith(t.name) ? t.version : `${t.name} ${t.version || (t.path ? "installed" : "not installed")}`;
+      return `${state}${t.pinned ? ` (pinned ${t.pinned})` : ""}`;
+    }).join("; ")));
+  }
+  for (const c of p.suggested_checks) {
+    box.append(el("div", { class: "muted", title: c.reason }, "suggested check: ",
+      el("code", {}, `devflow project set-check ${project.name} -- ${c.command.join(" ")}`)));
+  }
+  for (const w of p.warnings) box.append(el("div", { class: "muted err" }, w));
+  return box;
 }
 
 // MCP servers from the project's .mcp.json. Nothing runs until approved here or

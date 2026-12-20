@@ -4,7 +4,7 @@ import sqlite3
 
 from devflow.core.clock import utcnow_iso
 from devflow.core.ids import new_id
-from devflow.domain.models import Project
+from devflow.domain.models import Project, ProjectProfile
 from devflow.errors import NotFoundError, ValidationError
 from devflow.storage.db import dumps, loads
 
@@ -15,6 +15,8 @@ def _row(row: sqlite3.Row) -> Project:
     data = dict(row)
     raw = data.pop("check_command_json", None)
     data["check_command"] = loads(raw) if raw else None
+    profile = data.pop("profile_json", None)
+    data["profile"] = ProjectProfile.model_validate(loads(profile)) if profile else None
     return Project(**data)
 
 
@@ -77,6 +79,18 @@ def update_instructions(conn: sqlite3.Connection, project_id: str, instructions:
     conn.execute(
         "UPDATE projects SET instructions = ?, updated_at = ? WHERE id = ?",
         (instructions, utcnow_iso(), project_id),
+    )
+    return get(conn, project_id)
+
+
+def set_profile(
+    conn: sqlite3.Connection, project_id: str, profile: ProjectProfile | None
+) -> Project:
+    """Store (or clear) what inspection found in the project's files."""
+    get(conn, project_id)
+    conn.execute(
+        "UPDATE projects SET profile_json = ?, updated_at = ? WHERE id = ?",
+        (profile.model_dump_json() if profile else None, utcnow_iso(), project_id),
     )
     return get(conn, project_id)
 

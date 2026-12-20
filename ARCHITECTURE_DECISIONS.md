@@ -372,3 +372,28 @@ work the user did not approve; a plain list fails safe, toward one more review);
 patching the old brief in code (the change request is free text; the interpreter
 already turns free text into a checked brief).
 
+## ADR-026: Project inspection reads files; the profile is context, not policy
+
+Status: accepted (M8a).
+
+Spec 6.4 asks DevFlow to inspect a project's conventions before editing. DevFlow
+reads them from the project's own files with plain code, per ecosystem detector
+(Roblox and Luau first; git and manifests for everything), and stores the result
+as a profile on the project: kinds, the files read, one-line facts, the tools the
+project uses and whether this host has them, and suggested checks.
+
+- **Read, do not guess.** Each fact quotes a file (the Rojo tree, a tool pin, a
+  StyLua option). Formats follow each tool's documentation; unreadable files are
+  warnings, not errors.
+- **Running anything is limited to `--version`** of tools the project names, found
+  on PATH, in the project folder, with a 5 second timeout.
+- **Context, not policy.** The facts go into every run's context in the project,
+  after the user's own project instructions. Suggested checks are only suggestions:
+  setting one stays a CLI action by the user (ADR-024).
+- **Refreshed on request** (`project inspect`, project add, the web Inspect button),
+  so a run never pays for a scan and the profile has a date.
+
+Rejected: asking a model to describe the project (slow, uses plan usage, can invent
+conventions); scanning at every run (cost on large repositories, and a changing
+context between runs of one conversation); running the suggested checks on their
+own (they are the user's commands to approve).

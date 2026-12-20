@@ -10,12 +10,13 @@ executable, a local HTTP server) that is stated.
 
 | Check | Result |
 |---|---|
-| `pytest -q` | 384 passed, 4 skipped (live tests, opt-in) |
+| `pytest -q` | 409 passed, 5 skipped (4 live tests, opt-in; the real StyLua/selene test when the tools are not on PATH) |
 | `DEVFLOW_LIVE_CLAUDE=1 pytest tests/live` | 2 passed against Claude Code 2.1.353 (real CLI, `haiku`, effort `low`); the workflow test (3rd) passed in a separate run: one real runtime step wrote `ok.txt`, DevFlow's own check verified its content, task completed; the research test (4th) passed in its own run: one real call used WebSearch and WebFetch, DevFlow recorded the fetched python.org page as fetched (HTTP 200) and kept the cited bundle |
 | `ruff check src tests`, `ruff format` | clean |
-| `mypy src` (strict) | no issues in 88 source files |
+| `mypy src` (strict) | no issues in 93 source files |
 | Live MCP policy | real CLI: a plain `claude -p` started a project `.mcp.json` server unasked; with `--strict-mcp-config --mcp-config` only the passed server loaded; a `devflow run` in a project with one approved and one unapproved server loaded only the approved one (`source: dynamic`) |
 | Live interpretation | `devflow task interpret --model haiku --effort low` on the real CLI: brief schema accepted with `--tools Read,Glob,Grep`, brief parsed with no warnings, defaults assumed instead of questions asked |
+| Real Luau tools | StyLua 2.7.0 and selene 0.33.0 built with `cargo install` (test-only, not DevFlow dependencies): `project inspect` found both with their versions next to the project's pins; the suggested `stylua --check` passed on clean files and exited 1 on a formatting diff; selene exited 1 on an undefined global (`std = "lua51"`; `std = "roblox"` could not download Roblox's API dump here). The Projects view showed the profile and Inspect re-read it, no console errors |
 | Live research | `devflow research ask` on the real CLI (`haiku`, `low`, from a minimal environment): one WebSearch and one WebFetch, 2 sources cited, the fetched sqlite.org page marked fetched, the cited but unfetched release-log page marked not fetched and listed as unverified, task completed. The research events were not checked in a browser |
 | Live stepwise plan | `devflow run --plan --stepwise` on the real CLI (`haiku`, `low`): the brief had 2 subtasks, the generated plan ran them as 2 runtime steps in one session (same session id); the first step paused on a Bash call the policy blocked, deny then `task resume` continued in the same session, both files had the exact content, task completed. This run found that `--cwd` was not used for the interpretation call (fixed, `test_plan_stepwise.py`) |
 | Manual browser check | `devflow serve` + Playwright: a chat message on `haiku`/`low` ran the real CLI, created the requested file in the project folder, reply and metadata shown; desktop and 390 px mobile layouts checked. Follow-up queue checked the same way with the fake CLI: queued badge and Remove shown, second request ran after the first completed, no console errors. Plan first checked the same way: question shown, label "Waiting for your answer", the reply ran the same task to completion, no console errors. Projects view: Scan listed both MCP servers with command, package and env/header names, Approve enabled one, no console errors. Workflow turn (fake CLI, real check command): the selector listed the runnable workflow and greyed out the Roblox example, a missing input was refused (422), the gate paused the turn with its question, Approve then Resume task in the Approvals view ran the build and the check, and the reply listed each step; the only console error was the intended 422. Plan review and step by step (fake CLI): both boxes disabled until Plan first is ticked, the review message listed the generated steps and the review question with "Waiting for your answer", "go ahead" ran the three steps and the reply listed them, no console errors |
@@ -153,6 +154,16 @@ untrusted, capped context section.
 | QLT-009 | done | outcomes list unverified criteria and runtime claims apart from DevFlow-verified checks |
 | QLT-003, QLT-005..007, QLT-010 | not started | no visual or creative evaluation, defect ranking, multimodal checks or benchmarks |
 
+## Programming module, Roblox and Luau first (6.4, Phase 5)
+
+| Item | Status | Notes |
+|---|---|---|
+| Repository inspection | partial | `devflow project inspect` (also on `project add --path`, and the Projects view's Inspect button) reads the project's files: Rojo `*.project.json` tree (`$path` -> instance), `globIgnorePaths`, Rokit/Aftman/Foreman tool pins, Wally packages and realm, StyLua and selene config, `.luaurc` languageMode, Luau file counts and `--!strict` headers (Packages folders skipped), `*.spec.luau` tests; plus git and common manifests. Formats checked against each tool's documentation (`test_inspection.py`) |
+| Luau conventions in context | done | the facts and the tools found go into every run's context in the project, right after the project's own instructions (`test_inspection.py`) |
+| Tools on the host | done | `stylua`, `selene`, `rojo`, `wally`, `lune`, `luau-lsp` and pinned tools are looked up on PATH and asked `--version` in the project folder (so Rokit/Aftman shims report the pinned version) |
+| Static checks | partial | suggested `stylua --check <source folders>` and `selene <source folders>` when configured and installed; set one with `project set-check`. Verified with StyLua 2.7.0 and selene 0.33.0 built from crates.io: exit 0 when clean, 1 on a formatting diff or a lint error (`test_inspection.py`, runs when both are on PATH). One check command per project; no `rojo build` check yet |
+| Code workflow, focused patches, regression validation | not started | a bounded Luau task in a test repository with checks and fixes (Phase 5 exit) is the next step |
+
 ## Skills and capabilities (5.7)
 
 | ID | Status | Notes |
@@ -168,7 +179,7 @@ untrusted, capped context section.
 ## Not started
 
 Research beyond the parts above, skills beyond MCP servers,
-quality engine beyond deterministic checks, DevFlow's own MCP client and server, Roblox and Maya integrations, mobile companion
+quality engine beyond deterministic checks, DevFlow's own MCP client and server, Roblox Studio and Maya integrations, mobile companion
 (MOB), benchmarks. The architecture keeps room for mobile: approvals record a
 channel, and the event log can be replayed by any client.
 

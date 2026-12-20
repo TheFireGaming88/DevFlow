@@ -40,6 +40,7 @@ from devflow.errors import (
     UnsupportedOptionError,
     ValidationError,
 )
+from devflow.inspection.service import refresh_profile
 from devflow.orchestrator.collector import result_branch
 from devflow.orchestrator.planner import is_plan
 from devflow.orchestrator.workflow_runner import STARTED_EVENT as WORKFLOW_STARTED
@@ -256,15 +257,24 @@ def create_app(
                     raise ValidationError(f"{resolved} is not a directory")
                 path = str(resolved)
             with ctx.db.transaction() as conn:
-                return projects_repo.create(
+                project = projects_repo.create(
                     conn,
                     body.name,
                     root_path=path,
                     description=body.description,
                     instructions=body.instructions,
-                ).model_dump(mode="json")
+                )
+            if path:
+                project = refresh_profile(ctx.db, project.id)
+            return project.model_dump(mode="json")
 
         return await call(create)
+
+    @app.post("/api/projects/{project}/inspect")
+    async def inspect(project: str) -> dict[str, Any]:
+        """Re-read the project's files for conventions and tools (spec 6.4)."""
+        updated = await call(refresh_profile, ctx.db, project)
+        return updated.model_dump(mode="json")
 
     # --- capabilities (MCP servers) ------------------------------------------------------
 

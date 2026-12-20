@@ -10,6 +10,7 @@ from typing import Any
 from devflow.app_context import open_app
 from devflow.cli.output import emit_json, kv, table
 from devflow.errors import ValidationError
+from devflow.inspection.service import profile_lines, refresh_profile
 from devflow.storage.repositories import projects as projects_repo
 
 
@@ -50,6 +51,16 @@ def register(sub: Any) -> None:
     cc.add_argument("project", help="project id or name")
     cc.set_defaults(handler=cmd_clear_check)
 
+    ins = psub.add_parser(
+        "inspect",
+        help="read the project's files for conventions and tools (Rojo, StyLua, ...)",
+        description="Reads project files only; runs `<tool> --version` for the tools the "
+        "project uses. The result goes into the context of runs in the project.",
+    )
+    ins.add_argument("project", help="project id or name")
+    ins.add_argument("--json", action="store_true")
+    ins.set_defaults(handler=cmd_inspect)
+
 
 def cmd_add(args: argparse.Namespace) -> int:
     root: str | None = None
@@ -67,10 +78,36 @@ def cmd_add(args: argparse.Namespace) -> int:
             description=args.description,
             instructions=args.instructions,
         )
+    if root:
+        project = refresh_profile(ctx.db, project.id)
     if args.json:
         emit_json(project)
     else:
         print(f"project {project.name} registered ({project.id})")
+        if project.profile and project.profile.kinds:
+            print(f"found: {', '.join(project.profile.kinds)} (see `devflow project show`)")
+    return 0
+
+
+def cmd_inspect(args: argparse.Namespace) -> int:
+    ctx = open_app(args.home)
+    project = refresh_profile(ctx.db, args.project)
+    profile = project.profile
+    assert profile is not None
+    if args.json:
+        emit_json(profile)
+        return 0
+    print(f"project {project.name}: {', '.join(profile.kinds) or 'nothing recognized'}")
+    for line in profile_lines(profile):
+        print(line)
+    for warning in profile.warnings:
+        print(f"note: {warning}")
+    for check in profile.suggested_checks:
+        print(
+            f"suggested check ({check.reason}):\n"
+            f"  devflow project set-check {shlex.quote(project.name)} -- "
+            f"{shlex.join(check.command)}"
+        )
     return 0
 
 
@@ -103,6 +140,10 @@ def cmd_show(args: argparse.Namespace) -> int:
                 ("created", project.created_at),
             ]
         )
+        if project.profile is not None:
+            print(f"\ninspected {project.profile.inspected_at[:16]}:")
+            for line in profile_lines(project.profile):
+                print(line)
     return 0
 
 

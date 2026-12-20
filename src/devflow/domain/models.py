@@ -32,6 +32,39 @@ class Record(BaseModel):
     model_config = ConfigDict(extra="forbid", validate_assignment=True)
 
 
+class ToolStatus(Record):
+    """A command-line tool a project uses, as found on the DevFlow host."""
+
+    name: str
+    path: str | None = None  # None: not on PATH
+    version: str | None = None  # first line of `<tool> --version`
+    pinned: str | None = None  # what the project's toolchain file asks for
+
+
+class SuggestedCheck(Record):
+    """A check command DevFlow could run; only the user sets it (ADR-024)."""
+
+    name: str
+    command: list[str]
+    reason: str
+
+
+class ProjectProfile(Record):
+    """What DevFlow found in a project's files (spec 6.4: inspect conventions first).
+
+    ``facts`` are one-line statements taken from the files (never guessed); they go
+    into the context of runs in the project.
+    """
+
+    kinds: list[str] = Field(default_factory=list)
+    files: list[str] = Field(default_factory=list)
+    facts: list[str] = Field(default_factory=list)
+    tools: list[ToolStatus] = Field(default_factory=list)
+    suggested_checks: list[SuggestedCheck] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+    inspected_at: str
+
+
 class Project(Record):
     id: str
     name: str
@@ -41,6 +74,7 @@ class Project(Record):
     # The project's own check (for example its test command): argv, no shell.
     check_command: list[str] | None = None
     check_timeout_seconds: int = 600
+    profile: ProjectProfile | None = None
     created_at: str
     updated_at: str
 

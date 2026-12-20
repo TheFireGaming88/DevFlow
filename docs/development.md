@@ -42,6 +42,7 @@ src/devflow/
   experience/    lesson filters and the review/promotion service
   chat/          ChatService (conversation -> task -> runtime -> reply, queue)
   capabilities/  .mcp.json reader and the capability registry (approve, fingerprint)
+  inspection/    project inspection: Roblox/Luau detector, tool lookup, profile text
   research/      research calls, bundle checks (fetch evidence), context section
   vcs/           read and fetch only git access (result collection)
   web/           FastAPI app, background runs, static UI (no build step)

@@ -28,6 +28,7 @@ from devflow.domain.models import (
     ResearchBundle,
     TaskOutcome,
 )
+from devflow.inspection.service import profile_lines
 from devflow.storage.db import Database
 from devflow.storage.repositories import conversations as conversations_repo
 from devflow.storage.repositories import experience as experience_repo
@@ -140,6 +141,7 @@ class ContextBuilder:
 
         sections = [
             self._project_section(project),
+            self._profile_section(project),
             self._experience_section(relevant),
             self._compacted_section(compacted, len(older)),
             self._recent_section(recent),
@@ -163,6 +165,22 @@ class ContextBuilder:
             lines.append("### Project instructions (explicit, from the user)")
             lines.append(project.instructions.strip())
         return ContextSection("project", "\n".join(lines), items=[project.id])
+
+    @staticmethod
+    def _profile_section(project: Project | None) -> ContextSection:
+        if (
+            project is None
+            or project.profile is None
+            or not (project.profile.facts or project.profile.tools)
+        ):
+            return ContextSection("project_profile", "")
+        profile = project.profile
+        lines = [
+            "## Project files and tools (read by DevFlow from the project on "
+            f"{profile.inspected_at[:10]}; follow these conventions)",
+            *profile_lines(profile),
+        ]
+        return ContextSection("project_profile", "\n".join(lines), items=[project.id])
 
     @staticmethod
     def _experience_section(records: list[ExperienceRecord]) -> ContextSection:

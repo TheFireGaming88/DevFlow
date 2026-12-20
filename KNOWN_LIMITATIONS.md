@@ -159,6 +159,24 @@
   set `[research] model` and `effort` to keep it small, or `in_plan = false` to stop
   plan-first research.
 
+## Project inspection (Roblox and Luau)
+
+- **Files only, refreshed on request.** Inspection reads the project's files when the
+  project is added and when you run `devflow project inspect` (or press Inspect);
+  it does not watch for changes, so a stale profile stays in the context until then.
+- **Roblox Studio is not involved.** Nothing reads a place file or talks to Studio;
+  the instance mapping comes from the Rojo project file only.
+- **selene's Roblox standard library needs a download.** With `std = "roblox"`,
+  selene fetches Roblox's API dump the first time; on a network that blocks it (as
+  this cloud environment does) the selene check fails with "Could not collect
+  standard library". Generating it once with network access fixes that.
+- **One check command per project.** StyLua and selene are suggested separately; to
+  run both, use a script or a registered workflow with two check steps. No `rojo
+  build` check is suggested (it writes a place file).
+- **Known formats only.** Rojo, Rokit, Aftman, Foreman, Wally, StyLua, selene and
+  `.luaurc` are recognized; a `.luaurc` with comments or trailing commas is reported
+  as unreadable. Other ecosystems get only git and manifest names.
+
 ## Platform
 
 - Tests use a POSIX shell wrapper for the fake CLI, so the adapter integration tests
