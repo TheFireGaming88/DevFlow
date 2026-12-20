@@ -106,6 +106,19 @@ class ContextSettings(_Strict):
     max_experience_items: int = Field(default=8, ge=0, le=200)
 
 
+class InterpretationSettings(_Strict):
+    """The read-only call that turns a request into a task brief (spec 5.2).
+
+    ``model`` and ``effort`` left unset use the runtime's defaults. A small model at
+    low effort is usually enough to read a request and ask the right questions.
+    """
+
+    runtime: str = "claude-cli"
+    model: str | None = None
+    effort: str | None = None
+    timeout_seconds: int = Field(default=300, ge=10, le=3600)
+
+
 class Settings(_Strict):
     home: Path
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
@@ -114,6 +127,7 @@ class Settings(_Strict):
     web: WebSettings = Field(default_factory=WebSettings)
     retention: RetentionSettings = Field(default_factory=RetentionSettings)
     context: ContextSettings = Field(default_factory=ContextSettings)
+    interpretation: InterpretationSettings = Field(default_factory=InterpretationSettings)
 
     @property
     def config_path(self) -> Path:
@@ -219,6 +233,14 @@ failed_task_recovery_days = 14
 [context]
 budget_chars = 24000
 recent_messages = 8
+
+[interpretation]
+# "Plan first" runs one read-only call that turns a request into a checked brief
+# and asks blocking questions before any work starts.
+runtime = "claude-cli"
+# model = "haiku"              # unset: the runtime's default model
+# effort = "low"
+timeout_seconds = 300
 """
 
 

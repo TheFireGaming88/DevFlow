@@ -164,3 +164,19 @@ DevFlow; DevFlow records its pid and refuses to resume while that process is ali
 so two processes never edit the same workspace. DevFlow never signals a process
 from an earlier run, since its pid may have been reused.
 
+## ADR-018: Intent interpretation as a separate read-only call
+
+"Plan first" sends one extra runtime call before the work: the request, its context,
+and a JSON schema for the brief (spec 5.2), with the tools limited to Read, Glob and
+Grep so the interpreter can look at the project but cannot change it. The brief is
+parsed defensively (redacted, de-duplicated, bad subtask keys dropped with
+warnings) and stored on the task; the execution prompt then carries it, and its
+acceptance criteria appear in the outcome as unverified until a check covers them.
+A separate call, rather than asking the worker to plan inside its own turn, keeps
+the questions in DevFlow's hands: the task pauses in `planning` with an
+`task.awaiting_input` event, startup recovery leaves it alone, and the user's next
+message in the conversation is recorded as the answer on the same task instead of
+becoming a new one. The interpretation runtime, model and effort are configured
+separately (`[interpretation]`), so a small model can do this step. It is opt-in
+because it costs one more call per request.
+

@@ -9,6 +9,7 @@ from typing import Any
 from devflow.app_context import AppContext, open_app
 from devflow.chat.service import PreparedTurn, QueuedTurn
 from devflow.cli.live import (
+    EXIT_AWAITING_INPUT,
     EXIT_COMPLETED,
     EXIT_FAILED,
     EXIT_NOT_READY,
@@ -56,6 +57,11 @@ def register(sub: Any) -> None:
         "--no-queue",
         action="store_true",
         help="refuse instead of queueing when the conversation is busy",
+    )
+    s.add_argument(
+        "--plan",
+        action="store_true",
+        help="interpret the request into a brief first; stop to ask if anything blocks it",
     )
     s.set_defaults(handler=cmd_send)
 
@@ -148,6 +154,10 @@ def cmd_show(args: argparse.Namespace) -> int:
     for m in messages:
         task = f" [{m.task_id}]" if m.task_id else ""
         mark = " (queued)" if m.task_id in queued else ""
+        if m.metadata.get("awaiting_input"):
+            mark = " (question)"
+        elif m.metadata.get("answer"):
+            mark = " (answer)"
         print(f"\n{m.role.value}{task}{mark} {m.created_at[:19]}\n{m.content}")
     return 0
 
@@ -163,6 +173,7 @@ def cmd_send(args: argparse.Namespace) -> int:
         effort=args.effort,
         cwd=cwd,
         queue_if_busy=not args.no_queue,
+        plan=args.plan,
     )
     if isinstance(turn, QueuedTurn):
         print(
@@ -197,14 +208,24 @@ def _run_turn(
 ) -> int:
     if printer:
         stats = prepared.context.stats()
+        doing = "answer recorded; running" if prepared.answer else "running"
+        if prepared.plan:
+            doing = f"planning on {ctx.chat.interpretation.runtime}, then running"
         print(
             f"task {prepared.task.id}: context {stats['chars']} chars"
-            f"{' (trimmed to budget)' if stats['truncated'] else ''}; running on "
+            f"{' (trimmed to budget)' if stats['truncated'] else ''}; {doing} on "
             f"{prepared.runtime} (Ctrl+C cancels)"
         )
     turn = ctx.chat.execute(
         prepared, on_event=printer, cancel=CancelToken(), timeout_seconds=timeout
     )
+    if turn.awaiting_input:
+        print(turn.assistant_message.content)
+        print(
+            f'\nanswer with `devflow chat send {prepared.conversation.id} "..."`, or cancel '
+            f"with `devflow task cancel {turn.task.id}`"
+        )
+        return EXIT_AWAITING_INPUT
     if turn.summary is None:
         print(turn.assistant_message.content)
         return EXIT_FAILED

@@ -49,6 +49,17 @@
   automatically only in the process that ran the previous task (the web server, or
   the `devflow chat send` that is waiting), and only after it completes; otherwise
   use **Run queued** or `devflow chat run-queued`.
+- **Plan first is opt-in and asks once.** While a task waits for answers, the next
+  message in its conversation is always taken as the answer; to send a new request
+  instead, cancel the waiting task first. After the answer DevFlow runs the task
+  without interpreting again, on the runtime, model and effort chosen with the
+  original message. Interpretation needs a runtime that returns structured output
+  inline (the CLI); a cloud routine cannot interpret, so "plan first" on a routine
+  task interprets on the configured `[interpretation] runtime` and dispatches after.
+- The brief is the model's reading of the request. DevFlow checks its shape and
+  keeps stated requirements apart from assumptions, but cannot check that the
+  reading is right; acceptance criteria are reported as unverified unless a check
+  covers them.
 - Context budget is measured in characters, not tokens. Retrieval is keyword (FTS5)
   only. Project files are not indexed.
 - Lessons are proposed by the model in its structured outcome and filtered by

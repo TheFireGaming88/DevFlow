@@ -46,7 +46,8 @@ src/devflow/
 tests/
   unit/ integration/ live/   fixtures/claude_cli (recorded, sanitized streams)
   fakes/fake_claude.py       test double for the claude CLI (never a runtime);
-                             FAKE_CLAUDE_GATE holds a run until a file exists
+                             FAKE_CLAUDE_GATE holds a run until a file exists;
+                             FAKE_CLAUDE_SEQUENCE replays one fixture per run
 ```
 
 ## Request flow

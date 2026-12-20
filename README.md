@@ -65,6 +65,12 @@ devflow chat new --project mygame
 devflow chat send <conversation-id> "Now make the coins spin"
 devflow chat run-queued <conversation-id>      # run waiting follow-ups now
 
+# Plan first: DevFlow writes a brief (requirements vs assumptions, acceptance
+# criteria) with one read-only call and asks if something blocks the work.
+# Your next message in the conversation is the answer.
+devflow chat send <conversation-id> "Make a low-poly dog" --plan
+devflow run "Make a low-poly dog" --project mygame --plan   # then: devflow task answer <id> "..."
+
 # Local web chat on http://127.0.0.1:8765/
 devflow serve --open
 ```

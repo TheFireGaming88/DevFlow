@@ -124,6 +124,7 @@ class MessageIn(BaseModel):
     model: str | None = None
     effort: str | None = None
     queue: bool = True  # queue behind a busy conversation instead of refusing
+    plan: bool = False  # interpret into a brief first; may stop to ask questions
 
 
 class CollectIn(BaseModel):
@@ -273,6 +274,9 @@ def create_app(
                 "messages": [m.model_dump(mode="json") for m in ctx.chat.messages(conv.id)],
                 "active_task": active.model_dump(mode="json") if active else None,
                 "active_task_interrupted": bool(active and ctx.tasks.is_interrupted(active.id)),
+                "active_task_awaiting_input": bool(
+                    active and ctx.tasks.is_awaiting_input(active.id)
+                ),
                 "queued_task_ids": [t.id for t in ctx.chat.queued_tasks(conv.id)],
                 "last_event_id": last_event,
             }
@@ -307,6 +311,7 @@ def create_app(
             model=body.model or None,
             effort=body.effort or None,
             queue_if_busy=body.queue,
+            plan=body.plan,
         )
         out: dict[str, Any] = {
             "task": turn.task.model_dump(mode="json"),
@@ -315,7 +320,13 @@ def create_app(
         if isinstance(turn, QueuedTurn):
             return {**out, "queued": True, "position": turn.position, "behind": turn.behind}
         start_turn(turn)
-        return {**out, "queued": False, "context": turn.context.stats()}
+        return {
+            **out,
+            "queued": False,
+            "answer": turn.answer,
+            "plan": turn.plan,
+            "context": turn.context.stats(),
+        }
 
     @app.post("/api/conversations/{conversation_id}/queue/run")
     async def run_queue(conversation_id: str) -> dict[str, Any]:

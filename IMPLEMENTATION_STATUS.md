@@ -1,6 +1,6 @@
 # Implementation status
 
-Updated 2026-12-20 (after M4), version 0.1.0, branch `claude/festive-bohr-5x42ss`.
+Updated 2026-12-20 (after M5a), version 0.1.0, branch `claude/festive-bohr-5x42ss`.
 Status values: **done** (implemented and tested), **partial** (the named part is
 implemented and tested, the rest is not), **not started**. Nothing listed as done
 relies on simulated behaviour; where a test uses a double (the fake `claude`
@@ -10,11 +10,12 @@ executable, a local HTTP server) that is stated.
 
 | Check | Result |
 |---|---|
-| `pytest -q` | 282 passed, 2 skipped (live tests, opt-in) |
+| `pytest -q` | 300 passed, 2 skipped (live tests, opt-in) |
 | `DEVFLOW_LIVE_CLAUDE=1 pytest tests/live` | 2 passed against Claude Code 2.1.353 (real CLI, `haiku`, effort `low`) |
 | `ruff check src tests`, `ruff format` | clean |
-| `mypy src` (strict) | no issues in 73 source files |
-| Manual browser check | `devflow serve` + Playwright: a chat message on `haiku`/`low` ran the real CLI, created the requested file in the project folder, reply and metadata shown; desktop and 390 px mobile layouts checked. Follow-up queue checked the same way with the fake CLI: queued badge and Remove shown, second request ran after the first completed, no console errors |
+| `mypy src` (strict) | no issues in 74 source files |
+| Live interpretation | `devflow task interpret --model haiku --effort low` on the real CLI: brief schema accepted with `--tools Read,Glob,Grep`, brief parsed with no warnings, defaults assumed instead of questions asked |
+| Manual browser check | `devflow serve` + Playwright: a chat message on `haiku`/`low` ran the real CLI, created the requested file in the project folder, reply and metadata shown; desktop and 390 px mobile layouts checked. Follow-up queue checked the same way with the fake CLI: queued badge and Remove shown, second request ran after the first completed, no console errors. Plan first checked the same way: question shown, label "Waiting for your answer", the reply ran the same task to completion, no console errors |
 
 Live CLI behaviour recorded (sanitized) in `tests/fixtures/claude_cli/`: structured
 output, permission denial, resume with an allow rule, invalid model, and the exact
@@ -66,7 +67,7 @@ a clone that pushes the result branch), not against a real cloud session.
 | CHAT-005 | done | project instructions, validated lessons, compacted history (`test_context_builder.py`) |
 | CHAT-006 | done | unmodified `claude` CLI signed in by the user |
 | CHAT-007 | done | tool activity, approvals, final reply |
-| CHAT-008 | partial | follow-ups queue as new tasks and run in order after the active task completes (`test_chat_queue.py`); routing a follow-up into the running Claude turn is not implemented (no documented way in print mode) |
+| CHAT-008 | partial | follow-ups queue as new tasks and run in order after the active task completes (`test_chat_queue.py`); a message sent while a task waits for answers is routed to that task (`test_chat_plan.py`); routing a follow-up into a running Claude turn is not implemented (no documented way in print mode) |
 | CHAT-009 | partial | many conversations per project, keyword search; per-task threads not implemented |
 | CHAT-010 | not started | |
 
@@ -96,9 +97,26 @@ a clone that pushes the result branch), not against a real cloud session.
 | WFE-003 | done | versioned workflow definitions, validation, registration |
 | other WFE | not started | workflows are not executed yet |
 
+## Intent interpreter (5.2)
+
+One read-only runtime call (`--tools Read,Glob,Grep`) with a JSON schema returns the
+brief; DevFlow checks its shape, redacts it, and stores it on the task. The model
+does the understanding, so the quality of a brief is not something DevFlow verifies.
+
+| ID | Status | Notes |
+|---|---|---|
+| INT-001 | done | domain, intended output, style, constraints, likely tools (`test_interpreter.py`, live run) |
+| INT-002 | done | `explicit_requirements` and `inferred_assumptions` kept apart and shown apart |
+| INT-003 | done | blocking questions pause the task; the next chat message (or `task answer`) is the answer (`test_chat_plan.py`, `test_cli_plan.py`) |
+| INT-004 | partial | the instructions say to assume rather than ask, and the interpreter may read project files; there is no research step yet |
+| INT-005 | done | subtasks with keys and acceptance criteria; bad keys dropped with warnings |
+| INT-006 | partial | dependencies by key between subtasks; subtasks are not run separately yet |
+| INT-007 | done | brief and acceptance criteria added to the run prompt; criteria listed as unverified in the outcome |
+| INT-008 | partial | the instructions ask the model to keep the user's terms; not checked by DevFlow |
+
 ## Not started
 
-Intent interpretation (INT), research (RES), skills and capabilities (SKL),
+Research (RES), skills and capabilities (SKL),
 quality engine (QLT), MCP client, Roblox and Maya integrations, mobile companion
 (MOB), benchmarks. The architecture keeps room for mobile: approvals record a
 channel, and the event log can be replayed by any client.

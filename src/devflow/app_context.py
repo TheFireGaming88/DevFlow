@@ -67,5 +67,5 @@ def _context(settings: Settings, db: Database) -> AppContext:
         runner=runner,
         experience=experience,
         context=context,
-        chat=ChatService(db, tasks, runner, context),
+        chat=ChatService(db, tasks, runner, context, settings.interpretation),
     )

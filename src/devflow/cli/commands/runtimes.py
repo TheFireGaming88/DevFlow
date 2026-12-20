@@ -7,8 +7,16 @@ from pathlib import Path
 from typing import Any
 
 from devflow.app_context import open_app
-from devflow.cli.live import EventPrinter, print_summary
+from devflow.cli.live import (
+    EXIT_AWAITING_INPUT,
+    EXIT_CANCELLED,
+    EventPrinter,
+    print_summary,
+    report_interpretation,
+)
 from devflow.cli.output import emit_json, kv, table
+from devflow.domain.enums import TaskState
+from devflow.errors import DevFlowError
 from devflow.runtimes import model_catalog
 from devflow.runtimes.base import CancelToken
 from devflow.runtimes.claude_cli import NAME as CLAUDE_CLI
@@ -40,6 +48,11 @@ def register(sub: Any) -> None:
     r.add_argument("--cwd", help="working directory for the runtime")
     r.add_argument("--timeout", type=int, help="seconds before the run is interrupted")
     r.add_argument("--quiet", action="store_true", help="print only the final result")
+    r.add_argument(
+        "--plan",
+        action="store_true",
+        help="interpret the request into a brief first; stop to ask if anything blocks it",
+    )
     r.set_defaults(handler=cmd_run)
 
 
@@ -137,8 +150,37 @@ def cmd_run(args: argparse.Namespace) -> int:
         effort=args.effort,
     )
     printer = None if args.quiet else EventPrinter()
+    if args.plan:
+        settings = ctx.settings.interpretation
+        if not args.quiet:
+            print(f"task {task.id} submitted; interpreting on {settings.runtime}")
+        try:
+            interpreted = ctx.runner.interpret_task(
+                task.id,
+                runtime=settings.runtime,
+                model=settings.model,
+                effort=settings.effort,
+                cancel=CancelToken(),
+                timeout_seconds=settings.timeout_seconds,
+            )
+        except DevFlowError as exc:
+            if ctx.tasks.get(task.id).state != TaskState.RECEIVED:
+                raise
+            print(f"could not plan first: {exc}; running the request as written")
+        else:
+            brief = interpreted.brief
+            if brief is not None and brief.blocking_questions:
+                ctx.tasks.mark_awaiting_input(task.id, brief.blocking_questions)
+                report_interpretation(interpreted)
+                print(f'\nanswer with `devflow task answer {task.id} "..."`')
+                return EXIT_AWAITING_INPUT
+            if not args.quiet:
+                report_interpretation(interpreted)
+            if interpreted.task.state == TaskState.CANCELLED:
+                return EXIT_CANCELLED
     if not args.quiet:
-        print(f"task {task.id} submitted; running on {args.runtime} (Ctrl+C cancels)")
+        done = "planned" if args.plan else "submitted"
+        print(f"task {task.id} {done}; running on {args.runtime} (Ctrl+C cancels)")
     summary = ctx.runner.run_task(
         task.id,
         runtime=args.runtime,

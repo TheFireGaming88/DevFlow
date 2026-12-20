@@ -6,8 +6,10 @@ import sys
 from typing import Any, TextIO
 
 from devflow.domain.enums import TaskState
+from devflow.domain.models import Task
 from devflow.orchestrator.collector import result_branch
-from devflow.orchestrator.runner import RunSummary
+from devflow.orchestrator.interpreter import brief_section, questions_message
+from devflow.orchestrator.runner import InterpretSummary, RunSummary
 from devflow.runtimes.base import EventKind, RuntimeEvent
 
 # Exit codes for `devflow run` / `devflow task resume`.
@@ -16,6 +18,8 @@ EXIT_FAILED = 1
 EXIT_AWAITING_APPROVAL = 75
 # Nothing to collect yet: try again later (EX_TEMPFAIL, like awaiting approval).
 EXIT_NOT_READY = 75
+# The task asked questions and waits for the user's answers.
+EXIT_AWAITING_INPUT = 75
 EXIT_CANCELLED = 130
 
 
@@ -130,3 +134,23 @@ def print_summary(
     if task.state == TaskState.CANCELLED:
         return EXIT_CANCELLED
     return EXIT_FAILED
+
+
+def report_interpretation(interpreted: InterpretSummary, out: TextIO | None = None) -> bool:
+    """Print what interpretation produced. Returns True when it asked blocking questions."""
+    out = out or sys.stdout
+    task: Task = interpreted.task
+    brief = interpreted.brief
+    for warning in interpreted.warnings:
+        print(f"note: {warning}", file=out)
+    if task.state == TaskState.CANCELLED:
+        print(f"task {task.id} cancelled during interpretation", file=out)
+        return False
+    if brief is None:
+        print("no usable brief; the request runs as written", file=out)
+        return False
+    if brief.blocking_questions:
+        print(questions_message(brief), file=out)
+        return True
+    print(brief_section(brief), file=out)
+    return False

@@ -4,6 +4,7 @@ It answers the probes DevFlow makes (--version, --help, auth status) and, for a 
 records its argv, selected environment variables, and stdin, then replays a recorded
 stream-json fixture. Behaviour is chosen through FAKE_CLAUDE_* environment variables
 because DevFlow passes its own environment through to the child.
+FAKE_CLAUDE_SEQUENCE (comma-separated fixtures) replays a different fixture per run.
 """
 
 import json
@@ -129,6 +130,14 @@ def main() -> int:
         deadline = time.time() + 30
         while not os.path.exists(gate) and time.time() < deadline:
             time.sleep(0.02)
+    sequence = os.environ.get("FAKE_CLAUDE_SEQUENCE")
+    if sequence and record:
+        # One fixture per run, in order (the last repeats): the n-th recorded call
+        # replays the n-th fixture.
+        fixtures = sequence.split(",")
+        with open(record, encoding="utf-8") as fh:
+            calls = sum(1 for _ in fh)
+        fixture = fixtures[min(calls, len(fixtures)) - 1]
     if fixture:
         with open(fixture, encoding="utf-8") as fh:
             for line in fh:

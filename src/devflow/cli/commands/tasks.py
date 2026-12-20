@@ -4,13 +4,22 @@ from __future__ import annotations
 
 import argparse
 import json
+from pathlib import Path
 from typing import Any
 
 from devflow.app_context import open_app
-from devflow.cli.live import EXIT_NOT_READY, EventPrinter, print_summary
+from devflow.cli.live import (
+    EXIT_AWAITING_INPUT,
+    EXIT_NOT_READY,
+    EventPrinter,
+    print_summary,
+    report_interpretation,
+)
 from devflow.cli.output import emit_json, kv, table
 from devflow.domain.enums import TaskState
+from devflow.errors import ValidationError
 from devflow.orchestrator.collector import result_branch
+from devflow.runtimes import model_catalog
 from devflow.runtimes.base import CancelToken
 
 
@@ -63,6 +72,25 @@ def register(sub: Any) -> None:
     co.add_argument("--remote", default="origin", help="git remote to fetch from")
     co.add_argument("--base", help="branch the work started from (default: the remote's HEAD)")
     co.set_defaults(handler=cmd_collect)
+
+    it = tsub.add_parser(
+        "interpret", help="turn a new task's request into a checked brief (read-only run)"
+    )
+    it.add_argument("task_id")
+    it.add_argument("--runtime", help="default: [interpretation] runtime in config.toml")
+    it.add_argument("--model")
+    it.add_argument("--effort", choices=model_catalog.EFFORT_LEVELS)
+    it.add_argument("--timeout", type=int)
+    it.add_argument("--json", action="store_true", help="print the brief as JSON")
+    it.set_defaults(handler=cmd_interpret)
+
+    an = tsub.add_parser("answer", help="answer a task's questions and run it")
+    an.add_argument("task_id")
+    an.add_argument("answer", help="your answer; 'go ahead' accepts the stated assumptions")
+    an.add_argument("--cwd", help="working directory (default: the project's path)")
+    an.add_argument("--timeout", type=int)
+    an.add_argument("--quiet", action="store_true")
+    an.set_defaults(handler=cmd_answer)
 
     r = tsub.add_parser("recover", help="mark tasks whose runner died as interrupted")
     r.add_argument("--json", action="store_true")
@@ -181,6 +209,64 @@ def cmd_collect(args: argparse.Namespace) -> int:
         )
         return EXIT_NOT_READY
     return print_summary(summary, None)
+
+
+def cmd_interpret(args: argparse.Namespace) -> int:
+    ctx = open_app(args.home)
+    settings = ctx.settings.interpretation
+    interpreted = ctx.runner.interpret_task(
+        args.task_id,
+        runtime=args.runtime or settings.runtime,
+        model=args.model or settings.model,
+        effort=args.effort or settings.effort,
+        cancel=CancelToken(),
+        timeout_seconds=args.timeout or settings.timeout_seconds,
+    )
+    brief = interpreted.brief
+    asked = bool(brief and brief.blocking_questions)
+    if asked:
+        assert brief is not None
+        ctx.tasks.mark_awaiting_input(interpreted.task.id, brief.blocking_questions)
+    if args.json:
+        emit_json(
+            {
+                "task": interpreted.task.model_dump(mode="json"),
+                "brief": brief.model_dump(mode="json") if brief else None,
+                "warnings": interpreted.warnings,
+            }
+        )
+    else:
+        report_interpretation(interpreted)
+        if asked:
+            print(f'\nanswer with `devflow task answer {interpreted.task.id} "..."`')
+    return EXIT_AWAITING_INPUT if asked else 0
+
+
+def cmd_answer(args: argparse.Namespace) -> int:
+    ctx = open_app(args.home)
+    task = ctx.tasks.get(args.task_id)
+    if task.conversation_id:
+        raise ValidationError(
+            f"task {task.id} belongs to conversation {task.conversation_id}; answer there "
+            f'with `devflow chat send {task.conversation_id} "..."`'
+        )
+    task = ctx.tasks.record_input(task.id, args.answer)
+    if task.runtime is None:
+        raise ValidationError(f"task {task.id} has no runtime to run on")
+    printer = None if args.quiet else EventPrinter()
+    if not args.quiet:
+        print(f"answer recorded; running task {task.id} on {task.runtime} (Ctrl+C cancels)")
+    summary = ctx.runner.run_task(
+        task.id,
+        runtime=task.runtime,
+        model=task.requested_model,
+        effort=task.requested_effort,
+        cwd=Path(args.cwd).expanduser().resolve() if args.cwd else None,
+        on_event=printer,
+        cancel=CancelToken(),
+        timeout_seconds=args.timeout,
+    )
+    return print_summary(summary, printer)
 
 
 def cmd_recover(args: argparse.Namespace) -> int:

@@ -264,6 +264,11 @@ class TaskService:
         """The task waits for the user's answers (it is paused, not interrupted)."""
         self.add_event(task_id, "task.awaiting_input", {"questions": questions})
 
+    def record_input(self, task_id: str, text: str) -> Task:
+        """Store the user's answer to the task's questions; the task can run after."""
+        with self.db.transaction() as conn:
+            return record_input(conn, task_id, text)
+
     def is_awaiting_input(self, task_id: str) -> bool:
         with self.db.read() as conn:
             return awaiting_input(conn, task_id)
@@ -371,3 +376,27 @@ def awaiting_input(conn: Any, task_id: str) -> bool:
         (task_id,),
     ).fetchone()
     return row is not None and row["kind"] == "task.awaiting_input"
+
+
+MAX_ANSWER_CHARS = 8_000
+
+
+def record_input(conn: Any, task_id: str, text: str) -> Task:
+    """Append an answer to the brief's clarifications and clear the waiting marker.
+
+    Refuses unless the task is waiting for the user's answers, so a stray message can
+    never change a task that is already running.
+    """
+    task = tasks_repo.get(conn, task_id)
+    if task.state != TaskState.PLANNING or not awaiting_input(conn, task_id):
+        raise InvalidTransitionError(f"task {task_id} is not waiting for your answers")
+    answer = redact_text(text.strip())[:MAX_ANSWER_CHARS]
+    if not answer:
+        raise ValidationError("the answer is empty")
+    assert task.brief is not None  # only a task with a brief asks questions
+    brief = task.brief.model_copy(update={"clarifications": [*task.brief.clarifications, answer]})
+    tasks_repo.set_brief(conn, task_id, brief)
+    events_repo.append(
+        conn, "task.input_received", {"answers": len(brief.clarifications)}, task_id=task_id
+    )
+    return tasks_repo.get(conn, task_id)

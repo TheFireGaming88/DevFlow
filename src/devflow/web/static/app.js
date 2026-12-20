@@ -123,7 +123,7 @@ async function openConversation(id) {
   state.activeTask = data.active_task;
   state.queued = data.queued_task_ids || [];
   renderMessages(data.messages);
-  setActivity(data.active_task, data.active_task_interrupted);
+  setActivity(data.active_task, data.active_task_interrupted, data.active_task_awaiting_input);
   show("chat");
   loadConversations();
   connectStream(data.last_event_id);
@@ -147,7 +147,9 @@ function renderMessages(messages) {
     if (meta.effective_models?.length) bits.push(`model ${meta.effective_models.join(", ")}`);
     if (meta.requested_effort) bits.push(`effort ${meta.requested_effort} (requested)`);
     if (meta.validation) bits.push(`validation ${meta.validation}`);
-    const node = el("div", { class: `msg ${m.role}` },
+    if (meta.awaiting_input) bits.push("question");
+    if (meta.answer) bits.push("answer");
+    const node = el("div", { class: `msg ${m.role}${meta.awaiting_input ? " question" : ""}` },
       el("div", { class: "meta" }, bits.map((b) => el("span", {}, b))),
       el("div", { class: "content" }, m.content));
     for (const w of meta.warnings || []) node.append(el("div", { class: "warn" }, `warning: ${w}`));
@@ -174,15 +176,18 @@ function renderMessages(messages) {
 
 // --- live activity ------------------------------------------------------------------
 
-function setActivity(task, interrupted = false) {
+function setActivity(task, interrupted = false, awaitingInput = false) {
   state.activeTask = task;
-  const running = task && ["received", "planning", "executing", "validating"].includes(task.state);
+  const running = task && ["received", "interpreting", "planning", "executing", "validating"].includes(task.state);
   $("activity").hidden = !running;
   // Messages sent while a task runs are queued behind it (CHAT-008).
   $("queue-bar").hidden = Boolean(task) || state.queued.length === 0;
   $("queue-count").textContent = `${state.queued.length} queued request(s) waiting`;
   $("resume-task").hidden = !(running && interrupted);
-  $("activity-label").textContent = running && interrupted ? "Interrupted" : "Running";
+  $("activity-label").textContent = !running ? "Running"
+    : interrupted ? "Interrupted"
+    : awaitingInput ? "Waiting for your answer (reply below)"
+    : task.state === "interpreting" ? "Planning" : "Running";
   if (running) {
     $("activity-task").textContent = `${task.id} (${task.state})`;
   } else {
@@ -208,6 +213,10 @@ function describeEvent(event) {
     case "result.collected": return `result collected from ${p.branch} (${p.commit_count} commit(s))`;
     case "session.detached": return ["err", p.note];
     case "task.queued": return `queued at position ${p.position}`;
+    case "task.brief": return `brief: ${p.summary}${p.blocking_questions?.length ? ` (${p.blocking_questions.length} question(s))` : ""}`;
+    case "interpretation.failed": return ["err", `no usable brief: ${(p.reasons || []).join("; ")}`];
+    case "task.awaiting_input": return "waiting for your answer";
+    case "task.input_received": return "answer received; continuing";
     case "task.dequeued": return "starting the next queued request";
     case "task.interrupted": return ["err", "interrupted: DevFlow stopped during this run"];
     case "task.resume": return `resumed${p.after === "interrupted" ? ` after interruption (${p.mode})` : ""}`;
@@ -236,7 +245,7 @@ function connectStream(after) {
       $("activity-log").append(el("li", { class: cls }, text));
       $("activity").scrollTop = $("activity").scrollHeight;
     }
-    if (["task.state_changed", "approval.requested", "task.response", "task.interrupted", "task.resume", "task.queued", "task.dequeued"].includes(event.kind)) {
+    if (["task.state_changed", "approval.requested", "task.response", "task.interrupted", "task.resume", "task.queued", "task.dequeued", "task.brief", "task.awaiting_input", "task.input_received"].includes(event.kind)) {
       refreshConversation();
     }
   };
@@ -249,7 +258,7 @@ function refreshConversation() {
     if (!state.conversation) return;
     const data = await api(`/api/conversations/${state.conversation.id}`);
     state.queued = data.queued_task_ids || [];
-    setActivity(data.active_task, data.active_task_interrupted);
+    setActivity(data.active_task, data.active_task_interrupted, data.active_task_awaiting_input);
     renderMessages(data.messages);
     updateApprovalCount();
     if (state.conversation.title !== data.conversation.title) {
@@ -275,10 +284,14 @@ async function send(event) {
     }
     const res = await api(`/api/conversations/${state.conversation.id}/messages`, {
       method: "POST",
-      body: { text, runtime: $("runtime").value, model: $("model").value || null, effort: $("effort").value || null },
+      body: {
+        text, runtime: $("runtime").value, model: $("model").value || null,
+        effort: $("effort").value || null, plan: $("plan-first").checked,
+      },
     });
     $("prompt").value = "";
     if (res.queued) toast(`queued (position ${res.position}); it runs after the current task`);
+    else if (res.answer) toast("answer sent; the task continues");
     else setActivity(res.task);
     refreshConversation();
     loadConversations();

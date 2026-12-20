@@ -245,3 +245,36 @@ def test_hidden_attribute_wins_over_view_layout() -> None:
 
     css = (STATIC_DIR / "style.css").read_text(encoding="utf-8")
     assert css.lstrip().startswith("[hidden] { display: none !important; }")
+
+
+def test_plan_first_question_then_answer(client_factory, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+    from tests.integration.test_chat_plan import ASKING
+    from tests.integration.test_chat_service import GOOD
+    from tests.integration.test_chat_service import _fixture as outcome_fixture
+    from tests.integration.test_interpreter import _fixture as brief_fixture
+
+    sequence = ",".join([brief_fixture(tmp_path, ASKING), outcome_fixture(tmp_path, GOOD)])
+    client, runs, _ = client_factory("", FAKE_CLAUDE_SEQUENCE=sequence)
+    conv = client.post("/api/conversations", json={}, headers=H).json()
+    url = f"/api/conversations/{conv['id']}/messages"
+    r = client.post(url, json={"text": "make a dog", "plan": True}, headers=H)
+    assert r.status_code == 202 and r.json()["plan"] is True
+    task_id = r.json()["task"]["id"]
+    _wait_task(client, runs, task_id)
+
+    data = client.get(f"/api/conversations/{conv['id']}").json()
+    assert data["active_task"]["id"] == task_id
+    assert data["active_task_awaiting_input"] is True
+    assert data["active_task_interrupted"] is False
+    question = data["messages"][-1]
+    assert question["metadata"]["awaiting_input"] is True
+    assert "Which dog breed?" in question["content"]
+
+    r = client.post(url, json={"text": "A corgi"}, headers=H)
+    assert r.status_code == 202 and r.json()["answer"] is True
+    assert r.json()["task"]["id"] == task_id
+    info = _wait_task(client, runs, task_id)
+    assert info["task"]["state"] == "completed"  # type: ignore[index]
+    data = client.get(f"/api/conversations/{conv['id']}").json()
+    assert data["active_task"] is None and data["active_task_awaiting_input"] is False
+    assert data["messages"][-1]["content"] == GOOD["response"]

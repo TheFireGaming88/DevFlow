@@ -219,3 +219,18 @@ def questions_message(brief: TaskBrief) -> str:
         "assumptions, reply that I should go ahead.",
     ]
     return "\n".join(lines)
+
+
+def plan_message(brief: TaskBrief) -> str:
+    """A short note for the conversation: what DevFlow understood, before the run."""
+    lines = [f"Plan: {brief.summary}"]
+    if brief.inferred_assumptions:
+        lines += ["", "Assuming:", *[f"- {a}" for a in brief.inferred_assumptions]]
+    if brief.acceptance_criteria:
+        lines += ["", "Done when:", *[f"- {c}" for c in brief.acceptance_criteria]]
+    if brief.subtasks:
+        lines += [
+            "",
+            f"{len(brief.subtasks)} subtasks: " + ", ".join(s.title for s in brief.subtasks),
+        ]
+    return "\n".join(lines)
