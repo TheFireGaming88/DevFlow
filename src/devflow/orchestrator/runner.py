@@ -25,6 +25,7 @@ from typing import Any
 from devflow.capabilities.needs import NEEDS_EVENT, NeedContext, assess, event_payload
 from devflow.capabilities.needs import prompt_section as needs_section
 from devflow.capabilities.service import CapabilityService
+from devflow.capabilities.usage import TOOLS_EVENT
 from devflow.chat.attachments import folders as attachment_folders
 from devflow.chat.attachments import prompt_section as attachment_section
 from devflow.config.settings import RoutingRule
@@ -105,6 +106,7 @@ from devflow.runtimes.registry import RuntimeRegistry
 from devflow.storage.db import Database
 from devflow.storage.repositories import attachments as attachments_repo
 from devflow.storage.repositories import capabilities as capabilities_repo
+from devflow.storage.repositories import events as events_repo
 from devflow.storage.repositories import projects as projects_repo
 from devflow.storage.repositories import research as research_repo
 from devflow.storage.repositories import sessions as sessions_repo
@@ -1096,6 +1098,21 @@ class ExecutionRunner:
                     },
                 )
             sessions_repo.set_state(conn, session_id, state)
+            # Which tools the session called, kept when retention removes the raw
+            # tool_use events (SKL-009).
+            rows = conn.execute(
+                "SELECT task_id, json_extract(payload_json, '$.name') AS name, COUNT(*) AS n"
+                " FROM events WHERE session_id = ? AND kind = ? GROUP BY task_id, name",
+                (session_id, EventKind.TOOL_USE.value),
+            ).fetchall()
+            if rows:
+                events_repo.append(
+                    conn,
+                    TOOLS_EVENT,
+                    {"tools": {str(r["name"]): r["n"] for r in rows}},
+                    task_id=rows[0]["task_id"],
+                    session_id=session_id,
+                )
 
     def _emit_response(self, task_id: str, session_id: str, result: RunResult) -> None:
         structured = result.structured_output or {}

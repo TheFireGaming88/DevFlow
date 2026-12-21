@@ -306,6 +306,13 @@
   that tells Claude in plain words to run a command is still "instructions only",
   and such a command still goes through the run's permission mode.
 
+- **The map counts presence, not cause.** `capability map` shows where a server
+  was connected and where its tools were called, next to how those tasks ended;
+  it does not say the server made a task succeed or fail. Server names with
+  characters other than letters, digits, `_` and `-` are matched as reported and
+  with those characters as `_` (the dot case comes from a documentation summary,
+  not a verbatim quote or a live run). Skills are not in the map.
+
 ## Capability needs
 
 - **The list is the model's guess.** `capability_needs` come from the
@@ -369,8 +376,8 @@
   TASK` works on `devflow run` and `workflow run`, not in the chat composer, and
   the waiting process (or web turn) holds its lease and thread until the earlier
   task ends, with no time limit: a task after one paused for approval waits until
-  it is answered or the wait is cancelled. A task that ended interrupted is not
-  "ended": the one after it keeps waiting. Two DevFlow homes on one machine do
+  it is answered or the wait is cancelled. A task whose run was interrupted has
+  not ended (it can be resumed), so the one after it keeps waiting. Two DevFlow homes on one machine do
   not see each other's slots or tasks.
 
 ## Platform

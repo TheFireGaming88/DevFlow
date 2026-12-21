@@ -16,6 +16,7 @@ paths) were replaced or removed. Nothing else was edited.
 | `mcp_project_loaded.jsonl` | `--tools ""` in a folder whose `.mcp.json` defines server `probe` (`/bin/true`) | init lists `probe` with `source: "project"`: print mode starts project servers without approval |
 | `research_web.jsonl` | `--tools WebSearch,WebFetch --allowedTools WebSearch WebFetch`, asked for the latest Python release on python.org | WebSearch input `{query, mode}` and a `tool_use_result` with result links; WebFetch input `{url, prompt}` and a `tool_use_result` with `code` (HTTP status), `bytes` and `url`; no `structured_output` (tests add one) |
 | `mcp_strict_dynamic.jsonl` | the same folder with `--strict-mcp-config --mcp-config <file defining "approved">` | init lists only `approved`, `source: "dynamic"` |
+| `mcp_tool_call.jsonl` | recorded 2026-12-21: `--strict-mcp-config --mcp-config <file defining "studio-probe", a minimal stdio server with one tool echo_word> --allowedTools mcp__studio-probe__echo_word`, no `--json-schema` | init lists `studio-probe` as `connected` (`source: "dynamic"`) and its tool as `mcp__studio-probe__echo_word` (the hyphen kept); the model loads it with ToolSearch, calls it, and the result has no `structured_output` |
 
 The two MCP files keep only the init, assistant text and result events (hook and
 stream events of the recording container were dropped).

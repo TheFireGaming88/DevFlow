@@ -7,9 +7,11 @@ from typing import Any
 
 from devflow.app_context import open_app
 from devflow.capabilities.skills import executable_parts
+from devflow.capabilities.usage import MAX_TASKS, capability_map
 from devflow.cli.output import emit_json, kv, table
 from devflow.domain.enums import CapabilityKind, CapabilityStatus
 from devflow.domain.models import Capability
+from devflow.storage.repositories import projects as projects_repo
 
 
 def register(sub: Any) -> None:
@@ -50,6 +52,14 @@ def register(sub: Any) -> None:
     rj.add_argument("capability_id")
     rj.add_argument("--reason", required=True)
     rj.set_defaults(handler=cmd_reject)
+
+    mp = csub.add_parser(
+        "map", help="which MCP servers tasks had and used, and how those tasks ended"
+    )
+    mp.add_argument("--project", help="only this project's tasks")
+    mp.add_argument("--limit", type=int, default=MAX_TASKS, help="newest tasks to read")
+    mp.add_argument("--json", action="store_true")
+    mp.set_defaults(handler=cmd_map)
 
 
 def _state(cap: Capability) -> str:
@@ -175,4 +185,31 @@ def cmd_reject(args: argparse.Namespace) -> int:
     ctx = open_app(args.home)
     cap = ctx.capabilities.reject(args.capability_id, reason=args.reason)
     print(f"{cap.name} {cap.status.value}")
+    return 0
+
+
+def cmd_map(args: argparse.Namespace) -> int:
+    ctx = open_app(args.home)
+    project_id = None
+    if args.project:
+        with ctx.db.read() as conn:
+            project_id = projects_repo.find(conn, args.project).id
+    result = capability_map(ctx.db, project_id=project_id, limit=args.limit)
+    if args.json:
+        emit_json(result.as_dict())
+        return 0
+    print(f"{result.tasks} task(s) with a runtime session read")
+    if not result.servers and not result.unattributed:
+        print("no MCP server was reported or used in them")
+        return 0
+    for server in result.servers:
+        print(server.line())
+        if server.tools:
+            tools = sorted(server.tools.items(), key=lambda kv: (-kv[1], kv[0]))
+            print("  tools: " + ", ".join(f"{name} x{n}" for name, n in tools))
+    if result.unattributed:
+        print(
+            "MCP tools of no reported server: "
+            + ", ".join(f"{name} x{n}" for name, n in sorted(result.unattributed.items()))
+        )
     return 0

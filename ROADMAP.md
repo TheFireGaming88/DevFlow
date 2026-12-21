@@ -104,6 +104,9 @@ Dependency-ordered. Each milestone ends with passing tests and updated status do
   compare` on recorded runs; `workflow promote`, `reject` and `rollback` to the
   newest validated version (WFE-011, ADR-040).
 
+- **Capability-to-task map** (SKL-009): per MCP server, the tasks it was connected
+  in and used by, and how they ended (`capability map`, ADR-041).
+
 - **Retention** (CONV-008): opt-in removal of raw runtime output and attachment
   files after a number of days, keeping every DevFlow record.
 

@@ -808,3 +808,22 @@ Status: accepted (EXP-007 and EXP-008 in part).
 Rejected: a separate "active version" pointer (one more state to keep in step with
 the statuses); deleting rejected versions (their runs would lose their definition).
 
+## ADR-041: The capability-to-task map is read from run events
+
+Status: accepted (SKL-009 in part).
+
+- **No new store.** Claude Code's init message already lists the MCP servers and
+  their status (`runtime.started`), and each tool call is a `runtime.tool_use`
+  event. Retention removes those tool events, so a session writes one
+  `session.tools` event (tool name -> calls) when it ends; the map prefers it and
+  falls back to the raw events for sessions recorded before it existed.
+- **Attribution by the documented name.** MCP tools are named
+  `mcp__<server>__<tool>` (permissions and MCP pages); a live call showed a
+  hyphenated server name kept as is. The longest reported server name that is a
+  prefix wins, so `a__b` is not counted as `a`.
+- **Counts, not conclusions.** The map lists outcomes of the tasks that used a
+  server; it does not rank servers or act on the counts.
+
+Rejected: asking the model which tools helped (a claim, not a record); keeping the
+raw tool events forever (retention exists to remove them).
+

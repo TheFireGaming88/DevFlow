@@ -25,6 +25,7 @@ from pydantic import BaseModel, Field
 
 from devflow import __version__
 from devflow.app_context import AppContext
+from devflow.capabilities.usage import capability_map
 from devflow.chat.attachments import MAX_BYTES as MAX_ATTACHMENT_BYTES
 from devflow.chat.attachments import MAX_PER_MESSAGE
 from devflow.chat.service import PreparedTurn, QueuedTurn
@@ -315,6 +316,19 @@ def create_app(
     async def scan_capabilities(project: str) -> dict[str, Any]:
         report = await call(ctx.capabilities.scan, project)
         return dict(report.__dict__)
+
+    @app.get("/api/capabilities/map")
+    async def capability_usage(project: str | None = None) -> dict[str, Any]:
+        """Which MCP servers tasks had and used, and how those tasks ended (SKL-009)."""
+
+        def q() -> dict[str, Any]:
+            project_id = None
+            if project:
+                with ctx.db.read() as conn:
+                    project_id = projects_repo.find(conn, project).id
+            return capability_map(ctx.db, project_id=project_id).as_dict()
+
+        return await call(q)
 
     @app.get("/api/capabilities")
     async def list_capabilities(project: str | None = None) -> list[dict[str, Any]]:
