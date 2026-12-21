@@ -6,16 +6,21 @@ import argparse
 from typing import Any
 
 from devflow.app_context import open_app
+from devflow.capabilities.skills import executable_parts
 from devflow.cli.output import emit_json, kv, table
-from devflow.domain.enums import CapabilityStatus
+from devflow.domain.enums import CapabilityKind, CapabilityStatus
 from devflow.domain.models import Capability
 
 
 def register(sub: Any) -> None:
-    p = sub.add_parser("capability", help="review and approve a project's MCP servers")
+    p = sub.add_parser(
+        "capability", help="review a project's MCP servers (and approve them) and its skills"
+    )
     csub = p.add_subparsers(dest="capability_command", metavar="<action>", required=True)
 
-    sc = csub.add_parser("scan", help="read the project's .mcp.json (enables nothing)")
+    sc = csub.add_parser(
+        "scan", help="read the project's .mcp.json and .claude/skills (enables nothing)"
+    )
     sc.add_argument("project", help="project id or name")
     sc.add_argument("--json", action="store_true")
     sc.set_defaults(handler=cmd_scan)
@@ -48,6 +53,8 @@ def register(sub: Any) -> None:
 
 
 def _state(cap: Capability) -> str:
+    if cap.kind == CapabilityKind.SKILL:
+        return "listed (gone)" if not cap.present else "listed (Claude Code loads it)"
     if not cap.present:
         return f"{cap.status.value} (missing)"
     if cap.enabled:
@@ -73,8 +80,10 @@ def cmd_scan(args: argparse.Namespace) -> int:
     for warning in report.warnings:
         print(f"  warning: {warning}")
     if not (report.added or report.changed or report.unchanged):
-        print("  no MCP servers found")
-    print("nothing is enabled until you run `devflow capability approve <id>`")
+        print("  no MCP servers or skills found")
+    print("MCP servers: nothing is enabled until you run `devflow capability approve <id>`")
+    if any(n.startswith("skill ") for n in [*report.added, *report.changed, *report.unchanged]):
+        print("skills: Claude Code loads the project's skills itself; they are listed for review")
     return 0
 
 
@@ -100,6 +109,24 @@ def cmd_show(args: argparse.Namespace) -> int:
         emit_json(cap)
         return 0
     s = cap.summary
+    if cap.kind == CapabilityKind.SKILL:
+        parts = executable_parts(s)
+        kv(
+            [
+                ("id", cap.id),
+                ("name", cap.name),
+                ("kind", f"skill ({cap.transport})"),
+                ("state", _state(cap)),
+                ("source", cap.source),
+                ("description", s.get("description") or "-"),
+                ("files", s.get("files", 0)),
+                ("can run things", "; ".join(parts) if parts else "no (instructions only)"),
+                ("allowed-tools", ", ".join(s.get("allowed_tools") or []) or "-"),
+                ("Claude may load it", "yes" if s.get("model_invocation") else "only when asked"),
+                ("fingerprint", cap.fingerprint),
+            ]
+        )
+        return 0
     rows: list[tuple[str, Any]] = [
         ("id", cap.id),
         ("name", cap.name),

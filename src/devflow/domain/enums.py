@@ -107,9 +107,12 @@ class MessageRole(StrEnum):
 
 
 class CapabilityKind(StrEnum):
-    """What a capability is (spec SKL-010). Only MCP servers are discovered so far."""
+    """What a capability is (spec SKL-010)."""
 
     MCP_SERVER = "mcp_server"  # executable or remote tool server
+    # Instructions Claude Code loads from the project's .claude/skills or .claude/commands;
+    # some carry scripts. Listed for review; Claude Code, not DevFlow, decides loading.
+    SKILL = "skill"
 
 
 class CapabilityStatus(StrEnum):

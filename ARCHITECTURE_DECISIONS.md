@@ -642,3 +642,27 @@ Rejected: letting the scope name servers that are not approved (approval would n
 longer mean anything); a separate per-task approval flow (one approval per project
 and definition is already pinned to a fingerprint; the scope only removes).
 
+## ADR-035: Project skills are listed for review, not gated
+
+Status: accepted (SKL-001, SKL-004, SKL-010).
+
+A cloned project can carry Claude Code skills (`.claude/skills/<name>/SKILL.md`,
+format per the official skills page, read 2026-12-21). They are instructions, and
+some bring scripts, hooks or `!` shell commands. Claude Code loads them when it runs
+in the project.
+
+- **Same registry, own kind.** `devflow capability scan` records each skill as kind
+  `skill` with a fingerprint over all its files, so a changed or removed skill is
+  reported like a changed MCP server.
+- **Instructions told apart from code.** The summary lists scripts, hooks, `!`
+  shell commands and `Bash` entries in `allowed-tools`; a skill with none of them is
+  "instructions only". The scan warns about the others.
+- **No approval that would not mean anything.** DevFlow does not control which
+  skills Claude Code loads, so approve, disable and reject are refused for skills
+  with that reason, instead of recording a decision that has no effect.
+
+Rejected for now: `--disable-slash-commands` when a skill is unreviewed (it turns
+off every skill and command, the user's own included); writing Claude Code
+settings to switch skills off (the user's Claude Code configuration, and the
+behavior in `claude -p` was not verified).
+

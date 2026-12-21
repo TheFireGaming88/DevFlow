@@ -15,6 +15,7 @@ from typing import Any, Literal
 
 from devflow.capabilities.mcp import McpServer, conflicts, read_servers, summarize
 from devflow.capabilities.needs import names_match
+from devflow.capabilities.skills import Skill, executable_parts, read_skills
 from devflow.core.logging_setup import get_logger
 from devflow.domain.enums import CapabilityKind, CapabilityStatus
 from devflow.domain.models import Capability, Project, TaskBrief
@@ -27,6 +28,11 @@ from devflow.storage.repositories import projects as projects_repo
 log = get_logger("capabilities")
 
 MCP = CapabilityKind.MCP_SERVER
+SKILL = CapabilityKind.SKILL
+NOT_GATED = (
+    "Claude Code loads a project's skills itself; DevFlow lists them for review but "
+    "does not choose which ones load, so there is nothing to approve, disable or reject"
+)
 CHANGED = "definition changed since approval; review it and approve again"
 SCOPE_EVENT = "mcp.scope"
 Activation = Literal["approved", "needed"]
@@ -64,50 +70,87 @@ class CapabilityService:
             proj = projects_repo.find(conn, project)
         root = _root(proj)
         servers, warnings = read_servers(root)
+        skills, skill_warnings = read_skills(root)
         report = ScanReport(
-            proj.id, str(root / ".mcp.json"), warnings=[*warnings, *conflicts(servers)]
+            proj.id,
+            str(root / ".mcp.json"),
+            warnings=[*warnings, *conflicts(servers), *skill_warnings, *_skill_notes(skills)],
         )
-        names = {s.name for s in servers}
+        names = {(MCP, s.name) for s in servers} | {(SKILL, s.name) for s in skills}
         with self.db.transaction() as conn:
             for server in servers:
-                self._record(conn, proj.id, server, report)
+                self._record(
+                    conn,
+                    proj.id,
+                    report,
+                    kind=MCP,
+                    name=server.name,
+                    source=report.source,
+                    transport=server.transport,
+                    summary=summarize(server),
+                    fingerprint=server.fingerprint,
+                )
+            for skill in skills:
+                self._record(
+                    conn,
+                    proj.id,
+                    report,
+                    kind=SKILL,
+                    name=skill.name,
+                    source=str(root / skill.source),
+                    transport="command" if skill.legacy else "skill",
+                    summary=skill.summary,
+                    fingerprint=skill.fingerprint,
+                )
             for cap in capabilities_repo.list_all(conn, project_id=proj.id):
-                if cap.kind == MCP and cap.name not in names and cap.present:
+                if (cap.kind, cap.name) not in names and cap.present:
                     capabilities_repo.set_present(conn, cap.id, False)
-                    report.missing.append(cap.name)
+                    report.missing.append(_label(cap.kind, cap.name))
                     events_repo.append(conn, "capability.missing", _payload(cap))
         return report
 
-    def _record(self, conn: Any, project_id: str, server: McpServer, report: ScanReport) -> None:
-        existing = capabilities_repo.find(conn, project_id, MCP, server.name)
-        summary = summarize(server)
+    def _record(
+        self,
+        conn: Any,
+        project_id: str,
+        report: ScanReport,
+        *,
+        kind: CapabilityKind,
+        name: str,
+        source: str,
+        transport: str,
+        summary: dict[str, Any],
+        fingerprint: str,
+    ) -> None:
+        existing = capabilities_repo.find(conn, project_id, kind, name)
+        label = _label(kind, name)
         if existing is None:
             cap = capabilities_repo.insert(
                 conn,
                 project_id=project_id,
-                kind=MCP,
-                name=server.name,
-                source=report.source,
-                transport=server.transport,
+                kind=kind,
+                name=name,
+                source=source,
+                transport=transport,
                 summary=summary,
-                fingerprint=server.fingerprint,
+                fingerprint=fingerprint,
             )
-            report.added.append(server.name)
+            report.added.append(label)
             events_repo.append(conn, "capability.discovered", _payload(cap))
             return
         capabilities_repo.update_seen(
             conn,
             existing.id,
-            source=report.source,
-            transport=server.transport,
+            source=source,
+            transport=transport,
             summary=summary,
-            fingerprint=server.fingerprint,
+            fingerprint=fingerprint,
             present=True,
         )
-        if existing.fingerprint == server.fingerprint:
-            report.unchanged.append(server.name)
+        if existing.fingerprint == fingerprint:
+            report.unchanged.append(label)
             return
-        report.changed.append(server.name)
+        report.changed.append(label)
         if existing.status == CapabilityStatus.APPROVED:
             capabilities_repo.set_status(
                 conn, existing.id, CapabilityStatus.DISCOVERED, reason=CHANGED
@@ -135,6 +178,8 @@ class CapabilityService:
         """Enable a capability for this project's runs, pinned to its current definition."""
         with self.db.transaction() as conn:
             cap = capabilities_repo.get(conn, capability_id)
+            if cap.kind == SKILL:
+                raise InvalidTransitionError(NOT_GATED)
             if not cap.present:
                 raise InvalidTransitionError(
                     f"{cap.name} is no longer in {cap.source}; scan the project again"
@@ -163,6 +208,8 @@ class CapabilityService:
     ) -> Capability:
         with self.db.transaction() as conn:
             cap = capabilities_repo.get(conn, capability_id)
+            if cap.kind == SKILL:
+                raise InvalidTransitionError(NOT_GATED)
             capabilities_repo.set_status(conn, cap.id, status, reason=reason)
             cap = capabilities_repo.get(conn, cap.id)
             events_repo.append(conn, f"capability.{status.value}", _payload(cap))
@@ -285,6 +332,19 @@ class CapabilityService:
         if left:
             notes.append(f"left out: {', '.join(left)} ({why})")
         return EnabledServers(servers=keep, notes=notes)
+
+
+def _label(kind: CapabilityKind, name: str) -> str:
+    return f"skill {name}" if kind == SKILL else name
+
+
+def _skill_notes(skills: list[Skill]) -> list[str]:
+    notes: list[str] = []
+    for skill in skills:
+        parts = executable_parts(skill.summary)
+        if parts:
+            notes.append(f"skill {skill.name} ({skill.source}) can run things: {'; '.join(parts)}")
+    return notes
 
 
 def _root(project: Project) -> Path:

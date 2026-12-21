@@ -263,6 +263,21 @@
 - **No partial revert** of single files or hunks yet; a revert is all of the task's
   files or none.
 
+## Capability registry
+
+- **Skills are listed, not controlled.** Claude Code loads a project's skills itself
+  when it runs in the project; DevFlow shows them and what in them can run, but
+  cannot choose which ones load, so they have no approve or disable. The official
+  skills page names settings for this; DevFlow does not use them because their
+  exact behavior in `claude -p` was not verified.
+- **Only project skills.** Personal skills (`~/.claude/skills`), plugin skills,
+  nested `.claude/skills` folders below the project root and subfolders of
+  `.claude/commands` are not read.
+- **"Can run things" is a reading, not a sandbox.** It flags scripts (by suffix or
+  executable bit), hooks, `!` shell commands and `Bash` in `allowed-tools`; a skill
+  that tells Claude in plain words to run a command is still "instructions only",
+  and such a command still goes through the run's permission mode.
+
 ## Capability needs
 
 - **The list is the model's guess.** `capability_needs` come from the

@@ -1,6 +1,6 @@
 # Implementation status
 
-Updated 2026-12-21 (after SKL-007), version 0.1.0, branch `claude/festive-bohr-5x42ss`.
+Updated 2026-12-21 (after SKL-001/010 skills), version 0.1.0, branch `claude/festive-bohr-5x42ss`.
 Status values: **done** (implemented and tested), **partial** (the named part is
 implemented and tested, the rest is not), **not started**. Nothing listed as done
 relies on simulated behaviour; where a test uses a double (the fake `claude`
@@ -10,10 +10,10 @@ executable, a local HTTP server) that is stated.
 
 | Check | Result |
 |---|---|
-| `pytest -q` | 491 passed, 6 skipped (4 live tests, opt-in; the real StyLua/selene test and the real Rojo test when those tools are not on PATH; with them on PATH both pass) |
+| `pytest -q` | 494 passed, 6 skipped (4 live tests, opt-in; the real StyLua/selene test and the real Rojo test when those tools are not on PATH; with them on PATH both pass) |
 | `DEVFLOW_LIVE_CLAUDE=1 pytest tests/live` | 2 passed against Claude Code 2.1.353 (real CLI, `haiku`, effort `low`); the workflow test (3rd) passed in a separate run: one real runtime step wrote `ok.txt`, DevFlow's own check verified its content, task completed; the research test (4th) passed in its own run: one real call used WebSearch and WebFetch, DevFlow recorded the fetched python.org page as fetched (HTTP 200) and kept the cited bundle |
 | `ruff check src tests`, `ruff format` | clean |
-| `mypy src` (strict) | no issues in 104 source files |
+| `mypy src` (strict) | no issues in 105 source files |
 | Live MCP policy | real CLI: a plain `claude -p` started a project `.mcp.json` server unasked; with `--strict-mcp-config --mcp-config` only the passed server loaded; a `devflow run` in a project with one approved and one unapproved server loaded only the approved one (`source: dynamic`) |
 | Live interpretation | `devflow task interpret --model haiku --effort low` on the real CLI: brief schema accepted with `--tools Read,Glob,Grep`, brief parsed with no warnings, defaults assumed instead of questions asked |
 | Real Luau tools | StyLua 2.7.0, selene 0.33.0 and Rojo 7.8.1 built with `cargo install` (test-only, not DevFlow dependencies). Rojo: the suggested `rojo build <project> --output {tmp}/build.rbxl` check ran through DevFlow's check runner, wrote only into the per-run folder (nothing in the project) and passed; a malformed `.model.json` failed it with exit 1 (`test_inspection.py`, runs when `rojo` is on PATH). StyLua and selene: `project inspect` found both with their versions next to the project's pins; the suggested `stylua --check` passed on clean files and exited 1 on a formatting diff; selene exited 1 on an undefined global (`std = "lua51"`; `std = "roblox"` could not download Roblox's API dump here). The Projects view showed the profile and Inspect re-read it, no console errors |
@@ -176,14 +176,14 @@ untrusted, capped context section.
 
 | ID | Status | Notes |
 |---|---|---|
-| SKL-001 | partial | registry of MCP servers found in a project's `.mcp.json` (`devflow capability scan`); skills, plugins and CLI tools are not registered yet |
+| SKL-001 | partial | registry of MCP servers found in a project's `.mcp.json` and of its Claude Code skills (`.claude/skills/<name>/SKILL.md`, and the older `.claude/commands/*.md`) (`devflow capability scan`); changed and removed skills are tracked by fingerprint (`test_project_skills.py`). Personal skills, plugins and CLI tools are not registered |
 | SKL-002, SKL-003 | partial | the brief lists `capability_needs` (program, MCP server, application, modality; why; required or recommended); DevFlow checks each with code: a program on this host's PATH when the runtime runs here, an MCP server against the project's registry (approved, needs approval, disabled, rejected, gone), a modality against the runtime; an application is never marked available. Missing ones, with what they are needed for, are shown in the plan message and `task interpret`, recorded as `capability.needs`, checked again before the run and listed in the run prompt; `devflow task needs` checks again on demand (`test_capability_needs.py` x2, live). The needs are the model's inference; nothing is installed or enabled from them |
-| SKL-004 | partial | transport, command and arguments or URL, resolved executable, package and whether it is pinned, env/header names (never values), source file, fingerprint; no publisher or signature data (none in `.mcp.json`) |
+| SKL-004 | partial | MCP servers: transport, command and arguments or URL, resolved executable, package and whether it is pinned, env/header names (never values), source file, fingerprint; skills: description, file count, scripts, `allowed-tools`, hooks, `!` shell commands in the text, whether Claude may load it on its own, fingerprint over all its files. No publisher or signature data (none in either format) |
 | SKL-005 | done | nothing runs until approved; the CLI runs with `--strict-mcp-config` by default; approvals are pinned to the definition's fingerprint; a run that still loads an unapproved configured server is stopped (`test_capabilities.py`, `test_claude_cli_mcp.py`, live) |
 | SKL-006 | partial | approve, disable, reject per project; per task: `devflow run --mcp NAME` (repeatable) or `--no-mcp` passes only those approved servers (an unknown or unapproved name is refused before the task is created), and `[capabilities] mcp_activation = "needed"` passes only the approved servers the brief lists as needs; what was left out is recorded in `mcp.config` (`test_capabilities.py` x3). No per-task choice in the chat or web UI yet |
 | SKL-007 | partial | `capability scan` warns when servers run the same command and arguments or the same URL under different names, and when one package is used in two versions (or pinned and unpinned); two approved servers that conflict are noted in `mcp.config` at run time (`test_capabilities.py`). Nothing is disabled automatically; compatibility with a runtime (a local server and the cloud routine) is not checked |
 | SKL-008, SKL-009 | not started | |
-| SKL-010 | partial | records carry a kind and say whether the server runs a local program; only MCP servers are recorded |
+| SKL-010 | partial | records carry a kind (`mcp_server`, `skill`); a skill is "instructions only" unless it has scripts, hooks, `!` shell commands or a `Bash` entry in `allowed-tools`, and the scan warns about those. Skills cannot be approved, disabled or rejected in DevFlow: Claude Code loads them itself |
 
 ## Not started
 
