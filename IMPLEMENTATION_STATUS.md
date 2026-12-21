@@ -1,6 +1,6 @@
 # Implementation status
 
-Updated 2026-12-21 (after EXP-005), version 0.1.0, branch `claude/festive-bohr-5x42ss`.
+Updated 2026-12-21 (after WFE-008), version 0.1.0, branch `claude/festive-bohr-5x42ss`.
 Status values: **done** (implemented and tested), **partial** (the named part is
 implemented and tested, the rest is not), **not started**. Nothing listed as done
 relies on simulated behaviour; where a test uses a double (the fake `claude`
@@ -10,7 +10,7 @@ executable, a local HTTP server) that is stated.
 
 | Check | Result |
 |---|---|
-| `pytest -q` | 454 passed, 6 skipped (4 live tests, opt-in; the real StyLua/selene test and the real Rojo test when those tools are not on PATH; with them on PATH both pass) |
+| `pytest -q` | 456 passed, 6 skipped (4 live tests, opt-in; the real StyLua/selene test and the real Rojo test when those tools are not on PATH; with them on PATH both pass) |
 | `DEVFLOW_LIVE_CLAUDE=1 pytest tests/live` | 2 passed against Claude Code 2.1.353 (real CLI, `haiku`, effort `low`); the workflow test (3rd) passed in a separate run: one real runtime step wrote `ok.txt`, DevFlow's own check verified its content, task completed; the research test (4th) passed in its own run: one real call used WebSearch and WebFetch, DevFlow recorded the fetched python.org page as fetched (HTTP 200) and kept the cited bundle |
 | `ruff check src tests`, `ruff format` | clean |
 | `mypy src` (strict) | no issues in 98 source files |
@@ -106,7 +106,8 @@ a clone that pushes the result branch), not against a real cloud session.
 | WFE-005 | partial | `devflow workflow run` executes `runtime_execution` (a runtime call; later steps continue the same session), `deterministic_validation` (an argv command DevFlow runs itself, no shell; exit 0 passes), `conditional_refinement` (continues the session with the failed output, re-runs the failed checks, bounded by `max_refinement_cycles`; its condition names one check with `step` or several with `steps`, any of them failing), `human_approval` (pauses on a `workflow_gate` approval, `workflow resume` continues), and `context`/`learning`/`cleanup`. Also from the chat: `chat send --workflow ID [--input k=v]` and the web composer's workflow selector; the workflow is checked before the message is written, its version is pinned for queued turns, the first runtime call gets the conversation's context, an answer to plan-first questions continues on the same workflow, and the reply lists each step (`test_chat_workflows.py`, `test_web.py`). Each step is checkpointed (`wf.<id>` in `task_steps`), so a paused or interrupted run continues after its last finished step. `research` runs one research call (planning -> researching -> planning before any runtime step) and its bundle goes into the next runtime call's prompt, also when that call continues the session. Any other step type and any `integration` is refused before a task is created (`test_workflow_runner.py`, `test_cli_workflows.py`, live test) |
 | WFE-006 | partial | per-step `success_criteria` go into the runtime prompt; a check's command, exit code and output tail are recorded and become DevFlow-verified lines in the outcome, apart from runtime claims; `outputs` are not checked |
 | WFE-001 | partial | with "plan first" and step by step, a brief with 2 to 12 subtasks becomes a workflow built by code (`plan.<task id>`, registered with provenance `brief`): one runtime step per subtask in dependency order, the subtask's acceptance criteria as its success criteria, one continued session, checkpoints and resume as for any workflow (`test_planner.py`, `test_plan_stepwise.py`, live). When the project has a check command, the plan ends with that check and a bounded fix step, also for requests that are not split (one runtime step); no research or gates are added |
-| other WFE | not started | nothing is selected automatically (WFE-002), steps run one at a time (WFE-007), no adaptation or rollback |
+| WFE-008 | partial | a check whose program is missing on the host (not on PATH, or a relative path not in the project folder) is skipped, listed as not verified, not retried and not sent to a fix round, so the task completes with partial validation; the runtime's prompt lists such checks apart (`test_workflow_runner.py::test_a_check_whose_program_is_missing_is_unverified_not_fixed`). A failed runtime step or an unavailable runtime does not change the workflow yet |
+| other WFE | not started | nothing is selected automatically (WFE-002), steps run one at a time (WFE-007), no rollback |
 
 ## Intent interpreter (5.2)
 

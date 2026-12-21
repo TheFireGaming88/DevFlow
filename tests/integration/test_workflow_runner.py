@@ -438,3 +438,58 @@ def test_check_writes_into_a_folder_made_for_that_run(env: Env, tmp_path: Path) 
     output = env.steps(summary.task.id)["build_check"].output
     assert "Built project to {tmp}/place.rbxl" in output["output"]  # stable, no temp path
     assert output["command"][3] == "{tmp}/place.rbxl"
+
+
+MISSING = "devflow-test-no-such-program"
+
+
+def test_a_check_whose_program_is_missing_is_unverified_not_fixed(env: Env) -> None:
+    missing = {
+        **CHECK,
+        "id": "lint",
+        "command": [MISSING, "--check"],
+        "retry": {"max_attempts": 3, "backoff_seconds": 0},
+    }
+    fix = {**FIX, "depends_on": ["has_ok", "lint"], "condition": {"steps": ["has_ok", "lint"]}}
+    fix["condition"]["status"] = ["failed"]
+    env.use(FAKE_CLAUDE_WRITES=json.dumps({"1": {"ok.txt": "ok"}}))
+    env.register(flow(RUN, CHECK, missing, fix))
+    summary = env.start()
+
+    assert summary.task.state == TaskState.COMPLETED
+    statuses = {s.id: s.status for s in summary.steps}
+    assert statuses == {
+        "build": "completed",
+        "has_ok": "completed",
+        "lint": "skipped",
+        "fix": "skipped",
+    }
+    assert len(env.fake.calls()) == 1  # no fix round for a program that is not there
+    lint = env.steps(summary.task.id)["lint"]
+    assert lint.state == StepState.SKIPPED and lint.output["attempt"] == 1  # not retried
+    outcome = summary.outcome
+    assert outcome is not None and outcome.validation.status == ValidationStatus.PARTIAL
+    assert (
+        f"DevFlow check lint: `{MISSING} --check` not run: program not found ({MISSING}); "
+        "not verified" in outcome.validation.unverified
+    )
+    stdin = str(env.fake.calls()[0]["stdin"])
+    cannot, runs = stdin.split("DevFlow runs these checks itself")
+    assert "cannot run on this machine (program not found)" in cannot
+    assert f"- `{MISSING} --check`" in cannot and f"`{MISSING}" not in runs
+
+
+def test_a_relative_program_is_looked_up_in_the_project_folder(env: Env, tmp_path: Path) -> None:
+    from devflow.orchestrator.workflow_runner import program_found
+
+    script = env.workdir / "tools" / "lint.sh"
+    assert not program_found(["./tools/lint.sh"], env.workdir)
+    script.parent.mkdir()
+    script.write_text("#!/bin/sh\nexit 0\n")
+    if sys.platform != "win32":  # Windows has no executable bit
+        assert not program_found(["./tools/lint.sh"], env.workdir)
+    script.chmod(0o755)
+    assert program_found(["./tools/lint.sh"], env.workdir)
+    assert not program_found(["./tools/lint.sh"], tmp_path)  # another folder
+    assert program_found([sys.executable, "-c", "pass"], None)
+    assert not program_found([], env.workdir)

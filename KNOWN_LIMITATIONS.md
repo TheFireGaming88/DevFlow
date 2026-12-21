@@ -158,7 +158,8 @@
 - **Project checks run with your permissions,** in the project folder, as argument
   lists (no shell), after every run in that project, at most 10 per project. They
   are set and cleared only from the CLI. A slow test suite makes every run in the
-  project slower; a check that needs a tool the host lacks fails every run.
+  project slower. A check whose program is not on the host is skipped and reported
+  as not verified on every run (no fix round); DevFlow does not install it.
 - **Approval is a fixed list of words.** In a plan review only a whole answer such
   as "go ahead", "ok", "yes" or "procedi" runs the plan; anything longer, even "go
   ahead, thanks", revises it instead (one more runtime call on your plan). Other

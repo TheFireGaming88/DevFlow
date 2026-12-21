@@ -23,7 +23,9 @@ so a paused run continues after its last finished step.
 from __future__ import annotations
 
 import json
+import os
 import re
+import shutil
 import subprocess
 import tempfile
 import time
@@ -110,6 +112,7 @@ _RANK = {
 MAX_OUTPUT_CHARS = 4_000
 TMP_PLACEHOLDER = "{tmp}"  # in a check argument: a fresh folder for that run
 NOT_NEEDED = "condition not met"
+UNAVAILABLE = "program not found"  # a check that cannot run here is not verified (WFE-008)
 
 
 @dataclass
@@ -660,6 +663,10 @@ class _Run:
             self._enter(TaskState.VALIDATING, f"checking {step.id}")
             self._start(step)
             check = self._check_with_retries(step)
+            if check.get("reason") == UNAVAILABLE:
+                # No fix round can install a program; report it unverified instead.
+                self._finish(step, StepState.SKIPPED, check, detail=_unavailable_line(step))
+                return "done"
             state = StepState.COMPLETED if check["passed"] else StepState.FAILED
             self._finish(step, state, check, detail=_check_line(step, check, with_id=False))
             return "done"
@@ -963,7 +970,15 @@ class _Run:
             lines.append(step.prompt or step.description)
         if step.success_criteria:
             lines.append("Done when:\n" + "\n".join(f"- {c}" for c in step.success_criteria))
-        checks = [s for s in self.wf.steps if s.type == StepType.DETERMINISTIC_VALIDATION]
+        all_checks = [s for s in self.wf.steps if s.type == StepType.DETERMINISTIC_VALIDATION]
+        missing = [c for c in all_checks if not program_found(c.command or [], self._cwd())]
+        checks = [c for c in all_checks if c not in missing]
+        if missing:
+            lines.append(
+                "These checks cannot run on this machine (program not found), so nothing "
+                "will verify that part of the work:\n"
+                + "\n".join(f"- `{' '.join(c.command or [])}`" for c in missing)
+            )
         if checks:
             lines.append(
                 "DevFlow runs these checks itself afterwards and tells you if one fails; "
@@ -1008,7 +1023,7 @@ class _Run:
         for attempt in range(1, step.retry.max_attempts + 1):
             result = self._check(step)
             result["attempt"] = attempt
-            if result["passed"]:
+            if result["passed"] or result.get("reason") == UNAVAILABLE:
                 break
             if attempt < step.retry.max_attempts and step.retry.backoff_seconds:
                 time.sleep(step.retry.backoff_seconds)
@@ -1047,8 +1062,17 @@ class _Run:
                 )
                 text = ((proc.stdout or "") + (proc.stderr or "")).replace(tmp, TMP_PLACEHOLDER)
         except FileNotFoundError:
+            if cwd is not None and not cwd.is_dir():
+                output = f"working folder not found: {cwd}"
+                return {**base, "passed": False, "exit_code": None, "output": output}
             output = f"program not found: {step.command[0]}"
-            return {**base, "passed": False, "exit_code": None, "output": output}
+            return {
+                **base,
+                "passed": False,
+                "exit_code": None,
+                "output": output,
+                "reason": UNAVAILABLE,
+            }
         except subprocess.TimeoutExpired:
             output = f"timed out after {step.timeout_seconds}s"
             return {**base, "passed": False, "exit_code": None, "output": output}
@@ -1135,6 +1159,9 @@ class _Run:
                 if step.type != StepType.DETERMINISTIC_VALIDATION:
                     continue
                 rec = tasks_repo.get_step(conn, self.task_id, STEP_PREFIX + step.id)
+                if rec is not None and (rec.output or {}).get("reason") == UNAVAILABLE:
+                    unverified.append("DevFlow check " + _unavailable_line(step, with_id=True))
+                    continue
                 if rec is None or rec.state not in (StepState.COMPLETED, StepState.FAILED):
                     continue
                 line = "DevFlow check " + _check_line(step, rec.output or {})
@@ -1234,6 +1261,26 @@ def _step_payload(
         if state == StepState.FAILED:
             payload["failure"] = telling_line(str(output.get("output") or ""))
     return payload
+
+
+def program_found(command: list[str], cwd: Path | None) -> bool:
+    """Whether a check's program exists, resolved the way the check will run it."""
+    if not command:
+        return False
+    program = command[0]
+    if os.sep in program or (os.altsep and os.altsep in program):
+        path = Path(program)
+        if not path.is_absolute() and cwd is not None:
+            path = cwd / path
+        return path.is_file() and os.access(path, os.X_OK)
+    return shutil.which(program) is not None
+
+
+def _unavailable_line(step: WorkflowStep, *, with_id: bool = False) -> str:
+    cmd = " ".join(step.command or [])
+    prefix = f"{step.id}: " if with_id else ""
+    program = (step.command or ["?"])[0]
+    return f"{prefix}`{cmd}` not run: {UNAVAILABLE} ({program}); not verified"
 
 
 def _check_line(step: WorkflowStep, output: dict[str, Any], *, with_id: bool = True) -> str:

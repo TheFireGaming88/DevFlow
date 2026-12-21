@@ -13,6 +13,7 @@ from devflow.context.file_index import refresh as refresh_index
 from devflow.domain.models import Project, ProjectCheckDef
 from devflow.errors import ValidationError
 from devflow.inspection.service import profile_lines, refresh_profile
+from devflow.orchestrator.workflow_runner import program_found
 from devflow.storage.repositories import project_files as project_files_repo
 from devflow.storage.repositories import projects as projects_repo
 
@@ -188,6 +189,11 @@ def cmd_set_check(args: argparse.Namespace) -> int:
         f"project {project.name}: after work there, DevFlow runs in the project folder: "
         f"{_checks_text(project)}"
     )
+    if not program_found(command, Path(project.root_path) if project.root_path else None):
+        print(
+            f"note: {command[0]} is not found on this machine; until it is, this check is "
+            "skipped and reported as not verified"
+        )
     return 0
 
 

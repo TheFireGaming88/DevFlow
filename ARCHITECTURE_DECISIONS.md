@@ -342,6 +342,12 @@ fails the task with its outcome recorded. The unnamed check keeps the step id
   {tmp}/build.rbxl`) then never writes into the project.
 - **Versioned plans.** A changed check gives the task's plan a new version instead
   of rewriting the one that ran.
+- **A missing program is not a failure (WFE-008).** When a check's program is not
+  on this machine (not on PATH, or a relative path not in the project folder), the
+  step is skipped and the outcome lists it as not verified; it is not retried and no
+  fix round runs, because a fix in the project cannot install a program, and the
+  task completes with partial validation instead of failing on a gap in the host.
+  The runtime's prompt names such checks apart from the ones that will run.
 - **Fallback.** A runtime that cannot continue a session (the cloud routine) runs
   the request as one call, with a note that the check did not run.
 

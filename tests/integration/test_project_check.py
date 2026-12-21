@@ -214,6 +214,13 @@ def test_cli_named_checks(capsys: pytest.CaptureFixture[str], tmp_path: Path) ->
     )
     assert code == 0, err
     assert "style: `true` (timeout 600s); lint: `false` (timeout 9s)" in out
+    assert "not found on this machine" not in out
+    code, out, err = run(
+        capsys, "project", "set-check", "game", "--name", "x", "--", "devflow-test-no-such-tool"
+    )
+    assert code == 0, err
+    assert "note: devflow-test-no-such-tool is not found on this machine" in out
+    assert run(capsys, "project", "clear-check", "game", "--name", "x")[0] == 0
     code, out, _ = run(capsys, "project", "show", "game")
     assert "style: `true`" in out and "lint: `false`" in out
     code, out, err = run(capsys, "project", "clear-check", "game", "--name", "style")
