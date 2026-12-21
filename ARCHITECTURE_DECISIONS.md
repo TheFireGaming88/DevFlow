@@ -745,3 +745,34 @@ Rejected: a lock file per work tree (stale after a crash, and it would live in t
 user's project); refusing at once (a second chat message in the same project is
 normal and should run when the first is done).
 
+## ADR-039: Workflow changes proposed from recorded runs, one kind, never applied on their own
+
+Status: accepted (EXP-006 in part).
+
+The runs of a workflow version already say which checks failed on their first run
+and which a fix round fixed (EXP-004). A check that fails first in most runs costs
+a fix round each time; telling the step before it about the check is the smallest
+change that can avoid that.
+
+- **One change kind.** The proposal adds a sentence to the prompt of the nearest
+  runtime step(s) before the check: the check id and command, in how many of the
+  runs it failed first, and the failure line seen most often. Prompts already tell
+  the runtime that DevFlow runs the checks itself, so the sentence does not ask it
+  to run them.
+- **Thresholds.** At least half of the finished runs of that version, and at least
+  `min_runs` (default 2). Runs of other versions do not count: the definition
+  differed.
+- **Notes, not changes,** where no change is safe without a person: a check still
+  failing after the fix rounds (more rounds may only cost more), a check whose
+  program was missing (removing it weakens verification), a check with no runtime
+  step before it.
+- **Never applied automatically.** The user writes the proposal to a file and
+  registers it, or passes `--register`; it is stored as the next version
+  (candidate) with the runs it rests on in its provenance, and the earlier version
+  stays runnable with `--version`. A proposal equal to a registered version is not
+  offered again.
+
+Rejected: changing budgets or removing checks automatically; asking a model to
+rewrite the workflow (not reproducible, and the evidence would not show what
+changed); counting runs of every version together.
+

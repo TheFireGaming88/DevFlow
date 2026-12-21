@@ -95,6 +95,10 @@ Dependency-ordered. Each milestone ends with passing tests and updated status do
 - **Workflow run patterns** (EXP-004): each workflow's runs per version, with the
   checks that failed first, the ones fixed and fix rounds (`workflow runs`).
 
+- **Workflow change proposals** (EXP-006, one kind): the next version warns the
+  step before a check that fails first in most runs; never applied on its own
+  (`workflow propose`, ADR-039).
+
 - **Retention** (CONV-008): opt-in removal of raw runtime output and attachment
   files after a number of days, keeping every DevFlow record.
 

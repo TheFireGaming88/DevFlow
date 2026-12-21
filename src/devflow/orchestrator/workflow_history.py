@@ -41,6 +41,7 @@ class RunRecord:
     unverified: list[str] = field(default_factory=list)  # program missing on the host
     fix_cycles: int = 0
     error: str | None = None
+    first_failures: dict[str, str] = field(default_factory=dict)  # check -> how it failed first
 
     def as_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -138,8 +139,10 @@ def _read_steps(conn: Any, record: RunRecord) -> None:
         if p.get("type") != StepType.DETERMINISTIC_VALIDATION.value:
             continue
         name, status = str(p.get("step")), str(p.get("status"))
-        if not p.get("rerun"):
-            first.setdefault(name, status)
+        if not p.get("rerun") and name not in first:
+            first[name] = status
+            if status == "failed" and p.get("failure"):
+                record.first_failures[name] = str(p["failure"])
         last[name] = status
     for name, status in first.items():
         if status == "skipped" and last.get(name) == "skipped":

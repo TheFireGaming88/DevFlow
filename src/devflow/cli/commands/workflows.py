@@ -21,6 +21,7 @@ from devflow.domain.workflow import load_workflow_file, workflow_json_schema
 from devflow.errors import ValidationError
 from devflow.orchestrator.planner import is_plan
 from devflow.orchestrator.workflow_history import summarize, workflow_runs
+from devflow.orchestrator.workflow_proposals import MIN_RUNS, propose, register_proposal
 from devflow.orchestrator.workflow_runner import STEP_PREFIX, WorkflowSummary, run_info
 from devflow.runtimes import model_catalog
 from devflow.runtimes.base import CancelToken
@@ -98,6 +99,26 @@ def register(sub: Any) -> None:
     hr.add_argument("--limit", type=int, default=50, help="newest runs to read (max 200)")
     hr.add_argument("--json", action="store_true")
     hr.set_defaults(handler=cmd_runs)
+
+    pr = wsub.add_parser(
+        "propose", help="propose the next version of a workflow from its recorded runs"
+    )
+    pr.add_argument("workflow_id")
+    pr.add_argument("--version", type=int, help="the version whose runs to read (default: latest)")
+    pr.add_argument("--project", help="only runs in this project")
+    pr.add_argument(
+        "--min-runs",
+        type=int,
+        default=MIN_RUNS,
+        help=f"runs a check must have failed in before a change is proposed (default {MIN_RUNS})",
+    )
+    out = pr.add_mutually_exclusive_group()
+    out.add_argument("--output", type=Path, help="write the proposed version to this YAML file")
+    out.add_argument(
+        "--register", action="store_true", help="store the proposed version (candidate)"
+    )
+    pr.add_argument("--json", action="store_true")
+    pr.set_defaults(handler=cmd_propose)
 
 
 def cmd_validate(args: argparse.Namespace) -> int:
@@ -282,6 +303,50 @@ def cmd_runs(args: argparse.Namespace) -> int:
             for r in runs
         ],
     )
+    return 0
+
+
+def cmd_propose(args: argparse.Namespace) -> int:
+    ctx = open_app(args.home)
+    project_id = None
+    if args.project:
+        with ctx.db.read() as conn:
+            project_id = projects_repo.find(conn, args.project).id
+    result = propose(
+        ctx.db,
+        args.workflow_id,
+        version=args.version,
+        project_id=project_id,
+        min_runs=args.min_runs,
+    )
+    record = register_proposal(ctx.db, result) if args.register and result.definition else None
+    if args.output and result.definition:
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(result.yaml_text(), encoding="utf-8")
+    if args.json:
+        data = result.as_dict()
+        data["registered"] = record.version if record else None
+        emit_json(data)
+        return 0
+    print(f"{result.workflow_id} v{result.base_version}: {result.runs} finished run(s) read")
+    for p in result.changes:
+        print(f"change  {p.text} (tasks: {', '.join(p.evidence)})")
+        print(f"        adds to the prompt of {p.step}: {p.addition}")
+    for p in result.notes:
+        print(f"note    {p.text}")
+    if result.definition is None:
+        print(f"nothing to change: {result.reason}")
+        return 0
+    version = result.definition["version"]
+    if record is not None:
+        print(
+            f"registered {record.workflow_id} v{record.version} ({record.status.value}); "
+            f"runs use it by default now, `--version {result.base_version}` runs the old one"
+        )
+    elif args.output:
+        print(f"wrote v{version} to {args.output}; register it with `devflow workflow register`")
+    else:
+        print(f"write v{version} with --output FILE, or store it with --register")
     return 0
 
 

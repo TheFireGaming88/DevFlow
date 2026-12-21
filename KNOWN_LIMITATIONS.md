@@ -340,11 +340,17 @@
 ## Workflow run patterns
 
 - **Read back, not interpreted.** `workflow runs` lists and counts what each run
-  recorded; it does not say why a version does better or propose a change
-  (EXP-006), and the patterns do not go into the context of later runs (retention
+  recorded; it does not say why a version does better, and the patterns do not go into the context of later runs (retention
   never removes the `workflow.started` and `workflow.step` events they come from).
   A generated plan is a workflow of its own, so plans of the same shape are not
   grouped.
+
+- **Proposals are of one kind.** `workflow propose` only adds a warning about a
+  check to the runtime step before it; it does not reorder steps, change budgets,
+  add checks or remove them (those become notes or nothing). Whether the warned
+  version does better is not measured against the old one (EXP-007): compare
+  `workflow runs ID` per version by hand. A registered proposal becomes the
+  latest version, which runs by default whatever its status.
 
 ## Parallel runs
 
