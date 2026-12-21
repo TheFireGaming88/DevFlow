@@ -53,6 +53,13 @@
 
 ## Chat and context
 
+- **The file index is keyword-based.** A file is found when a request word matches a
+  word of its path or of a name it defines (English stemming, case and `snake_case`
+  split); file contents are not indexed, so a request phrased differently from the
+  code finds nothing. Names come from regular expressions for Luau, Lua, Python,
+  JavaScript and TypeScript (other files by path only), so they can miss unusual
+  definitions. In a git work tree `.gitignore` decides what is listed (hidden
+  folders included); outside git, hidden folders are skipped.
 - **Token counts come from the runtime only.** They are Claude Code's own per-model
   counts; the cloud routine runtime reports none. They are recorded, not budgeted:
   nothing stops a task at a token count, and cost estimates are not kept because

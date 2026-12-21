@@ -65,6 +65,7 @@ pip install -e ".[web]"          # add ",dev" for tests and linters
 devflow init                                   # data dir, config, database
 devflow project add mygame --path ~/games/mygame   # reads Rojo, StyLua, selene, ... files
 devflow project inspect mygame                     # again, after the project changes
+devflow project files mygame --query "coin pickup"  # files a run's context would name
 devflow runtimes list                          # is the Claude CLI found and signed in?
 devflow runtimes models                        # model aliases and effort levels
 

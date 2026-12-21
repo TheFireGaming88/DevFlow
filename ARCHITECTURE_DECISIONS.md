@@ -440,3 +440,29 @@ reverting with `git checkout` or `git restore` (they touch the index).
 Consequence: the snapshot trees are unreferenced objects, so `git gc` can prune them
 after the repository's prune expiry; after that the task's changes can no longer be
 shown or reverted, and DevFlow reports the git error.
+
+## ADR-028: The project file index is a pointer, built by code
+
+Status: accepted (CTX-004).
+
+Spec 5.4 asks DevFlow to index project files and their metadata. DevFlow keeps, per
+project, each file's path, size, modification time, language and the names it
+defines, plus an FTS5 keyword index (porter stemming) over path words and those
+names. The files a request matches go into the context as a short list ("open them
+before relying on this"); their content never does.
+
+- **Code, not a model** (MOD-004): names come from per-language regular
+  expressions. Indexing costs no plan usage and gives the same answer every time.
+- **The project's own view of its files.** In a git work tree the list is `git
+  ls-files --cached --others --exclude-standard`, so `.gitignore` applies; installed
+  packages (`Packages`, `node_modules`) and build folders are skipped either way.
+- **Incremental and automatic.** Before each context build only files whose size or
+  modification time changed are read again (a stat per file), so the list is current
+  without a watcher. `[context] max_file_items = 0` turns the section off.
+- **Low precedence.** The list sits below the conversation's earlier work and above
+  earlier research: it is a fact about the folder, not an instruction.
+
+Rejected: embeddings or a model summary per file (plan usage, a dependency, and not
+needed to point at a file); putting file contents in the context (Claude Code reads
+files itself, and contents would crowd out the instructions); a file watcher (a
+running process for what a stat pass does before each run).

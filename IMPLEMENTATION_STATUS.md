@@ -1,6 +1,6 @@
 # Implementation status
 
-Updated 2026-12-21 (after M8d part 1), version 0.1.0, branch `claude/festive-bohr-5x42ss`.
+Updated 2026-12-21 (after CTX-004), version 0.1.0, branch `claude/festive-bohr-5x42ss`.
 Status values: **done** (implemented and tested), **partial** (the named part is
 implemented and tested, the rest is not), **not started**. Nothing listed as done
 relies on simulated behaviour; where a test uses a double (the fake `claude`
@@ -10,7 +10,7 @@ executable, a local HTTP server) that is stated.
 
 | Check | Result |
 |---|---|
-| `pytest -q` | 426 passed, 6 skipped (4 live tests, opt-in; the real StyLua/selene test and the real Rojo test when those tools are not on PATH; with them on PATH both pass) |
+| `pytest -q` | 433 passed, 6 skipped (4 live tests, opt-in; the real StyLua/selene test and the real Rojo test when those tools are not on PATH; with them on PATH both pass) |
 | `DEVFLOW_LIVE_CLAUDE=1 pytest tests/live` | 2 passed against Claude Code 2.1.353 (real CLI, `haiku`, effort `low`); the workflow test (3rd) passed in a separate run: one real runtime step wrote `ok.txt`, DevFlow's own check verified its content, task completed; the research test (4th) passed in its own run: one real call used WebSearch and WebFetch, DevFlow recorded the fetched python.org page as fetched (HTTP 200) and kept the cited bundle |
 | `ruff check src tests`, `ruff format` | clean |
 | `mypy src` (strict) | no issues in 94 source files |
@@ -83,7 +83,7 @@ a clone that pushes the result branch), not against a real cloud session.
 | CTX-001 | partial | project and task scope; no domain/global context store beyond experience records |
 | CTX-002 | partial | FTS keyword retrieval of validated lessons and of earlier research bundles of the same project (never other projects', never the task's own, which its prompt already has) (`test_context_research.py`) |
 | CTX-003 | done | deterministic compaction from task outcomes |
-| CTX-004 | not started | no project file indexing |
+| CTX-004 | done | a per-project file index (migration 0010): path, size, modification time, language (Rojo project/model/meta files by name) and the names each Luau, Lua, Python, JavaScript or TypeScript file defines, read with regular expressions; listed with `git ls-files` (ignored files out) or a bounded walk, skipping installed packages and build folders; refreshed incrementally (only files whose size or mtime changed are read) before each context build, and with `devflow project files [--query]`. Up to `[context] max_file_items` (8) files matching the request by path words or names go into the context, below earlier work and above earlier research (`test_file_index.py`, `test_file_index_parse.py`). Measured on this repository: 186 files indexed in about 0.25 s, a no-change refresh about the same |
 | CTX-005 | partial | provenance and timestamps on experience records; earlier research is shown with its date and the URLs fetched then |
 | CTX-006 | partial | keyword only, no semantic retrieval |
 | CTX-007 | partial | precedence order applied: once a section is trimmed to fit the budget, every lower-precedence section is left out, and a long line is clipped rather than dropped; no conflict detection |

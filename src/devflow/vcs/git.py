@@ -189,6 +189,12 @@ class GitRepo:
 
     # --- workspace snapshots -----------------------------------------------------------
 
+    def list_files(self) -> list[str]:
+        """Tracked and untracked files under this folder, minus ignored ones, relative
+        to it (``git ls-files``; deleted tracked files may still be listed)."""
+        out = self._run("ls-files", "-z", "--cached", "--others", "--exclude-standard")
+        return sorted({p for p in out.stdout.decode("utf-8", "replace").split("\0") if p})
+
     def toplevel(self) -> Path:
         out = self._run("rev-parse", "--show-toplevel")
         return Path(out.stdout.decode().strip())

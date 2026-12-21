@@ -112,6 +112,10 @@ class ContextSettings(_Strict):
     # than research_stale_days they are marked stale (RES-008).
     max_research_items: int = Field(default=2, ge=0, le=20)
     research_stale_days: int = Field(default=30, ge=1, le=3650)
+    # Files of the project whose path or defined names match the request (CTX-004);
+    # the index is refreshed (only changed files are read) before each context build.
+    max_file_items: int = Field(default=8, ge=0, le=50)
+    max_index_files: int = Field(default=20_000, ge=100, le=200_000)
 
 
 class InterpretationSettings(_Strict):

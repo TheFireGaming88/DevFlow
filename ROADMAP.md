@@ -63,6 +63,10 @@ Dependency-ordered. Each milestone ends with passing tests and updated status do
 - **M8d part 1 Rojo build check**: `{tmp}` in check arguments is a per-run folder;
   inspection suggests `rojo build` into it and reports missing Rojo paths.
 
+- **Token counts and file index**: per-model token counts kept per task (MOD-005);
+  an incremental index of project files and their defined names, with the files a
+  request matches named in its context (CTX-004).
+
 ## Next
 
 1. **M8d Roblox build and tests**

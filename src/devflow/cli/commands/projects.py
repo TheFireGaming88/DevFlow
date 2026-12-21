@@ -9,9 +9,11 @@ from typing import Any
 
 from devflow.app_context import open_app
 from devflow.cli.output import emit_json, kv, table
+from devflow.context.file_index import refresh as refresh_index
 from devflow.domain.models import Project, ProjectCheckDef
 from devflow.errors import ValidationError
 from devflow.inspection.service import profile_lines, refresh_profile
+from devflow.storage.repositories import project_files as project_files_repo
 from devflow.storage.repositories import projects as projects_repo
 
 
@@ -64,6 +66,19 @@ def register(sub: Any) -> None:
     ins.add_argument("project", help="project id or name")
     ins.add_argument("--json", action="store_true")
     ins.set_defaults(handler=cmd_inspect)
+
+    fl = psub.add_parser(
+        "files",
+        help="the project's file index: paths, languages and defined names",
+        description="Refreshes the index (only changed files are read; git-ignored files "
+        "are left out), then lists the files, or those matching --query the way a "
+        "run's context does.",
+    )
+    fl.add_argument("project", help="project id or name")
+    fl.add_argument("--query", help="list the files a request with these words would get")
+    fl.add_argument("--limit", type=int, default=50)
+    fl.add_argument("--json", action="store_true")
+    fl.set_defaults(handler=cmd_files)
 
 
 def cmd_add(args: argparse.Namespace) -> int:
@@ -184,4 +199,52 @@ def cmd_clear_check(args: argparse.Namespace) -> int:
     left = _checks_text(project)
     removed = f"check {args.name}" if args.name else "checks"
     print(f"project {project.name}: {removed} removed" + (f"; still runs {left}" if left else ""))
+    return 0
+
+
+def cmd_files(args: argparse.Namespace) -> int:
+    ctx = open_app(args.home)
+    with ctx.db.read() as conn:
+        project = projects_repo.find(conn, args.project)
+    if not project.root_path:
+        raise ValidationError(f"project {project.name} has no path to index")
+    stats = refresh_index(
+        ctx.db, project.id, Path(project.root_path), max_files=ctx.settings.context.max_index_files
+    )
+    limit = max(1, min(args.limit, 1000))
+    with ctx.db.read() as conn:
+        if args.query:
+            files = project_files_repo.search(conn, project.id, args.query, limit=limit)
+            total = stats.total
+        else:
+            total, files = project_files_repo.listing(conn, project.id, limit=limit)
+    if args.json:
+        emit_json(
+            {
+                "total": total,
+                "source": stats.source,
+                "truncated": stats.truncated,
+                "changes": {
+                    "added": stats.added,
+                    "updated": stats.updated,
+                    "removed": stats.removed,
+                },
+                "files": [
+                    {"path": f.path, "language": f.language, "size": f.size, "symbols": f.symbols}
+                    for f in files
+                ],
+            }
+        )
+        return 0
+    cut = " (limit reached; the rest is not indexed)" if stats.truncated else ""
+    print(
+        f"project {project.name}: {total} file(s) indexed from {stats.source}{cut}; "
+        f"{stats.added} added, {stats.updated} updated, {stats.removed} removed"
+    )
+    if args.query and not files:
+        print("no file matches")
+    for f in files:
+        kind = f" ({f.language})" if f.language else ""
+        names = f": {', '.join(f.symbols[:12])}" if f.symbols else ""
+        print(f"  {f.path}{kind}{names}")
     return 0

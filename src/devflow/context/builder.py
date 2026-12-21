@@ -2,8 +2,10 @@
 
 Precedence, highest first (spec 5.4): the current request; explicit project
 instructions; validated project knowledge; validated domain/global knowledge;
-earlier work in this conversation; earlier research in this project (web content,
-untrusted and possibly stale, so it is trimmed first). The request itself is appended by the runner
+earlier work in this conversation; the project files whose paths or defined names
+match the request (from DevFlow's file index, a pointer, not content); earlier
+research in this project (web content, untrusted and possibly stale, so it is
+trimmed first). The request itself is appended by the runner
 after this context, under its own heading, and the context tells the model that
 the request wins any conflict.
 
@@ -19,6 +21,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from devflow.config.settings import ContextSettings
+from devflow.context.file_index import refresh_quietly
 from devflow.core.clock import utcnow
 from devflow.domain.enums import MessageRole
 from devflow.domain.models import (
@@ -33,9 +36,11 @@ from devflow.storage.db import Database
 from devflow.storage.repositories import conversations as conversations_repo
 from devflow.storage.repositories import experience as experience_repo
 from devflow.storage.repositories import outcomes as outcomes_repo
+from devflow.storage.repositories import project_files as project_files_repo
 from devflow.storage.repositories import projects as projects_repo
 from devflow.storage.repositories import research as research_repo
 from devflow.storage.repositories import tasks as tasks_repo
+from devflow.storage.repositories.project_files import IndexedFile
 
 HEADER = (
     "# DevFlow context\n"
@@ -104,6 +109,10 @@ class ContextBuilder:
         exclude_task_id: str | None = None,
     ) -> ContextPack:
         s = self.settings
+        if project_id and s.max_file_items:
+            with self.db.read() as conn:
+                root = projects_repo.get(conn, project_id).root_path
+            refresh_quietly(self.db, project_id, root, max_files=s.max_index_files)
         with self.db.read() as conn:
             project = projects_repo.get(conn, project_id) if project_id else None
             relevant = experience_repo.search_validated(
@@ -138,6 +147,11 @@ class ContextBuilder:
                 if project_id
                 else []
             )
+            files = (
+                project_files_repo.search(conn, project_id, request, limit=s.max_file_items)
+                if project_id
+                else []
+            )
 
         sections = [
             self._project_section(project),
@@ -145,6 +159,7 @@ class ContextBuilder:
             self._experience_section(relevant),
             self._compacted_section(compacted, len(older)),
             self._recent_section(recent),
+            self._files_section(files),
             self._research_section(research, s.research_stale_days),
         ]
         sections = [sec for sec in sections if sec.text]
@@ -235,6 +250,20 @@ class ContextBuilder:
             )
             lines.append(f"{role}: {_clip(m.content, MESSAGE_CLIP)}")
         return ContextSection("recent_messages", "\n".join(lines), items=[m.id for m in recent])
+
+    @staticmethod
+    def _files_section(files: list[IndexedFile]) -> ContextSection:
+        if not files:
+            return ContextSection("project_files", "")
+        lines = [
+            "## Project files that match the request (DevFlow's file index, matched by "
+            "keyword; open them before relying on this)"
+        ]
+        for f in files:
+            kind = f" ({f.language})" if f.language else ""
+            names = f": {', '.join(f.symbols[:12])}" if f.symbols else ""
+            lines.append(f"- {f.path}{kind}{names}")
+        return ContextSection("project_files", "\n".join(lines), items=[f.path for f in files])
 
     @staticmethod
     def _research_section(bundles: list[ResearchBundle], stale_days: int) -> ContextSection:
