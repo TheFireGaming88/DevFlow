@@ -84,9 +84,9 @@ Dependency-ordered. Each milestone ends with passing tests and updated status do
 ## Next
 
 1. **M8d Roblox build and tests**
-   - A runner for `*.spec.luau` tests where the project has one, fixes limited to
-     the task's files unless the user allows more; Roblox Studio MCP integration
-     when it is available on the host.
+   - A runner for `*.spec.luau` tests where the project has one; Roblox Studio MCP
+     integration when it is available on the host. (Fix rounds limited to the
+     task's files unless the user allows more: done, ADR-036.)
 2. **M9 Mobile companion**
    - Threat model, device pairing, authenticated remote API, notifications,
      approvals from the phone that obey desktop policy (MOB-001..007).

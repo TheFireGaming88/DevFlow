@@ -1,6 +1,6 @@
 # Implementation status
 
-Updated 2026-12-21 (after CHAT-009 summaries and threads), version 0.1.0, branch `claude/festive-bohr-5x42ss`.
+Updated 2026-12-21 (after fix rounds limited to the task's files), version 0.1.0, branch `claude/festive-bohr-5x42ss`.
 Status values: **done** (implemented and tested), **partial** (the named part is
 implemented and tested, the rest is not), **not started**. Nothing listed as done
 relies on simulated behaviour; where a test uses a double (the fake `claude`
@@ -10,7 +10,7 @@ executable, a local HTTP server) that is stated.
 
 | Check | Result |
 |---|---|
-| `pytest -q` | 499 passed, 6 skipped (4 live tests, opt-in; the real StyLua/selene test and the real Rojo test when those tools are not on PATH; with them on PATH both pass) |
+| `pytest -q` | 506 passed, 6 skipped (4 live tests, opt-in; the real StyLua/selene test and the real Rojo test when those tools are not on PATH; with them on PATH both pass) |
 | `DEVFLOW_LIVE_CLAUDE=1 pytest tests/live` | 2 passed against Claude Code 2.1.353 (real CLI, `haiku`, effort `low`); the workflow test (3rd) passed in a separate run: one real runtime step wrote `ok.txt`, DevFlow's own check verified its content, task completed; the research test (4th) passed in its own run: one real call used WebSearch and WebFetch, DevFlow recorded the fetched python.org page as fetched (HTTP 200) and kept the cited bundle |
 | `ruff check src tests`, `ruff format` | clean |
 | `mypy src` (strict) | no issues in 105 source files |
@@ -158,7 +158,7 @@ untrusted, capped context section.
 | QLT-001 | partial | acceptance criteria come from the brief before execution and go into the prompt; DevFlow checks them only through a project check or a registered workflow's checks |
 | QLT-002 | done | a project check (`devflow project set-check`) or a workflow check runs as an argv command DevFlow starts itself, after the work and before any further model call; a failure drives a bounded fix in the same session (`test_project_check.py`, `test_workflow_runner.py`) |
 | QLT-004 | partial | each check's command, exit code, duration and redacted output tail are stored with the step and listed in the outcome; a failure's summary shows the first line that names an error (selene's `error[...]`, pytest's `FAILED`, StyLua's `Diff in`), else the last line (`test_telling_line.py`) |
-| QLT-008 | partial | fix rounds are capped (`[planning] fix_cycles`, workflow `max_refinement_cycles`), as are runtime calls and duration; a round that changes nothing in the failure ends the loop (ORC-009) |
+| QLT-008 | partial | fix rounds are capped (`[planning] fix_cycles`, workflow `max_refinement_cycles`), as are runtime calls and duration; a round that changes nothing in the failure ends the loop (ORC-009). In a git work tree a fix round may change only the files the task changed before the fix rounds, plus new files (`[planning] fix_scope`, default `task_files`, or `fix_scope` on the refinement step; `any` lifts it): the prompt lists them, and a round that changes another existing file stops the refinement as failed with a `workflow.fix_out_of_scope` event and the files named; nothing is reverted (`test_fix_scope.py`). Not run live |
 | QLT-009 | done | outcomes list unverified criteria and runtime claims apart from DevFlow-verified checks |
 | QLT-003, QLT-005..007, QLT-010 | not started | no visual or creative evaluation, defect ranking, multimodal checks or benchmarks |
 

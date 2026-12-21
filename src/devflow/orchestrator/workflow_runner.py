@@ -30,7 +30,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from devflow.capabilities.programs import program_found
 from devflow.context.builder import ContextBuilder
@@ -54,11 +54,13 @@ from devflow.domain.models import (
 from devflow.domain.workflow import StepType, WorkflowDefinition, WorkflowStep, parse_workflow
 from devflow.errors import (
     DevFlowError,
+    GitError,
     InvalidTransitionError,
     NotFoundError,
     RuntimeUnavailableError,
     ValidationError,
 )
+from devflow.orchestrator.changes import SNAPSHOT_EVENT
 from devflow.orchestrator.outcome_schema import OUTCOME_SCHEMA
 from devflow.orchestrator.runner import (
     INTERRUPTED_RESTART_NOTE,
@@ -82,10 +84,12 @@ from devflow.storage.repositories import research as research_repo
 from devflow.storage.repositories import sessions as sessions_repo
 from devflow.storage.repositories import tasks as tasks_repo
 from devflow.storage.repositories import workflows as workflows_repo
+from devflow.vcs.git import GitRepo
 
 log = get_logger("workflows")
 
 STARTED_EVENT = "workflow.started"
+SCOPE_EVENT = "workflow.fix_out_of_scope"
 STEP_PREFIX = "wf."
 MAX_KNOWN_FAILURES = 5  # validated failure patterns shown next to the checks (EXP-005)
 MARKERS = {StepType.LEARNING, StepType.CLEANUP}
@@ -108,6 +112,31 @@ _RANK = {
     StepType.LEARNING: 5,
     StepType.CLEANUP: 6,
 }
+
+
+@dataclass(frozen=True)
+class _FixScope:
+    """What a fix round may change: the files the task changed before the fix rounds,
+    and files it adds. Changing or deleting any other existing file is out of scope."""
+
+    repo: GitRepo
+    files: list[str]
+
+    def tree(self) -> str | None:
+        try:
+            return self.repo.snapshot_tree()
+        except (GitError, RuntimeUnavailableError) as exc:
+            log.warning("fix scope not checked for this round: %s", exc)
+            return None
+
+    def outside(self, before: str | None, after: str | None) -> list[str]:
+        """Existing files outside the task's files that changed between two trees."""
+        if before is None or after is None:
+            return []
+        changed = {c.path for c in self.repo.tree_changes(before, after) if c.status != "A"}
+        return sorted(changed - set(self.files))
+
+
 MAX_OUTPUT_CHARS = 4_000
 TMP_PLACEHOLDER = "{tmp}"  # in a check argument: a fresh folder for that run
 NOT_NEEDED = "condition not met"
@@ -231,8 +260,10 @@ class WorkflowExecutor:
         context: ContextBuilder | None = None,
         research: ResearchService | None = None,
         failure_patterns: Callable[[Task], dict[str, Any]] | None = None,
+        fix_scope: Literal["task_files", "any"] = "task_files",
     ) -> None:
         self.db = db
+        self.fix_scope = fix_scope  # default for refinement steps that do not set one
         self.tasks = tasks
         self.runner = runner
         self.approvals = approvals
@@ -842,7 +873,13 @@ class _Run:
         failing = [c for c in checks if self.status.get(c.id) == "failed"]
         before = self._failure_signature(failing)
         escalated = False  # ORC-009: the rounds after an unchanged failure use step.escalate
-        while failing and cycles < self.wf.budgets.max_refinement_cycles:
+        scope = self._fix_scope(step)  # files a fix may change; None: not limited
+        if failing and scope is not None and not scope.files:
+            stop = (
+                "the checks fail but this task changed no files, and fix rounds may change "
+                'only the task\'s files; set fix_scope = "any" to let a fix change others'
+            )
+        while failing and not stop and cycles < self.wf.budgets.max_refinement_cycles:
             if not self._budget_ok():
                 stop = "max_runtime_calls reached"
                 break
@@ -855,8 +892,9 @@ class _Run:
             cycles += 1
             self._enter(TaskState.EXECUTING, f"refinement {cycles} of {step.id}")
             esc = step.escalate if escalated else None
+            tree_before = scope.tree() if scope else None
             result = self._call(
-                self._refine_prompt(step, failing),
+                self._refine_prompt(step, failing, scope.files if scope else None),
                 self.session_id,
                 model=esc.model if esc else None,
                 effort=esc.effort if esc else None,
@@ -868,6 +906,19 @@ class _Run:
                 break
             if result.permission_denials:
                 stop = "the refinement was denied tool permissions; allow them and run again"
+                break
+            outside = scope.outside(tree_before, scope.tree()) if scope else []
+            if outside:
+                self.x.tasks.add_event(
+                    self.task_id,
+                    SCOPE_EVENT,
+                    {"step": step.id, "cycle": cycles, "outside": outside},
+                )
+                stop = (
+                    f"fix round {cycles} changed files outside the task's files "
+                    f"({', '.join(outside[:10])}); nothing was reverted: review them with "
+                    f"`devflow task changes {self.task_id}`"
+                )
                 break
             self._enter(TaskState.VALIDATING, f"re-checking after refinement {cycles}")
             for check in failing:
@@ -1049,10 +1100,40 @@ class _Run:
         parts.append("\n\n".join(lines))
         return "\n\n".join(parts)
 
-    def _refine_prompt(self, step: WorkflowStep, failing: list[WorkflowStep]) -> str:
+    def _fix_scope(self, step: WorkflowStep) -> _FixScope | None:
+        """The files a fix round may change, or None when fixes are not limited.
+
+        Limited only in a git work tree, where the task's runs are snapshotted: the
+        task's files are those changed between its first snapshot and the last one
+        before the fix rounds."""
+        if (step.fix_scope or self.x.fix_scope) != "task_files":
+            return None
+        events = [e.payload for e in self.x.tasks.events(self.task_id) if e.kind == SNAPSHOT_EVENT]
+        first = next((p for p in events if p.get("phase") == "before"), None)
+        last = next((p for p in reversed(events) if p.get("phase") == "after"), None)
+        if first is None or first.get("skipped") or last is None:
+            return None
+        repo = GitRepo(Path(first["repo_root"]))
+        try:
+            files = sorted({c.path for c in repo.tree_changes(first["tree"], last["tree"])})
+        except (GitError, RuntimeUnavailableError) as exc:
+            log.warning("fix scope for %s not checked: %s", self.task_id, exc)
+            return None
+        return _FixScope(repo, files)
+
+    def _refine_prompt(
+        self, step: WorkflowStep, failing: list[WorkflowStep], scope: list[str] | None = None
+    ) -> str:
         lines = ["DevFlow ran these checks and they failed. Fix the cause, not the checks."]
         if step.prompt:
             lines.append(step.prompt)
+        if scope:
+            lines.append(
+                "Change only the files this task already changed, or add new files:\n"
+                + "\n".join(f"- {f}" for f in scope[:50])
+                + "\nIf the fix needs another existing file changed, do not change it; "
+                "say which file and why."
+            )
         with self.x.db.read() as conn:
             for check in failing:
                 rec = tasks_repo.get_step(conn, self.task_id, STEP_PREFIX + check.id)

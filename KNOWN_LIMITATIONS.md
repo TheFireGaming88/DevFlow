@@ -247,9 +247,15 @@
   blocked Bash and the task waited for an approval although the edit was done.
   The step prompt now says not to run DevFlow's checks, and a later run did not
   try, but nothing stops a model from trying.
-- **A fix round can touch files the request did not name** (in the live test it
-  removed a line from another script to make selene pass). `task changes` shows
-  it; nothing limits a fix to the task's own files.
+- **A fix that leaves the task's files is stopped, not undone.** With
+  `fix_scope = "task_files"` (the default) a fix round that changes or deletes an
+  existing file the task had not changed stops the refinement as failed; the change
+  stays in the work tree for review with `task changes` (in the live test a fix
+  removed a line from another script to make selene pass, which now stops the run).
+  The check runs after the round, so it cannot stop the edit itself. New files are
+  allowed. A task that changed no files gets no fix round at all; set
+  `fix_scope = "any"` (in `[planning]` or on the refinement step) to allow more.
+  Outside a git work tree fixes are not limited, as nothing is snapshotted.
 
 - **Git work trees only.** A run in a folder that is not in a git work tree is not
   tracked; `task changes` says so. Ignored files are never part of a task's changes,

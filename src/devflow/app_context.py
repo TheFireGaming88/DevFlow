@@ -84,6 +84,7 @@ def _context(settings: Settings, db: Database) -> AppContext:
         context,
         research,
         failure_patterns=experience.note_failure_patterns,
+        fix_scope=settings.planning.fix_scope,
     )
     return AppContext(
         settings=settings,

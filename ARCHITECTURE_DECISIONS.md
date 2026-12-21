@@ -666,3 +666,32 @@ off every skill and command, the user's own included); writing Claude Code
 settings to switch skills off (the user's Claude Code configuration, and the
 behavior in `claude -p` was not verified).
 
+## ADR-036: Fix rounds stay in the task's files unless the user allows more
+
+Status: accepted (spec roadmap M8d, QLT-008).
+
+A fix round asks the model to make failing checks pass, and the easiest fix is
+sometimes in a file the task never touched (in a live Luau task, a line removed
+from another script to satisfy selene). The spec asks for fixes limited to the
+task's files unless the user allows more.
+
+- **The task's files** are those changed between the task's first workspace
+  snapshot and its last one before the fix rounds (the same snapshots as
+  `task changes`). A fix may change or delete them and may add new files; changing
+  or deleting any other existing file is out of scope.
+- **Said in the prompt, checked by code.** The fix prompt lists the files; after
+  each round DevFlow snapshots the work tree and compares it with the one taken
+  just before the round, so changes made by the checks in between are not counted.
+  An out-of-scope round stops the refinement as failed, records
+  `workflow.fix_out_of_scope` with the files, and names them in the step detail.
+- **Stopped, not reverted.** Reverting part of a round could leave the files
+  inconsistent; the user reviews them with `task changes` and can revert the task.
+- **Who allows more.** `[planning] fix_scope` (`task_files` by default, or `any`)
+  for every run, `fix_scope` on a `conditional_refinement` step for one workflow.
+  A task that changed no files gets no fix round under `task_files`.
+- **Git work trees only**, like task changes: elsewhere there is nothing to
+  compare, so fixes are not limited.
+
+Rejected: a pre-tool-call filter on Edit/Write paths (Claude Code's permission
+rules would need per-file allow rules for every run and would not cover Bash);
+reverting the out-of-scope files automatically (see above).

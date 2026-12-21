@@ -203,6 +203,9 @@ class PlanningSettings(_Strict):
     # runs on this model and/or effort instead of stopping (ORC-009). Unset: stop.
     escalate_model: str | None = Field(default=None, min_length=1, max_length=100)
     escalate_effort: Effort | None = None
+    # Which files a fix round may change: "task_files" (only those the task changed
+    # before the fix) or "any". Checked in git work trees, where DevFlow snapshots runs.
+    fix_scope: Literal["task_files", "any"] = "task_files"
 
 
 class CapabilitySettings(_Strict):
@@ -379,6 +382,9 @@ max_revisions = 3              # plan review: revisions from answers that ask fo
 # model and/or effort before DevFlow gives up (unset: give up at once).
 # escalate_model = "sonnet"
 # escalate_effort = "high"
+# Fix rounds may change only the files the task already changed ("task_files"),
+# or any file ("any"). Checked in git work trees.
+fix_scope = "task_files"
 
 [capabilities]
 # Which approved MCP servers a task gets: "approved" (all of the project's approved

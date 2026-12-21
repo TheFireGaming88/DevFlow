@@ -124,6 +124,10 @@ class WorkflowStep(_Model):
     # conditional_refinement: the model/effort for one more round when a round
     # changed nothing in the failure (ORC-009).
     escalate: Escalation | None = None
+    # conditional_refinement: "task_files" lets a fix change only the files the task
+    # changed before the fix rounds; "any" lets it change others. None: DevFlow's
+    # [planning] fix_scope setting decides. Checked in git work trees only.
+    fix_scope: Literal["task_files", "any"] | None = None
 
     @model_validator(mode="after")
     def _check_fields(self) -> WorkflowStep:
@@ -131,6 +135,8 @@ class WorkflowStep(_Model):
             raise ValueError(f"step {self.id!r}: only deterministic_validation steps run a command")
         if self.escalate is not None and self.type != StepType.CONDITIONAL_REFINEMENT:
             raise ValueError(f"step {self.id!r}: only conditional_refinement steps escalate")
+        if self.fix_scope is not None and self.type != StepType.CONDITIONAL_REFINEMENT:
+            raise ValueError(f"step {self.id!r}: only conditional_refinement steps have fix_scope")
         if self.command is not None and not all(a.strip() for a in self.command[:1]):
             raise ValueError(f"step {self.id!r}: the command needs a program name")
         return self

@@ -212,6 +212,7 @@ def test_api_message_with_stepwise(
         "max_revisions": 3,
         "escalate_model": None,
         "escalate_effort": None,
+        "fix_scope": "task_files",
     }
     conv = client.post("/api/conversations", json={}, headers=H).json()
     url = f"/api/conversations/{conv['id']}/messages"
