@@ -48,6 +48,7 @@ from devflow.orchestrator.workflow_runner import STARTED_EVENT as WORKFLOW_START
 from devflow.runtimes import model_catalog
 from devflow.runtimes.base import CancelToken
 from devflow.runtimes.claude_cli import NAME as CLAUDE_CLI
+from devflow.runtimes.usage import last_reading
 from devflow.storage.repositories import events as events_repo
 from devflow.storage.repositories import projects as projects_repo
 from devflow.storage.repositories import sessions as sessions_repo
@@ -202,6 +203,10 @@ def create_app(
 
     # --- status --------------------------------------------------------------------
 
+    def _usage() -> dict[str, Any] | None:
+        with ctx.db.read() as conn:
+            return last_reading(conn)
+
     @app.get("/api/status")
     async def status(refresh: bool = False) -> dict[str, Any]:
         def collect() -> list[dict[str, Any]]:
@@ -221,6 +226,7 @@ def create_app(
             },
             "active_tasks": runs.active(),
             "planning": ctx.settings.planning.model_dump(mode="json"),
+            "plan_usage": await call(_usage),
         }
 
     @app.get("/api/models/check")

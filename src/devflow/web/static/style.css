@@ -60,6 +60,8 @@ button:disabled { opacity: 0.5; cursor: default; }
 .pill { font-size: 0.75rem; padding: 2px 8px; border-radius: 10px; border: 1px solid var(--line); color: var(--muted); }
 .pill.live { color: var(--ok); border-color: var(--ok); }
 .note { font-size: 0.8rem; color: var(--warn); }
+.usage { font-size: 0.78rem; color: var(--muted); margin-bottom: 6px; }
+.usage.warn { color: var(--warn); }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 6px; }
 .card h3 { margin: 0; font-size: 0.95rem; }
 .card .muted, .muted { color: var(--muted); font-size: 0.85rem; }

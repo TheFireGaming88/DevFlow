@@ -60,6 +60,10 @@
   JavaScript and TypeScript (other files by path only), so they can miss unusual
   definitions. In a git work tree `.gitignore` decides what is listed (hidden
   folders included); outside git, hidden folders are skipped.
+- **Plan usage is the last reading, not a live value.** Claude Code reports its
+  usage windows only during a run, so the figure shown is from the last run on
+  this DevFlow home (its time is shown); other Claude use (claude.ai, another
+  machine) since then is not in it. Nothing blocks a run on it.
 - **Token counts come from the runtime only.** They are Claude Code's own per-model
   counts; the cloud routine runtime reports none. They are recorded, not budgeted:
   nothing stops a task at a token count, and cost estimates are not kept because

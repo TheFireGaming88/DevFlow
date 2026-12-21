@@ -10,6 +10,7 @@ from devflow.app_context import initialize, open_app
 from devflow.cli.output import emit_json, kv
 from devflow.config.settings import load_settings
 from devflow.domain.enums import ApprovalState
+from devflow.runtimes.usage import last_reading, usage_line
 from devflow.storage.db import Database
 from devflow.storage.repositories import approvals as approvals_repo
 
@@ -48,6 +49,7 @@ def collect_status(home: str | None) -> dict[str, Any]:
         "tasks_by_state": {},
         "pending_approvals": 0,
         "routines_configured": [r.name for r in settings.routines],
+        "plan_usage": None,
     }
     if settings.db_path.exists():
         info["schema_version"] = db.schema_version()
@@ -59,6 +61,7 @@ def collect_status(home: str | None) -> dict[str, Any]:
                 info["pending_approvals"] = len(
                     approvals_repo.list_approvals(conn, state=ApprovalState.PENDING)
                 )
+                info["plan_usage"] = last_reading(conn)
     return info
 
 
@@ -86,6 +89,7 @@ def cmd_status(args: argparse.Namespace) -> int:
             ),
             ("pending approvals", info["pending_approvals"]),
             ("routine profiles", ", ".join(info["routines_configured"]) or "none"),
+            ("plan usage", usage_line(info["plan_usage"])),
         ]
     )
     return 0 if ready else 1

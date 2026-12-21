@@ -76,6 +76,28 @@ async function loadStatus() {
   $("review-plan").checked = Boolean(state.status.planning?.review);
   updatePlanOptions();
   updateOptionNote();
+  renderUsage(state.status.plan_usage);
+}
+
+function renderUsage(reading) {
+  const box = $("plan-usage");
+  if (!reading) {
+    box.textContent = "Plan usage: not reported yet (Claude Code reports it during a run)";
+    box.classList.remove("warn");
+    return;
+  }
+  const labels = { five_hour: "5-hour", seven_day: "7-day" };
+  const parts = Object.entries(reading.windows || {}).map(([name, w]) => {
+    const label = labels[name] || name;
+    if (w.reset_since) return `${label} reset since`;
+    if (w.utilization == null) return null;
+    const resets = w.resets_at ? `, resets ${w.resets_at.slice(0, 16).replace("T", " ")} UTC` : "";
+    return `${label} ${Math.round(w.utilization * 100)}%${resets}`;
+  }).filter(Boolean);
+  const flag = reading.status && reading.status !== "allowed" ? ` [${reading.status}]` : "";
+  const when = (reading.reported_at || "").slice(0, 16).replace("T", " ");
+  box.textContent = `Plan usage: ${parts.join("; ") || "no windows reported"}${flag} (as of ${when} UTC, last run)`;
+  box.classList.toggle("warn", Boolean(flag));
 }
 
 function updatePlanOptions() {
@@ -292,6 +314,9 @@ function connectStream(after) {
     const event = JSON.parse(msg.data);
     if (event.kind === "stream.end") return;
     state.lastEventId = event.id;
+    if (event.kind === "runtime.rate_limit") {
+      api("/api/status").then((s) => { state.status.plan_usage = s.plan_usage; renderUsage(s.plan_usage); }).catch(() => {});
+    }
     const line = describeEvent(event);
     if (line) {
       const [cls, text] = Array.isArray(line) ? line : ["", line];

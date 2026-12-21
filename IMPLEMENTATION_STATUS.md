@@ -10,7 +10,7 @@ executable, a local HTTP server) that is stated.
 
 | Check | Result |
 |---|---|
-| `pytest -q` | 439 passed, 6 skipped (4 live tests, opt-in; the real StyLua/selene test and the real Rojo test when those tools are not on PATH; with them on PATH both pass) |
+| `pytest -q` | 441 passed, 6 skipped (4 live tests, opt-in; the real StyLua/selene test and the real Rojo test when those tools are not on PATH; with them on PATH both pass) |
 | `DEVFLOW_LIVE_CLAUDE=1 pytest tests/live` | 2 passed against Claude Code 2.1.353 (real CLI, `haiku`, effort `low`); the workflow test (3rd) passed in a separate run: one real runtime step wrote `ok.txt`, DevFlow's own check verified its content, task completed; the research test (4th) passed in its own run: one real call used WebSearch and WebFetch, DevFlow recorded the fetched python.org page as fetched (HTTP 200) and kept the cited bundle |
 | `ruff check src tests`, `ruff format` | clean |
 | `mypy src` (strict) | no issues in 94 source files |
@@ -68,7 +68,7 @@ a clone that pushes the result branch), not against a real cloud session.
 | CHAT-001 | done | web chat and `devflow chat` with history, status, cancel, results |
 | CHAT-002 | done | project selection; plain-language requests |
 | CHAT-003 | partial | model and effort selection; options come from the documented alias/effort table, not from the account (Claude Code has no command to list entitled models) |
-| CHAT-004 | partial | runtime, model, effort and warnings shown before a run; reported model after; usage limits shown only when hit |
+| CHAT-004 | done | runtime, model, effort and warnings shown before a run; reported model after; plan usage as Claude Code last reported it (each window's utilization and reset time, with the time of the reading; a window whose reset time has passed shows as reset since) in `devflow status`, `/api/status` and above the chat composer, updated when a run reports it (`test_plan_usage.py`; browser check at desktop and 390 px, no console errors). DevFlow cannot ask for usage between runs |
 | CHAT-005 | done | project instructions, validated lessons, compacted history (`test_context_builder.py`) |
 | CHAT-006 | done | unmodified `claude` CLI signed in by the user |
 | CHAT-007 | done | tool activity, approvals, final reply |
