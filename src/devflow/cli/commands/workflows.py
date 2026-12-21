@@ -211,12 +211,30 @@ def cmd_list(args: argparse.Namespace) -> int:
         items = workflows_repo.list_versions(conn)
     if not args.all:
         items = [w for w in items if not is_plan(w.workflow_id)]
+    defaults: dict[str, int] = {}  # the version a run uses when none is named
+    for w in items:
+        if w.status != KnowledgeStatus.REJECTED and w.version > defaults.get(w.workflow_id, 0):
+            defaults[w.workflow_id] = w.version
     if args.json:
-        emit_json(items)
+        emit_json(
+            [
+                {**w.model_dump(mode="json"), "default": defaults.get(w.workflow_id) == w.version}
+                for w in items
+            ]
+        )
     else:
         table(
-            ["WORKFLOW", "VERSION", "STATUS", "CREATED"],
-            [(w.workflow_id, w.version, w.status.value, w.created_at[:19]) for w in items],
+            ["WORKFLOW", "VERSION", "STATUS", "DEFAULT", "CREATED"],
+            [
+                (
+                    w.workflow_id,
+                    w.version,
+                    w.status.value,
+                    "yes" if defaults.get(w.workflow_id) == w.version else "",
+                    w.created_at[:19],
+                )
+                for w in items
+            ],
         )
     return 0
 

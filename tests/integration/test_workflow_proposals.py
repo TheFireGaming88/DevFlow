@@ -210,6 +210,9 @@ def test_compare_promote_and_reject_roll_back(
     assert "# Workflow test.flow v1, step build" in str(env.fake.calls()[0]["stdin"])
     assert propose(env.ctx.db, "test.flow").base_version == 1
 
+    code, out, _ = run(capsys, "workflow", "list", "--json")
+    marked = {(w["version"], w["default"]) for w in json.loads(out)}
+    assert marked == {(1, True), (2, False)}  # v2 is rejected: runs use v1
     code, out, _ = run(capsys, "workflow", "reject", "test.flow", "1", "--reason", "done")
     assert "every version of test.flow is rejected now; it cannot run" in out
     with pytest.raises(NotFoundError, match=r"every version of workflow test\.flow was rejected"):
