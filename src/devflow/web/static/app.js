@@ -6,6 +6,7 @@ const state = {
   project: "", conversation: null, activeTask: null, lastEventId: 0,
   source: null, status: null, view: "chat", queued: [],
   pending: [],  // files to send with the next message: { file, uploaded }
+  thread: null,  // a task id: show only that task's messages (CHAT-009)
 };
 const $ = (id) => document.getElementById(id);
 
@@ -173,9 +174,10 @@ function mcpChoice() {
   return value === "-" ? [] : [value];
 }
 
-async function openConversation(id) {
+async function openConversation(id, thread = null) {
   const data = await api(`/api/conversations/${id}`);
   state.conversation = data.conversation;
+  state.thread = thread;
   loadMcpChoices().catch((err) => toast(err.message));
   state.activeTask = data.active_task;
   state.queued = data.queued_task_ids || [];
@@ -189,12 +191,16 @@ async function openConversation(id) {
 
 function renderMessages(messages) {
   const box = $("messages");
+  state.lastMessages = messages;
+  const tasks = new Set(messages.filter((m) => m.task_id).map((m) => m.task_id));
+  if (state.thread && !tasks.has(state.thread)) state.thread = null;
+  const shown = state.thread ? messages.filter((m) => m.task_id === state.thread) : messages;
   if (!messages.length) {
     box.replaceChildren(el("p", { class: "muted" },
       "Describe a task in plain language. DevFlow adds project context, runs it on the selected runtime, and keeps the history here."));
     return;
   }
-  box.replaceChildren(...messages.map((m) => {
+  const nodes = shown.map((m) => {
     const meta = m.metadata || {};
     const bits = [m.role === "user" ? "You" : m.role === "assistant" ? "DevFlow" : "System",
       m.created_at.slice(0, 19).replace("T", " ")];
@@ -234,9 +240,47 @@ function renderMessages(messages) {
       node.append(el("div", { class: "actions" },
         el("button", { class: "small", onclick: () => collectResult(m.task_id) }, "Check for result")));
     }
+    if (m.role === "user" && m.task_id && tasks.size > 1 && !state.thread) {
+      node.append(el("div", { class: "actions" },
+        el("button", { class: "small", title: "Show only this task's messages", onclick: () => showThread(m.task_id) }, "Thread")));
+    }
     return node;
-  }));
-  box.scrollTop = box.scrollHeight;
+  });
+  if (state.thread) {
+    nodes.unshift(el("div", { class: "thread-bar" },
+      el("span", {}, `Only task ${state.thread}`),
+      el("button", { class: "small", onclick: () => showThread(null) }, "Show all")));
+  }
+  box.replaceChildren(...nodes);
+  box.scrollTop = state.thread ? 0 : box.scrollHeight;
+}
+
+function showThread(taskId) {
+  state.thread = taskId;
+  renderMessages(state.lastMessages || []);
+}
+
+// Search over finished tasks (title, request, result summary) and messages (CHAT-009).
+async function runSearch(event) {
+  event.preventDefault();
+  const q = $("search").value.trim();
+  const box = $("search-results");
+  if (!q) { box.hidden = true; box.replaceChildren(); return; }
+  const params = new URLSearchParams({ q });
+  if (state.project) params.set("project", state.project);
+  const [tasks, messages] = await Promise.all([
+    api(`/api/search/tasks?${params}`), api(`/api/search?${params}`),
+  ]);
+  const hit = (kind, text, title, onclick) => el("button", { title, onclick },
+    el("span", { class: "kind" }, kind), el("span", { class: "hit" }, text));
+  const items = [
+    ...tasks.filter((t) => t.conversation_id).map((t) => hit(`task, ${t.state}`, t.title,
+      t.summary || "", () => openConversation(t.conversation_id, t.task_id))),
+    ...messages.map((m) => hit(m.role === "user" ? "your message" : "reply", m.content.slice(0, 120),
+      m.content.slice(0, 500), () => openConversation(m.conversation_id, m.task_id || null))),
+  ];
+  box.replaceChildren(...(items.length ? items : [el("span", { class: "muted" }, "nothing found")]));
+  box.hidden = false;
 }
 
 // --- live activity ------------------------------------------------------------------
@@ -756,11 +800,14 @@ function init() {
     const files = [...(e.clipboardData?.files || [])];
     if (files.length) { e.preventDefault(); addPending(files); }
   });
+  $("search-form").addEventListener("submit", (e) => runSearch(e).catch((err) => toast(err.message)));
+  $("search").addEventListener("input", (e) => { if (!e.target.value) { $("search-results").hidden = true; } });
   $("cancel-task").addEventListener("click", cancelTask);
   $("resume-task").addEventListener("click", resumeTask);
   $("run-queue").addEventListener("click", runQueue);
   $("new-chat").addEventListener("click", () => {
     state.conversation = null;
+    state.thread = null;
     loadMcpChoices().catch((err) => toast(err.message));
     if (state.source) state.source.close();
     renderMessages([]);

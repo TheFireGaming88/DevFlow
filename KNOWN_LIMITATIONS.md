@@ -125,9 +125,10 @@
 
 ## Web interface
 
-- **No search box or task thread view.** Search (`/api/search`,
-  `/api/search/tasks`) and task threads (`chat show --task`) exist in the API and
-  CLI, but the web UI does not show them yet.
+- **Keyword search only.** The sidebar search and `chat search` match words (FTS5);
+  a task is found by its title, request and result summary, not by the files it
+  changed or its event log. Tasks without a result (still running, never finished)
+  are not in the task results.
 - Loopback only, no user authentication, single user. Not suitable for exposing on
   a network; remote and phone access are not implemented.
 - Messages are shown as plain text (no Markdown rendering).

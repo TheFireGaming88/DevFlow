@@ -54,6 +54,13 @@ button:disabled { opacity: 0.5; cursor: default; }
 #conversations { display: flex; flex-direction: column; gap: 2px; flex: 1; }
 #conversations button { text-align: left; border: none; background: none; padding: 8px; border-radius: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #conversations button.active { background: var(--user); }
+#search { width: 100%; box-sizing: border-box; }
+#search-results { display: flex; flex-direction: column; gap: 2px; border-bottom: 1px solid var(--line); padding-bottom: 6px; }
+#search-results button { text-align: left; border: none; background: none; padding: 6px 8px; border-radius: 6px; font-size: 0.85rem; }
+#search-results button:hover { background: var(--user); }
+#search-results .kind { color: var(--muted); font-size: 0.75rem; display: block; }
+#search-results .hit { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.thread-bar { display: flex; gap: 8px; align-items: center; font-size: 0.85rem; color: var(--muted); padding: 4px 0 8px; }
 .nav-links { display: flex; flex-direction: column; gap: 4px; border-top: 1px solid var(--line); padding-top: 8px; }
 .nav-links button { text-align: left; }
 .badge { background: var(--danger); color: #fff; border-radius: 10px; padding: 0 7px; font-size: 0.75rem; }

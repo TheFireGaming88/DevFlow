@@ -17,6 +17,10 @@
         <select id="project-filter"><option value="">All projects</option></select>
       </label>
       <button id="new-chat" class="primary">New conversation</button>
+      <form id="search-form" role="search">
+        <input id="search" type="search" placeholder="Search tasks and messages" aria-label="Search tasks and messages">
+      </form>
+      <nav id="search-results" aria-label="Search results" hidden></nav>
       <nav id="conversations" aria-label="Conversations"></nav>
       <div class="nav-links">
         <button data-view="approvals">Approvals <span id="approval-count" class="badge" hidden></span></button>
