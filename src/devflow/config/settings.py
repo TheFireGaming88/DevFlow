@@ -54,6 +54,9 @@ class ClaudeCliSettings(_Strict):
     # billing; DevFlow passes the environment through unchanged.
     billing_mode: Literal["subscription", "api_key"] = "subscription"
     allow_bypass_permissions: bool = False
+    # Models Claude Code may switch to, in order, when the selected one is busy or
+    # unavailable (`--fallback-model`; MOD-007). Empty: no fallback, the run fails.
+    fallback_models: list[str] = Field(default_factory=list, max_length=5)
 
 
 class RoutineProfile(_Strict):
@@ -279,6 +282,7 @@ enabled = true
 executable = "claude"
 # default_model = "sonnet"     # alias or full model name; validated before each run
 # default_effort = "medium"    # low | medium | high | xhigh | max (model dependent)
+# fallback_models = ["sonnet"] # used in order when the selected model is busy or unavailable
 permission_mode = "acceptEdits"
 allowed_tools = []
 disallowed_tools = []

@@ -96,6 +96,13 @@ def lookup(model: str) -> ModelInfo:
     return ModelInfo(name, False, family, version, _EFFORT_BY_MODEL.get((family, version)))
 
 
+def fell_back(fallbacks: list[str], effective: list[str]) -> bool:
+    """Whether every reported model is one of the configured fallback models."""
+    if not fallbacks or not effective:
+        return False
+    return all(any(model_matches(f, m) is True for f in fallbacks) for m in effective)
+
+
 def model_matches(requested: str, effective: str) -> bool | None:
     """Whether an effective model satisfies the request; None when it cannot be judged."""
     info = lookup(requested)

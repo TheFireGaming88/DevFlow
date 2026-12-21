@@ -1218,7 +1218,12 @@ def build_outcome(
             passed.append(f"model {run.model} ran as {', '.join(result.effective_models)}")
         elif all(v is False for v in verdicts):
             reported = ", ".join(result.effective_models)
-            failed.append(f"requested model {run.model}, runtime reported {reported}")
+            if model_catalog.fell_back(run.fallback_models, result.effective_models):
+                unverified.append(
+                    f"model {run.model} was busy or unavailable; ran as fallback {reported}"
+                )
+            else:
+                failed.append(f"requested model {run.model}, runtime reported {reported}")
         else:
             unverified.append(f"model {run.model} (runtime reported {result.effective_models})")
     if run.effort:

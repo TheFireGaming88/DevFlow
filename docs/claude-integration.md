@@ -51,7 +51,7 @@ What DevFlow does on each run:
    `CLAUDE_CODE_EFFORT_LEVEL`, which would otherwise override `--effort`.
    It never passes `--bare` (bare mode authenticates only with an API key).
 4. Runs `claude --print --output-format stream-json --verbose --strict-mcp-config
-   [--mcp-config <private file>] --model ... --effort ...
+   [--mcp-config <private file>] --model ... [--fallback-model a,b] --effort ...
    --permission-mode acceptEdits --permission-prompts none [--resume ID]
    --json-schema <DevFlow outcome schema> --append-system-prompt <worker note>
    [--allowedTools ...]` in the project folder, with the prompt on stdin.
@@ -62,7 +62,13 @@ What DevFlow does on each run:
    the default MCP policy (see below).
 6. After the run, compares the requested model with the model the CLI reports
    (`init.model`, `modelUsage`). The effective effort level is not reported by the
-   CLI, so it is always listed as unverified.
+   CLI, so it is always listed as unverified. With `[claude_cli] fallback_models`
+   set, DevFlow passes `--fallback-model` (listed in `claude --help` of 2.1.353:
+   "Models to fall back to when the main model is busy or unavailable
+   (comma-separated, in order)"); a run reported only under a fallback model is
+   listed as "ran as fallback", not as a model mismatch. Older CLIs without the flag
+   get a warning and run without a fallback. Token counts per model are kept from
+   `modelUsage`.
 7. Turns `permission_denials` into DevFlow approval requests. Approving one resumes
    the same Claude session with `--resume <session-id>` and a narrow allow rule
    (`Bash(<exact command>)`; other tools are allowed by name, and the approval text

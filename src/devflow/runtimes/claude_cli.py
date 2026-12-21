@@ -15,6 +15,7 @@ run whose init still lists a server from project, local or user configuration.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -71,6 +72,8 @@ REQUIRED_FLAGS = (
 )
 # Needed for the default MCP policy (mcp = "approved").
 MCP_FLAGS = ("--strict-mcp-config", "--mcp-config")
+# Used only when [claude_cli] fallback_models is set.
+FALLBACK_FLAG = "--fallback-model"
 # Claude Code's MCP configuration scopes (https://code.claude.com/docs/en/mcp).
 # Servers passed with --mcp-config report source "dynamic".
 MCP_CONFIG_SOURCES = ("project", "local", "user")
@@ -110,6 +113,7 @@ class ClaudeCliAdapter:
         self._base_env = dict(os.environ if base_env is None else base_env)
         self._run_probe = run_probe
         self._status: RuntimeStatus | None = None
+        self._fallback_flag: bool | None = None  # known after describe()
 
     # --- discovery -------------------------------------------------------------
 
@@ -202,6 +206,12 @@ class ClaudeCliAdapter:
         version = match.group(1) if match else None
         required = REQUIRED_FLAGS + (MCP_FLAGS if self.settings.mcp == "approved" else ())
         missing = [f for f in required if f not in (help_proc.stdout or "")]
+        self._fallback_flag = FALLBACK_FLAG in (help_proc.stdout or "")
+        if self.settings.fallback_models and not self._fallback_flag:
+            warnings.append(
+                f"fallback_models is set but CLI {version or '?'} has no {FALLBACK_FLAG}; "
+                "runs go without a fallback"
+            )
         auth = _parse_auth(auth_proc.stdout)
         available = True
         detail = "ready"
@@ -279,6 +289,7 @@ class ClaudeCliAdapter:
                 "permission_mode=bypassPermissions requires allow_bypass_permissions = true "
                 "in [claude_cli]; it lets Claude run every tool without approval"
             )
+        fallbacks = self._fallbacks(model, warnings)
         if request.cwd is not None and not request.cwd.is_dir():
             raise UnsupportedOptionError(f"working directory {request.cwd} does not exist")
         if request.output_schema is not None and request.output_schema.get("type") != "object":
@@ -294,8 +305,32 @@ class ClaudeCliAdapter:
             effort=effort,
             model_status="verified_after_run" if model else "runtime_default",
             effort_status=effort_status,
+            fallback_models=fallbacks,
             warnings=warnings,
         )
+
+    def _fallbacks(self, model: str | None, warnings: list[str]) -> list[str]:
+        """The configured fallback models this run can pass, in order."""
+        if not self.settings.fallback_models:
+            return []
+        if self._fallback_flag is None:
+            self.describe()  # probes `claude --help` once
+        if not self._fallback_flag:
+            return []
+        out: list[str] = []
+        for name in self.settings.fallback_models:
+            if name == model or name in out:
+                continue
+            if (
+                model_catalog.lookup(name).family is None
+                and name.lower() not in model_catalog.ALIASES
+            ):
+                warnings.append(
+                    f"fallback model {name!r} is not a recognized alias or Claude model id; "
+                    "the CLI will reject it if it does not exist"
+                )
+            out.append(name)
+        return out
 
     # --- execution -------------------------------------------------------------
 
@@ -319,6 +354,8 @@ class ClaudeCliAdapter:
                 cmd += ["--mcp-config", str(mcp_config_path)]
         if run.model:
             cmd += ["--model", run.model]
+        if run.fallback_models:
+            cmd += [FALLBACK_FLAG, ",".join(run.fallback_models)]
         if run.effort:
             cmd += ["--effort", run.effort]
         cmd += ["--permission-mode", self.settings.permission_mode, "--permission-prompts", "none"]
@@ -450,6 +487,8 @@ class ClaudeCliAdapter:
                 proc.stdin.close()
             except (BrokenPipeError, OSError):
                 log.warning("claude closed stdin early")
+                with contextlib.suppress(OSError):
+                    proc.stdin.close()  # or the finalizer flushes into the closed pipe
             for line in proc.stdout:
                 for event in parse_line(line, state):
                     if (
@@ -500,9 +539,15 @@ class ClaudeCliAdapter:
         if run.model and effective:
             matches = [model_catalog.model_matches(run.model, m) for m in effective]
             if all(m is False for m in matches):
-                warnings.append(
-                    f"requested model {run.model!r} but the CLI reported {', '.join(effective)}"
-                )
+                if model_catalog.fell_back(run.fallback_models, effective):
+                    warnings.append(
+                        f"model {run.model!r} was busy or unavailable; the CLI used the "
+                        f"fallback {', '.join(effective)}"
+                    )
+                else:
+                    warnings.append(
+                        f"requested model {run.model!r} but the CLI reported {', '.join(effective)}"
+                    )
         if state.unknown_types:
             log.debug("unknown stream types: %s", state.unknown_types)
         structured = res.get("structured_output")

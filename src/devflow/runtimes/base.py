@@ -105,6 +105,8 @@ class ValidatedRun(_Model):
     # How sure DevFlow is that the requested model/effort will actually apply.
     model_status: Literal["verified_after_run", "fixed_by_profile", "runtime_default"]
     effort_status: Literal["requested", "unknown_support", "fixed_by_profile", "runtime_default"]
+    # Models the runtime may switch to when ``model`` is busy or unavailable (MOD-007).
+    fallback_models: list[str] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
 
 

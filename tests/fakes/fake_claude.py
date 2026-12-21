@@ -21,6 +21,7 @@ HELP = """Usage: claude [options] [command] [prompt]
   --permission-mode <mode>  --permission-prompts <target>  --allowedTools <tools...>
   --disallowedTools <tools...>  --resume <session-id>  --json-schema <schema>
   --append-system-prompt <prompt>  --strict-mcp-config  --mcp-config <configs...>
+  --fallback-model <model>
 """
 
 ENV_KEYS = [
