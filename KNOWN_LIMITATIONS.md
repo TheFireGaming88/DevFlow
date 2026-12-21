@@ -174,8 +174,13 @@
   `lua_versions: [luau]`, the Roblox globals the code uses) works, as in the live
   Luau test, but it does not know Roblox's API.
 - **Suggested checks are set one by one.** `project inspect` prints a
-  `set-check --name ...` line per suggested check; nothing sets them for you. No
-  `rojo build` check is suggested (it writes a place file).
+  `set-check --name ...` line per suggested check; nothing sets them for you.
+- **`rojo build` checks the project tree, not the Luau code.** With Rojo 7.8.1 it
+  fails on an unreadable model file or on a missing `$path` under a node without
+  `$className`, but a missing `$path` on a service node still builds, and a Luau
+  syntax error builds too (selene reports those). A project whose Wally
+  `Packages` folder is not installed fails the build check until `wally install`
+  has run; inspection says so.
 - **Known formats only.** Rojo, Rokit, Aftman, Foreman, Wally, StyLua, selene and
   `.luaurc` are recognized; a `.luaurc` with comments or trailing commas is reported
   as unreadable. Other ecosystems get only git and manifest names.

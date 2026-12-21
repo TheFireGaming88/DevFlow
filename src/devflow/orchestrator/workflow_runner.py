@@ -25,6 +25,7 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+import tempfile
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -104,6 +105,7 @@ _RANK = {
     StepType.CLEANUP: 6,
 }
 MAX_OUTPUT_CHARS = 4_000
+TMP_PLACEHOLDER = "{tmp}"  # in a check argument: a fresh folder for that run
 NOT_NEEDED = "condition not met"
 
 
@@ -988,17 +990,21 @@ class _Run:
         started = time.monotonic()
         base: dict[str, Any] = {"command": step.command, "cwd": str(cwd) if cwd else None}
         try:
-            proc = subprocess.run(
-                step.command,
-                cwd=str(cwd) if cwd else None,
-                stdin=subprocess.DEVNULL,
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=step.timeout_seconds,
-                check=False,
-            )
+            # "{tmp}" in an argument is a folder made for this run and removed after it,
+            # so a build check can write its output without touching the project.
+            with tempfile.TemporaryDirectory(prefix="devflow-check-") as tmp:
+                proc = subprocess.run(
+                    [arg.replace(TMP_PLACEHOLDER, tmp) for arg in step.command],
+                    cwd=str(cwd) if cwd else None,
+                    stdin=subprocess.DEVNULL,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=step.timeout_seconds,
+                    check=False,
+                )
+                text = ((proc.stdout or "") + (proc.stderr or "")).replace(tmp, TMP_PLACEHOLDER)
         except FileNotFoundError:
             output = f"program not found: {step.command[0]}"
             return {**base, "passed": False, "exit_code": None, "output": output}
@@ -1007,7 +1013,7 @@ class _Run:
             return {**base, "passed": False, "exit_code": None, "output": output}
         except OSError as exc:
             return {**base, "passed": False, "exit_code": None, "output": f"could not run: {exc}"}
-        output = redact_text((proc.stdout or "") + (proc.stderr or ""))
+        output = redact_text(text)
         return {
             **base,
             "passed": proc.returncode == 0,

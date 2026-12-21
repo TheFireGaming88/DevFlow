@@ -382,3 +382,28 @@ def test_skipped_refinement_does_not_block_later_steps(env: Env) -> None:
         ("fix", "skipped"),
         ("learn", "completed"),
     ]
+
+
+def test_check_writes_into_a_folder_made_for_that_run(env: Env, tmp_path: Path) -> None:
+    seen = tmp_path / "seen.txt"  # outside the project: where the check says it wrote
+    script = (
+        "import pathlib,sys; out=pathlib.Path(sys.argv[1]); out.write_text('built');"
+        "pathlib.Path(sys.argv[2]).write_text(str(out)); print('Built project to', out)"
+    )
+    build = {
+        "id": "build_check",
+        "type": "deterministic_validation",
+        "depends_on": ["build"],
+        "command": [sys.executable, "-c", script, "{tmp}/place.rbxl", str(seen)],
+    }
+    env.use(FAKE_CLAUDE_WRITES=json.dumps({"1": {"ok.txt": "ok"}}))
+    env.register(flow(RUN, build))
+    summary = env.start()
+
+    assert summary.task.state == TaskState.COMPLETED
+    written = Path(seen.read_text())
+    assert written.name == "place.rbxl" and env.workdir not in written.parents
+    assert not written.parent.exists()  # removed after the check
+    output = env.steps(summary.task.id)["build_check"].output
+    assert "Built project to {tmp}/place.rbxl" in output["output"]  # stable, no temp path
+    assert output["command"][3] == "{tmp}/place.rbxl"

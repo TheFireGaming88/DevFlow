@@ -209,3 +209,61 @@ def test_suggested_checks_run_with_the_real_tools(tmp_path: Path) -> None:
     (root / "src/client/Main.client.luau").write_text("print(undefined_global)\n")
     lint = subprocess.run(checks["selene"], cwd=root, env=env, capture_output=True, check=False)
     assert lint.returncode == 1 and b"undefined_global" in lint.stdout
+
+
+def test_rojo_build_check_and_missing_paths(tmp_path: Path) -> None:
+    root = roblox_project(tmp_path / "game")
+    which, version = _fake_tools("rojo")
+    profile = inspect_project(root, which=which, version=version)
+    (check,) = profile.suggested_checks
+    assert check.name == "rojo_build"
+    assert check.command == [
+        "rojo",
+        "build",
+        "default.project.json",
+        "--output",
+        "{tmp}/build.rbxl",  # a place: the tree is a DataModel
+    ]
+    assert "never the project" in check.reason and "missing" not in check.reason
+    assert not any("not on disk" in f for f in profile.facts)
+
+    shutil.rmtree(root / "Packages")  # not installed yet
+    profile = inspect_project(root, which=which, version=version)
+    assert (
+        "Rojo paths not on disk (default.project.json): Packages "
+        "(Packages folders come from `wally install`)"
+    ) in profile.facts
+    assert "Packages is missing here, so it fails" in profile.suggested_checks[0].reason
+
+    lib = tmp_path / "lib"
+    (lib / "src").mkdir(parents=True)
+    (lib / "default.project.json").write_text(json.dumps({"name": "lib", "tree": {"$path": "src"}}))
+    (check,) = inspect_project(lib, which=which, version=version).suggested_checks
+    assert check.command[-1] == "{tmp}/build.rbxm"  # a model
+
+
+@pytest.mark.skipif(not shutil.which("rojo"), reason="Rojo is not on PATH")
+def test_rojo_build_check_runs_with_the_real_tool(
+    home: Path,
+    fake_claude: object,
+    tmp_path: Path,
+) -> None:
+    from devflow.domain.enums import TaskState
+    from tests.integration.test_workflow_runner import RUN, Env, flow
+
+    env = Env(home, fake_claude, tmp_path)  # type: ignore[arg-type]
+    root = roblox_project(env.workdir)
+    (check,) = [c for c in inspect_project(root).suggested_checks if c.name == "rojo_build"]
+    step = {"id": "rojo", "type": "deterministic_validation", "depends_on": ["build"]}
+    env.register(flow(RUN, {**step, "command": check.command}))
+    summary = env.start()
+    assert summary.task.state == TaskState.COMPLETED, summary.steps
+    out = env.steps(summary.task.id)["rojo"].output
+    assert out["exit_code"] == 0 and "Built project to build.rbxl" in out["output"]
+    assert sorted(p.name for p in root.iterdir() if p.suffix.startswith(".rbx")) == []
+
+    (root / "src/shared/Thing.model.json").write_text('{ "className": "Part", bad }')
+    summary = env.start()
+    assert summary.task.state == TaskState.FAILED
+    out = env.steps(summary.task.id)["rojo"].output
+    assert out["exit_code"] == 1 and "not a valid JSON model" in out["output"]

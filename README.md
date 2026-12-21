@@ -84,6 +84,8 @@ devflow run "Make a low-poly dog" --project mygame --plan   # then: devflow task
 # DevFlow runs your checks itself after every run in the project, and fixes (max 2):
 devflow project set-check mygame -- python -m pytest -q
 devflow project set-check mygame --name stylua -- stylua --check src   # more, by name
+# {tmp} is a folder made for that check run and removed after it:
+devflow project set-check mygame --name rojo_build -- rojo build default.project.json --output '{tmp}/build.rbxl'
 # Show the plan first, then run each subtask as its own checkpointed step:
 devflow run "Add a shop UI and its server script" --plan --review --stepwise
 devflow task answer <task-id> "put the shop button top right"   # revises the plan

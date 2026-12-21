@@ -49,6 +49,9 @@ class RobloxFindings:
     source_dirs: list[str] = field(default_factory=list)  # relative to the root
     has_stylua_config: bool = False
     has_selene_config: bool = False
+    # Rojo project files with a tree, and whether the tree is a whole place (DataModel).
+    rojo_projects: list[tuple[str, bool]] = field(default_factory=list)
+    missing_paths: list[str] = field(default_factory=list)  # Rojo $path entries not on disk
 
 
 def _rojo_mappings(
@@ -79,6 +82,7 @@ def _rojo(root: Path, found: RobloxFindings) -> bool:
         name = data.get("name") if isinstance(data.get("name"), str) else None
         mappings: list[tuple[str, str]] = []
         root_name = "DataModel" if data["tree"].get("$className") == "DataModel" else ""
+        found.rojo_projects.append((rel, bool(root_name)))
         _rojo_mappings(data["tree"], root_name, project_file.parent, mappings)
         shown = "; ".join(
             f"{path} -> {instance.removeprefix('DataModel.') or name or 'root'}"
@@ -92,8 +96,13 @@ def _rojo(root: Path, found: RobloxFindings) -> bool:
         ignores = data.get("globIgnorePaths")
         if isinstance(ignores, list) and ignores:
             found.facts.append(f"Rojo ignores ({rel}): {', '.join(map(str, ignores[:10]))}")
+        missing: list[str] = []
         for _, path in mappings:
             target = project_file.parent / path
+            if not target.exists():
+                missing.append(path)
+                if path not in found.missing_paths:
+                    found.missing_paths.append(path)
             rel_dir = target.relative_to(root).as_posix() if target.is_relative_to(root) else None
             if (
                 rel_dir
@@ -102,6 +111,12 @@ def _rojo(root: Path, found: RobloxFindings) -> bool:
                 and not rel_dir.split("/")[0].endswith("Packages")
             ):
                 found.source_dirs.append(rel_dir)
+        if missing:
+            packages = any(Path(m).name.endswith("Packages") for m in missing)
+            found.facts.append(
+                f"Rojo paths not on disk ({rel}): {', '.join(missing[:10])}"
+                + (" (Packages folders come from `wally install`)" if packages else "")
+            )
     return True
 
 

@@ -60,13 +60,15 @@ Dependency-ordered. Each milestone ends with passing tests and updated status do
   bounded Luau tasks in a Rojo test repository with real StyLua and selene checks,
   one with a fix round (Phase 5 exit criteria, without Roblox Studio).
 
+- **M8d part 1 Rojo build check**: `{tmp}` in check arguments is a per-run folder;
+  inspection suggests `rojo build` into it and reports missing Rojo paths.
+
 ## Next
 
 1. **M8d Roblox build and tests**
-   - A `rojo build` check into a temporary file (never the project), a runner for
-     `*.spec.luau` tests where the project has one, fixes limited to the task's
-     files unless the user allows more; Roblox Studio MCP integration when it is
-     available on the host.
+   - A runner for `*.spec.luau` tests where the project has one, fixes limited to
+     the task's files unless the user allows more; Roblox Studio MCP integration
+     when it is available on the host.
 2. **M9 Mobile companion**
    - Threat model, device pairing, authenticated remote API, notifications,
      approvals from the phone that obey desktop policy (MOB-001..007).

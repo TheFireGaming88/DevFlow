@@ -70,6 +70,22 @@ def _checks(found: RobloxFindings, tools: dict[str, ToolStatus]) -> list[Suggest
                 reason="selene.toml is present; selene lints the Luau sources",
             )
         )
+    rojo = tools.get("rojo")
+    if rojo and rojo.path and found.rojo_projects:
+        project_file, is_place = found.rojo_projects[0]
+        output = "{tmp}/build." + ("rbxl" if is_place else "rbxm")
+        gone = found.missing_paths[:3]
+        missing = (
+            f"; {', '.join(gone)} {'is' if len(gone) == 1 else 'are'} missing here, so it fails"
+        )
+        checks.append(
+            SuggestedCheck(
+                name="rojo_build",
+                command=["rojo", "build", project_file, "--output", output],
+                reason=f"{project_file} builds with Rojo; the file goes to a temporary folder,"
+                " never the project" + (missing if found.missing_paths else ""),
+            )
+        )
     return checks
 
 

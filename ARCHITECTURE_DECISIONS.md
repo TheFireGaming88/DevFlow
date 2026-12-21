@@ -336,6 +336,10 @@ fails the task with its outcome recorded. The unnamed check keeps the step id
   reviewed where it is typed, like a registered workflow's commands.
 - **No shell.** The command is an argv list started in the project folder; exit
   code 0 passes. Shell features need an explicit `sh -c`, which the user then sees.
+- **`{tmp}` for outputs (M8d).** In any argument of a check (project or workflow),
+  `{tmp}` becomes a folder made for that run and removed after it, and the folder's
+  path in the output reads `{tmp}` again. A build check (`rojo build ... --output
+  {tmp}/build.rbxl`) then never writes into the project.
 - **Versioned plans.** A changed check gives the task's plan a new version instead
   of rewriting the one that ran.
 - **Fallback.** A runtime that cannot continue a session (the cloud routine) runs
@@ -343,8 +347,10 @@ fails the task with its outcome recorded. The unnamed check keeps the step id
 
 Rejected: asking the runtime to run the tests and report (a claim, not a check);
 running the check only with "plan first" (the check is about the project, not about
-how the request was phrased); several named checks per project (one command can
-call a script; more can follow when there is a need).
+how the request was phrased); a single check per project (M7c had one; a Roblox
+project typically needs a formatter, a linter and a build, so M8b named them);
+writing build outputs into the project (it would change the work tree a task's
+changes are measured on).
 
 ## ADR-025: Plan review answers are read by code; changes revise the brief
 

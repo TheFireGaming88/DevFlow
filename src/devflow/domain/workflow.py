@@ -102,7 +102,8 @@ class WorkflowStep(_Model):
     # human_approval: the question shown to the user.
     prompt: str | None = Field(default=None, max_length=20_000)
     # deterministic_validation: the program and arguments DevFlow runs itself, in the
-    # project folder, without a shell. Exit code 0 passes.
+    # project folder, without a shell. Exit code 0 passes. "{tmp}" in an argument is
+    # replaced by a temporary folder made for that run and removed after it.
     command: list[str] | None = Field(default=None, min_length=1, max_length=100)
     timeout_seconds: int = Field(default=600, ge=1, le=24 * 3600)
 
