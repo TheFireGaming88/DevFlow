@@ -16,11 +16,17 @@ from devflow.cli.live import (
     EventPrinter,
 )
 from devflow.cli.output import emit_json, table
-from devflow.domain.enums import TaskState
+from devflow.domain.enums import KnowledgeStatus, TaskState
 from devflow.domain.workflow import load_workflow_file, workflow_json_schema
-from devflow.errors import ValidationError
+from devflow.errors import NotFoundError, ValidationError
 from devflow.orchestrator.planner import is_plan
-from devflow.orchestrator.workflow_history import summarize, workflow_runs
+from devflow.orchestrator.workflow_history import (
+    MIN_COMPARE_RUNS,
+    Comparison,
+    compare,
+    summarize,
+    workflow_runs,
+)
 from devflow.orchestrator.workflow_proposals import MIN_RUNS, propose, register_proposal
 from devflow.orchestrator.workflow_runner import STEP_PREFIX, WorkflowSummary, run_info
 from devflow.runtimes import model_catalog
@@ -119,6 +125,38 @@ def register(sub: Any) -> None:
     )
     pr.add_argument("--json", action="store_true")
     pr.set_defaults(handler=cmd_propose)
+
+    cp = wsub.add_parser("compare", help="compare the recorded runs of two workflow versions")
+    cp.add_argument("workflow_id")
+    cp.add_argument("--version", type=int, help="the newer version (default: the one runs use)")
+    cp.add_argument(
+        "--against",
+        type=int,
+        help="the older version (default: the newest earlier validated one, else the one before)",
+    )
+    cp.add_argument("--project", help="only runs in this project")
+    cp.add_argument(
+        "--min-runs",
+        type=int,
+        default=MIN_COMPARE_RUNS,
+        help=f"finished runs each version needs (default {MIN_COMPARE_RUNS})",
+    )
+    cp.add_argument("--json", action="store_true")
+    cp.set_defaults(handler=cmd_compare)
+
+    pm = wsub.add_parser("promote", help="mark a workflow version validated")
+    pm.add_argument("workflow_id")
+    pm.add_argument("version", type=int)
+    pm.add_argument("--reason", help="why, kept with the version")
+    pm.set_defaults(handler=cmd_promote)
+
+    rj = wsub.add_parser(
+        "reject", help="reject a workflow version; runs go back to the newest one not rejected"
+    )
+    rj.add_argument("workflow_id")
+    rj.add_argument("version", type=int)
+    rj.add_argument("--reason", required=True, help="why, kept with the version")
+    rj.set_defaults(handler=cmd_reject)
 
 
 def cmd_validate(args: argparse.Namespace) -> int:
@@ -347,6 +385,77 @@ def cmd_propose(args: argparse.Namespace) -> int:
         print(f"wrote v{version} to {args.output}; register it with `devflow workflow register`")
     else:
         print(f"write v{version} with --output FILE, or store it with --register")
+    return 0
+
+
+def cmd_compare(args: argparse.Namespace) -> int:
+    ctx = open_app(args.home)
+    project_id = None
+    if args.project:
+        with ctx.db.read() as conn:
+            project_id = projects_repo.find(conn, args.project).id
+    result = compare(
+        ctx.db,
+        args.workflow_id,
+        version=args.version,
+        against=args.against,
+        project_id=project_id,
+        min_runs=args.min_runs,
+    )
+    if args.json:
+        emit_json(result.as_dict())
+        return 0
+    print_comparison(result)
+    return 0
+
+
+def print_comparison(result: Comparison) -> None:
+    new, old = result.new, result.old
+    print(
+        f"{result.workflow_id} v{new.version} ({new.status}, {new.finished} finished run(s)) "
+        f"against v{old.version} ({old.status}, {old.finished})"
+    )
+    for item in result.findings:
+        print(f"{item['change']:<8} {item['text']}")
+    verdict = result.verdict.replace("_", " ")
+    print(f"verdict  {verdict} (recorded runs on different requests, not a controlled benchmark)")
+
+
+def cmd_promote(args: argparse.Namespace) -> int:
+    ctx = open_app(args.home)
+    try:
+        result: Comparison | None = compare(ctx.db, args.workflow_id, version=args.version)
+    except (NotFoundError, ValidationError):
+        result = None  # no earlier version to compare with
+    with ctx.db.transaction() as conn:
+        record = workflows_repo.set_status(
+            conn, args.workflow_id, args.version, KnowledgeStatus.VALIDATED, reason=args.reason
+        )
+    print(f"{record.workflow_id} v{record.version} is {record.status.value}")
+    if result is not None and result.verdict != "better":
+        print(
+            f"note: against v{result.old.version} the recorded runs say "
+            f"{result.verdict.replace('_', ' ')}; see `devflow workflow compare "
+            f"{args.workflow_id} --version {args.version}`"
+        )
+    return 0
+
+
+def cmd_reject(args: argparse.Namespace) -> int:
+    ctx = open_app(args.home)
+    with ctx.db.transaction() as conn:
+        record = workflows_repo.set_status(
+            conn, args.workflow_id, args.version, KnowledgeStatus.REJECTED, reason=args.reason
+        )
+        try:
+            default: int | None = workflows_repo.default_version(conn, args.workflow_id).version
+        except NotFoundError:
+            default = None
+    print(f"{record.workflow_id} v{record.version} is {record.status.value}")
+    if default is None:
+        print(f"every version of {args.workflow_id} is rejected now; it cannot run")
+    else:
+        print(f"runs of {args.workflow_id} use v{default} by default")
     return 0
 
 

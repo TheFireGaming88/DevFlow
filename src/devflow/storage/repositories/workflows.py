@@ -90,12 +90,35 @@ def list_versions(
     return [_row(r) for r in rows]
 
 
+def default_version(conn: sqlite3.Connection, workflow_id: str) -> WorkflowVersionRecord:
+    """The version a run uses when none is named: the newest one not rejected."""
+    versions = list_versions(conn, workflow_id)
+    if not versions:
+        raise NotFoundError(f"workflow {workflow_id} is not registered")
+    usable = [v for v in versions if v.status != KnowledgeStatus.REJECTED]
+    if not usable:
+        raise NotFoundError(f"every version of workflow {workflow_id} was rejected")
+    return max(usable, key=lambda v: v.version)
+
+
 def set_status(
-    conn: sqlite3.Connection, workflow_id: str, version: int, status: KnowledgeStatus
+    conn: sqlite3.Connection,
+    workflow_id: str,
+    version: int,
+    status: KnowledgeStatus,
+    *,
+    reason: str | None = None,
 ) -> WorkflowVersionRecord:
-    get_version(conn, workflow_id, version)
+    """Change a version's status; the definition never changes. The reason is kept
+    in the version's provenance under ``reviews``."""
+    record = get_version(conn, workflow_id, version)
+    provenance = dict(record.provenance)
+    reviews = list(provenance.get("reviews") or [])
+    reviews.append({"status": status.value, "reason": reason, "at": utcnow_iso()})
+    provenance["reviews"] = reviews
     conn.execute(
-        "UPDATE workflow_versions SET status = ? WHERE workflow_id = ? AND version = ?",
-        (status.value, workflow_id, version),
+        "UPDATE workflow_versions SET status = ?, provenance_json = ?"
+        " WHERE workflow_id = ? AND version = ?",
+        (status.value, dumps(provenance), workflow_id, version),
     )
     return get_version(conn, workflow_id, version)

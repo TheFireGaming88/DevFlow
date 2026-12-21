@@ -547,10 +547,7 @@ class WorkflowExecutor:
         with self.db.read() as conn:
             if version is not None:
                 return workflows_repo.get_version(conn, workflow_id, version)
-            versions = workflows_repo.list_versions(conn, workflow_id)
-        if not versions:
-            raise NotFoundError(f"workflow {workflow_id} is not registered")
-        return max(versions, key=lambda v: v.version)
+            return workflows_repo.default_version(conn, workflow_id)
 
 
 class _Run:

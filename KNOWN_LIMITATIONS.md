@@ -347,10 +347,13 @@
 
 - **Proposals are of one kind.** `workflow propose` only adds a warning about a
   check to the runtime step before it; it does not reorder steps, change budgets,
-  add checks or remove them (those become notes or nothing). Whether the warned
-  version does better is not measured against the old one (EXP-007): compare
-  `workflow runs ID` per version by hand. A registered proposal becomes the
-  latest version, which runs by default whatever its status.
+  add checks or remove them (those become notes or nothing). A registered
+  proposal becomes the latest version, which runs by default while it is a
+  candidate; reject it to go back.
+- **Comparisons are not benchmarks.** `workflow compare` compares runs on
+  different requests, and a handful of runs says little; no request is rerun on
+  both versions. A version is not promoted or rejected on the comparison's
+  verdict: the user decides.
 
 ## Parallel runs
 

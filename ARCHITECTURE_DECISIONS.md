@@ -776,3 +776,28 @@ Rejected: changing budgets or removing checks automatically; asking a model to
 rewrite the workflow (not reproducible, and the evidence would not show what
 changed); counting runs of every version together.
 
+## ADR-040: Comparing versions on recorded runs; rollback by rejecting
+
+Status: accepted (EXP-007 and EXP-008 in part).
+
+- **Recorded runs, not reruns.** `workflow compare` reads the finished runs each
+  version already has. Rerunning the old version's requests on the new one would
+  be a controlled benchmark, but every rerun is a real runtime call on the user's
+  plan and edits their project, so it is not done on DevFlow's own initiative. The
+  output says the runs were on different requests.
+- **Measures with a direction.** Runs completed and runs with every check passing
+  first time (higher is better), fix rounds per run and each check's first-run
+  failures (lower is better). The verdict is "better" only when one measure
+  improved and none got worse; fewer than `min_runs` finished runs of either
+  version gives "not enough runs".
+- **The default is the previous validated version.** A proposal is compared with
+  what was last accepted, not with any newer candidate.
+- **Rollback is rejecting.** Runs that name no version use the newest version
+  that is not rejected, so rejecting the latest one returns runs to the one
+  before; nothing is deleted and `--version` still runs any version. Promote and
+  reject keep the reason and time in the version's provenance (`reviews`); the
+  definition never changes.
+
+Rejected: a separate "active version" pointer (one more state to keep in step with
+the statuses); deleting rejected versions (their runs would lose their definition).
+

@@ -10,6 +10,7 @@ import pytest
 
 from devflow.domain.enums import KnowledgeStatus, TaskState
 from devflow.errors import NotFoundError
+from devflow.orchestrator.workflow_history import compare
 from devflow.orchestrator.workflow_proposals import CHANGE, NOTE, propose, register_proposal
 from devflow.storage.repositories import workflows as workflows_repo
 from tests.conftest import FakeClaude
@@ -161,3 +162,55 @@ def test_cli_and_api(
     assert code == 0 and data["registered"] == 2
     code, out, _ = run(capsys, "workflow", "propose", "test.flow", "--version", "1")
     assert "nothing to change: these changes are already registered as v2" in out
+
+
+def test_compare_promote_and_reject_roll_back(
+    fails_first: tuple[Env, list[str]],
+    capsys: pytest.CaptureFixture[str],
+    client_factory,  # type: ignore[no-untyped-def]  # noqa: F811
+) -> None:
+    env, _ = fails_first
+    register_proposal(env.ctx.db, propose(env.ctx.db, "test.flow"))
+    assert _state(_start(env, {"1": {"ok.txt": "ok"}})) == TaskState.COMPLETED
+    early = compare(env.ctx.db, "test.flow")
+    assert early.verdict == "not_enough_runs" and (early.new.version, early.old.version) == (2, 1)
+    assert _state(_start(env, {"1": {"ok.txt": "ok"}})) == TaskState.COMPLETED
+
+    result = compare(env.ctx.db, "test.flow")
+    assert result.verdict == "better"
+    texts = {f["measure"]: (f["change"], f["text"]) for f in result.findings}
+    assert texts["completed"] == ("same", "runs completed: 100% in v1 -> 100% in v2")
+    assert (
+        texts["first_pass"][0] == "better" and "33% in v1 -> 100% in v2" in texts["first_pass"][1]
+    )
+    assert texts["fix_rounds_per_run"] == (
+        "better",
+        "fix rounds per run: 0.67 in v1 -> 0.00 in v2",
+    )
+    assert texts["check:has_ok"][0] == "better"
+
+    code, out, _ = run(capsys, "workflow", "compare", "test.flow")
+    assert code == 0 and "test.flow v2 (candidate, 2 finished run(s)) against v1" in out
+    assert "verdict  better (recorded runs on different requests" in out
+    code, out, _ = run(capsys, "workflow", "promote", "test.flow", "2", "--reason", "fewer fixes")
+    assert code == 0 and "test.flow v2 is validated" in out and "note:" not in out
+    client, _, _ = client_factory("")
+    body = client.get("/api/workflows/test.flow/compare?against=1").json()
+    assert body["verdict"] == "better" and body["new"]["status"] == "validated"
+
+    # Rolling back: rejecting v2 makes v1 the version runs use.
+    code, out, _ = run(capsys, "workflow", "reject", "test.flow", "2", "--reason", "slower")
+    assert code == 0 and "runs of test.flow use v1 by default" in out
+    with env.ctx.db.read() as conn:
+        v2 = workflows_repo.get_version(conn, "test.flow", 2)
+    assert v2.status == KnowledgeStatus.REJECTED
+    assert [r["status"] for r in v2.provenance["reviews"]] == ["validated", "rejected"]
+    assert v2.provenance["reviews"][1]["reason"] == "slower"
+    assert _state(_start(env, {"1": {"ok.txt": "ok"}})) == TaskState.COMPLETED
+    assert "# Workflow test.flow v1, step build" in str(env.fake.calls()[0]["stdin"])
+    assert propose(env.ctx.db, "test.flow").base_version == 1
+
+    code, out, _ = run(capsys, "workflow", "reject", "test.flow", "1", "--reason", "done")
+    assert "every version of test.flow is rejected now; it cannot run" in out
+    with pytest.raises(NotFoundError, match=r"every version of workflow test\.flow was rejected"):
+        env.start()

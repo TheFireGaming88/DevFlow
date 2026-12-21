@@ -47,7 +47,7 @@ from devflow.orchestrator.changes import revert_task, task_changes, task_patch
 from devflow.orchestrator.collector import result_branch
 from devflow.orchestrator.notices import latest_event_id, notices_after
 from devflow.orchestrator.planner import is_plan
-from devflow.orchestrator.workflow_history import summarize, workflow_runs
+from devflow.orchestrator.workflow_history import compare, summarize, workflow_runs
 from devflow.orchestrator.workflow_proposals import MIN_RUNS, propose
 from devflow.orchestrator.workflow_runner import STARTED_EVENT as WORKFLOW_STARTED
 from devflow.runtimes import model_catalog
@@ -510,6 +510,15 @@ def create_app(
 
         return await call(q)
 
+    @app.get("/api/workflows/{workflow_id}/compare")
+    async def workflow_compare(
+        workflow_id: str, version: int | None = None, against: int | None = None
+    ) -> dict[str, Any]:
+        """Two versions' recorded runs side by side (EXP-007)."""
+        return (
+            await call(lambda: compare(ctx.db, workflow_id, version=version, against=against))
+        ).as_dict()
+
     @app.get("/api/workflows/{workflow_id}/proposals")
     async def workflow_proposals(
         workflow_id: str, version: int | None = None, min_runs: int = MIN_RUNS
@@ -527,8 +536,9 @@ def create_app(
             with ctx.db.read() as conn:
                 versions = workflows_repo.list_versions(conn)
             latest: dict[str, Any] = {}
-            for record in versions:
-                latest[record.workflow_id] = record
+            for record in versions:  # the version a run uses by default: not rejected
+                if record.status != KnowledgeStatus.REJECTED:
+                    latest[record.workflow_id] = record
             out = []
             for record in latest.values():
                 if is_plan(record.workflow_id):

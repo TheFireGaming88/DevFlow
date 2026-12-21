@@ -122,7 +122,10 @@ def propose(
     by_number = {v.version: v for v in versions}
     if version is not None and version not in by_number:
         raise NotFoundError(f"workflow {workflow_id} v{version} not found")
-    base = by_number[version if version is not None else max(by_number)]
+    if version is None:
+        with db.read() as conn:
+            version = workflows_repo.default_version(conn, workflow_id).version
+    base = by_number[version]
     wf = parse_workflow(base.definition, f"{workflow_id} v{base.version}")
     runs = [
         r

@@ -99,6 +99,10 @@ Dependency-ordered. Each milestone ends with passing tests and updated status do
   step before a check that fails first in most runs; never applied on its own
   (`workflow propose`, ADR-039).
 
+- **Version comparison and rollback** (EXP-007, EXP-008 in part): `workflow
+  compare` on recorded runs; `workflow promote` and `reject`, where rejecting the
+  latest version returns runs to the one before (ADR-040).
+
 - **Retention** (CONV-008): opt-in removal of raw runtime output and attachment
   files after a number of days, keeping every DevFlow record.
 
