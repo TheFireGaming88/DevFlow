@@ -25,6 +25,8 @@ from pydantic import BaseModel, Field
 
 from devflow import __version__
 from devflow.app_context import AppContext
+from devflow.chat.attachments import MAX_BYTES as MAX_ATTACHMENT_BYTES
+from devflow.chat.attachments import MAX_PER_MESSAGE
 from devflow.chat.service import PreparedTurn, QueuedTurn
 from devflow.core.logging_setup import get_logger
 from devflow.domain.enums import ApprovalState, KnowledgeStatus, Scope, TaskState
@@ -74,6 +76,20 @@ _STATUS_BY_ERROR: list[tuple[type[DevFlowError], int]] = [
     (RuntimeUnavailableError, 503),
     (GitError, 502),
 ]
+
+
+INLINE_IMAGES = {"image/png", "image/jpeg", "image/gif", "image/webp"}
+
+
+def _attachment_json(a: Any) -> dict[str, Any]:
+    return {
+        "id": a.id,
+        "filename": a.filename,
+        "media_type": a.media_type,
+        "size_bytes": a.size_bytes,
+        "url": f"/api/attachments/{a.id}",
+        "image": a.media_type in INLINE_IMAGES,
+    }
 
 
 class _Guard:
@@ -139,6 +155,8 @@ class MessageIn(BaseModel):
     # None uses the [planning] defaults.
     stepwise: bool | None = None
     review: bool | None = None
+    # Ids of files uploaded to the conversation first (POST .../attachments).
+    attachments: list[str] = Field(default_factory=list, max_length=MAX_PER_MESSAGE)
 
 
 class CollectIn(BaseModel):
@@ -331,9 +349,16 @@ def create_app(
             active = ctx.chat.active_task(conversation_id)
             with ctx.db.read() as conn:
                 last_event = events_repo.latest_id(conn)
+            attached: dict[str, list[dict[str, Any]]] = {}
+            for a in ctx.attachments.for_conversation(conv.id):
+                if a.message_id:
+                    attached.setdefault(a.message_id, []).append(_attachment_json(a))
             return {
                 "conversation": conv.model_dump(mode="json"),
-                "messages": [m.model_dump(mode="json") for m in ctx.chat.messages(conv.id)],
+                "messages": [
+                    {**m.model_dump(mode="json"), "attachments": attached.get(m.id, [])}
+                    for m in ctx.chat.messages(conv.id)
+                ],
                 "active_task": active.model_dump(mode="json") if active else None,
                 "active_task_interrupted": bool(active and ctx.tasks.is_interrupted(active.id)),
                 "active_task_awaiting_input": bool(
@@ -379,6 +404,7 @@ def create_app(
             inputs=body.inputs or None,
             stepwise=body.stepwise,
             review=body.review,
+            attachments=body.attachments,
         )
         out: dict[str, Any] = {
             "task": turn.task.model_dump(mode="json"),
@@ -395,6 +421,53 @@ def create_app(
             "workflow": turn.workflow,
             "context": turn.context.stats(),
         }
+
+    @app.post("/api/conversations/{conversation_id}/attachments", status_code=201)
+    async def upload_attachment(
+        conversation_id: str, request: Request, filename: str
+    ) -> dict[str, Any]:
+        """The request body is the file itself; send its id with the message (CHAT-010)."""
+        declared = request.headers.get("content-length")
+        if declared and declared.isdigit() and int(declared) > MAX_ATTACHMENT_BYTES:
+            raise ValidationError(f"the attachment is over {MAX_ATTACHMENT_BYTES} bytes")
+        data = bytearray()
+        async for chunk in request.stream():
+            data.extend(chunk)
+            if len(data) > MAX_ATTACHMENT_BYTES:
+                raise ValidationError(f"the attachment is over {MAX_ATTACHMENT_BYTES} bytes")
+        attachment = await call(
+            ctx.attachments.add_bytes,
+            conversation_id,
+            filename,
+            bytes(data),
+            media_type=request.headers.get("content-type"),
+        )
+        return _attachment_json(attachment)
+
+    @app.delete("/api/attachments/{attachment_id}", status_code=204)
+    async def discard_attachment(attachment_id: str) -> None:
+        await call(ctx.attachments.discard, attachment_id)
+
+    @app.get("/api/attachments/{attachment_id}")
+    async def get_attachment(attachment_id: str) -> FileResponse:
+        attachment = await call(ctx.attachments.get, attachment_id)
+        path = ctx.attachments.path_of(attachment)
+        if not path.is_file():
+            raise NotFoundError(f"the file of attachment {attachment_id} is gone")
+        # Only raster images are shown in the page; anything else is a download, so an
+        # uploaded HTML or SVG file never runs in DevFlow's origin.
+        inline = attachment.media_type in INLINE_IMAGES
+        return FileResponse(
+            path,
+            media_type=attachment.media_type if inline else "application/octet-stream",
+            filename=attachment.filename,
+            content_disposition_type="inline" if inline else "attachment",
+            headers={
+                "X-Content-Type-Options": "nosniff",
+                "Content-Security-Policy": "default-src 'none'; sandbox",
+                "Cache-Control": "private, max-age=3600",
+            },
+        )
 
     @app.post("/api/conversations/{conversation_id}/queue/run")
     async def run_queue(conversation_id: str) -> dict[str, Any]:

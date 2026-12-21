@@ -108,7 +108,15 @@
   to the checks in workflow prompts, and DevFlow does not yet change a workflow
   because of one (EXP-006). Check events recorded before this version have no
   command and are not counted.
-- No attachments or images.
+- **Attachments go to the task they were sent with.** The runtime gets each file's
+  path in the prompt and its folder with `--add-dir`, and reads it with its own Read
+  tool (images and PDFs included); DevFlow does not read, describe or index them,
+  and later tasks in the conversation do not get earlier files (attach again).
+  Only the Claude CLI runtime takes them; a cloud routine cannot read files on this
+  machine. At most 10 files of 20 MB each per message; they are kept in the DevFlow
+  home until deleted by hand (no retention policy, CONV-008), and the web view
+  shows only PNG, JPEG, GIF and WebP inline (anything else is a download). No
+  audio or video handling.
 
 ## Web interface
 

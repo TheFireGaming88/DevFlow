@@ -66,9 +66,14 @@
             <span id="option-note" class="note"></span>
           </div>
           <div id="plan-usage" class="usage" title="What Claude Code last reported during a run; DevFlow cannot ask for it between runs"></div>
+          <div id="pending-files" class="attachments" hidden></div>
           <div class="row">
             <textarea id="prompt" rows="3" placeholder="Describe what you want..." required></textarea>
-            <button type="submit" class="primary" id="send">Send</button>
+            <div class="buttons">
+              <button type="button" id="attach" title="Attach files (images, logs, PDFs); the runtime reads them. You can also paste an image.">Attach</button>
+              <input type="file" id="attach-input" multiple hidden>
+              <button type="submit" class="primary" id="send">Send</button>
+            </div>
           </div>
         </form>
       </section>

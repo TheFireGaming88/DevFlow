@@ -75,6 +75,7 @@ devflow run "Add a coin pickup script" --project mygame --model sonnet --effort 
 # Durable conversation (messages sent while a task runs are queued behind it):
 devflow chat new --project mygame
 devflow chat send <conversation-id> "Now make the coins spin"
+devflow chat send <conversation-id> "Why does this error show up?" --attach error.png
 devflow chat run-queued <conversation-id>      # run waiting follow-ups now
 
 # Plan first: DevFlow writes a brief (requirements vs assumptions, acceptance

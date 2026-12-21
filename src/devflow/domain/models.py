@@ -288,6 +288,21 @@ class Message(Record):
     created_at: str
 
 
+class Attachment(Record):
+    """A file the user attached to a chat message (CHAT-010)."""
+
+    id: str
+    conversation_id: str
+    message_id: str | None = None
+    task_id: str | None = None
+    filename: str
+    media_type: str
+    size_bytes: int
+    sha256: str
+    stored_path: str  # relative to the attachments folder of the DevFlow home
+    created_at: str
+
+
 class ExperienceRecord(Record):
     """A lesson or fact with provenance (spec 4.3 selective learning, 10.4).
 

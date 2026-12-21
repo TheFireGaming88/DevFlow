@@ -71,6 +71,10 @@ Dependency-ordered. Each milestone ends with passing tests and updated status do
   several tasks of a project becomes one reviewable candidate that cites the tasks
   and counts fix-round corrections; validated ones are shown next to the checks.
 
+- **Missing check programs and attachments**: a check whose program is not on the
+  host is reported as not verified instead of sent to fix rounds (WFE-008); files
+  attached to a chat message are read by the runtime from DevFlow's home (CHAT-010).
+
 ## Next
 
 1. **M8d Roblox build and tests**

@@ -65,6 +65,9 @@ class Capabilities(_Model):
     # "devflow": DevFlow decides which MCP servers run (approved ones only);
     # "runtime": the runtime's own configuration decides (DevFlow passes nothing).
     mcp: Literal["devflow", "runtime"] = "runtime"
+    # Whether the runtime can read files on the DevFlow host outside the project
+    # folder, such as chat attachments (CHAT-010).
+    local_files: bool = False
     notes: list[str] = Field(default_factory=list)
 
 
@@ -94,6 +97,8 @@ class RunRequest(_Model):
     # MCP servers the user approved in DevFlow, by name, as Claude Code's
     # ``mcpServers`` entries. Under the default policy nothing else is loaded.
     mcp_servers: dict[str, dict[str, Any]] = Field(default_factory=dict)
+    # Folders outside ``cwd`` the runtime may read: the task's attachments (CHAT-010).
+    add_dirs: list[Path] = Field(default_factory=list)
 
 
 class ValidatedRun(_Model):

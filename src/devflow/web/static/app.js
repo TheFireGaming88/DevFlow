@@ -5,6 +5,7 @@
 const state = {
   project: "", conversation: null, activeTask: null, lastEventId: 0,
   source: null, status: null, view: "chat", queued: [],
+  pending: [],  // files to send with the next message: { file, uploaded }
 };
 const $ = (id) => document.getElementById(id);
 
@@ -186,6 +187,7 @@ function renderMessages(messages) {
     const node = el("div", { class: `msg ${m.role}${meta.awaiting_input ? " question" : ""}` },
       el("div", { class: "meta" }, bits.map((b) => el("span", {}, b))),
       el("div", { class: "content" }, m.content));
+    if (m.attachments?.length) node.append(renderAttachments(m.attachments));
     for (const w of meta.warnings || []) node.append(el("div", { class: "warn" }, `warning: ${w}`));
     if (m.role === "user" && queuedAt >= 0) {
       node.classList.add("queued");
@@ -347,7 +349,58 @@ function refreshConversation() {
   }, 300);
 }
 
+function humanSize(bytes) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function renderAttachments(items) {
+  return el("div", { class: "attachments" }, items.map((a) => a.image
+    ? el("a", { href: a.url, target: "_blank", rel: "noopener", title: a.filename },
+      el("img", { class: "thumb", src: a.url, alt: a.filename }))
+    : el("a", { class: "chip", href: a.url, download: a.filename }, `${a.filename} (${humanSize(a.size_bytes)})`)));
+}
+
 // --- composer -----------------------------------------------------------------------
+
+function addPending(files) {
+  for (const file of files) state.pending.push({ file, uploaded: null });
+  renderPending();
+}
+
+function renderPending() {
+  const box = $("pending-files");
+  box.hidden = !state.pending.length;
+  box.replaceChildren(...state.pending.map((p, i) => el("span", { class: "chip" },
+    `${p.file.name || "pasted image"} (${humanSize(p.file.size)})`,
+    el("button", { type: "button", class: "small", title: "Remove", "aria-label": `Remove ${p.file.name}`,
+      onclick: () => removePending(i) }, "x"))));
+}
+
+async function removePending(index) {
+  const [item] = state.pending.splice(index, 1);
+  renderPending();
+  if (item?.uploaded) {
+    await api(`/api/attachments/${item.uploaded.id}`, { method: "DELETE" }).catch(() => {});
+  }
+}
+
+async function uploadPending(conversationId) {
+  for (const p of state.pending) {
+    if (p.uploaded && p.uploadedTo === conversationId) continue;
+    const name = p.file.name || `pasted-${Date.now()}.png`;
+    const res = await fetch(
+      `/api/conversations/${conversationId}/attachments?filename=${encodeURIComponent(name)}`,
+      { method: "POST", body: p.file,
+        headers: { "X-DevFlow-Client": "web", "Content-Type": p.file.type || "application/octet-stream" } });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(`${name}: ${data.error || data.detail?.[0]?.msg || `HTTP ${res.status}`}`);
+    p.uploaded = data;
+    p.uploadedTo = conversationId;
+  }
+  return state.pending.map((p) => p.uploaded.id);
+}
 
 async function send(event) {
   event.preventDefault();
@@ -360,6 +413,7 @@ async function send(event) {
       });
       connectStream(0);
     }
+    const attachments = await uploadPending(state.conversation.id);
     const res = await api(`/api/conversations/${state.conversation.id}/messages`, {
       method: "POST",
       body: {
@@ -368,9 +422,12 @@ async function send(event) {
         workflow: $("workflow").value || null, inputs: parseInputs($("workflow-inputs").value),
         stepwise: $("plan-first").checked && !$("workflow").value ? $("stepwise").checked : null,
         review: $("plan-first").checked ? $("review-plan").checked : null,
+        attachments,
       },
     });
     $("prompt").value = "";
+    state.pending = [];
+    renderPending();
     if (res.queued) toast(`queued (position ${res.position}); it runs after the current task`);
     else if (res.answer) toast("answer sent; the task continues");
     else setActivity(res.task);
@@ -666,6 +723,12 @@ function init() {
   $("composer").addEventListener("submit", send);
   $("prompt").addEventListener("keydown", (e) => {
     if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) $("composer").requestSubmit();
+  });
+  $("attach").addEventListener("click", () => $("attach-input").click());
+  $("attach-input").addEventListener("change", (e) => { addPending(e.target.files); e.target.value = ""; });
+  $("prompt").addEventListener("paste", (e) => {
+    const files = [...(e.clipboardData?.files || [])];
+    if (files.length) { e.preventDefault(); addPending(files); }
   });
   $("cancel-task").addEventListener("click", cancelTask);
   $("resume-task").addEventListener("click", resumeTask);

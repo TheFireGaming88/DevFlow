@@ -169,6 +169,11 @@ class ClaudeRoutineAdapter:
             raise UnsupportedOptionError(
                 f"{self.name}: MCP servers come from the routine's environment on claude.ai"
             )
+        if request.add_dirs:
+            raise UnsupportedOptionError(
+                f"{self.name}: a cloud session cannot read files on this machine, such as "
+                "attachments; use a local runtime such as claude-cli"
+            )
         if request.output_schema is not None:
             raise UnsupportedOptionError(
                 f"{self.name}: structured output cannot be requested through the trigger"

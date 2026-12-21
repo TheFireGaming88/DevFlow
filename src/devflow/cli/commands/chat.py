@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from devflow.app_context import AppContext, open_app
+from devflow.chat.attachments import check_count
 from devflow.chat.service import PreparedTurn, QueuedTurn
 from devflow.cli.commands.workflows import parse_inputs, print_workflow_summary
 from devflow.cli.live import (
@@ -69,6 +70,13 @@ def register(sub: Any) -> None:
     s.add_argument("--workflow", help="run this registered workflow for the request")
     s.add_argument("--workflow-version", type=int, help="workflow version (default: latest)")
     s.add_argument("--input", action="append", default=[], metavar="NAME=VALUE")
+    s.add_argument(
+        "--attach",
+        action="append",
+        default=[],
+        metavar="FILE",
+        help="attach a file (an image, a log, a PDF); the runtime reads it; repeatable",
+    )
     s.set_defaults(handler=cmd_send)
 
     rq = csub.add_parser("run-queued", help="run the conversation's queued requests now")
@@ -171,21 +179,31 @@ def cmd_show(args: argparse.Namespace) -> int:
 def cmd_send(args: argparse.Namespace) -> int:
     ctx = open_app(args.home)
     cwd = Path(args.cwd).expanduser().resolve() if args.cwd else None
-    turn = ctx.chat.submit(
-        args.conversation_id,
-        args.message,
-        runtime=args.runtime,
-        model=args.model,
-        effort=args.effort,
-        cwd=cwd,
-        queue_if_busy=not args.no_queue,
-        plan=args.plan,
-        workflow=args.workflow,
-        workflow_version=args.workflow_version,
-        inputs=parse_inputs(args.input),
-        stepwise=args.stepwise,
-        review=args.review,
-    )
+    check_count(args.attach)
+    uploaded = [
+        ctx.attachments.add_file(args.conversation_id, Path(f).expanduser()) for f in args.attach
+    ]
+    try:
+        turn = ctx.chat.submit(
+            args.conversation_id,
+            args.message,
+            runtime=args.runtime,
+            model=args.model,
+            effort=args.effort,
+            cwd=cwd,
+            queue_if_busy=not args.no_queue,
+            plan=args.plan,
+            workflow=args.workflow,
+            workflow_version=args.workflow_version,
+            inputs=parse_inputs(args.input),
+            stepwise=args.stepwise,
+            review=args.review,
+            attachments=[a.id for a in uploaded],
+        )
+    except Exception:
+        for a in uploaded:  # not sent: do not keep a copy
+            ctx.attachments.discard(a.id)
+        raise
     if isinstance(turn, QueuedTurn):
         print(
             f"queued as task {turn.task.id} (position {turn.position}, behind {turn.behind}). "

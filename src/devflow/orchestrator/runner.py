@@ -23,6 +23,8 @@ from pathlib import Path
 from typing import Any
 
 from devflow.capabilities.service import CapabilityService
+from devflow.chat.attachments import folders as attachment_folders
+from devflow.chat.attachments import prompt_section as attachment_section
 from devflow.config.settings import RoutingRule
 from devflow.core.clock import utcnow_iso
 from devflow.core.logging_setup import get_logger
@@ -95,6 +97,7 @@ from devflow.runtimes.base import (
 )
 from devflow.runtimes.registry import RuntimeRegistry
 from devflow.storage.db import Database
+from devflow.storage.repositories import attachments as attachments_repo
 from devflow.storage.repositories import projects as projects_repo
 from devflow.storage.repositories import research as research_repo
 from devflow.storage.repositories import sessions as sessions_repo
@@ -249,6 +252,7 @@ class ExecutionRunner:
             append_system_prompt=WORKER_NOTE.format(task_id=task.id),
             timeout_seconds=timeout_seconds,
             mcp_servers=self._mcp_servers(task, adapter),
+            add_dirs=self.attachment_dirs(task),
         )
         validated = adapter.validate(request)
         status = adapter.describe()
@@ -340,6 +344,7 @@ class ExecutionRunner:
             append_system_prompt=WORKER_NOTE.format(task_id=task.id),
             timeout_seconds=timeout_seconds,
             mcp_servers=self._mcp_servers(task, adapter),
+            add_dirs=self.attachment_dirs(task),
         )
         validated = adapter.validate(request)
         self.tasks.add_event(
@@ -416,6 +421,7 @@ class ExecutionRunner:
             append_system_prompt=WORKER_NOTE.format(task_id=task.id),
             timeout_seconds=timeout_seconds,
             mcp_servers=self._mcp_servers(task, adapter),
+            add_dirs=self.attachment_dirs(task),
         )
         validated = adapter.validate(request)
         status = adapter.describe()
@@ -536,6 +542,9 @@ class ExecutionRunner:
                 f"runtime {runtime} cannot return a structured brief to DevFlow; interpret "
                 "with a local runtime such as claude-cli"
             )
+        attached = self._attachment_text(task)
+        if attached:
+            prompt = f"{prompt}\n\n{attached}"
         request = RunRequest(
             prompt=prompt,
             cwd=cwd or self._project_root(task),  # where the work will run
@@ -545,6 +554,7 @@ class ExecutionRunner:
             append_system_prompt=note.format(task_id=task.id),
             timeout_seconds=timeout_seconds,
             tools=READ_ONLY_TOOLS,
+            add_dirs=self.attachment_dirs(task),
         )
         validated = adapter.validate(request)
         status = adapter.describe()
@@ -1112,11 +1122,23 @@ class ExecutionRunner:
         cwd = session.metadata.get("cwd")
         return Path(cwd) if isinstance(cwd, str) and cwd else None
 
+    def attachment_dirs(self, task: Task) -> list[Path]:
+        """The folders of the files attached to the task's message (CHAT-010)."""
+        with self.db.read() as conn:
+            found = attachments_repo.for_task(conn, task.id)
+        return attachment_folders(found, attachments_repo.root(self.db.path))
+
+    def _attachment_text(self, task: Task) -> str | None:
+        with self.db.read() as conn:
+            found = attachments_repo.for_task(conn, task.id)
+        return attachment_section(found, attachments_repo.root(self.db.path))
+
     def _prompt(self, task: Task, context_text: str | None) -> str:
         with self.db.read() as conn:
             research = research_section(research_repo.list_for_task(conn, task.id))
         brief = brief_section(task.brief) if task.brief else None
-        parts = [p for p in (context_text, brief, research) if p]
+        attached = self._attachment_text(task)
+        parts = [p for p in (context_text, brief, research, attached) if p]
         if not parts:
             return task.request_text
         return "\n\n".join([*parts, f"# Request\n\n{task.request_text}"])

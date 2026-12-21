@@ -52,9 +52,13 @@ What DevFlow does on each run:
    It never passes `--bare` (bare mode authenticates only with an API key).
 4. Runs `claude --print --output-format stream-json --verbose --strict-mcp-config
    [--mcp-config <private file>] --model ... [--fallback-model a,b] --effort ...
-   --permission-mode acceptEdits --permission-prompts none [--resume ID]
-   --json-schema <DevFlow outcome schema> --append-system-prompt <worker note>
-   [--allowedTools ...]` in the project folder, with the prompt on stdin.
+   [--add-dir <attachment folder>...] --permission-mode acceptEdits
+   --permission-prompts none [--resume ID] --json-schema <DevFlow outcome schema>
+   --append-system-prompt <worker note> [--allowedTools ...]` in the project folder,
+   with the prompt on stdin. `--add-dir` is passed only for the folders of files
+   attached to the task's chat message: verified with 2.1.353, a Read of a file
+   outside the working directory was denied without it ("outside the allowed working
+   directories") and an image in the added folder was read and described with it.
 5. Streams events into the DevFlow event log. If the `init` event reports an
    `apiKeySource` other than `none` in subscription mode, DevFlow interrupts the run.
    It also records the MCP servers `init` lists and interrupts the run if one comes

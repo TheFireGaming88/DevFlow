@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from devflow.chat.attachments import check_count
 from devflow.config.settings import InterpretationSettings, PlanningSettings
 from devflow.context.builder import ContextBuilder, ContextPack
 from devflow.core.logging_setup import get_logger
@@ -57,6 +58,7 @@ from devflow.research.bundle import research_message
 from devflow.research.service import ResearchService
 from devflow.runtimes.base import CancelToken
 from devflow.storage.db import Database
+from devflow.storage.repositories import attachments as attachments_repo
 from devflow.storage.repositories import conversations as conversations_repo
 from devflow.storage.repositories import events as events_repo
 from devflow.storage.repositories import projects as projects_repo
@@ -196,6 +198,7 @@ class ChatService:
         inputs: dict[str, str] | None = None,
         stepwise: bool | None = None,
         review: bool | None = None,
+        attachments: list[str] | None = None,
     ) -> PreparedTurn | QueuedTurn:
         """Record a user message and either prepare it to run now or queue it (CHAT-008).
 
@@ -215,12 +218,24 @@ class ChatService:
 
         With ``plan``, ``stepwise`` and ``review`` (None: the ``[planning]`` defaults)
         are recorded on the task, so its answer and its resume follow them.
+
+        ``attachments`` are ids of files uploaded to this conversation and not sent yet
+        (CHAT-010); they go with this message and its task, and only a runtime that can
+        read files on this machine accepts them.
         """
         conversation = self.get_conversation(conversation_id)
         if not text.strip():
             raise ValidationError("the message is empty")
         # Reject unsupported runtime/model/effort before anything is written (CHAT-004).
         self.runner.check_options(runtime, model=model, effort=effort, cwd=cwd)
+        attachment_ids = list(dict.fromkeys(attachments or []))
+        if attachment_ids:
+            check_count(attachment_ids)
+            if not self.runner.registry.get(runtime).capabilities().local_files:
+                raise ValidationError(
+                    f"runtime {runtime} cannot read files on this machine, so it cannot take "
+                    "attachments; send them with a local runtime such as claude-cli"
+                )
         pinned = self._check_workflow(workflow, workflow_version, inputs, runtime)
         options = self._plan_choice(plan, stepwise, review, pinned)
         position, behind = 0, ""
@@ -236,6 +251,7 @@ class ChatService:
                     task_id=task.id,
                     metadata={"answer": True},
                 )
+                self._bind(conn, attachment_ids, conversation.id, user_message.id, task.id)
                 answered = True
                 queued = False
             else:
@@ -278,6 +294,7 @@ class ChatService:
                         ),
                     },
                 )
+                self._bind(conn, attachment_ids, conversation.id, user_message.id, task.id)
                 if options is not None:
                     events_repo.append(
                         conn,
@@ -398,6 +415,35 @@ class ChatService:
             if turn.task.state != TaskState.COMPLETED:
                 break
         return turns
+
+    @staticmethod
+    def _bind(
+        conn: sqlite3.Connection,
+        attachment_ids: list[str],
+        conversation_id: str,
+        message_id: str,
+        task_id: str,
+    ) -> None:
+        if not attachment_ids:
+            return
+        bound = attachments_repo.bind(
+            conn,
+            attachment_ids,
+            conversation_id=conversation_id,
+            message_id=message_id,
+            task_id=task_id,
+        )
+        events_repo.append(
+            conn,
+            "chat.attachments",
+            {
+                "files": [
+                    {"id": a.id, "name": a.filename, "type": a.media_type, "bytes": a.size_bytes}
+                    for a in bound
+                ]
+            },
+            task_id=task_id,
+        )
 
     def _prepared(
         self,

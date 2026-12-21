@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from devflow.capabilities.service import CapabilityService
+from devflow.chat.attachments import AttachmentService
 from devflow.chat.service import ChatService
 from devflow.config.settings import Settings, load_settings, write_default_config
 from devflow.context.builder import ContextBuilder
@@ -34,6 +35,7 @@ class AppContext:
     capabilities: CapabilityService
     workflows: WorkflowExecutor
     research: ResearchService
+    attachments: AttachmentService
 
 
 def initialize(home: str | Path | None = None) -> tuple[AppContext, list[int], bool]:
@@ -105,4 +107,5 @@ def _context(settings: Settings, db: Database) -> AppContext:
         capabilities=capabilities,
         workflows=workflows,
         research=research,
+        attachments=AttachmentService(db),
     )

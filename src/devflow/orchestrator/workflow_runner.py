@@ -909,6 +909,7 @@ class _Run:
             timeout_seconds=timeout,
             mcp_servers=self.x.runner.mcp_servers_for(task, self.adapter),
             extra_allowed_tools=self._approved_rules(),
+            add_dirs=self.x.runner.attachment_dirs(task),
         )
         self.runtime_calls += 1
         session_row, validated, result = self.x.runner.run_session(

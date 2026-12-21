@@ -503,3 +503,32 @@ would keep any two failures apart); proposing a pattern from one task (a single
 failure is the fix loop's job, not experience); changing workflows automatically
 from a pattern (that is EXP-006/007, which need a benchmark against the previous
 version first).
+
+## ADR-030: Attachments are files the runtime reads, kept outside the project
+
+Status: accepted (CHAT-010).
+
+A chat message can carry files (a screenshot of an error, a log, a reference image).
+DevFlow copies each one into its home (`attachments/<conversation>/<attachment>/`),
+binds it to the message and the task, names it with its absolute path in the
+prompt, and passes its folder to Claude Code with `--add-dir` on every call of that
+task. The model opens it with its own Read tool, which handles images and PDFs.
+
+- **Not in the project folder.** A copy there would show up in the task's changes
+  (ADR-027) and could be committed; the home is DevFlow's own space.
+- **One folder per file, per task.** `--add-dir` gets only the folders of the files
+  sent with this message, not the whole attachments tree, so a task cannot read
+  another conversation's files. Verified with Claude Code 2.1.353: a Read outside
+  the working directory is denied without the flag.
+- **DevFlow does not interpret them.** No image processing or text extraction (and
+  no dependency for it); the runtime is the multimodal part.
+- **Runtimes declare it.** `local_files` is a runtime capability; the cloud routine
+  has none and refuses attachments instead of dropping them silently.
+- **Safe to show.** The web API serves PNG, JPEG, GIF and WebP inline and anything
+  else as a download with `nosniff` and a sandboxing CSP, so an uploaded HTML or SVG
+  never runs in DevFlow's origin. Uploads are a raw request body (no multipart
+  dependency) behind the same client-header guard as every other change.
+
+Rejected: inlining file contents into the prompt (images cannot go through stdin
+text, and logs would crowd out the instructions); Claude Code's `--file` (it takes
+Files API ids, which need an API key); a multipart parser dependency for uploads.

@@ -357,3 +357,56 @@ def test_workflow_turn_over_the_api_with_a_gate(client_factory, tmp_path: Path) 
     last = client.get(f"/api/conversations/{conv['id']}").json()["messages"][-1]
     assert "- has_ok completed: `" in last["content"]
     assert (work / "ok.txt").exists()
+
+
+def test_attachments_upload_send_show_and_download(client_factory, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+    client, runs, _ = client_factory("outcome_schema_success.jsonl")
+    client.post("/api/projects", json={"name": "obby", "path": str(tmp_path)}, headers=H)
+    conv = client.post("/api/conversations", json={"project": "obby"}, headers=H).json()
+    url = f"/api/conversations/{conv['id']}/attachments"
+    png = bytes.fromhex("89504e470d0a1a0a") + b"pixels"
+
+    assert client.post(f"{url}?filename=a.png", content=png).status_code == 403  # no header
+    r = client.post(
+        f"{url}?filename=a.png", content=png, headers={**H, "content-type": "image/png"}
+    )
+    assert r.status_code == 201, r.text
+    shot = r.json()
+    assert shot["filename"] == "a.png" and shot["image"] is True and shot["size_bytes"] == len(png)
+    page = client.post(
+        f"{url}?filename=page.html", content=b"<script>alert(1)</script>", headers=H
+    ).json()
+    spare = client.post(f"{url}?filename=spare.txt", content=b"x", headers=H).json()
+    assert client.delete(f"/api/attachments/{spare['id']}", headers=H).status_code == 204
+    assert client.get(f"/api/attachments/{spare['id']}").status_code == 404
+
+    r = client.post(
+        f"/api/conversations/{conv['id']}/messages",
+        json={"text": "Reply with ok", "attachments": [shot["id"], page["id"]]},
+        headers=H,
+    )
+    assert r.status_code == 202, r.text
+    _wait_task(client, runs, r.json()["task"]["id"])
+    (user, _) = client.get(f"/api/conversations/{conv['id']}").json()["messages"]
+    assert [a["filename"] for a in user["attachments"]] == ["a.png", "page.html"]
+    assert client.delete(f"/api/attachments/{shot['id']}", headers=H).status_code == 422
+
+    image = client.get(shot["url"])
+    assert image.content == png and image.headers["content-type"] == "image/png"
+    assert image.headers["content-disposition"].startswith("inline")
+    assert image.headers["x-content-type-options"] == "nosniff"
+    html = client.get(page["url"])
+    assert html.headers["content-type"] == "application/octet-stream"
+    assert html.headers["content-disposition"].startswith("attachment")
+
+
+def test_an_oversized_upload_is_refused(client_factory, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    import devflow.web.app as web
+
+    client, _, _ = client_factory("outcome_schema_success.jsonl")
+    conv = client.post("/api/conversations", json={}, headers=H).json()
+    monkeypatch.setattr(web, "MAX_ATTACHMENT_BYTES", 4)
+    r = client.post(
+        f"/api/conversations/{conv['id']}/attachments?filename=a.bin", content=b"12345", headers=H
+    )
+    assert r.status_code == 422 and "over 4 bytes" in r.json()["error"]

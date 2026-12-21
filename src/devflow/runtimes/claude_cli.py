@@ -134,6 +134,7 @@ class ClaudeCliAdapter:
             result_retrieval="inline",
             billing=billing,
             mcp="devflow" if self.settings.mcp == "approved" else "runtime",
+            local_files=True,
             notes=[
                 "Runs on the machine where DevFlow runs; the CLI must be installed and "
                 "signed in there.",
@@ -358,6 +359,10 @@ class ClaudeCliAdapter:
             cmd += [FALLBACK_FLAG, ",".join(run.fallback_models)]
         if run.effort:
             cmd += ["--effort", run.effort]
+        if req.add_dirs:
+            # Verified with Claude Code 2.1.353: without it a Read outside the working
+            # directory is denied; with it the image in that folder was read.
+            cmd += ["--add-dir", *(str(d) for d in req.add_dirs)]
         cmd += ["--permission-mode", self.settings.permission_mode, "--permission-prompts", "none"]
         if req.resume_session_id:
             cmd += ["--resume", req.resume_session_id]

@@ -1,0 +1,155 @@
+"""Files the user attaches to a chat message (CHAT-010).
+
+An attachment is copied into the DevFlow home, outside the project folder, so a
+task's changes (git snapshots of the project) never include it. Only the runtime of
+the task it was sent with gets access: its folder is passed to Claude Code with
+``--add-dir``, and the prompt names the file so the model reads it with its Read
+tool (images and PDFs included). Nothing is read or interpreted by DevFlow itself.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import mimetypes
+import re
+import shutil
+from pathlib import Path
+
+from devflow.core.clock import utcnow_iso
+from devflow.core.ids import new_id
+from devflow.domain.models import Attachment
+from devflow.errors import ValidationError
+from devflow.storage.db import Database
+from devflow.storage.repositories import attachments as attachments_repo
+from devflow.storage.repositories import conversations as conversations_repo
+
+MAX_BYTES = 20 * 1024 * 1024  # per file
+MAX_PER_MESSAGE = 10
+_UNSAFE = re.compile(r"[^\w.\- ]+")
+
+
+def safe_filename(name: str) -> str:
+    """The base name with path parts, control and shell characters removed."""
+    base = re.split(r"[/\\]", name.strip())[-1]
+    base = _UNSAFE.sub("_", base).strip(" .")
+    if len(base) > 120:
+        stem, dot, ext = base.rpartition(".")
+        base = (stem[: 110 - len(ext)] + dot + ext) if dot and len(ext) <= 10 else base[:120]
+    return base or "attachment"
+
+
+def media_type_of(filename: str, declared: str | None = None) -> str:
+    guessed, _ = mimetypes.guess_type(filename)
+    if guessed:
+        return guessed
+    if declared and re.fullmatch(r"[\w.+-]+/[\w.+-]+", declared):
+        return declared.lower()
+    return "application/octet-stream"
+
+
+def human_size(size: int) -> str:
+    if size < 1024:
+        return f"{size} B"
+    if size < 1024 * 1024:
+        return f"{size / 1024:.0f} KB"
+    return f"{size / (1024 * 1024):.1f} MB"
+
+
+class AttachmentService:
+    def __init__(self, db: Database) -> None:
+        self.db = db
+        self.root = attachments_repo.root(db.path)
+
+    def add_bytes(
+        self, conversation_id: str, filename: str, data: bytes, *, media_type: str | None = None
+    ) -> Attachment:
+        if not data:
+            raise ValidationError("the attachment is empty")
+        if len(data) > MAX_BYTES:
+            raise ValidationError(
+                f"the attachment is {human_size(len(data))}; the limit is {human_size(MAX_BYTES)}"
+            )
+        with self.db.read() as conn:
+            conversations_repo.get(conn, conversation_id)
+        name = safe_filename(filename)
+        attachment_id = new_id("att")
+        relative = Path(conversation_id) / attachment_id / name
+        target = self.root / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+        record = Attachment(
+            id=attachment_id,
+            conversation_id=conversation_id,
+            filename=name,
+            media_type=media_type_of(name, media_type),
+            size_bytes=len(data),
+            sha256=hashlib.sha256(data).hexdigest(),
+            stored_path=relative.as_posix(),
+            created_at=utcnow_iso(),
+        )
+        try:
+            with self.db.transaction() as conn:
+                attachments_repo.create(conn, record)
+        except Exception:
+            shutil.rmtree(target.parent, ignore_errors=True)
+            raise
+        return record
+
+    def add_file(self, conversation_id: str, path: Path) -> Attachment:
+        if not path.is_file():
+            raise ValidationError(f"not a file: {path}")
+        size = path.stat().st_size
+        if size > MAX_BYTES:
+            raise ValidationError(
+                f"{path.name} is {human_size(size)}; the limit is {human_size(MAX_BYTES)}"
+            )
+        return self.add_bytes(conversation_id, path.name, path.read_bytes())
+
+    def get(self, attachment_id: str) -> Attachment:
+        with self.db.read() as conn:
+            return attachments_repo.get(conn, attachment_id)
+
+    def path_of(self, attachment: Attachment) -> Path:
+        return self.root / attachment.stored_path
+
+    def discard(self, attachment_id: str) -> None:
+        """Remove an uploaded file that was not sent with a message."""
+        with self.db.transaction() as conn:
+            current = attachments_repo.get(conn, attachment_id)
+            if current.message_id is not None:
+                raise ValidationError(
+                    f"attachment {attachment_id} was sent with a message and stays with it"
+                )
+            conn.execute("DELETE FROM attachments WHERE id = ?", (attachment_id,))
+        shutil.rmtree(self.path_of(current).parent, ignore_errors=True)
+
+    def for_conversation(self, conversation_id: str) -> list[Attachment]:
+        with self.db.read() as conn:
+            return attachments_repo.for_conversation(conn, conversation_id)
+
+
+def check_count(attachment_ids: list[str]) -> None:
+    if len(set(attachment_ids)) > MAX_PER_MESSAGE:
+        raise ValidationError(f"at most {MAX_PER_MESSAGE} attachments per message")
+
+
+def prompt_section(attachments: list[Attachment], root: Path) -> str | None:
+    """The prompt lines that tell the runtime where the attached files are."""
+    if not attachments:
+        return None
+    lines = [
+        "# Attached files",
+        "",
+        "The user attached these files to the request. Read each one with your Read tool "
+        "before relying on it (images and PDFs included); they are outside the project "
+        "folder, so do not edit or move them:",
+    ]
+    for a in attachments:
+        path = (root / a.stored_path).resolve()
+        lines.append(f"- {a.filename} ({a.media_type}, {human_size(a.size_bytes)}): {path}")
+    return "\n".join(lines)
+
+
+def folders(attachments: list[Attachment], root: Path) -> list[Path]:
+    """The folders to pass to the runtime, one per attachment and nothing more."""
+    return list(dict.fromkeys((root / a.stored_path).resolve().parent for a in attachments))
