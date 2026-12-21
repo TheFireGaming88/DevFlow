@@ -654,9 +654,11 @@ def create_app(
     @app.post("/api/tasks/{task_id}/cancel")
     async def cancel_task(task_id: str) -> dict[str, Any]:
         if runs.cancel(task_id):
-            return {"task_id": task_id, "cancel": "requested"}
+            waiting = await call(ctx.tasks.waiting_on, task_id)
+            return {"task_id": task_id, "cancel": "requested", "waiting": waiting}
         task = await call(ctx.tasks.cancel, task_id, "cancelled from the web UI")
-        return {"task_id": task_id, "cancel": "done", "state": task.state.value}
+        waiting = await call(ctx.tasks.waiting_on, task_id)
+        return {"task_id": task_id, "cancel": "done", "state": task.state.value, "waiting": waiting}
 
     @app.post("/api/tasks/{task_id}/resume", status_code=202)
     async def resume_task(task_id: str) -> dict[str, Any]:

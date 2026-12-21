@@ -20,7 +20,6 @@ from devflow.cli.live import (
 from devflow.cli.output import emit_json, kv, table
 from devflow.cli.plan import review_answer, run_plan
 from devflow.domain.enums import TaskState
-from devflow.domain.lifecycle import is_terminal
 from devflow.errors import ValidationError
 from devflow.orchestrator.changes import revert_task, task_changes, task_patch
 from devflow.orchestrator.collector import result_branch
@@ -213,7 +212,7 @@ def cmd_cancel(args: argparse.Namespace) -> int:
     ctx = open_app(args.home)
     task = ctx.tasks.cancel(args.task_id, reason=args.reason)
     print(f"task {task.id} {task.state.value}")
-    stranded = [t for t, st in ctx.tasks.dependents(task.id) if not is_terminal(TaskState(st))]
+    stranded = ctx.tasks.waiting_on(task.id)
     if stranded:
         print(
             f"note: {len(stranded)} task(s) run after it and will now fail without running: "

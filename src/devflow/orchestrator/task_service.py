@@ -318,6 +318,10 @@ class TaskService:
         with self.db.read() as conn:
             return tasks_repo.dependents(conn, task_id)
 
+    def waiting_on(self, task_id: str) -> list[str]:
+        """Ids of unfinished tasks that run after this task."""
+        return [t for t, st in self.dependents(task_id) if not is_terminal(TaskState(st))]
+
     def run_slots(self, max_parallel: int) -> dict[str, Any]:
         """What runs now across processes, and what waits for a slot (ORC-007)."""
         running: list[dict[str, Any]] = []

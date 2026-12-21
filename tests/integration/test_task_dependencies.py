@@ -151,3 +151,18 @@ def test_cancelling_a_task_names_the_tasks_that_wait_for_it(
     assert f"note: 1 task(s) run after it and will now fail without running: {second.id}" in out
     with pytest.raises(BusyError, match=f"task {first.id}, which this task runs after, ended"):
         _claim(ctx, second.id)
+
+
+def test_the_cancel_api_lists_the_tasks_that_wait_for_it(
+    client_factory,  # type: ignore[no-untyped-def]  # noqa: F811
+) -> None:
+    client, _, ctx = client_factory("")
+    first = ctx.tasks.submit("first")
+    second = ctx.tasks.submit("second", after=[first.id])
+    response = client.post(f"/api/tasks/{first.id}/cancel", headers=H).json()
+    assert response == {
+        "task_id": first.id,
+        "cancel": "done",
+        "state": "cancelled",
+        "waiting": [second.id],
+    }

@@ -582,9 +582,15 @@ async function resumeTask() {
   } catch (err) { toast(err.message); }
 }
 
+function strandedNote(res) {
+  const n = res?.waiting?.length || 0;
+  return n ? `; ${n} task(s) that run after it will now fail without running: ${res.waiting.join(", ")}` : "";
+}
+
 async function removeQueued(taskId) {
   try {
-    await api(`/api/tasks/${taskId}/cancel`, { method: "POST" });
+    const res = await api(`/api/tasks/${taskId}/cancel`, { method: "POST" });
+    if (res.waiting?.length) toast(`removed${strandedNote(res)}`);
     refreshConversation();
   } catch (err) { toast(err.message); }
 }
@@ -600,8 +606,8 @@ async function runQueue() {
 async function cancelTask() {
   if (!state.activeTask) return;
   try {
-    await api(`/api/tasks/${state.activeTask.id}/cancel`, { method: "POST" });
-    toast("cancel requested");
+    const res = await api(`/api/tasks/${state.activeTask.id}/cancel`, { method: "POST" });
+    toast(`cancel requested${strandedNote(res)}`);
   } catch (err) { toast(err.message); }
 }
 
@@ -668,7 +674,8 @@ async function renderApprovals() {
           } catch (err) { toast(err.message); }
         } }, "Resume task"),
         el("button", { class: "danger", onclick: async () => {
-          await api(`/api/tasks/${taskId}/cancel`, { method: "POST" }).catch((e) => toast(e.message));
+          const res = await api(`/api/tasks/${taskId}/cancel`, { method: "POST" }).catch((e) => toast(e.message));
+          if (res?.waiting?.length) toast(`cancelled${strandedNote(res)}`);
           renderApprovals();
         } }, "Cancel task"))));
   }
