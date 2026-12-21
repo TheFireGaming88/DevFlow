@@ -370,6 +370,7 @@ function describeEvent(event) {
       ? `waiting: task ${p.holder} is running in this work tree`
       : `waiting: ${p.running} tasks are running (max_parallel ${p.limit})`;
     case "task.slot_taken": return "started after waiting";
+    case "session.tools": return `tools used: ${Object.entries(p.tools || {}).map(([n, c]) => `${n} x${c}`).join(", ")}`;
     case "task.brief": return `brief: ${p.summary}${p.blocking_questions?.length ? ` (${p.blocking_questions.length} question(s))` : ""}`;
     case "interpretation.failed": return ["err", `no usable brief: ${(p.reasons || []).join("; ")}`];
     case "task.awaiting_input": return "waiting for your answer";
