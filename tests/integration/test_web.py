@@ -439,3 +439,33 @@ def test_a_removed_attachment_is_listed_but_not_served(client_factory, tmp_path:
     assert listed["removed_at"] and listed["image"] is False
     gone = client.get(shot["url"])
     assert gone.status_code == 404 and "removed by the retention policy" in gone.json()["error"]
+
+
+def test_a_message_can_choose_its_mcp_servers(client_factory, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+    from tests.integration.test_capabilities import SERVERS, _write
+
+    client, runs, ctx = client_factory("outcome_schema_success.jsonl")
+    ctx.runner.capabilities = ctx.capabilities
+    root = tmp_path / "proj"
+    root.mkdir()
+    _write(root, SERVERS)
+    project = client.post("/api/projects", json={"name": "p", "path": str(root)}, headers=H).json()
+    client.post(f"/api/projects/{project['id']}/capabilities/scan", headers=H)
+    for cap in client.get("/api/capabilities", params={"project": "p"}).json():
+        client.post(f"/api/capabilities/{cap['id']}/approve", json={}, headers=H)
+    conv = client.post("/api/conversations", json={"project": "p"}, headers=H).json()
+    url = f"/api/conversations/{conv['id']}/messages"
+
+    r = client.post(url, json={"text": "hi", "mcp_servers": ["serach"]}, headers=H)
+    assert r.status_code == 422 and "not an approved MCP server" in r.text
+    assert client.get(f"/api/conversations/{conv['id']}").json()["messages"] == []
+
+    r = client.post(url, json={"text": "hi", "mcp_servers": ["search"]}, headers=H)
+    assert r.status_code == 202
+    task_id = r.json()["task"]["id"]
+    assert r.json()["user_message"]["metadata"]["mcp_servers"] == ["search"]
+    _wait_task(client, runs, task_id)
+    events = ctx.tasks.events(task_id)
+    (config,) = [e.payload for e in events if e.kind == "mcp.config"]
+    assert config["servers"] == ["search"]
+    assert config["notes"] == ["left out: files (not chosen for this task)"]

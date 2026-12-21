@@ -150,9 +150,33 @@ async function loadConversations() {
     }, c.title)));
 }
 
+// The project's approved MCP servers, for the per-message choice (SKL-006).
+async function loadMcpChoices() {
+  const select = $("mcp");
+  const project = state.conversation?.project_id || state.project;
+  const keep = select.value;
+  select.replaceChildren();
+  if (!project) { select.hidden = true; return; }
+  const caps = await api(`/api/capabilities?project=${encodeURIComponent(project)}`);
+  const approved = caps.filter((c) => c.kind === "mcp_server" && c.status === "approved" && c.present);
+  select.hidden = approved.length === 0;
+  if (!approved.length) return;
+  select.append(el("option", { value: "" }, "approved MCP servers"));
+  select.append(el("option", { value: "-" }, "no MCP servers"));
+  approved.forEach((c) => select.append(el("option", { value: c.name }, `only ${c.name}`)));
+  select.value = [...select.options].some((o) => o.value === keep) ? keep : "";
+}
+
+function mcpChoice() {
+  const value = $("mcp").hidden ? "" : $("mcp").value;
+  if (!value) return null;
+  return value === "-" ? [] : [value];
+}
+
 async function openConversation(id) {
   const data = await api(`/api/conversations/${id}`);
   state.conversation = data.conversation;
+  loadMcpChoices().catch((err) => toast(err.message));
   state.activeTask = data.active_task;
   state.queued = data.queued_task_ids || [];
   renderMessages(data.messages);
@@ -424,7 +448,7 @@ async function send(event) {
         workflow: $("workflow").value || null, inputs: parseInputs($("workflow-inputs").value),
         stepwise: $("plan-first").checked && !$("workflow").value ? $("stepwise").checked : null,
         review: $("plan-first").checked ? $("review-plan").checked : null,
-        attachments,
+        attachments, mcp_servers: mcpChoice(),
       },
     });
     $("prompt").value = "";
@@ -737,6 +761,7 @@ function init() {
   $("run-queue").addEventListener("click", runQueue);
   $("new-chat").addEventListener("click", () => {
     state.conversation = null;
+    loadMcpChoices().catch((err) => toast(err.message));
     if (state.source) state.source.close();
     renderMessages([]);
     setActivity(null);
@@ -744,7 +769,11 @@ function init() {
     loadConversations();
     $("prompt").focus();
   });
-  $("project-filter").addEventListener("change", (e) => { state.project = e.target.value; loadConversations(); });
+  $("project-filter").addEventListener("change", (e) => {
+    state.project = e.target.value;
+    loadConversations();
+    if (!state.conversation) loadMcpChoices().catch((err) => toast(err.message));
+  });
   $("runtime").addEventListener("change", updateOptionNote);
   $("runtime").addEventListener("change", () => loadWorkflows().catch((err) => toast(err.message)));
   $("workflow").addEventListener("change", () => { updateWorkflowInputs(); updatePlanOptions(); });

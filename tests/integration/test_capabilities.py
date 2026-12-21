@@ -321,3 +321,29 @@ def test_duplicates_and_version_conflicts_are_reported(
     enabled = ctx.capabilities.enabled_servers(ctx.capabilities.list_capabilities()[0].project_id)
     assert any("approved servers conflict: files and files-copy" in n for n in enabled.notes)
     assert conflicts([McpServer("a", {"command": "x"}), McpServer("b", {"command": "y"})]) == []
+
+
+def test_chat_send_flags_choose_servers(
+    capsys: pytest.CaptureFixture[str],
+    configured: FakeClaude,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "proj"
+    root.mkdir()
+    _write(root, SERVERS)
+    assert run(capsys, "project", "add", "proj", "--path", str(root))[0] == 0
+    run(capsys, "capability", "scan", "proj")
+    code, out, _ = run(capsys, "capability", "list", "--project", "proj", "--json")
+    for cap in json.loads(out):
+        run(capsys, "capability", "approve", cap["id"])
+    _use(monkeypatch, configured, "outcome_schema_success.jsonl")
+    code, out, _ = run(capsys, "chat", "new", "--project", "proj", "--json")
+    conv = json.loads(out)["id"]
+
+    code, _, err = run(capsys, "chat", "send", conv, "hi", "--mcp", "nope")
+    assert code != 0 and "not an approved MCP server" in err
+    code, _, _ = run(capsys, "chat", "send", conv, "hi", "--mcp", "search", "--quiet")
+    assert code == 0
+    seen = configured.calls()[-1]["mcp_config"]
+    assert isinstance(seen, dict) and list(seen["content"]["mcpServers"]) == ["search"]

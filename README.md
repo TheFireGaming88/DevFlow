@@ -99,7 +99,7 @@ devflow capability show <id>          # what it would run; env/header names only
 devflow capability approve <id>       # pinned to this definition
 # The scan also lists the project's Claude Code skills (.claude/skills) and what in them can run.
 devflow task needs <task-id>          # programs, MCP servers, apps, modalities it needs: found or not
-devflow run "..." --project mygame --mcp files   # only this approved server (--no-mcp: none)
+devflow run "..." --project mygame --mcp files   # only this approved server (--no-mcp: none); chat send takes the same
 
 # Workflows: a change, your tests run by DevFlow, fixes until they pass (max 3):
 devflow workflow register examples/workflows/general.change_with_tests.yaml

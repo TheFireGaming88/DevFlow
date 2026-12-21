@@ -77,6 +77,14 @@ def register(sub: Any) -> None:
         metavar="FILE",
         help="attach a file (an image, a log, a PDF); the runtime reads it; repeatable",
     )
+    scope = s.add_mutually_exclusive_group()
+    scope.add_argument(
+        "--mcp",
+        action="append",
+        metavar="NAME",
+        help="give the task only this approved MCP server of the project (repeatable)",
+    )
+    scope.add_argument("--no-mcp", action="store_true", help="give the task no MCP servers")
     s.set_defaults(handler=cmd_send)
 
     rq = csub.add_parser("run-queued", help="run the conversation's queued requests now")
@@ -199,6 +207,7 @@ def cmd_send(args: argparse.Namespace) -> int:
             stepwise=args.stepwise,
             review=args.review,
             attachments=[a.id for a in uploaded],
+            mcp_servers=args.mcp or ([] if args.no_mcp else None),
         )
     except Exception:
         for a in uploaded:  # not sent: do not keep a copy

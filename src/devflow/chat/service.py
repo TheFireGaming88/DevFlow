@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from devflow.capabilities.service import SCOPE_EVENT
 from devflow.chat.attachments import check_count
 from devflow.config.settings import InterpretationSettings, PlanningSettings
 from devflow.context.builder import ContextBuilder, ContextPack
@@ -200,6 +201,7 @@ class ChatService:
         stepwise: bool | None = None,
         review: bool | None = None,
         attachments: list[str] | None = None,
+        mcp_servers: list[str] | None = None,
     ) -> PreparedTurn | QueuedTurn:
         """Record a user message and either prepare it to run now or queue it (CHAT-008).
 
@@ -223,6 +225,10 @@ class ChatService:
         ``attachments`` are ids of files uploaded to this conversation and not sent yet
         (CHAT-010); they go with this message and its task, and only a runtime that can
         read files on this machine accepts them.
+
+        ``mcp_servers`` gives the new task only these approved MCP servers of the
+        project ([] for none; None: the ``[capabilities]`` setting decides) (SKL-006).
+        A name that is not approved is refused before anything is written.
         """
         conversation = self.get_conversation(conversation_id)
         if not text.strip():
@@ -237,6 +243,7 @@ class ChatService:
                     f"runtime {runtime} cannot read files on this machine, so it cannot take "
                     "attachments; send them with a local runtime such as claude-cli"
                 )
+        scope = self._check_scope(conversation.project_id, mcp_servers)
         pinned = self._check_workflow(workflow, workflow_version, inputs, runtime)
         options = self._plan_choice(plan, stepwise, review, pinned)
         position, behind = 0, ""
@@ -287,6 +294,7 @@ class ChatService:
                         "effort": effort,
                         "queued": queued,
                         "plan": plan,
+                        **({"mcp_servers": scope} if scope is not None else {}),
                         **({"workflow": pinned} if pinned else {}),
                         **(
                             {"stepwise": options.stepwise, "review": options.review}
@@ -296,6 +304,8 @@ class ChatService:
                     },
                 )
                 self._bind(conn, attachment_ids, conversation.id, user_message.id, task.id)
+                if scope is not None:
+                    events_repo.append(conn, SCOPE_EVENT, {"servers": scope}, task_id=task.id)
                 if options is not None:
                     events_repo.append(
                         conn,
@@ -329,6 +339,13 @@ class ChatService:
             workflow=None if answered else pinned,
         )
 
+    def _check_scope(self, project_id: str | None, names: list[str] | None) -> list[str] | None:
+        if names is None:
+            return None
+        if self.runner.capabilities is None:
+            raise ValidationError("this DevFlow has no capability registry to choose MCP servers")
+        return self.runner.capabilities.check_scope(project_id, names)
+
     def prepare(
         self,
         conversation_id: str,
@@ -345,6 +362,7 @@ class ChatService:
         stepwise: bool | None = None,
         review: bool | None = None,
         attachments: list[str] | None = None,
+        mcp_servers: list[str] | None = None,
     ) -> PreparedTurn:
         """``submit`` that refuses instead of queueing when the conversation is busy."""
         turn = self.submit(
@@ -362,6 +380,7 @@ class ChatService:
             stepwise=stepwise,
             review=review,
             attachments=attachments,
+            mcp_servers=mcp_servers,
         )
         assert isinstance(turn, PreparedTurn)
         return turn
@@ -851,6 +870,7 @@ class ChatService:
         cancel: CancelToken | None = None,
         timeout_seconds: int | None = None,
         attachments: list[str] | None = None,
+        mcp_servers: list[str] | None = None,
     ) -> ChatTurn:
         prepared = self.prepare(
             conversation_id,
@@ -865,6 +885,7 @@ class ChatService:
             stepwise=stepwise,
             review=review,
             attachments=attachments,
+            mcp_servers=mcp_servers,
         )
         return self.execute(
             prepared, on_event=on_event, cancel=cancel, timeout_seconds=timeout_seconds

@@ -292,9 +292,11 @@
 - **Programs are looked up, not run.** "Available" means the executable is on PATH
   (or at the relative path in the project); its version is not checked. For a
   runtime that runs elsewhere (the cloud routine) programs are "not checked".
-- **Per-task MCP choice is CLI only.** `devflow run --mcp` / `--no-mcp` set it; the
-  chat and web composer always use `[capabilities] mcp_activation`. With
-  `"needed"`, a task without a brief, or whose brief names no MCP server, gets none.
+- **Per-task MCP choice.** `devflow run` and `chat send` take `--mcp` (several) and
+  `--no-mcp`; the web composer offers all approved, none, or one server, not an
+  arbitrary subset. A message that answers a waiting task keeps that task's choice.
+  With `"needed"`, a task without a brief, or whose brief names no MCP server, gets
+  none.
 - **Reported, not enforced.** A missing required capability does not stop the task
   or reroute it; the plan message and the run prompt say so and the runtime is told
   not to claim that part.

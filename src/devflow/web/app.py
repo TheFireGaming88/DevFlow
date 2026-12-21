@@ -158,6 +158,9 @@ class MessageIn(BaseModel):
     review: bool | None = None
     # Ids of files uploaded to the conversation first (POST .../attachments).
     attachments: list[str] = Field(default_factory=list, max_length=MAX_PER_MESSAGE)
+    # Only these approved MCP servers for the new task ([] for none); None: the
+    # [capabilities] setting decides.
+    mcp_servers: list[str] | None = Field(default=None, max_length=50)
 
 
 class CollectIn(BaseModel):
@@ -406,6 +409,7 @@ def create_app(
             stepwise=body.stepwise,
             review=body.review,
             attachments=body.attachments,
+            mcp_servers=body.mcp_servers,
         )
         out: dict[str, Any] = {
             "task": turn.task.model_dump(mode="json"),

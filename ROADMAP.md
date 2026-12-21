@@ -96,8 +96,8 @@ Dependency-ordered. Each milestone ends with passing tests and updated status do
 Capabilities beyond MCP servers and project skills (personal skills, plugins and CLI
 tools in the registry, choosing which skills load, SKL-008..009;
 capability needs from the brief are checked since SKL-002/003, and a task can be
-given a subset of the approved MCP servers since SKL-006; the chat and web UI do
-not offer that choice yet);
+given a subset of the approved MCP servers since SKL-006, from the CLI, the chat
+and the web composer);
 DevFlow as an MCP server for other clients.
 
 Research refresh and
