@@ -46,6 +46,7 @@ from devflow.inspection.service import refresh_profile
 from devflow.orchestrator.changes import revert_task, task_changes, task_patch
 from devflow.orchestrator.collector import result_branch
 from devflow.orchestrator.planner import is_plan
+from devflow.orchestrator.workflow_history import summarize, workflow_runs
 from devflow.orchestrator.workflow_runner import STARTED_EVENT as WORKFLOW_STARTED
 from devflow.runtimes import model_catalog
 from devflow.runtimes.base import CancelToken
@@ -490,6 +491,22 @@ def create_app(
                     f"task {active.id} is still {active.state.value}; the queue runs after it"
                 )
         return {"conversation_id": conversation_id, "started": started}
+
+    @app.get("/api/workflows/{workflow_id}/runs")
+    async def workflow_run_history(
+        workflow_id: str, version: int | None = None, limit: int = 50
+    ) -> dict[str, Any]:
+        """The runs of a workflow per version (EXP-004)."""
+
+        def q() -> dict[str, Any]:
+            runs = workflow_runs(ctx.db, workflow_id, version=version, limit=limit)
+            return {
+                "workflow_id": workflow_id,
+                "versions": [v.as_dict() for v in summarize(runs)],
+                "runs": [r.as_dict() for r in runs],
+            }
+
+        return await call(q)
 
     @app.get("/api/workflows")
     async def list_workflows(runtime: str = CLAUDE_CLI) -> list[dict[str, Any]]:

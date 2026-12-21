@@ -320,6 +320,15 @@
   or reroute it; the plan message and the run prompt say so and the runtime is told
   not to claim that part.
 
+## Workflow run patterns
+
+- **Read back, not interpreted.** `workflow runs` lists and counts what each run
+  recorded; it does not say why a version does better or propose a change
+  (EXP-006), and the patterns do not go into the context of later runs (retention
+  never removes the `workflow.started` and `workflow.step` events they come from).
+  A generated plan is a workflow of its own, so plans of the same shape are not
+  grouped.
+
 ## Parallel runs
 
 - **Two tasks in one work tree run one after the other.** Execution runs and

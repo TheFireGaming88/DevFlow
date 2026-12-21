@@ -20,10 +20,12 @@ from devflow.domain.enums import TaskState
 from devflow.domain.workflow import load_workflow_file, workflow_json_schema
 from devflow.errors import ValidationError
 from devflow.orchestrator.planner import is_plan
+from devflow.orchestrator.workflow_history import summarize, workflow_runs
 from devflow.orchestrator.workflow_runner import STEP_PREFIX, WorkflowSummary, run_info
 from devflow.runtimes import model_catalog
 from devflow.runtimes.base import CancelToken
 from devflow.runtimes.claude_cli import NAME as CLAUDE_CLI
+from devflow.storage.repositories import projects as projects_repo
 from devflow.storage.repositories import tasks as tasks_repo
 from devflow.storage.repositories import workflows as workflows_repo
 
@@ -86,6 +88,16 @@ def register(sub: Any) -> None:
     st.add_argument("task_id")
     st.add_argument("--json", action="store_true")
     st.set_defaults(handler=cmd_steps)
+
+    hr = wsub.add_parser(
+        "runs", help="the runs of a workflow per version: outcomes, failing checks, fixes"
+    )
+    hr.add_argument("workflow_id")
+    hr.add_argument("--version", type=int, help="only this version")
+    hr.add_argument("--project", help="only runs in this project")
+    hr.add_argument("--limit", type=int, default=50, help="newest runs to read (max 200)")
+    hr.add_argument("--json", action="store_true")
+    hr.set_defaults(handler=cmd_runs)
 
 
 def cmd_validate(args: argparse.Namespace) -> int:
@@ -229,6 +241,45 @@ def cmd_steps(args: argparse.Namespace) -> int:
                 (s.finished_at or "")[:19],
             )
             for s in steps
+        ],
+    )
+    return 0
+
+
+def cmd_runs(args: argparse.Namespace) -> int:
+    ctx = open_app(args.home)
+    project_id = None
+    if args.project:
+        with ctx.db.read() as conn:
+            project_id = projects_repo.find(conn, args.project).id
+    runs = workflow_runs(
+        ctx.db, args.workflow_id, version=args.version, project_id=project_id, limit=args.limit
+    )
+    versions = summarize(runs)
+    if args.json:
+        emit_json(
+            {"versions": [v.as_dict() for v in versions], "runs": [r.as_dict() for r in runs]}
+        )
+        return 0
+    if not runs:
+        print(f"no runs of {args.workflow_id} yet")
+        return 0
+    for summary in versions:
+        print(summary.line())
+    print()
+    table(
+        ["TASK", "V", "STATE", "FAILED FIRST", "FIXED", "FIX ROUNDS", "CREATED"],
+        [
+            (
+                r.task_id,
+                r.version,
+                r.state,
+                ", ".join(r.failed_first) or "-",
+                ", ".join(r.fixed) or "-",
+                r.fix_cycles,
+                r.created_at[:19],
+            )
+            for r in runs
         ],
     )
     return 0

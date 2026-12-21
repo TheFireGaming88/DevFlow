@@ -92,6 +92,9 @@ Dependency-ordered. Each milestone ends with passing tests and updated status do
 - **Bounded parallel runs** (ORC-007): one task per work tree and at most
   `max_parallel` at once, across processes (ADR-038).
 
+- **Workflow run patterns** (EXP-004): each workflow's runs per version, with the
+  checks that failed first, the ones fixed and fix rounds (`workflow runs`).
+
 - **Retention** (CONV-008): opt-in removal of raw runtime output and attachment
   files after a number of days, keeping every DevFlow record.
 

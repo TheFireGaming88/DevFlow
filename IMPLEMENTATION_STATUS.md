@@ -1,6 +1,6 @@
 # Implementation status
 
-Updated 2026-12-21 (after bounded parallel runs, ORC-007), version 0.1.0, branch `claude/festive-bohr-5x42ss`.
+Updated 2026-12-21 (after workflow run patterns, EXP-004), version 0.1.0, branch `claude/festive-bohr-5x42ss`.
 Status values: **done** (implemented and tested), **partial** (the named part is
 implemented and tested, the rest is not), **not started**. Nothing listed as done
 relies on simulated behaviour; where a test uses a double (the fake `claude`
@@ -10,7 +10,7 @@ executable, a local HTTP server) that is stated.
 
 | Check | Result |
 |---|---|
-| `pytest -q` | 518 passed, 7 skipped (4 live tests, opt-in; the real StyLua/selene, Rojo and Lune tests when those tools are not on PATH; with them on PATH all three pass) |
+| `pytest -q` | 520 passed, 7 skipped (4 live tests, opt-in; the real StyLua/selene, Rojo and Lune tests when those tools are not on PATH; with them on PATH all three pass) |
 | `DEVFLOW_LIVE_CLAUDE=1 pytest tests/live` | 2 passed against Claude Code 2.1.353 (real CLI, `haiku`, effort `low`); the workflow test (3rd) passed in a separate run: one real runtime step wrote `ok.txt`, DevFlow's own check verified its content, task completed; the research test (4th) passed in its own run: one real call used WebSearch and WebFetch, DevFlow recorded the fetched python.org page as fetched (HTTP 200) and kept the cited bundle |
 | `ruff check src tests`, `ruff format` | clean |
 | `mypy src` (strict) | no issues in 105 source files |
@@ -97,7 +97,8 @@ a clone that pushes the result branch), not against a real cloud session.
 | EXP-001 | partial | inputs, outputs, validation and failures recorded per task |
 | EXP-005 | partial | every DevFlow check run is recorded with its command, exit code and the line naming the failure; when the same check fails with the same key (linter rule id, else the line with paths, quoted names and numbers blanked) in 2 or more of a project's tasks, one candidate (`failure_pattern`) cites each task and says in how many a fix round corrected it. A later task extends it (rewritten while under review; a validated one only gains evidence; a rejected one is not proposed again). Once validated it is listed next to those checks in workflow prompts and kept out of the general knowledge section (`test_failure_patterns.py`, `test_failure_key.py`). Patterns are not yet drawn from runtime-side failures, and the correction is counted, not described |
 | EXP-008, EXP-009 | partial | invalidation with reason; confidence per record; a failure pattern's confidence grows with the number of tasks it was seen in (0.6 at 2, capped at 0.9) |
-| other EXP | not started | |
+| EXP-004 | partial | the successful and unsuccessful runs of a workflow are read back per version from what each run already stores (its `workflow.started` and `workflow.step` events and checkpoints): outcome, the checks that failed on their first run, which a fix round then fixed, which stayed failing or could not run, and fix rounds; `devflow workflow runs ID [--version] [--project] [--json]`, `GET /api/workflows/{id}/runs` (`test_workflow_history.py`). Only registered workflows gather several runs (a generated plan runs once); nothing uses the patterns on its own yet (EXP-006) |
+| EXP-006, EXP-007, EXP-010 | not started | no proposed workflow changes, benchmarks or knowledge packs |
 | MOD-001 | done | `RuntimeAdapter` interface with two adapters |
 | MOD-002 | partial | runtime capability flags; modalities of the Claude runtimes from the models overview (image input; no audio or video input, no image or audio output) and whether the runtime's tools run on the DevFlow host; no context size or availability metadata |
 | MOD-005 | done | model requested and reported, effort requested, turns, duration, errors; token counts per model (input, output, cache read, cache creation) from Claude Code's `modelUsage` on every `runtime.result` event, summed over all of a task's calls into the outcome and shown by `task show` (`test_tokens.py`). The applied effort is not reported by the runtime (listed as unverified); cost estimates are not stored |
