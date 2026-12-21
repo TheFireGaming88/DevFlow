@@ -131,7 +131,10 @@
   are not in the task results.
 - Loopback only, no user authentication, single user. Not suitable for exposing on
   a network; remote and phone access are not implemented.
-- Messages are shown as plain text (no Markdown rendering).
+- **A Markdown subset.** Messages show fenced code, headings, bullet and numbered
+  lists, block quotes, pipe tables, inline code, bold and http(s) links; nested
+  lists are flattened, and italics, images and raw HTML stay as written text. The
+  CLI prints messages as written.
 - **Notifications only while a DevFlow page is open.** The Notify button shows
   browser notifications for every conversation (finished, failed, cancelled,
   approval, question, paused) while a DevFlow tab is open, even in the background;

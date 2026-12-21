@@ -25,6 +25,21 @@ main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .msg.system { background: var(--system); }
 .msg .meta { color: var(--muted); font-size: 0.78rem; margin-bottom: 4px; display: flex; gap: 8px; flex-wrap: wrap; }
 .msg .content { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; }
+.msg .content.md { white-space: normal; }
+.md > :first-child { margin-top: 0; }
+.md > :last-child { margin-bottom: 0; }
+.md p, .md ul, .md ol, .md blockquote, .md pre, .md .md-table-wrap { margin: 0 0 8px; }
+.md ul, .md ol { padding-left: 22px; }
+.md .md-heading { margin: 10px 0 6px; font-size: 0.95rem; }
+.md h3.md-heading { font-size: 1.05rem; }
+.md code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.85em; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+.md pre { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; overflow-x: auto; white-space: pre; }
+.md pre code { border: none; padding: 0; background: none; font-size: 0.82rem; }
+.md blockquote { border-left: 3px solid var(--line); padding-left: 10px; color: var(--muted); }
+.md .md-table-wrap { overflow-x: auto; }
+.md table { border-collapse: collapse; font-size: 0.85rem; }
+.md th, .md td { border: 1px solid var(--line); padding: 3px 8px; text-align: left; vertical-align: top; }
+.md a { color: inherit; text-decoration: underline; }
 .msg .warn { color: var(--warn); font-size: 0.8rem; margin-top: 6px; }
 .msg.queued { border-style: dashed; opacity: 0.8; }
 .msg .actions { display: flex; gap: 8px; margin-top: 6px; }

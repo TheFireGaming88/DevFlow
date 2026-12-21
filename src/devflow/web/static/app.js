@@ -233,7 +233,7 @@ function renderMessages(messages) {
     if (meta.answer) bits.push("answer");
     const node = el("div", { class: `msg ${m.role}${meta.awaiting_input ? " question" : ""}` },
       el("div", { class: "meta" }, bits.map((b) => el("span", {}, b))),
-      el("div", { class: "content" }, m.content));
+      el("div", { class: "content md" }, window.renderMarkdown ? window.renderMarkdown(m.content) : m.content));
     if (m.attachments?.length) node.append(renderAttachments(m.attachments));
     for (const w of meta.warnings || []) node.append(el("div", { class: "warn" }, `warning: ${w}`));
     if (m.role === "user" && queuedAt >= 0) {
