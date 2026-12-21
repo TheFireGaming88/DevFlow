@@ -1,6 +1,6 @@
 # Implementation status
 
-Updated 2026-12-21 (after task dependencies in the chat), version 0.1.0, branch `claude/festive-bohr-5x42ss`.
+Updated 2026-12-21 (after lesson usage), version 0.1.0, branch `claude/festive-bohr-5x42ss`.
 Status values: **done** (implemented and tested), **partial** (the named part is
 implemented and tested, the rest is not), **not started**. Nothing listed as done
 relies on simulated behaviour; where a test uses a double (the fake `claude`
@@ -10,7 +10,7 @@ executable, a local HTTP server) that is stated.
 
 | Check | Result |
 |---|---|
-| `pytest -q` | 541 passed, 7 skipped (4 live tests, opt-in; the real StyLua/selene, Rojo and Lune tests when those tools are not on PATH; with them on PATH all three pass) |
+| `pytest -q` | 542 passed, 7 skipped (4 live tests, opt-in; the real StyLua/selene, Rojo and Lune tests when those tools are not on PATH; with them on PATH all three pass) |
 | `DEVFLOW_LIVE_CLAUDE=1 pytest tests/live` | 2 passed against Claude Code 2.1.353 (real CLI, `haiku`, effort `low`); the workflow test (3rd) passed in a separate run: one real runtime step wrote `ok.txt`, DevFlow's own check verified its content, task completed; the research test (4th) passed in its own run: one real call used WebSearch and WebFetch, DevFlow recorded the fetched python.org page as fetched (HTTP 200) and kept the cited bundle |
 | `ruff check src tests`, `ruff format` | clean |
 | `mypy src` (strict) | no issues in 105 source files |
@@ -95,7 +95,7 @@ a clone that pushes the result branch), not against a real cloud session.
 | CTX-006 | partial | keyword only, no semantic retrieval |
 | CTX-007 | partial | precedence order applied: once a section is trimmed to fit the budget, every lower-precedence section is left out, and a long line is clipped rather than dropped; no conflict detection |
 | CTX-008 | partial | character budget, not per-model tokens |
-| CTX-009 | partial | context section stats stored per task; usefulness not tracked |
+| CTX-009 | partial | context section stats stored per task; `devflow experience usage [--project] [--json]` reads them back: per validated lesson, the tasks whose context held it (chat turns and workflow context steps, not when the section was left out for the budget) and how those tasks ended (`test_lesson_usage.py`). That is presence, not usefulness: whether the runtime used a lesson is not recorded |
 | EXP-002, EXP-003 | done | candidates from outcomes, project scope by default, explicit global promotion |
 | EXP-001 | partial | inputs, outputs, validation and failures recorded per task, the workflow and version of a workflow run, the Claude Code version and reported model of each session, and the version of each check's program when it is one DevFlow knows to ask (`--version` of the Roblox tools inspection reports and of python, git, node, npm, cargo, ruff, mypy, pytest; never a project's own script), once per run, with the check's result, its `workflow.step` event and its line in the outcome (`test_tool_versions.py`). Tool versions of anything the runtime itself runs are not recorded |
 | EXP-005 | partial | every DevFlow check run is recorded with its command, exit code and the line naming the failure; when the same check fails with the same key (linter rule id, else the line with paths, quoted names and numbers blanked) in 2 or more of a project's tasks, one candidate (`failure_pattern`) cites each task and says in how many a fix round corrected it. A later task extends it (rewritten while under review; a validated one only gains evidence; a rejected one is not proposed again). Once validated it is listed next to those checks in workflow prompts and kept out of the general knowledge section (`test_failure_patterns.py`, `test_failure_key.py`). Patterns are not yet drawn from runtime-side failures, and the correction is counted, not described |

@@ -123,6 +123,14 @@ def register(sub: Any) -> None:
     el.add_argument("--json", action="store_true")
     el.set_defaults(handler=cmd_exp_list)
 
+    eu = esub.add_parser(
+        "usage",
+        help="the tasks each validated lesson reached in their context, and how they ended",
+    )
+    eu.add_argument("--project")
+    eu.add_argument("--json", action="store_true")
+    eu.set_defaults(handler=cmd_exp_usage)
+
     es = esub.add_parser("show", help="show a record with its evidence and provenance")
     es.add_argument("record_id")
     es.add_argument("--json", action="store_true")
@@ -412,4 +420,26 @@ def cmd_exp_invalidate(args: argparse.Namespace) -> int:
     ctx = open_app(args.home)
     r = ctx.experience.invalidate(args.record_id, reason=args.reason)
     print(f"{r.id} {r.status.value}: {r.invalidated_reason}")
+    return 0
+
+
+def cmd_exp_usage(args: argparse.Namespace) -> int:
+    from devflow.experience.usage import lesson_usage
+    from devflow.storage.repositories import projects as projects_repo
+
+    ctx = open_app(args.home)
+    project_id = None
+    if args.project:
+        with ctx.db.read() as conn:
+            project_id = projects_repo.find(conn, args.project).id
+    uses = lesson_usage(ctx.db, project_id=project_id)
+    if args.json:
+        emit_json([u.as_dict() for u in uses])
+        return 0
+    if not uses:
+        print("no validated lessons yet")
+        return 0
+    for use in uses:
+        print(use.line())
+    print("\n(presence in a context, not proof that it helped)")
     return 0

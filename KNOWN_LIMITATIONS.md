@@ -306,6 +306,10 @@
   that tells Claude in plain words to run a command is still "instructions only",
   and such a command still goes through the run's permission mode.
 
+- **Lesson usage counts presence, not usefulness.** `experience usage` lists the
+  tasks whose context held a validated lesson and how they ended; it cannot say
+  the lesson helped. Only chat turns and workflow runs build a DevFlow context, so
+  only they are counted.
 - **The map counts presence, not cause.** `capability map` shows where a server
   was connected and where its tools were called, next to how those tasks ended;
   it does not say the server made a task succeed or fail. Server names with
