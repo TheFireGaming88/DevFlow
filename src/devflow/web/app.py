@@ -48,7 +48,12 @@ from devflow.orchestrator.changes import revert_task, task_changes, task_patch
 from devflow.orchestrator.collector import result_branch
 from devflow.orchestrator.notices import latest_event_id, notices_after
 from devflow.orchestrator.planner import is_plan
-from devflow.orchestrator.workflow_history import compare, summarize, workflow_runs
+from devflow.orchestrator.workflow_history import (
+    budget_reports,
+    compare,
+    summarize,
+    workflow_runs,
+)
 from devflow.orchestrator.workflow_proposals import MIN_RUNS, propose
 from devflow.orchestrator.workflow_runner import STARTED_EVENT as WORKFLOW_STARTED
 from devflow.runtimes import model_catalog
@@ -519,6 +524,7 @@ def create_app(
             return {
                 "workflow_id": workflow_id,
                 "versions": [v.as_dict() for v in summarize(runs)],
+                "budgets": [b.as_dict() for b in budget_reports(ctx.db, workflow_id, runs)],
                 "runs": [r.as_dict() for r in runs],
             }
 

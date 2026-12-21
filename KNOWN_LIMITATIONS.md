@@ -357,6 +357,10 @@
   add checks or remove them (those become notes or nothing). A registered
   proposal becomes the latest version, which runs by default while it is a
   candidate; reject it to go back.
+- **Budgets in calls, time and rounds.** The planned-against-used lines count
+  runtime calls, seconds inside steps and fix rounds. Tokens and the CLI's dollar
+  estimate are not compared (no budget sets them, and on a subscription the dollar
+  figure is not what is paid). A workflow that sets no budget shows "no limit set".
 - **Comparisons are not benchmarks.** `workflow compare` compares runs on
   different requests, and a handful of runs says little; no request is rerun on
   both versions. A version is not promoted or rejected on the comparison's

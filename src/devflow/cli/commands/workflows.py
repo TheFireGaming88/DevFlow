@@ -23,6 +23,7 @@ from devflow.orchestrator.planner import is_plan
 from devflow.orchestrator.workflow_history import (
     MIN_COMPARE_RUNS,
     Comparison,
+    budget_reports,
     compare,
     summarize,
     workflow_runs,
@@ -332,9 +333,14 @@ def cmd_runs(args: argparse.Namespace) -> int:
         ctx.db, args.workflow_id, version=args.version, project_id=project_id, limit=args.limit
     )
     versions = summarize(runs)
+    budgets = budget_reports(ctx.db, args.workflow_id, runs)
     if args.json:
         emit_json(
-            {"versions": [v.as_dict() for v in versions], "runs": [r.as_dict() for r in runs]}
+            {
+                "versions": [v.as_dict() for v in versions],
+                "budgets": [b.as_dict() for b in budgets],
+                "runs": [r.as_dict() for r in runs],
+            }
         )
         return 0
     if not runs:
@@ -342,9 +348,21 @@ def cmd_runs(args: argparse.Namespace) -> int:
         return 0
     for summary in versions:
         print(summary.line())
+    for report in budgets:
+        print(report.line())
     print()
     table(
-        ["TASK", "V", "STATE", "FAILED FIRST", "FIXED", "FIX ROUNDS", "CREATED"],
+        [
+            "TASK",
+            "V",
+            "STATE",
+            "FAILED FIRST",
+            "FIXED",
+            "FIX ROUNDS",
+            "CALLS",
+            "STEP TIME",
+            "CREATED",
+        ],
         [
             (
                 r.task_id,
@@ -353,6 +371,8 @@ def cmd_runs(args: argparse.Namespace) -> int:
                 ", ".join(r.failed_first) or "-",
                 ", ".join(r.fixed) or "-",
                 r.fix_cycles,
+                r.runtime_calls,
+                f"{r.active_seconds:g}s",
                 r.created_at[:19],
             )
             for r in runs

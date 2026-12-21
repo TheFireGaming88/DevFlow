@@ -12,7 +12,9 @@ compared before it is changed or reused.
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import asdict, dataclass, field
+from datetime import datetime
 from typing import Any
 
 from devflow.domain.enums import KnowledgeStatus, TaskState
@@ -44,6 +46,9 @@ class RunRecord:
     fix_cycles: int = 0
     error: str | None = None
     first_failures: dict[str, str] = field(default_factory=dict)  # check -> how it failed first
+    runtime_calls: int = 0  # runtime calls of its runtime and fix steps (WFE-009)
+    active_seconds: float = 0.0  # time inside its steps, not waiting or paused between them
+    budget_stop: str | None = None  # "max_runtime_calls" or "max_duration_seconds" if hit
 
     def as_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -138,6 +143,9 @@ def _read_steps(conn: Any, record: RunRecord) -> None:
     ).fetchall()
     for row in rows:
         p = json.loads(row["payload_json"])
+        stop = BUDGET_STOP.search(str(p.get("detail") or ""))
+        if stop:
+            record.budget_stop = stop.group(1)
         if p.get("type") != StepType.DETERMINISTIC_VALIDATION.value:
             continue
         name, status = str(p.get("step")), str(p.get("status"))
@@ -153,8 +161,93 @@ def _read_steps(conn: Any, record: RunRecord) -> None:
             record.failed_first.append(name)
             (record.fixed if last.get(name) == "completed" else record.still_failing).append(name)
     for step in tasks_repo.get_steps(conn, record.task_id):
+        if not step.step_key.startswith(STEP_PREFIX):
+            continue
         if step.step_type == StepType.CONDITIONAL_REFINEMENT.value and step.output:
             record.fix_cycles += int(step.output.get("cycles") or 0)
+        if step.output:
+            record.runtime_calls += int(step.output.get("runtime_calls") or 0)
+        record.active_seconds += _seconds(step.started_at, step.finished_at)
+        stop = BUDGET_STOP.search(json.dumps(step.output or {}) + json.dumps(step.error or {}))
+        if stop:
+            record.budget_stop = stop.group(1)
+    record.active_seconds = round(record.active_seconds, 1)
+
+
+# "max_runtime_calls reached", "max_refinement_cycles (3) reached", ...
+BUDGET_STOP = re.compile(
+    r"\b(max_runtime_calls|max_duration_seconds|max_refinement_cycles)"
+    r"(?: \(\d+\))? reached"
+)
+
+
+def _seconds(start: str | None, end: str | None) -> float:
+    if not start or not end:
+        return 0.0
+    try:
+        delta = datetime.fromisoformat(end) - datetime.fromisoformat(start)
+    except ValueError:
+        return 0.0
+    return max(0.0, delta.total_seconds())
+
+
+@dataclass
+class BudgetReport:
+    """A version's planned budgets next to what its finished runs used (WFE-009)."""
+
+    version: int
+    runs: int  # finished runs
+    planned: dict[str, int | None]
+    used_max: dict[str, float]
+    used_mean: dict[str, float]
+    stopped_by: dict[str, int] = field(default_factory=dict)
+
+    def as_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+    def line(self) -> str:
+        if not self.runs:
+            return f"v{self.version} budgets: no finished runs"
+        labels = {
+            "max_runtime_calls": ("runtime calls", ""),
+            "max_duration_seconds": ("seconds in steps", "s"),
+            "max_refinement_cycles": ("fix rounds", ""),
+        }
+        parts = []
+        for key, (label, unit) in labels.items():
+            planned = self.planned.get(key)
+            limit = f"planned at most {planned}{unit}" if planned is not None else "no limit set"
+            parts.append(
+                f"{label} {self.used_mean[key]:g}{unit} on average, "
+                f"{self.used_max[key]:g}{unit} at most ({limit})"
+            )
+        text = f"v{self.version} budgets over {self.runs} finished run(s): " + "; ".join(parts)
+        if self.stopped_by:
+            text += "; stopped by " + ", ".join(
+                f"{k} in {v}" for k, v in sorted(self.stopped_by.items())
+            )
+        return text
+
+
+def budget_report(budgets: dict[str, Any], version: int, runs: list[RunRecord]) -> BudgetReport:
+    """Compare the ``budgets`` of a version's definition with its finished runs."""
+    done = [r for r in runs if r.version == version and r.state in FINISHED]
+    used = {
+        "max_runtime_calls": [float(r.runtime_calls) for r in done],
+        "max_duration_seconds": [r.active_seconds for r in done],
+        "max_refinement_cycles": [float(r.fix_cycles) for r in done],
+    }
+    report = BudgetReport(
+        version=version,
+        runs=len(done),
+        planned={k: budgets.get(k) for k in used},
+        used_max={k: max(v, default=0.0) for k, v in used.items()},
+        used_mean={k: round(sum(v) / len(v), 1) if v else 0.0 for k, v in used.items()},
+    )
+    for r in done:
+        if r.budget_stop:
+            report.stopped_by[r.budget_stop] = report.stopped_by.get(r.budget_stop, 0) + 1
+    return report
 
 
 def summarize(runs: list[RunRecord]) -> list[VersionSummary]:
@@ -348,3 +441,15 @@ def _change(delta: float, *, higher_is_better: bool) -> str:
 
 def _pct(value: float) -> str:
     return f"{round(value * 100)}%"
+
+
+def budget_reports(db: Database, workflow_id: str, runs: list[RunRecord]) -> list[BudgetReport]:
+    """One budget report per version that has runs, newest version first."""
+    with db.read() as conn:
+        definitions = {
+            v.version: v.definition for v in workflows_repo.list_versions(conn, workflow_id)
+        }
+    versions = sorted({r.version for r in runs}, reverse=True)
+    return [
+        budget_report(dict(definitions.get(v, {}).get("budgets") or {}), v, runs) for v in versions
+    ]

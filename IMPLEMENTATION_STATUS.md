@@ -1,6 +1,6 @@
 # Implementation status
 
-Updated 2026-12-21 (after the capability-to-task map), version 0.1.0, branch `claude/festive-bohr-5x42ss`.
+Updated 2026-12-21 (after planned against used workflow budgets), version 0.1.0, branch `claude/festive-bohr-5x42ss`.
 Status values: **done** (implemented and tested), **partial** (the named part is
 implemented and tested, the rest is not), **not started**. Nothing listed as done
 relies on simulated behaviour; where a test uses a double (the fake `claude`
@@ -10,7 +10,7 @@ executable, a local HTTP server) that is stated.
 
 | Check | Result |
 |---|---|
-| `pytest -q` | 538 passed, 7 skipped (4 live tests, opt-in; the real StyLua/selene, Rojo and Lune tests when those tools are not on PATH; with them on PATH all three pass) |
+| `pytest -q` | 539 passed, 7 skipped (4 live tests, opt-in; the real StyLua/selene, Rojo and Lune tests when those tools are not on PATH; with them on PATH all three pass) |
 | `DEVFLOW_LIVE_CLAUDE=1 pytest tests/live` | 2 passed against Claude Code 2.1.353 (real CLI, `haiku`, effort `low`); the workflow test (3rd) passed in a separate run: one real runtime step wrote `ok.txt`, DevFlow's own check verified its content, task completed; the research test (4th) passed in its own run: one real call used WebSearch and WebFetch, DevFlow recorded the fetched python.org page as fetched (HTTP 200) and kept the cited bundle |
 | `ruff check src tests`, `ruff format` | clean |
 | `mypy src` (strict) | no issues in 105 source files |
@@ -122,7 +122,8 @@ a clone that pushes the result branch), not against a real cloud session.
 | WFE-007 | partial | tasks in different work trees run at the same time and tasks in one work tree wait for each other (ORC-007); the steps of one workflow still run one at a time |
 | WFE-010 | partial | as EXP-006: `workflow propose` drafts the next version from the recorded runs |
 | WFE-011 | done | `devflow workflow rollback ID [--to V] --reason TEXT` rejects every version after the newest validated one (or V), with the reason kept on each, so runs that name no version use it again; nothing is deleted and `--version N` still runs any version (`test_workflow_proposals.py`) |
-| WFE-004, WFE-009 | not started | no reuse of validated workflow components, no planned-versus-actual cost comparison |
+| WFE-009 | partial | `workflow runs` (and its JSON and API) puts each version's planned budgets (`max_runtime_calls`, `max_duration_seconds`, `max_refinement_cycles`) next to what its finished runs used: runtime calls of the runtime and fix steps, time inside the steps (not waits or pauses between them) and fix rounds, on average and at most, and how many runs a budget stopped (`test_workflow_history.py`). The cost is counted in calls, time and rounds, not money or tokens: on a subscription the CLI's dollar figure is not what the user pays |
+| WFE-004 | not started | no reuse of validated workflow components |
 
 ## Intent interpreter (5.2)
 
