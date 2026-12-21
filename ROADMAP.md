@@ -126,6 +126,8 @@ Dependency-ordered. Each milestone ends with passing tests and updated status do
 2. **M9 Mobile companion**
    - Threat model, device pairing, authenticated remote API, notifications,
      approvals from the phone that obey desktop policy (MOB-001..007).
+     (Threat model drafted in `docs/mobile-threat-model.md`; its open
+     decisions and acceptance tests come before any code.)
 
 ## Later
 

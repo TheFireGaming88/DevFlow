@@ -178,6 +178,8 @@ SQLite database, and logs. Nothing there belongs in version control.
 - [`docs/routine-setup.md`](docs/routine-setup.md): setting up a cloud routine for
   the routine runtime.
 - [`docs/development.md`](docs/development.md): code layout, tests, conventions.
+- [`docs/mobile-threat-model.md`](docs/mobile-threat-model.md): draft threat model
+  for the future phone companion (design only).
 - [`ARCHITECTURE_DECISIONS.md`](ARCHITECTURE_DECISIONS.md),
   [`IMPLEMENTATION_STATUS.md`](IMPLEMENTATION_STATUS.md),
   [`KNOWN_LIMITATIONS.md`](KNOWN_LIMITATIONS.md), [`ROADMAP.md`](ROADMAP.md).
