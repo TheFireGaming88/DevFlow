@@ -122,3 +122,39 @@ def set_status(
         (status.value, dumps(provenance), workflow_id, version),
     )
     return get_version(conn, workflow_id, version)
+
+
+def roll_back(
+    conn: sqlite3.Connection, workflow_id: str, *, to: int | None, reason: str
+) -> tuple[WorkflowVersionRecord, list[WorkflowVersionRecord]]:
+    """Make ``to`` (default: the newest validated version older than the current
+    default) the default by rejecting every version after it that is not rejected.
+    Nothing is deleted."""
+    current = default_version(conn, workflow_id)
+    if to is None:
+        validated = [
+            v
+            for v in list_versions(conn, workflow_id)
+            if v.status == KnowledgeStatus.VALIDATED and v.version < current.version
+        ]
+        if not validated:
+            raise ValidationError(
+                f"workflow {workflow_id} has no validated version before v{current.version};"
+                " name one with --to"
+            )
+        to = max(v.version for v in validated)
+    target = get_version(conn, workflow_id, to)
+    if target.status == KnowledgeStatus.REJECTED:
+        raise ValidationError(f"workflow {workflow_id} v{to} was rejected; pick another version")
+    rejected = [
+        set_status(
+            conn,
+            workflow_id,
+            v.version,
+            KnowledgeStatus.REJECTED,
+            reason=f"rolled back to v{to}: {reason}",
+        )
+        for v in list_versions(conn, workflow_id)
+        if v.version > to and v.status != KnowledgeStatus.REJECTED
+    ]
+    return get_version(conn, workflow_id, to), rejected

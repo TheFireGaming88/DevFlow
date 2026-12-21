@@ -794,7 +794,8 @@ Status: accepted (EXP-007 and EXP-008 in part).
   what was last accepted, not with any newer candidate.
 - **Rollback is rejecting.** Runs that name no version use the newest version
   that is not rejected, so rejecting the latest one returns runs to the one
-  before; nothing is deleted and `--version` still runs any version. Promote and
+  before, and `workflow rollback` rejects every version after the newest validated
+  one (WFE-011); nothing is deleted and `--version` still runs any version. Promote and
   reject keep the reason and time in the version's provenance (`reviews`); the
   definition never changes.
 

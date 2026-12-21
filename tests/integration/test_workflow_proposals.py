@@ -214,3 +214,27 @@ def test_compare_promote_and_reject_roll_back(
     assert "every version of test.flow is rejected now; it cannot run" in out
     with pytest.raises(NotFoundError, match=r"every version of workflow test\.flow was rejected"):
         env.start()
+
+
+def test_rollback_returns_to_the_newest_validated_version(
+    home: Path, fake_claude: FakeClaude, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    env = Env(home, fake_claude, tmp_path)
+    for version in (1, 2, 3, 4):
+        env.register(flow(RUN, CHECK, FIX, version=version))
+    code, _, err = run(capsys, "workflow", "rollback", "test.flow", "--reason", "x")
+    assert code != 0 and "no validated version before v4; name one with --to" in err
+    run(capsys, "workflow", "promote", "test.flow", "2")
+    run(capsys, "workflow", "reject", "test.flow", "3", "--reason", "broken")
+    code, out, _ = run(capsys, "workflow", "rollback", "test.flow", "--reason", "v4 is slower")
+    assert code == 0
+    assert "rejected test.flow v4" in out and "v3" not in out.split("runs of")[0]
+    assert "runs of test.flow use v2 (validated) by default" in out
+    with env.ctx.db.read() as conn:
+        v4 = workflows_repo.get_version(conn, "test.flow", 4)
+        assert workflows_repo.default_version(conn, "test.flow").version == 2
+    assert v4.provenance["reviews"][-1]["reason"] == "rolled back to v2: v4 is slower"
+    code, _, err = run(capsys, "workflow", "rollback", "test.flow", "--to", "3", "--reason", "x")
+    assert code != 0 and "v3 was rejected; pick another version" in err
+    code, out, _ = run(capsys, "workflow", "rollback", "test.flow", "--to", "1", "--reason", "y")
+    assert "rejected test.flow v2" in out and "use v1 (candidate) by default" in out

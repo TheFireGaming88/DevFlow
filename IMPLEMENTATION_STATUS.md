@@ -10,7 +10,7 @@ executable, a local HTTP server) that is stated.
 
 | Check | Result |
 |---|---|
-| `pytest -q` | 530 passed, 7 skipped (4 live tests, opt-in; the real StyLua/selene, Rojo and Lune tests when those tools are not on PATH; with them on PATH all three pass) |
+| `pytest -q` | 531 passed, 7 skipped (4 live tests, opt-in; the real StyLua/selene, Rojo and Lune tests when those tools are not on PATH; with them on PATH all three pass) |
 | `DEVFLOW_LIVE_CLAUDE=1 pytest tests/live` | 2 passed against Claude Code 2.1.353 (real CLI, `haiku`, effort `low`); the workflow test (3rd) passed in a separate run: one real runtime step wrote `ok.txt`, DevFlow's own check verified its content, task completed; the research test (4th) passed in its own run: one real call used WebSearch and WebFetch, DevFlow recorded the fetched python.org page as fetched (HTTP 200) and kept the cited bundle |
 | `ruff check src tests`, `ruff format` | clean |
 | `mypy src` (strict) | no issues in 105 source files |
@@ -119,7 +119,9 @@ a clone that pushes the result branch), not against a real cloud session.
 | WFE-008 | partial | a check whose program is missing on the host (not on PATH, or a relative path not in the project folder) is skipped, listed as not verified, not retried and not sent to a fix round, so the task completes with partial validation; the runtime's prompt lists such checks apart (`test_workflow_runner.py::test_a_check_whose_program_is_missing_is_unverified_not_fixed`). A failed runtime step or an unavailable runtime does not change the workflow yet |
 | WFE-002 | partial | selected from configuration and the brief, by code: model and effort by `[[routing.rules]]` on the brief's domain and complexity (MOD-003), the project's named checks as the validation steps of generated plans (M7c/M8b), and with `mcp_activation = "needed"` only the approved MCP servers the brief needs (SKL-006). Skills are not chosen (Claude Code loads them), and nothing is selected by learned results |
 | WFE-007 | partial | tasks in different work trees run at the same time and tasks in one work tree wait for each other (ORC-007); the steps of one workflow still run one at a time |
-| WFE-004, WFE-009..011 | not started | no reuse of validated workflow components, no planned-versus-actual cost comparison, no improvement proposals; every registered version is kept and `workflow run --version N` runs an earlier one, but nothing marks a version as validated or rolls back to it |
+| WFE-010 | partial | as EXP-006: `workflow propose` drafts the next version from the recorded runs |
+| WFE-011 | done | `devflow workflow rollback ID [--to V] --reason TEXT` rejects every version after the newest validated one (or V), with the reason kept on each, so runs that name no version use it again; nothing is deleted and `--version N` still runs any version (`test_workflow_proposals.py`) |
+| WFE-004, WFE-009 | not started | no reuse of validated workflow components, no planned-versus-actual cost comparison |
 
 ## Intent interpreter (5.2)
 

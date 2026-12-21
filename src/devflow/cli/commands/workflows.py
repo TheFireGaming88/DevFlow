@@ -158,6 +158,15 @@ def register(sub: Any) -> None:
     rj.add_argument("--reason", required=True, help="why, kept with the version")
     rj.set_defaults(handler=cmd_reject)
 
+    rb = wsub.add_parser(
+        "rollback",
+        help="return runs to the newest validated version by rejecting the versions after it",
+    )
+    rb.add_argument("workflow_id")
+    rb.add_argument("--to", type=int, help="the version to return to (default: newest validated)")
+    rb.add_argument("--reason", required=True, help="why, kept with each rejected version")
+    rb.set_defaults(handler=cmd_rollback)
+
 
 def cmd_validate(args: argparse.Namespace) -> int:
     wf = load_workflow_file(args.file)
@@ -456,6 +465,20 @@ def cmd_reject(args: argparse.Namespace) -> int:
         print(f"every version of {args.workflow_id} is rejected now; it cannot run")
     else:
         print(f"runs of {args.workflow_id} use v{default} by default")
+    return 0
+
+
+def cmd_rollback(args: argparse.Namespace) -> int:
+    ctx = open_app(args.home)
+    with ctx.db.transaction() as conn:
+        target, rejected = workflows_repo.roll_back(
+            conn, args.workflow_id, to=args.to, reason=args.reason
+        )
+    for record in rejected:
+        print(f"rejected {record.workflow_id} v{record.version}")
+    if not rejected:
+        print(f"no version after v{target.version} to reject")
+    print(f"runs of {target.workflow_id} use v{target.version} ({target.status.value}) by default")
     return 0
 
 
