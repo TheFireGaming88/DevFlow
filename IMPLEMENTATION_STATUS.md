@@ -10,7 +10,7 @@ executable, a local HTTP server) that is stated.
 
 | Check | Result |
 |---|---|
-| `pytest -q` | 433 passed, 6 skipped (4 live tests, opt-in; the real StyLua/selene test and the real Rojo test when those tools are not on PATH; with them on PATH both pass) |
+| `pytest -q` | 435 passed, 6 skipped (4 live tests, opt-in; the real StyLua/selene test and the real Rojo test when those tools are not on PATH; with them on PATH both pass) |
 | `DEVFLOW_LIVE_CLAUDE=1 pytest tests/live` | 2 passed against Claude Code 2.1.353 (real CLI, `haiku`, effort `low`); the workflow test (3rd) passed in a separate run: one real runtime step wrote `ok.txt`, DevFlow's own check verified its content, task completed; the research test (4th) passed in its own run: one real call used WebSearch and WebFetch, DevFlow recorded the fetched python.org page as fetched (HTTP 200) and kept the cited bundle |
 | `ruff check src tests`, `ruff format` | clean |
 | `mypy src` (strict) | no issues in 94 source files |
@@ -51,7 +51,7 @@ a clone that pushes the result branch), not against a real cloud session.
 | ORC-006 | partial | runtime tool permissions become approvals before they run; DevFlow itself performs no other sensitive actions yet |
 | ORC-007 | not started | |
 | ORC-008 | done | cancel (SIGINT, kill fallback), cleanup reports |
-| ORC-009 | not started | |
+| ORC-009 | partial | a fix round that leaves the same checks failing with the same output (exit code and output, durations and memory addresses blanked) stops the refinement instead of using the remaining rounds, with the reason in the step detail; works after a resume, from the stored check results (`test_workflow_runner.py::test_refinement_stops_early_when_the_failure_does_not_change`). No change of strategy (another model, a research step) yet |
 
 ## Conversation and session manager (5.1A) and Unified Chat (4.3)
 
@@ -151,7 +151,7 @@ untrusted, capped context section.
 | QLT-001 | partial | acceptance criteria come from the brief before execution and go into the prompt; DevFlow checks them only through a project check or a registered workflow's checks |
 | QLT-002 | done | a project check (`devflow project set-check`) or a workflow check runs as an argv command DevFlow starts itself, after the work and before any further model call; a failure drives a bounded fix in the same session (`test_project_check.py`, `test_workflow_runner.py`) |
 | QLT-004 | partial | each check's command, exit code, duration and redacted output tail are stored with the step and listed in the outcome; a failure's summary shows the first line that names an error (selene's `error[...]`, pytest's `FAILED`, StyLua's `Diff in`), else the last line (`test_telling_line.py`) |
-| QLT-008 | partial | fix rounds are capped (`[planning] fix_cycles`, workflow `max_refinement_cycles`), as are runtime calls and duration; no diminishing-return detection |
+| QLT-008 | partial | fix rounds are capped (`[planning] fix_cycles`, workflow `max_refinement_cycles`), as are runtime calls and duration; a round that changes nothing in the failure ends the loop (ORC-009) |
 | QLT-009 | done | outcomes list unverified criteria and runtime claims apart from DevFlow-verified checks |
 | QLT-003, QLT-005..007, QLT-010 | not started | no visual or creative evaluation, defect ranking, multimodal checks or benchmarks |
 

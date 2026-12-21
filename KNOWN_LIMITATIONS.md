@@ -102,6 +102,12 @@
 
 ## Workflows
 
+- **"No progress" means identical output.** A fix round stops the loop when the
+  failing checks print exactly what they printed before (durations and memory
+  addresses aside). A check whose output changes on every run (a timestamp, a
+  random seed) never looks stuck and uses all rounds; one that shows only its first
+  error can look stuck while a fix made progress elsewhere. Nothing changes
+  strategy after a stop: the task fails with the check's output.
 - **Only some step types run.** `capability_discovery`, `tool`, `model`,
   `model_and_tool` and `multimodal_evaluation` steps, and any step with an
   `integration`, are refused with the reason (`devflow workflow check`). The Roblox

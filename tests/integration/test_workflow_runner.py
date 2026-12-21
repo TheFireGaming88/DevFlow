@@ -185,8 +185,19 @@ def test_refinement_continues_the_session_with_the_failure_and_rechecks(env: Env
     assert any("has_ok" in p and "passed" in p for p in summary.outcome.validation.checks_passed)
 
 
-def test_refinement_stops_at_the_cycle_budget(env: Env) -> None:
-    env.register(flow(RUN, CHECK, FIX, budgets={"max_refinement_cycles": 2}))
+def _counting_check(tmp_path: Path) -> dict[str, Any]:
+    """A check that always fails, saying how many times it ran (so its output changes)."""
+    script = (
+        "import pathlib,sys; p=pathlib.Path(sys.argv[1]); "
+        "n=int(p.read_text()) + 1 if p.exists() else 1; p.write_text(str(n)); "
+        "print('still broken, attempt', n); sys.exit(1)"
+    )
+    return {**CHECK, "command": [sys.executable, "-c", script, str(tmp_path / "count.txt")]}
+
+
+def test_refinement_stops_at_the_cycle_budget(env: Env, tmp_path: Path) -> None:
+    check = _counting_check(tmp_path)
+    env.register(flow(RUN, check, FIX, budgets={"max_refinement_cycles": 2}))
     summary = env.start()
 
     assert summary.task.state == TaskState.FAILED
@@ -194,6 +205,26 @@ def test_refinement_stops_at_the_cycle_budget(env: Env) -> None:
     fix = env.steps(summary.task.id)["fix"]
     assert fix.state == StepState.FAILED and fix.output["still_failing"] == ["has_ok"]
     assert any("max_refinement_cycles (2)" in s.detail for s in summary.steps)
+
+
+def test_refinement_stops_early_when_the_failure_does_not_change(env: Env) -> None:
+    # The fix writes nothing, so the check fails the same way again (timings aside).
+    slow = {
+        **CHECK,
+        "command": [
+            sys.executable,
+            "-c",
+            "import sys,time; t=time.time(); print(f'1 failed in {t % 1:.3f}s'); sys.exit(1)",
+        ],
+    }
+    env.register(flow(RUN, slow, FIX, budgets={"max_refinement_cycles": 3}))
+    summary = env.start()
+
+    assert summary.task.state == TaskState.FAILED
+    assert len(env.fake.calls()) == 2  # the work and one fix, not three fixes
+    fix = env.steps(summary.task.id)["fix"]
+    assert fix.output["cycles"] == 1 and fix.output["still_failing"] == ["has_ok"]
+    assert any("same output; stopped early" in s.detail for s in summary.steps)
 
 
 def test_runtime_call_budget_is_enforced(env: Env) -> None:

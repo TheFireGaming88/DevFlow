@@ -538,6 +538,7 @@ class _Run:
         self.started = time.monotonic()
         self.interrupted = False
         self.new_research: list[str] = []  # bundles the session has not seen yet
+        self.check_outputs: dict[str, dict[str, Any]] = {}  # latest result per check step
 
     # --- driver ------------------------------------------------------------------
 
@@ -618,6 +619,8 @@ class _Run:
             self.new_research = []  # a later runtime call already saw them
         self.runtime_calls += int(output.get("runtime_calls", 0))
         self.seconds += float(output.get("seconds", 0.0))
+        if step.type == StepType.DETERMINISTIC_VALIDATION and "passed" in output:
+            self.check_outputs[step.id] = output
         self.reports.append(StepReport(step.id, step.type.value, "done earlier", state.value))
 
     def _over_time(self) -> bool:
@@ -816,6 +819,7 @@ class _Run:
         cycles = 0
         stop = ""
         failing = [c for c in checks if self.status.get(c.id) == "failed"]
+        before = self._failure_signature(failing)
         while failing and cycles < self.wf.budgets.max_refinement_cycles:
             if not self._budget_ok():
                 stop = "max_runtime_calls reached"
@@ -843,6 +847,12 @@ class _Run:
                 state = StepState.COMPLETED if outcome["passed"] else StepState.FAILED
                 self._record_recheck(check, state, outcome)
             failing = [c for c in checks if self.status.get(c.id) == "failed"]
+            after = self._failure_signature(failing)
+            if failing and before is not None and after == before:
+                # ORC-009: the same failure again; another round would likely repeat it.
+                stop = "the fix left the same checks failing with the same output; stopped early"
+                break
+            before = after
         if failing and not stop:
             stop = f"max_refinement_cycles ({self.wf.budgets.max_refinement_cycles}) reached"
         detail = f"{cycles} cycle(s); " + ("checks pass" if not failing else stop)
@@ -982,7 +992,18 @@ class _Run:
                 break
             if attempt < step.retry.max_attempts and step.retry.backoff_seconds:
                 time.sleep(step.retry.backoff_seconds)
+        self.check_outputs[step.id] = result
         return result
+
+    def _failure_signature(self, failing: list[WorkflowStep]) -> tuple[Any, ...] | None:
+        """What the failing checks reported, timings aside; None when not all are known."""
+        sig: list[tuple[str, Any, str]] = []
+        for check in failing:
+            out = self.check_outputs.get(check.id)
+            if out is None:
+                return None
+            sig.append((check.id, out.get("exit_code"), _without_timings(out.get("output"))))
+        return tuple(sig)
 
     def _check(self, step: WorkflowStep) -> dict[str, Any]:
         assert step.command
@@ -1162,6 +1183,14 @@ def _check_line(step: WorkflowStep, output: dict[str, Any], *, with_id: bool = T
     line = telling_line(str(output.get("output") or ""))
     last = f": {line[:200]}" if line else ""
     return f"{prefix}`{cmd}` failed (exit {output.get('exit_code')}){last}"
+
+
+_TIMING = re.compile(r"\b\d+(?:\.\d+)?\s*(?:ms|s|sec|secs|seconds)\b|\b0x[0-9a-fA-F]+\b")
+
+
+def _without_timings(output: object) -> str:
+    """Check output with durations and memory addresses blanked, for comparing runs."""
+    return _TIMING.sub("#", str(output or "")).strip()
 
 
 # A line that names the problem: "error: ...", "error[rule]: ...", pytest's "FAILED ...",

@@ -37,3 +37,13 @@ def test_falls_back_to_the_last_line() -> None:
     assert telling_line(tb) == "AssertionError: boom"
     assert telling_line("0 errors\n2 warnings\n") == "2 warnings"
     assert telling_line("  \n") is None
+
+
+def test_timings_are_blanked_but_counts_kept() -> None:
+    from devflow.orchestrator.workflow_runner import _without_timings
+
+    a = _without_timings("2 failed, 3 passed in 0.12s\nobject at 0x7f3a2b\ntook 250 ms")
+    b = _without_timings("2 failed, 3 passed in 1.5s\nobject at 0x10ff00\ntook 12 ms")
+    assert a == b == "2 failed, 3 passed in #\nobject at #\ntook #"
+    assert _without_timings("1 failed in 0.1s") != _without_timings("2 failed in 0.1s")
+    assert _without_timings(None) == ""
