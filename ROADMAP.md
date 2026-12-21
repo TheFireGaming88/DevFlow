@@ -67,6 +67,10 @@ Dependency-ordered. Each milestone ends with passing tests and updated status do
   an incremental index of project files and their defined names, with the files a
   request matches named in its context (CTX-004).
 
+- **Repeated failure patterns** (EXP-005): the same check failing the same way in
+  several tasks of a project becomes one reviewable candidate that cites the tasks
+  and counts fix-round corrections; validated ones are shown next to the checks.
+
 ## Next
 
 1. **M8d Roblox build and tests**

@@ -466,3 +466,34 @@ Rejected: embeddings or a model summary per file (plan usage, a dependency, and 
 needed to point at a file); putting file contents in the context (Claude Code reads
 files itself, and contents would crowd out the instructions); a file watcher (a
 running process for what a stat pass does before each run).
+
+## ADR-029: Repeated failures are counted from DevFlow's own check runs
+
+Status: accepted (EXP-005).
+
+Spec EXP-005 asks DevFlow to notice repeated failure patterns and successful
+corrections. The evidence DevFlow can trust most is its own: the checks it runs
+after the work, recorded as `workflow.step` events. Each check event now also
+carries the command, the exit code and the line that names the failure.
+
+- **Counted by code.** After a task with checks ends (completed or failed), DevFlow
+  groups the project's recent check failures by command and a normalized key: the
+  linter rule id (`error[undefined_variable]`) when there is one, else the failure
+  line with paths, quoted names and numbers blanked. A task counts once per pattern;
+  it is "corrected" when a later run of the same check in that task passed.
+- **One record per pattern, still a candidate.** At two tasks DevFlow proposes a
+  `failure_pattern` candidate citing each task; later tasks extend it. While it is
+  under review its text is rewritten with the new count; once validated only its
+  evidence grows, because the text is what the user approved; a rejected pattern is
+  never proposed again. Confidence rises with the number of tasks (EXP-009).
+- **Shown where it applies.** A validated pattern is listed under the checks in the
+  workflow step prompt ("these checks have failed the same way before") and is kept
+  out of the general knowledge section, so it reaches only runs that will face the
+  same check.
+
+Rejected: asking the model to summarize failures (plan usage, and the count would
+no longer be a fact); a pattern per exact output line (file names and line numbers
+would keep any two failures apart); proposing a pattern from one task (a single
+failure is the fix loop's job, not experience); changing workflows automatically
+from a pattern (that is EXP-006/007, which need a benchmark against the previous
+version first).

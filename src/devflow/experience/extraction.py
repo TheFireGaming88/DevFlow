@@ -27,6 +27,10 @@ _SPECULATIVE = re.compile(
 _TRANSCRIPT = re.compile(r"^\s*(user|assistant|human|system)\s*:", re.IGNORECASE | re.MULTILINE)
 
 
+def refers_to_temp_path(text: str) -> bool:
+    return bool(_TEMP_PATH.search(text))
+
+
 @dataclass(frozen=True)
 class Verdict:
     accepted: bool

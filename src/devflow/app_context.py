@@ -74,7 +74,15 @@ def _context(settings: Settings, db: Database) -> AppContext:
     )
     context = ContextBuilder(db, settings.context)
     research = ResearchService(db, tasks, runner, settings.research)
-    workflows = WorkflowExecutor(db, tasks, runner, approvals, context, research)
+    workflows = WorkflowExecutor(
+        db,
+        tasks,
+        runner,
+        approvals,
+        context,
+        research,
+        failure_patterns=experience.note_failure_patterns,
+    )
     return AppContext(
         settings=settings,
         db=db,

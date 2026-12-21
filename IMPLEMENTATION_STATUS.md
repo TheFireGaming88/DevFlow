@@ -1,6 +1,6 @@
 # Implementation status
 
-Updated 2026-12-21 (after CTX-004), version 0.1.0, branch `claude/festive-bohr-5x42ss`.
+Updated 2026-12-21 (after EXP-005), version 0.1.0, branch `claude/festive-bohr-5x42ss`.
 Status values: **done** (implemented and tested), **partial** (the named part is
 implemented and tested, the rest is not), **not started**. Nothing listed as done
 relies on simulated behaviour; where a test uses a double (the fake `claude`
@@ -10,10 +10,10 @@ executable, a local HTTP server) that is stated.
 
 | Check | Result |
 |---|---|
-| `pytest -q` | 441 passed, 6 skipped (4 live tests, opt-in; the real StyLua/selene test and the real Rojo test when those tools are not on PATH; with them on PATH both pass) |
+| `pytest -q` | 454 passed, 6 skipped (4 live tests, opt-in; the real StyLua/selene test and the real Rojo test when those tools are not on PATH; with them on PATH both pass) |
 | `DEVFLOW_LIVE_CLAUDE=1 pytest tests/live` | 2 passed against Claude Code 2.1.353 (real CLI, `haiku`, effort `low`); the workflow test (3rd) passed in a separate run: one real runtime step wrote `ok.txt`, DevFlow's own check verified its content, task completed; the research test (4th) passed in its own run: one real call used WebSearch and WebFetch, DevFlow recorded the fetched python.org page as fetched (HTTP 200) and kept the cited bundle |
 | `ruff check src tests`, `ruff format` | clean |
-| `mypy src` (strict) | no issues in 94 source files |
+| `mypy src` (strict) | no issues in 98 source files |
 | Live MCP policy | real CLI: a plain `claude -p` started a project `.mcp.json` server unasked; with `--strict-mcp-config --mcp-config` only the passed server loaded; a `devflow run` in a project with one approved and one unapproved server loaded only the approved one (`source: dynamic`) |
 | Live interpretation | `devflow task interpret --model haiku --effort low` on the real CLI: brief schema accepted with `--tools Read,Glob,Grep`, brief parsed with no warnings, defaults assumed instead of questions asked |
 | Real Luau tools | StyLua 2.7.0, selene 0.33.0 and Rojo 7.8.1 built with `cargo install` (test-only, not DevFlow dependencies). Rojo: the suggested `rojo build <project> --output {tmp}/build.rbxl` check ran through DevFlow's check runner, wrote only into the per-run folder (nothing in the project) and passed; a malformed `.model.json` failed it with exit 1 (`test_inspection.py`, runs when `rojo` is on PATH). StyLua and selene: `project inspect` found both with their versions next to the project's pins; the suggested `stylua --check` passed on clean files and exited 1 on a formatting diff; selene exited 1 on an undefined global (`std = "lua51"`; `std = "roblox"` could not download Roblox's API dump here). The Projects view showed the profile and Inspect re-read it, no console errors |
@@ -91,7 +91,8 @@ a clone that pushes the result branch), not against a real cloud session.
 | CTX-009 | partial | context section stats stored per task; usefulness not tracked |
 | EXP-002, EXP-003 | done | candidates from outcomes, project scope by default, explicit global promotion |
 | EXP-001 | partial | inputs, outputs, validation and failures recorded per task |
-| EXP-008, EXP-009 | partial | invalidation with reason; confidence per record |
+| EXP-005 | partial | every DevFlow check run is recorded with its command, exit code and the line naming the failure; when the same check fails with the same key (linter rule id, else the line with paths, quoted names and numbers blanked) in 2 or more of a project's tasks, one candidate (`failure_pattern`) cites each task and says in how many a fix round corrected it. A later task extends it (rewritten while under review; a validated one only gains evidence; a rejected one is not proposed again). Once validated it is listed next to those checks in workflow prompts and kept out of the general knowledge section (`test_failure_patterns.py`, `test_failure_key.py`). Patterns are not yet drawn from runtime-side failures, and the correction is counted, not described |
+| EXP-008, EXP-009 | partial | invalidation with reason; confidence per record; a failure pattern's confidence grows with the number of tasks it was seen in (0.6 at 2, capped at 0.9) |
 | other EXP | not started | |
 | MOD-001 | done | `RuntimeAdapter` interface with two adapters |
 | MOD-002 | partial | runtime capability flags; no modality metadata |

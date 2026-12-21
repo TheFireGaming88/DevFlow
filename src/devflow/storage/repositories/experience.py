@@ -146,19 +146,84 @@ def update_status(
     return get(conn, record_id)
 
 
+def find_by_pattern(
+    conn: sqlite3.Connection, project_id: str, command: str, key: str
+) -> ExperienceRecord | None:
+    """The failure-pattern record of a project for one check and failure key, any status."""
+    row = conn.execute(
+        "SELECT * FROM experience_records WHERE kind = 'failure_pattern' AND project_id = ?"
+        " AND json_extract(provenance_json, '$.command') = ?"
+        " AND json_extract(provenance_json, '$.pattern_key') = ?"
+        " ORDER BY created_at DESC LIMIT 1",
+        (project_id, command, key),
+    ).fetchone()
+    return _row(row) if row else None
+
+
+def validated_patterns(
+    conn: sqlite3.Connection, project_id: str, commands: list[str]
+) -> list[ExperienceRecord]:
+    """Validated failure patterns of a project for the given check commands."""
+    if not commands:
+        return []
+    marks = ",".join("?" for _ in commands)
+    rows = conn.execute(
+        "SELECT * FROM experience_records WHERE kind = 'failure_pattern'"
+        " AND status = 'validated' AND project_id = ?"
+        f" AND json_extract(provenance_json, '$.command') IN ({marks})"
+        " ORDER BY updated_at DESC",
+        (project_id, *commands),
+    )
+    return [_row(r) for r in rows]
+
+
+def revise(
+    conn: sqlite3.Connection,
+    record_id: str,
+    *,
+    statement: str | None = None,
+    evidence: list[str] | None = None,
+    confidence: float | None = None,
+    provenance_update: dict[str, Any] | None = None,
+) -> ExperienceRecord:
+    """Change a record's text, evidence or confidence; the status stays as it is."""
+    current = get(conn, record_id)
+    text = current.statement if statement is None else statement
+    conn.execute(
+        "UPDATE experience_records SET statement = ?, normalized = ?, evidence_json = ?,"
+        " confidence = ?, provenance_json = ?, updated_at = ? WHERE id = ?",
+        (
+            text,
+            normalize(text),
+            dumps(current.evidence if evidence is None else evidence),
+            current.confidence if confidence is None else confidence,
+            dumps({**current.provenance, **(provenance_update or {})}),
+            utcnow_iso(),
+            record_id,
+        ),
+    )
+    if statement is not None and statement != current.statement:
+        conn.execute("DELETE FROM experience_fts WHERE record_id = ?", (record_id,))
+        conn.execute(
+            "INSERT INTO experience_fts(record_id, statement) VALUES (?, ?)", (record_id, text)
+        )
+    return get(conn, record_id)
+
+
 def search_validated(
     conn: sqlite3.Connection, text: str, *, project_id: str | None, limit: int
 ) -> list[ExperienceRecord]:
     """Validated records relevant to ``text``: this project's, plus global ones.
 
-    Records of other projects never appear (spec 10.3).
+    Records of other projects never appear (spec 10.3). Failure patterns are left out:
+    they are about a check, and the workflow prompt that lists the check shows them.
     """
     query = match_query(text)
     if query is None or limit <= 0:
         return []
     rows = conn.execute(
         "SELECT e.* FROM experience_fts f JOIN experience_records e ON e.id = f.record_id"
-        " WHERE experience_fts MATCH ? AND e.status = 'validated'"
+        " WHERE experience_fts MATCH ? AND e.status = 'validated' AND e.kind != 'failure_pattern'"
         " AND ((e.project_id IS ? AND e.scope IN ('project', 'task')) OR e.scope IN"
         " ('global', 'domain')) ORDER BY bm25(experience_fts) LIMIT ?",
         (query, project_id, limit),
@@ -173,7 +238,7 @@ def recent_validated(
         return []
     rows = conn.execute(
         "SELECT * FROM experience_records WHERE status = 'validated' AND project_id IS ?"
-        " ORDER BY updated_at DESC LIMIT ?",
+        " AND kind != 'failure_pattern' ORDER BY updated_at DESC LIMIT ?",
         (project_id, limit),
     )
     return [_row(r) for r in rows]

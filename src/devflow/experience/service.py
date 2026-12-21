@@ -6,11 +6,12 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from devflow.core.logging_setup import get_logger
-from devflow.core.redaction import redact_text
+from devflow.core.redaction import contains_secret, redact_text
 from devflow.domain.enums import KnowledgeStatus, Scope
 from devflow.domain.models import ExperienceRecord, Task, TaskOutcome
 from devflow.errors import InvalidTransitionError, ValidationError
-from devflow.experience.extraction import MAX_EVIDENCE_CHARS, assess
+from devflow.experience import patterns
+from devflow.experience.extraction import MAX_EVIDENCE_CHARS, assess, refers_to_temp_path
 from devflow.storage.db import Database
 from devflow.storage.repositories import experience as experience_repo
 
@@ -96,6 +97,75 @@ class ExperienceService:
     def learner(self, task: Task, outcome: TaskOutcome, session_id: str) -> dict[str, Any]:
         """Adapter for ExecutionRunner's learning hook."""
         return self.extract_from_outcome(task, outcome, session_id=session_id).as_dict()
+
+    def note_failure_patterns(self, task: Task) -> dict[str, Any]:
+        """Propose or extend a candidate for each check failure this task repeated (EXP-005).
+
+        A pattern still under review is rewritten with the new count and evidence; a
+        validated one only gains the evidence (its text is what the user approved); a
+        rejected or retired one is left alone, so a declined pattern is not proposed again.
+        """
+        report: dict[str, Any] = {"created": [], "updated": [], "declined": []}
+        if task.project_id is None:
+            return report
+        with self.db.transaction() as conn:
+            for pattern in patterns.repeated_in_task(conn, task.project_id, task.id):
+                example = self._example(pattern)
+                statement = patterns.pattern_statement(pattern, example)
+                evidence = [
+                    redact_text(patterns.evidence_line(o))[:MAX_EVIDENCE_CHARS]
+                    for o in pattern.occurrences
+                ]
+                facts = {
+                    "source": "repeated check failure",
+                    "command": pattern.command,
+                    "pattern_key": pattern.key,
+                    "tasks": pattern.task_ids,
+                    "fixed_in": [o.task_id for o in pattern.occurrences if o.fixed],
+                }
+                existing = experience_repo.find_by_pattern(
+                    conn, task.project_id, pattern.command, pattern.key
+                )
+                if existing is None:
+                    record = experience_repo.create(
+                        conn,
+                        project_id=task.project_id,
+                        scope=Scope.PROJECT,
+                        kind=patterns.KIND,
+                        statement=statement,
+                        evidence=evidence,
+                        confidence=patterns.confidence_for(pattern),
+                        provenance={**facts, "task_id": task.id, "runtime": task.runtime},
+                    )
+                    report["created"].append(record.id)
+                elif existing.status == KnowledgeStatus.CANDIDATE:
+                    experience_repo.revise(
+                        conn,
+                        existing.id,
+                        statement=statement,
+                        evidence=evidence,
+                        confidence=patterns.confidence_for(pattern),
+                        provenance_update=facts,
+                    )
+                    report["updated"].append(existing.id)
+                elif existing.status == KnowledgeStatus.VALIDATED:
+                    experience_repo.revise(
+                        conn, existing.id, evidence=evidence, provenance_update=facts
+                    )
+                    report["updated"].append(existing.id)
+                else:
+                    report["declined"].append(existing.id)
+        if any(report.values()):
+            log.info("task %s: failure patterns %s", task.id, report)
+        return report
+
+    @staticmethod
+    def _example(pattern: patterns.Pattern) -> str:
+        """The latest failure line, unless it holds a secret or a temporary path."""
+        line = pattern.occurrences[-1].failure or ""
+        if not line or contains_secret(line) or refers_to_temp_path(line):
+            return pattern.key
+        return redact_text(line)[:200]
 
     def get(self, record_id: str) -> ExperienceRecord:
         with self.db.read() as conn:

@@ -27,6 +27,7 @@ import re
 import subprocess
 import tempfile
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -75,6 +76,7 @@ from devflow.research.service import ResearchService
 from devflow.runtimes.base import CancelToken, RunRequest, RunResult, RuntimeAdapter
 from devflow.storage.db import Database, dumps
 from devflow.storage.repositories import approvals as approvals_repo
+from devflow.storage.repositories import experience as experience_repo
 from devflow.storage.repositories import research as research_repo
 from devflow.storage.repositories import sessions as sessions_repo
 from devflow.storage.repositories import tasks as tasks_repo
@@ -84,6 +86,7 @@ log = get_logger("workflows")
 
 STARTED_EVENT = "workflow.started"
 STEP_PREFIX = "wf."
+MAX_KNOWN_FAILURES = 5  # validated failure patterns shown next to the checks (EXP-005)
 MARKERS = {StepType.LEARNING, StepType.CLEANUP}
 EXECUTABLE = MARKERS | {
     StepType.CONTEXT,
@@ -225,6 +228,7 @@ class WorkflowExecutor:
         approvals: ApprovalService,
         context: ContextBuilder | None = None,
         research: ResearchService | None = None,
+        failure_patterns: Callable[[Task], dict[str, Any]] | None = None,
     ) -> None:
         self.db = db
         self.tasks = tasks
@@ -232,6 +236,7 @@ class WorkflowExecutor:
         self.approvals = approvals
         self.context = context
         self.research = research
+        self.failure_patterns = failure_patterns  # EXP-005, run when a task with checks ends
 
     # --- entry points ------------------------------------------------------------
 
@@ -929,6 +934,15 @@ class _Run:
         ]
         return list(dict.fromkeys(rules))
 
+    def _known_failures(self, checks: list[WorkflowStep]) -> list[str]:
+        project_id = self.x.tasks.get(self.task_id).project_id
+        if project_id is None:
+            return []
+        commands = list(dict.fromkeys(" ".join(c.command or []) for c in checks))
+        with self.x.db.read() as conn:
+            records = experience_repo.validated_patterns(conn, project_id, commands)
+        return [r.statement for r in records[:MAX_KNOWN_FAILURES]]
+
     def _budget_ok(self) -> bool:
         limit = self.wf.budgets.max_runtime_calls
         return limit is None or self.runtime_calls < limit
@@ -956,6 +970,12 @@ class _Run:
                 "do not run them yourself:\n"
                 + "\n".join(f"- `{' '.join(c.command or [])}`" for c in checks)
             )
+            known = self._known_failures(checks)
+            if known:
+                lines.append(
+                    "In this project these checks have failed the same way before "
+                    "(validated by the user):\n" + "\n".join(f"- {k}" for k in known)
+                )
         if not fresh and self.new_research:
             # A continued session has not seen research done after its last call.
             with self.x.db.read() as conn:
@@ -1051,9 +1071,7 @@ class _Run:
         detail = _check_line(step, output, with_id=False)
         self.reports.append(StepReport(step.id, step.type.value, state.value, f"re-run: {detail}"))
         self.x.tasks.add_event(
-            self.task_id,
-            "workflow.step",
-            {"step": step.id, "type": step.type.value, "status": state.value, "detail": detail},
+            self.task_id, "workflow.step", _step_payload(step, state, detail, output, rerun=True)
         )
 
     # --- bookkeeping -------------------------------------------------------------------
@@ -1078,9 +1096,7 @@ class _Run:
         self.status[step.id] = "not_needed" if not_needed else state.value
         self.reports.append(StepReport(step.id, step.type.value, state.value, detail))
         self.x.tasks.add_event(
-            self.task_id,
-            "workflow.step",
-            {"step": step.id, "type": step.type.value, "status": state.value, "detail": detail},
+            self.task_id, "workflow.step", _step_payload(step, state, detail, output)
         )
 
     def _pause(self, step: WorkflowStep, output: dict[str, Any], detail: str) -> None:
@@ -1155,11 +1171,31 @@ class _Run:
         recorded = self.x.tasks.record_outcome(outcome)
         if failed:
             self.x.tasks.fail(self.task_id, "; ".join(failed)[:2000])
+            self._note_failure_patterns()
             return
         self._enter(TaskState.VALIDATING, "workflow finished")
         self.x.tasks.transition(self.task_id, TaskState.COMPLETED, reason="workflow checks passed")
+        self._note_failure_patterns()
         if self.session_row is not None:
             self.x.runner.learn(self.task_id, self.session_row, recorded)
+
+    def _note_failure_patterns(self) -> None:
+        """Repeated check failures across the project's tasks become candidates (EXP-005)."""
+        hook = self.x.failure_patterns
+        if hook is None or not any(
+            s.type == StepType.DETERMINISTIC_VALIDATION for s in self.wf.steps
+        ):
+            return
+        try:
+            report = hook(self.x.tasks.get(self.task_id))
+        except Exception as exc:  # never lose the recorded outcome over this
+            log.exception("failure-pattern step failed for task %s", self.task_id)
+            self.x.tasks.add_event(
+                self.task_id, "learning.failed", {"error": redact_text(str(exc))}
+            )
+            return
+        if any(report.values()):
+            self.x.tasks.add_event(self.task_id, "learning.patterns", report)
 
 
 def _latest_response(db: Database, task_id: str) -> str | None:
@@ -1173,6 +1209,31 @@ def _latest_response(db: Database, task_id: str) -> str | None:
         return None
     text = json.loads(row["payload_json"]).get("text")
     return text if isinstance(text, str) and text.strip() else None
+
+
+def _step_payload(
+    step: WorkflowStep,
+    state: StepState,
+    detail: str,
+    output: dict[str, Any],
+    *,
+    rerun: bool = False,
+) -> dict[str, Any]:
+    """The workflow.step event; a check also records its command and how it failed (EXP-005)."""
+    payload: dict[str, Any] = {
+        "step": step.id,
+        "type": step.type.value,
+        "status": state.value,
+        "detail": detail,
+    }
+    if step.type == StepType.DETERMINISTIC_VALIDATION and "exit_code" in output:
+        payload["command"] = " ".join(step.command or [])
+        payload["exit_code"] = output.get("exit_code")
+        if rerun:
+            payload["rerun"] = True
+        if state == StepState.FAILED:
+            payload["failure"] = telling_line(str(output.get("output") or ""))
+    return payload
 
 
 def _check_line(step: WorkflowStep, output: dict[str, Any], *, with_id: bool = True) -> str:

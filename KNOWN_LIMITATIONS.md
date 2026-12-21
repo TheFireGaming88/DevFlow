@@ -91,11 +91,23 @@
   chat sends the runtime selected in the composer, which DevFlow cannot tell apart
   from a default, so rules do not choose runtimes yet.
 - Context budget is measured in characters, not tokens. Retrieval is keyword (FTS5)
-  only. Project files are not indexed.
+  only.
 - Lessons are proposed by the model in its structured outcome and filtered by
-  rules. Runs that fail outright are not mined for lessons yet; lessons from runs
-  whose validation failed are kept only as low-confidence hypotheses. Nothing
-  reaches context without human validation.
+  rules. Runs that fail outright are not mined for model-written lessons; lessons
+  from runs whose validation failed are kept only as low-confidence hypotheses.
+  Nothing reaches context without human validation.
+- **Repeated failures come from DevFlow's own checks only.** A pattern is a project
+  check (a workflow's `deterministic_validation` step) failing with the same key in
+  two or more of the project's last 200 tasks; failures the runtime saw while
+  working, or a check run outside DevFlow, do not count. The key is a linter rule id
+  such as `error[undefined_variable]` when the failure line has one, else that line
+  with paths, quoted names and numbers blanked, so two different problems with the
+  same wording merge and one problem worded differently (another tool version) does
+  not. The pattern says how often a fix round corrected it, not how: the fix itself
+  is in the task's changes (`task changes`). A validated pattern is shown only next
+  to the checks in workflow prompts, and DevFlow does not yet change a workflow
+  because of one (EXP-006). Check events recorded before this version have no
+  command and are not counted.
 - No attachments or images.
 
 ## Web interface
