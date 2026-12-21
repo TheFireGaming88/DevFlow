@@ -227,3 +227,37 @@ def test_api_message_with_stepwise(
     assert reply["metadata"]["workflow"] == f"{plan_id(task_id)} v1"
     listed = [w["id"] for w in client.get("/api/workflows").json()]
     assert plan_id(task_id) not in listed
+
+
+def test_a_validated_workflow_of_the_brief_domain_is_named_with_the_plan(
+    home: Path, fake_claude: FakeClaude, tmp_path: Path
+) -> None:
+    from devflow.domain.enums import KnowledgeStatus
+    from devflow.domain.workflow import parse_workflow
+    from devflow.orchestrator.planner import reusable_workflows
+
+    env = _env(home, fake_claude, tmp_path, brief={**BRIEF, "domain": "Code"})
+    step = {"id": "work", "type": "runtime_execution"}
+    with env.ctx.db.transaction() as conn:
+        for wf_id, domain, versions in (
+            ("team.change", "code", (1, 2)),
+            ("team.draft", "code", (1,)),  # never validated: not named
+            ("team.art", "three_d_art", (1,)),  # another domain
+        ):
+            for v in versions:
+                wf = parse_workflow({"id": wf_id, "version": v, "domain": domain, "steps": [step]})
+                workflows_repo.register_version(conn, wf)
+                if wf_id != "team.draft":
+                    workflows_repo.set_status(conn, wf_id, v, KnowledgeStatus.VALIDATED)
+    assert [(r.workflow_id, r.version) for r in reusable_workflows(env.ctx.db, "code ")] == [
+        ("team.change", 2)
+    ]
+    assert reusable_workflows(env.ctx.db, None) == []
+
+    conv = env.chat.create_conversation()
+    turn = env.chat.execute(_send(env, conv.id, "change it", plan=True, stepwise=True))
+    assert turn.task.state == TaskState.COMPLETED
+    notes = [m.content for m in env.chat.messages(conv.id) if m.role == MessageRole.SYSTEM]
+    assert any("validated workflow(s) for this domain: team.change v2" in n for n in notes)
+    (plan,) = [e.payload for e in env.ctx.tasks.events(turn.task.id) if e.kind == PLAN_EVENT]
+    assert plan["reusable"] == [{"workflow_id": "team.change", "version": 2}]

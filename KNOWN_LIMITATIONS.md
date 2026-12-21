@@ -357,6 +357,11 @@
   add checks or remove them (those become notes or nothing). A registered
   proposal becomes the latest version, which runs by default while it is a
   candidate; reject it to go back.
+- **Validated workflows are named by exact domain.** A workflow is suggested with a
+  generated plan only when its `domain` is the brief's domain; the brief's terms
+  come from the model (`code`, `3d_art`, ...) and a workflow domain must start with
+  a letter, so a brief domain such as `3d_art` never matches. Nothing is reused on
+  its own.
 - **Budgets in calls, time and rounds.** The planned-against-used lines count
   runtime calls, seconds inside steps and fix rounds. Tokens and the CLI's dollar
   estimate are not compared (no budget sets them, and on a subscription the dollar

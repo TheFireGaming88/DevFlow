@@ -38,6 +38,8 @@ from devflow.orchestrator.planner import (
     escalation_of,
     plan_options,
     plan_steps_message,
+    reusable_workflows,
+    reuse_note,
     wants_plan,
 )
 from devflow.orchestrator.review import ReviewStep, after_answer, limit_message, request_review
@@ -1019,6 +1021,10 @@ class ChatService:
             )
             return None
         note = f"Not running step by step: {'; '.join(warnings)}.\n\n" if warnings else ""
+        brief = prepared.task.brief or self.tasks.get(task_id).brief
+        reuse = reuse_note(reusable_workflows(self.db, brief.domain if brief else None))
+        if reuse:
+            note += f"Note: {reuse}.\n\n"
         self._add_reply(
             conversation_id,
             task_id,

@@ -22,6 +22,8 @@ from devflow.orchestrator.planner import (
     escalation_of,
     plan_options,
     plan_steps_message,
+    reusable_workflows,
+    reuse_note,
 )
 from devflow.orchestrator.review import (
     REVIEW_HINT,
@@ -176,6 +178,10 @@ def run_plan(
         if warnings:
             print("not running step by step: " + "; ".join(warnings))
         print(plan_steps_message(wf))
+        task = ctx.tasks.get(task_id)
+        note = reuse_note(reusable_workflows(ctx.db, task.brief.domain if task.brief else None))
+        if note:
+            print(f"note: {note}")
     summary = ctx.workflows.run_task(
         task_id,
         record.workflow_id,

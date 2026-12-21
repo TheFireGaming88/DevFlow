@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from pydantic import ValidationError as PydanticValidationError
 
 from devflow.config.settings import PlanningSettings
+from devflow.domain.enums import KnowledgeStatus
 from devflow.domain.models import Project, Task, TaskBrief, WorkflowVersionRecord
 from devflow.domain.workflow import (
     Escalation,
@@ -252,9 +253,48 @@ def ensure_plan(
             "steps": [s.id for s in definition.steps],
             "check": bool(checks),
             "checks": [c.name for c in checks],
+            "reusable": [
+                {"workflow_id": r.workflow_id, "version": r.version}
+                for r in reusable_workflows(db, task.brief.domain if task.brief else None)
+            ],
         },
     )
     return record, warnings
+
+
+def reusable_workflows(db: Database, domain: str | None) -> list[WorkflowVersionRecord]:
+    """The newest validated version of each registered workflow (not a generated plan)
+    whose domain is the brief's domain (WFE-004). Domains match exactly, ignoring case
+    and the difference between spaces, ``-`` and ``_``."""
+    key = _domain_key(domain)
+    if not key:
+        return []
+    with db.read() as conn:
+        versions = workflows_repo.list_versions(conn)
+    best: dict[str, WorkflowVersionRecord] = {}
+    for v in versions:
+        if is_plan(v.workflow_id) or v.status != KnowledgeStatus.VALIDATED:
+            continue
+        if _domain_key(str(v.definition.get("domain") or "")) != key:
+            continue
+        if v.workflow_id not in best or v.version > best[v.workflow_id].version:
+            best[v.workflow_id] = v
+    return [best[k] for k in sorted(best)]
+
+
+def reuse_note(records: list[WorkflowVersionRecord]) -> str | None:
+    """One line naming the validated workflows a plan could have been instead."""
+    if not records:
+        return None
+    names = ", ".join(f"{r.workflow_id} v{r.version}" for r in records)
+    return (
+        f"validated workflow(s) for this domain: {names}; to use one instead of a generated "
+        "plan, run it by name (`devflow workflow run ID`, or --workflow ID in the chat)"
+    )
+
+
+def _domain_key(domain: str | None) -> str:
+    return "_".join((domain or "").strip().lower().replace("-", " ").replace("_", " ").split())
 
 
 def escalation_of(planning: PlanningSettings) -> Escalation | None:

@@ -100,6 +100,10 @@ Dependency-ordered. Each milestone ends with passing tests and updated status do
   step before a check that fails first in most runs; never applied on its own
   (`workflow propose`, ADR-039).
 
+- **Workflow budgets and reuse** (WFE-009, WFE-004 in part): planned budgets next
+  to what runs used (`workflow runs`); validated workflows of the brief's domain
+  named with a generated plan.
+
 - **Version comparison and rollback** (EXP-007, EXP-008 in part): `workflow
   compare` on recorded runs; `workflow promote`, `reject` and `rollback` to the
   newest validated version (WFE-011, ADR-040).
