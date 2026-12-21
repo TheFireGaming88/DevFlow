@@ -532,3 +532,29 @@ task. The model opens it with its own Read tool, which handles images and PDFs.
 Rejected: inlining file contents into the prompt (images cannot go through stdin
 text, and logs would crowd out the instructions); Claude Code's `--file` (it takes
 Files API ids, which need an API key); a multipart parser dependency for uploads.
+
+## ADR-031: A stuck fix loop escalates once, in the same session, when asked to
+
+Status: accepted (ORC-009).
+
+A fix round that leaves the failing checks printing exactly what they printed before
+already ends the loop early. When the refinement step names an `escalate` model
+and/or effort (generated plans take them from `[planning] escalate_model` and
+`escalate_effort`), the next round runs with them instead, continuing the same
+Claude session; if that round also changes nothing, the loop stops.
+
+- **Same session.** The stronger model sees the earlier attempts and their check
+  output. Verified with Claude Code 2.1.353: `--resume <id> --model sonnet` on a
+  haiku session kept the session id and the earlier turns.
+- **Once.** A second escalation would only repeat the first; the budget of rounds
+  (`max_refinement_cycles`) still caps the total.
+- **Opt-in.** A stronger model or effort draws more of the user's plan, so nothing
+  escalates unless the user configured it. The escalation is part of the versioned
+  workflow, so a run's plan records what it would do.
+- **Refused early.** An escalation the runtime cannot accept (an unknown effort,
+  for example) is a workflow issue reported before the task is created.
+
+Rejected: restarting in a new session on the stronger model (loses the attempts and
+costs the context again); escalating on every failure (most failures are fixed in
+the first round, and the early stop is what detects "stuck"); switching runtime
+(a different runtime cannot resume the session).

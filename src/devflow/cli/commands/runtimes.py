@@ -19,7 +19,7 @@ from devflow.cli.output import emit_json, kv, table
 from devflow.cli.plan import add_plan_flags, run_plan
 from devflow.domain.enums import TaskState
 from devflow.errors import DevFlowError, ValidationError
-from devflow.orchestrator.planner import PlanOptions, record_options, wants_plan
+from devflow.orchestrator.planner import PlanOptions, escalation_of, record_options, wants_plan
 from devflow.orchestrator.review import REVIEW_HINT, request_review
 from devflow.runtimes import model_catalog
 from devflow.runtimes.base import CancelToken
@@ -196,7 +196,12 @@ def cmd_run(args: argparse.Namespace) -> int:
                 return EXIT_CANCELLED
             if brief is not None and options.review:
                 text = request_review(
-                    ctx.db, ctx.tasks, task.id, fix_cycles=planning.fix_cycles, with_brief=False
+                    ctx.db,
+                    ctx.tasks,
+                    task.id,
+                    fix_cycles=planning.fix_cycles,
+                    with_brief=False,
+                    escalate=escalation_of(planning),
                 )
                 print(f"\n{text}")
                 print(REVIEW_HINT.format(task_id=task.id))

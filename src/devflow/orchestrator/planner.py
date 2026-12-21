@@ -20,8 +20,10 @@ from dataclasses import dataclass
 
 from pydantic import ValidationError as PydanticValidationError
 
+from devflow.config.settings import PlanningSettings
 from devflow.domain.models import Project, Task, TaskBrief, WorkflowVersionRecord
 from devflow.domain.workflow import (
+    Escalation,
     StepCondition,
     StepType,
     WorkflowBudgets,
@@ -97,6 +99,7 @@ def build_plan(
     stepwise: bool = True,
     checks: list[ProjectCheck] | None = None,
     fix_cycles: int = 2,
+    escalate: Escalation | None = None,
 ) -> tuple[WorkflowDefinition | None, list[str]]:
     """The task as a workflow, or None with the reasons.
 
@@ -174,6 +177,7 @@ def build_plan(
                     description=f"If {which}: fix and check again (at most {fix_cycles} times)",
                     depends_on=check_ids,
                     condition=condition,
+                    escalate=escalate,
                 )
             )
         summary = brief.summary if brief else task.title
@@ -206,6 +210,7 @@ def ensure_plan(
     *,
     stepwise: bool,
     fix_cycles: int = 2,
+    escalate: Escalation | None = None,
 ) -> tuple[WorkflowVersionRecord | None, list[str]]:
     """Build and register the task's plan, with the project's checks if it has any.
 
@@ -215,7 +220,12 @@ def ensure_plan(
     task = tasks.get(task_id)
     checks = project_checks_for(db, task)
     definition, warnings = build_plan(
-        task, task.brief, stepwise=stepwise, checks=checks, fix_cycles=fix_cycles
+        task,
+        task.brief,
+        stepwise=stepwise,
+        checks=checks,
+        fix_cycles=fix_cycles,
+        escalate=escalate,
     )
     if definition is None:
         return None, warnings
@@ -247,6 +257,13 @@ def ensure_plan(
     return record, warnings
 
 
+def escalation_of(planning: PlanningSettings) -> Escalation | None:
+    """The fix step's escalation from ``[planning]``, if one is set (ORC-009)."""
+    if planning.escalate_model is None and planning.escalate_effort is None:
+        return None
+    return Escalation(model=planning.escalate_model, effort=planning.escalate_effort)
+
+
 def project_checks_for(db: Database, task: Task) -> list[ProjectCheck]:
     if not task.project_id:
         return []
@@ -262,7 +279,12 @@ def wants_plan(db: Database, tasks: TaskService, task_id: str) -> bool:
 
 
 def plan_preview(
-    db: Database, task: Task, *, stepwise: bool, fix_cycles: int = 2
+    db: Database,
+    task: Task,
+    *,
+    stepwise: bool,
+    fix_cycles: int = 2,
+    escalate: Escalation | None = None,
 ) -> WorkflowDefinition | None:
     """The plan the task would run, without registering it (for a plan review)."""
     definition, _ = build_plan(
@@ -271,6 +293,7 @@ def plan_preview(
         stepwise=stepwise,
         checks=project_checks_for(db, task),
         fix_cycles=fix_cycles,
+        escalate=escalate,
     )
     return definition
 

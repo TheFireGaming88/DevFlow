@@ -19,6 +19,7 @@ from devflow.errors import DevFlowError
 from devflow.orchestrator.planner import (
     REVIEW_QUESTION,
     ensure_plan,
+    escalation_of,
     plan_options,
     plan_steps_message,
 )
@@ -116,12 +117,25 @@ def review_answer(
                 print("revised the plan with your changes")
                 report_interpretation(revised)
                 text = request_review(
-                    ctx.db, ctx.tasks, task_id, fix_cycles=planning.fix_cycles, with_brief=False
+                    ctx.db,
+                    ctx.tasks,
+                    task_id,
+                    fix_cycles=planning.fix_cycles,
+                    with_brief=False,
+                    escalate=escalation_of(planning),
                 )
                 print(f"\n{text}")
                 print(hint)
                 return EXIT_AWAITING_INPUT
-    print(request_review(ctx.db, ctx.tasks, task_id, fix_cycles=planning.fix_cycles))
+    print(
+        request_review(
+            ctx.db,
+            ctx.tasks,
+            task_id,
+            fix_cycles=planning.fix_cycles,
+            escalate=escalation_of(planning),
+        )
+    )
     print(hint)
     return EXIT_AWAITING_INPUT
 
@@ -148,6 +162,7 @@ def run_plan(
         task_id,
         stepwise=plan_options(ctx.tasks, task_id).stepwise,
         fix_cycles=ctx.settings.planning.fix_cycles,
+        escalate=escalation_of(ctx.settings.planning),
     )
     warnings = list(reasons)
     if record is not None:

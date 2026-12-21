@@ -130,8 +130,11 @@
   failing checks print exactly what they printed before (durations and memory
   addresses aside). A check whose output changes on every run (a timestamp, a
   random seed) never looks stuck and uses all rounds; one that shows only its first
-  error can look stuck while a fix made progress elsewhere. Nothing changes
-  strategy after a stop: the task fails with the check's output.
+  error can look stuck while a fix made progress elsewhere. The only change of
+  strategy is one escalated round (another model and/or effort in the same
+  session) when `[planning] escalate_model`/`escalate_effort` or a step's
+  `escalate` is set; it is off by default because a stronger model uses more of
+  the plan. No research step, no other workflow and no new session is tried.
 - **Only some step types run.** `capability_discovery`, `tool`, `model`,
   `model_and_tool` and `multimodal_evaluation` steps, and any step with an
   `integration`, are refused with the reason (`devflow workflow check`). The Roblox

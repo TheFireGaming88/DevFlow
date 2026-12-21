@@ -271,6 +271,16 @@ class WorkflowExecutor:
         issues += execution_issues(
             wf, inputs=inputs or {}, can_resume=can_resume, can_research=can_research
         )
+        if runtime is not None:
+            for step in wf.steps:
+                if step.escalate is None:
+                    continue
+                try:
+                    self.runner.check_options(
+                        runtime, model=step.escalate.model, effort=step.escalate.effort
+                    )
+                except DevFlowError as exc:
+                    issues.append(f"step {step.id} cannot escalate on {runtime}: {exc}")
         return record, wf, issues
 
     def start(
@@ -832,6 +842,7 @@ class _Run:
         stop = ""
         failing = [c for c in checks if self.status.get(c.id) == "failed"]
         before = self._failure_signature(failing)
+        escalated = False  # ORC-009: the rounds after an unchanged failure use step.escalate
         while failing and cycles < self.wf.budgets.max_refinement_cycles:
             if not self._budget_ok():
                 stop = "max_runtime_calls reached"
@@ -844,7 +855,13 @@ class _Run:
                 break
             cycles += 1
             self._enter(TaskState.EXECUTING, f"refinement {cycles} of {step.id}")
-            result = self._call(self._refine_prompt(step, failing), self.session_id)
+            esc = step.escalate if escalated else None
+            result = self._call(
+                self._refine_prompt(step, failing),
+                self.session_id,
+                model=esc.model if esc else None,
+                effort=esc.effort if esc else None,
+            )
             if result is None:
                 return "stopped"
             if result.status != "succeeded":
@@ -861,15 +878,35 @@ class _Run:
             failing = [c for c in checks if self.status.get(c.id) == "failed"]
             after = self._failure_signature(failing)
             if failing and before is not None and after == before:
-                # ORC-009: the same failure again; another round would likely repeat it.
+                # ORC-009: the same failure again; another round as before would likely
+                # repeat it. Change strategy once if the step says how, else stop.
+                rounds_left = cycles < self.wf.budgets.max_refinement_cycles
+                if step.escalate is not None and not escalated and rounds_left:
+                    escalated = True
+                    self.x.tasks.add_event(
+                        self.task_id,
+                        "workflow.escalated",
+                        {
+                            "step": step.id,
+                            "after_cycle": cycles,
+                            "model": step.escalate.model,
+                            "effort": step.escalate.effort,
+                        },
+                    )
+                    continue
                 stop = "the fix left the same checks failing with the same output; stopped early"
+                if escalated:
+                    stop += f" (also with {_escalation_text(step)})"
                 break
             before = after
         if failing and not stop:
             stop = f"max_refinement_cycles ({self.wf.budgets.max_refinement_cycles}) reached"
         detail = f"{cycles} cycle(s); " + ("checks pass" if not failing else stop)
+        if escalated and not failing:
+            detail += f" after escalating to {_escalation_text(step)}"
         output: dict[str, Any] = {
             "cycles": cycles,
+            "escalated": escalated,
             "still_failing": [c.id for c in failing],
             "external_session_id": self.session_id,
             "session_row": self.session_row,
@@ -889,8 +926,17 @@ class _Run:
             return Path(str(self.info["cwd"]))
         return self.x.runner._project_root(self.x.tasks.get(self.task_id))
 
-    def _call(self, prompt: str, session: str | None) -> RunResult | None:
-        """One runtime call. None when the run must stop (cancelled or a guard fired)."""
+    def _call(
+        self,
+        prompt: str,
+        session: str | None,
+        *,
+        model: str | None = None,
+        effort: str | None = None,
+    ) -> RunResult | None:
+        """One runtime call. None when the run must stop (cancelled or a guard fired).
+
+        ``model``/``effort`` override the run's own for this call (an escalation)."""
         task = self.x.tasks.get(self.task_id)
         caps = self.adapter.capabilities()
         timeout = self.info.get("timeout_seconds")
@@ -901,8 +947,8 @@ class _Run:
         request = RunRequest(
             prompt=prompt,
             cwd=self._cwd(),
-            model=self.info.get("model"),
-            effort=self.info.get("effort"),
+            model=model or self.info.get("model"),
+            effort=effort or self.info.get("effort"),
             output_schema=OUTCOME_SCHEMA if caps.structured_output else None,
             resume_session_id=session,
             append_system_prompt=WORKER_NOTE.format(task_id=self.task_id),
@@ -1237,6 +1283,17 @@ def _latest_response(db: Database, task_id: str) -> str | None:
         return None
     text = json.loads(row["payload_json"]).get("text")
     return text if isinstance(text, str) and text.strip() else None
+
+
+def _escalation_text(step: WorkflowStep) -> str:
+    esc = step.escalate
+    if esc is None:
+        return "nothing"
+    parts = [
+        f"model {esc.model}" if esc.model else "",
+        f"effort {esc.effort}" if esc.effort else "",
+    ]
+    return " and ".join(p for p in parts if p)
 
 
 def _step_payload(

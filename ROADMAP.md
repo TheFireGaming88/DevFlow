@@ -75,6 +75,9 @@ Dependency-ordered. Each milestone ends with passing tests and updated status do
   host is reported as not verified instead of sent to fix rounds (WFE-008); files
   attached to a chat message are read by the runtime from DevFlow's home (CHAT-010).
 
+- **Fix escalation** (ORC-009): a fix round that changes nothing can be followed by
+  one round on a stronger model or effort in the same session (opt-in).
+
 ## Next
 
 1. **M8d Roblox build and tests**

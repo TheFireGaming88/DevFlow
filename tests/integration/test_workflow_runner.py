@@ -493,3 +493,69 @@ def test_a_relative_program_is_looked_up_in_the_project_folder(env: Env, tmp_pat
     assert not program_found(["./tools/lint.sh"], tmp_path)  # another folder
     assert program_found([sys.executable, "-c", "pass"], None)
     assert not program_found([], env.workdir)
+
+
+SAME_FAILURE = {
+    **CHECK,
+    "command": [sys.executable, "-c", "import sys; print('error: still broken'); sys.exit(1)"],
+}
+ESCALATING_FIX = {**FIX, "escalate": {"model": "sonnet", "effort": "high"}}
+
+
+def _flag(call: dict[str, Any], flag: str) -> str | None:
+    argv = [str(a) for a in call["argv"]]  # type: ignore[attr-defined]
+    return argv[argv.index(flag) + 1] if flag in argv else None
+
+
+def test_an_unchanged_failure_escalates_once_then_stops(env: Env) -> None:
+    env.register(flow(RUN, SAME_FAILURE, ESCALATING_FIX, budgets={"max_refinement_cycles": 3}))
+    summary = env.start(model="haiku", effort="low")
+
+    assert summary.task.state == TaskState.FAILED
+    work, fix, escalated = env.fake.calls()
+    assert (_flag(work, "--model"), _flag(fix, "--model")) == ("haiku", "haiku")
+    assert (_flag(escalated, "--model"), _flag(escalated, "--effort")) == ("sonnet", "high")
+    assert _flag(escalated, "--resume") == _flag(fix, "--resume")  # the same session
+    out = env.steps(summary.task.id)["fix"].output
+    assert out["cycles"] == 2 and out["escalated"] is True
+    detail = next(s.detail for s in summary.steps if s.id == "fix")
+    assert "stopped early (also with model sonnet and effort high)" in detail
+    (event,) = [e for e in env.ctx.tasks.events(summary.task.id) if e.kind == "workflow.escalated"]
+    assert event.payload == {"step": "fix", "after_cycle": 1, "model": "sonnet", "effort": "high"}
+
+
+def test_the_escalated_round_can_fix_it(env: Env, tmp_path: Path) -> None:
+    # The escalated call reports the stronger model, as the real CLI does on a resume.
+    sonnet = tmp_path / "sonnet.jsonl"
+    sonnet.write_text(Path(env.good).read_text().replace("claude-haiku-5-5", "claude-sonnet-5-5"))
+    env.use(
+        FAKE_CLAUDE_WRITES=json.dumps({"3": {"ok.txt": "ok"}}),
+        FAKE_CLAUDE_SEQUENCE=f"{env.good},{env.good},{sonnet}",
+    )
+    env.register(flow(RUN, CHECK, ESCALATING_FIX, budgets={"max_refinement_cycles": 3}))
+    summary = env.start(model="haiku")
+
+    assert summary.task.state == TaskState.COMPLETED
+    assert len(env.fake.calls()) == 3
+    assert summary.outcome is not None
+    assert "model sonnet ran as claude-sonnet-5-5" in summary.outcome.validation.checks_passed
+    detail = next(s.detail for s in summary.steps if s.id == "fix")
+    assert detail == "2 cycle(s); checks pass after escalating to model sonnet and effort high"
+
+
+def test_no_escalation_without_a_round_left(env: Env) -> None:
+    env.register(flow(RUN, SAME_FAILURE, ESCALATING_FIX, budgets={"max_refinement_cycles": 1}))
+    summary = env.start()
+
+    assert len(env.fake.calls()) == 2
+    assert env.steps(summary.task.id)["fix"].output["escalated"] is False
+
+
+def test_an_escalation_the_runtime_refuses_is_reported_before_running(env: Env) -> None:
+    bad = {**FIX, "escalate": {"effort": "ultra"}}
+    env.register(flow(RUN, CHECK, bad))
+    _, _, issues = env.workflows.check("test.flow", runtime="claude-cli")
+    assert any(i.startswith("step fix cannot escalate on claude-cli:") for i in issues), issues
+    with pytest.raises(ValidationError, match="cannot escalate"):
+        env.start()
+    assert env.fake.calls() == []

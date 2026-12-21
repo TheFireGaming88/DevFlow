@@ -1,6 +1,6 @@
 # Implementation status
 
-Updated 2026-12-21 (after CHAT-010), version 0.1.0, branch `claude/festive-bohr-5x42ss`.
+Updated 2026-12-21 (after ORC-009 escalation), version 0.1.0, branch `claude/festive-bohr-5x42ss`.
 Status values: **done** (implemented and tested), **partial** (the named part is
 implemented and tested, the rest is not), **not started**. Nothing listed as done
 relies on simulated behaviour; where a test uses a double (the fake `claude`
@@ -10,7 +10,7 @@ executable, a local HTTP server) that is stated.
 
 | Check | Result |
 |---|---|
-| `pytest -q` | 468 passed, 6 skipped (4 live tests, opt-in; the real StyLua/selene test and the real Rojo test when those tools are not on PATH; with them on PATH both pass) |
+| `pytest -q` | 474 passed, 6 skipped (4 live tests, opt-in; the real StyLua/selene test and the real Rojo test when those tools are not on PATH; with them on PATH both pass) |
 | `DEVFLOW_LIVE_CLAUDE=1 pytest tests/live` | 2 passed against Claude Code 2.1.353 (real CLI, `haiku`, effort `low`); the workflow test (3rd) passed in a separate run: one real runtime step wrote `ok.txt`, DevFlow's own check verified its content, task completed; the research test (4th) passed in its own run: one real call used WebSearch and WebFetch, DevFlow recorded the fetched python.org page as fetched (HTTP 200) and kept the cited bundle |
 | `ruff check src tests`, `ruff format` | clean |
 | `mypy src` (strict) | no issues in 100 source files |
@@ -52,7 +52,7 @@ a clone that pushes the result branch), not against a real cloud session.
 | ORC-006 | partial | runtime tool permissions become approvals before they run; DevFlow itself performs no other sensitive actions yet |
 | ORC-007 | not started | |
 | ORC-008 | done | cancel (SIGINT, kill fallback), cleanup reports |
-| ORC-009 | partial | a fix round that leaves the same checks failing with the same output (exit code and output, durations and memory addresses blanked) stops the refinement instead of using the remaining rounds, with the reason in the step detail; works after a resume, from the stored check results (`test_workflow_runner.py::test_refinement_stops_early_when_the_failure_does_not_change`). No change of strategy (another model, a research step) yet |
+| ORC-009 | partial | a fix round that leaves the same checks failing with the same output (exit code and output, durations and memory addresses blanked) stops the refinement instead of using the remaining rounds, with the reason in the step detail; works after a resume, from the stored check results (`test_workflow_runner.py::test_refinement_stops_early_when_the_failure_does_not_change`). Change of strategy: a refinement step can name an `escalate` model and/or effort (generated plans take `[planning] escalate_model`/`escalate_effort`, off by default); after a round that changes nothing, one more round runs with it in the same session (`--resume` with the other `--model`/`--effort`), and if that also changes nothing the loop stops; an escalation the runtime refuses is reported before the workflow runs (`test_workflow_runner.py::test_an_unchanged_failure_escalates_once_then_stops` and the three after it). Live: `claude -p --resume <id> --model sonnet` on 2.1.353 continued a haiku session (same session id, the earlier turn remembered, `init.model` sonnet); a full escalated workflow was not run live. No research step or other workflow is tried |
 
 ## Conversation and session manager (5.1A) and Unified Chat (4.3)
 

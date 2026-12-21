@@ -17,6 +17,7 @@ from __future__ import annotations
 import re
 from enum import StrEnum
 
+from devflow.domain.workflow import Escalation
 from devflow.orchestrator.interpreter import REVISED_EVENT, plan_message
 from devflow.orchestrator.planner import (
     REVIEW_QUESTION,
@@ -112,7 +113,13 @@ def after_answer(
 
 
 def request_review(
-    db: Database, tasks: TaskService, task_id: str, *, fix_cycles: int, with_brief: bool = True
+    db: Database,
+    tasks: TaskService,
+    task_id: str,
+    *,
+    fix_cycles: int,
+    with_brief: bool = True,
+    escalate: Escalation | None = None,
 ) -> str:
     """Mark the task as waiting for a plan review; returns the review text to show.
 
@@ -122,7 +129,9 @@ def request_review(
     assert task.brief is not None  # only a task with a brief is reviewed
     options = plan_options(tasks, task_id)
     parts = [plan_message(task.brief)] if with_brief else []
-    definition = plan_preview(db, task, stepwise=options.stepwise, fix_cycles=fix_cycles)
+    definition = plan_preview(
+        db, task, stepwise=options.stepwise, fix_cycles=fix_cycles, escalate=escalate
+    )
     if definition is not None:
         parts.append(plan_steps_message(definition))
     parts.append(REVIEW_QUESTION)

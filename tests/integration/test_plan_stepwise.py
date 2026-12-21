@@ -205,7 +205,14 @@ def test_api_message_with_stepwise(
 
     client, runs, _ = client_factory("", FAKE_CLAUDE_SEQUENCE=_sequence(tmp_path, BRIEF, 3))
     planning = client.get("/api/status").json()["planning"]
-    assert planning == {"stepwise": False, "review": False, "fix_cycles": 2, "max_revisions": 3}
+    assert planning == {
+        "stepwise": False,
+        "review": False,
+        "fix_cycles": 2,
+        "max_revisions": 3,
+        "escalate_model": None,
+        "escalate_effort": None,
+    }
     conv = client.post("/api/conversations", json={}, headers=H).json()
     url = f"/api/conversations/{conv['id']}/messages"
     bad = client.post(url, json={"text": "x", "stepwise": True}, headers=H)

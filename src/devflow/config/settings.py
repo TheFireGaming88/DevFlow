@@ -191,6 +191,10 @@ class PlanningSettings(_Strict):
     fix_cycles: int = Field(default=2, ge=0, le=10)
     # Plan review: how many times an answer that asks for changes revises the plan.
     max_revisions: int = Field(default=3, ge=0, le=10)
+    # When a fix round leaves the same checks failing the same way, the next round
+    # runs on this model and/or effort instead of stopping (ORC-009). Unset: stop.
+    escalate_model: str | None = Field(default=None, min_length=1, max_length=100)
+    escalate_effort: Effort | None = None
 
 
 class Settings(_Strict):
@@ -344,6 +348,10 @@ stepwise = false
 review = false
 fix_cycles = 2                 # with a project check: fix-and-recheck rounds after a failure
 max_revisions = 3              # plan review: revisions from answers that ask for changes
+# A fix round that leaves the same failure is followed by one round on a stronger
+# model and/or effort before DevFlow gives up (unset: give up at once).
+# escalate_model = "sonnet"
+# escalate_effort = "high"
 
 # Routing: after "plan first", pick model and effort from the brief. The first
 # matching rule wins; a model or effort you chose for the message always wins.

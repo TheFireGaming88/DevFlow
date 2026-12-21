@@ -85,6 +85,21 @@ class StepCondition(_Model):
         return [self.step] if self.step is not None else list(self.steps)
 
 
+class Escalation(_Model):
+    """A conditional_refinement's change of strategy (ORC-009): when a round leaves the
+    same checks failing with the same output, the next round runs with this model
+    and/or effort in the same session; if that also changes nothing, it stops."""
+
+    model: str | None = Field(default=None, min_length=1, max_length=100)
+    effort: str | None = Field(default=None, min_length=1, max_length=20)
+
+    @model_validator(mode="after")
+    def _something(self) -> Escalation:
+        if self.model is None and self.effort is None:
+            raise ValueError("an escalation names a model, an effort, or both")
+        return self
+
+
 class WorkflowStep(_Model):
     id: str = Field(pattern=_SLUG)
     type: StepType
@@ -106,11 +121,16 @@ class WorkflowStep(_Model):
     # replaced by a temporary folder made for that run and removed after it.
     command: list[str] | None = Field(default=None, min_length=1, max_length=100)
     timeout_seconds: int = Field(default=600, ge=1, le=24 * 3600)
+    # conditional_refinement: the model/effort for one more round when a round
+    # changed nothing in the failure (ORC-009).
+    escalate: Escalation | None = None
 
     @model_validator(mode="after")
     def _check_fields(self) -> WorkflowStep:
         if self.command is not None and self.type != StepType.DETERMINISTIC_VALIDATION:
             raise ValueError(f"step {self.id!r}: only deterministic_validation steps run a command")
+        if self.escalate is not None and self.type != StepType.CONDITIONAL_REFINEMENT:
+            raise ValueError(f"step {self.id!r}: only conditional_refinement steps escalate")
         if self.command is not None and not all(a.strip() for a in self.command[:1]):
             raise ValueError(f"step {self.id!r}: the command needs a program name")
         return self

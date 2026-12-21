@@ -137,3 +137,16 @@ def test_named_checks_each_get_a_step_and_one_fix_handles_any() -> None:
     assert fix.description.startswith("If any fails")
     assert execution_issues(wf, inputs={}) == []
     assert "project check stylua `stylua --check src`" in plan_steps_message(wf)
+
+
+def test_the_fix_step_takes_the_configured_escalation() -> None:
+    from devflow.config.settings import PlanningSettings
+    from devflow.orchestrator.planner import escalation_of
+
+    assert escalation_of(PlanningSettings()) is None
+    escalate = escalation_of(PlanningSettings(escalate_model="sonnet"))
+    assert escalate is not None and (escalate.model, escalate.effort) == ("sonnet", None)
+    wf, _ = build_plan(_task(), None, stepwise=False, checks=[CHECK], escalate=escalate)
+    assert wf is not None and wf.step("fix").escalate == escalate
+    plain, _ = build_plan(_task(), None, stepwise=False, checks=[CHECK])
+    assert plain is not None and plain.step("fix").escalate is None

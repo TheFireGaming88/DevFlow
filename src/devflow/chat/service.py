@@ -34,6 +34,7 @@ from devflow.orchestrator.planner import (
     REVIEW_QUESTION,
     PlanOptions,
     ensure_plan,
+    escalation_of,
     plan_options,
     plan_steps_message,
     wants_plan,
@@ -653,7 +654,13 @@ class ChatService:
     ) -> ChatTurn:
         """Show the plan and wait for the user's review."""
         task_id = prepared.task.id
-        text = request_review(self.db, self.tasks, task_id, fix_cycles=self.planning.fix_cycles)
+        text = request_review(
+            self.db,
+            self.tasks,
+            task_id,
+            fix_cycles=self.planning.fix_cycles,
+            escalate=escalation_of(self.planning),
+        )
         task = self.tasks.get(task_id)
         assert task.brief is not None
         message = self._add_reply(
@@ -949,6 +956,7 @@ class ChatService:
             task_id,
             stepwise=plan_options(self.tasks, task_id).stepwise,
             fix_cycles=self.planning.fix_cycles,
+            escalate=escalation_of(self.planning),
         )
         reasons = warnings
         if record is not None:

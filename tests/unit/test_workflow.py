@@ -86,3 +86,24 @@ def test_unparseable_file(tmp_path: Path) -> None:
     path.write_text("steps: [unclosed")
     with pytest.raises(ValidationError, match="cannot parse"):
         load_workflow_file(path)
+
+
+def test_only_a_refinement_escalates_and_it_names_something() -> None:
+    import pytest
+
+    from devflow.domain.workflow import parse_workflow
+    from devflow.errors import ValidationError
+
+    base = {"id": "x.flow", "version": 1, "domain": "general"}
+    run = {"id": "run", "type": "runtime_execution", "escalate": {"model": "sonnet"}}
+    with pytest.raises(ValidationError, match="only conditional_refinement steps escalate"):
+        parse_workflow({**base, "steps": [run]})
+    fix = {
+        "id": "fix",
+        "type": "conditional_refinement",
+        "depends_on": ["run"],
+        "condition": {"step": "run", "status": ["failed"]},
+        "escalate": {},
+    }
+    with pytest.raises(ValidationError, match="names a model, an effort, or both"):
+        parse_workflow({**base, "steps": [{"id": "run", "type": "runtime_execution"}, fix]})
