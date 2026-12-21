@@ -313,6 +313,8 @@ budget_chars = 24000
 recent_messages = 8
 max_research_items = 2         # earlier research of the same project that matches the request
 research_stale_days = 30       # older earlier research is marked stale in the context
+max_file_items = 8             # project files matching the request, named in the context (0: off)
+max_index_files = 20000        # files indexed per project
 
 [interpretation]
 # "Plan first" runs one read-only call that turns a request into a checked brief
