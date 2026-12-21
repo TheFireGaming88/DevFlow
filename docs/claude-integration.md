@@ -122,6 +122,14 @@ DevFlow's default (`[claude_cli] mcp = "approved"`) closes that gap:
 - DevFlow stores only a summary for review (transport, command and arguments or URL,
   the names of environment variables and headers), never their values.
 
+MCP tool names follow the documented form `mcp__<server>__<tool>` (permissions and
+MCP pages of the Claude Code docs). One live call on 2026-12-21
+(`mcp_tool_call.jsonl`) with a minimal stdio server named `studio-probe` showed it
+`connected` in `init`, its tool listed and called as `mcp__studio-probe__echo_word`
+(the hyphen kept), and the model loading it through ToolSearch before the call.
+DevFlow uses that form to count, per server, the tasks that called its tools
+(`devflow capability map`).
+
 `mcp = "claude_config"` turns this off and leaves MCP entirely to Claude Code's own
 configuration, including the unapproved loading described above. Cloud routines use
 the MCP connectors configured for their environment on claude.ai; DevFlow passes
