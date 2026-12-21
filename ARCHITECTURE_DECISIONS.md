@@ -619,3 +619,26 @@ Rejected: a keyword table from request words to tools (brittle, and the model
 already reads the request); blocking on any missing required need (a guessed need
 would stop real work); probing tools by running them (DevFlow runs only what the
 user configured as a check).
+
+## ADR-034: A task gets a subset of the approved MCP servers, never more
+
+Status: accepted (SKL-006).
+
+Approval (ADR on MCP policy) decides which servers may run in a project at all.
+Task scope narrows that list per task and cannot widen it.
+
+- **Explicit choice first.** `devflow run --mcp NAME` (repeatable) or `--no-mcp`
+  records an `mcp.scope` event on the task; a name that is not an approved server of
+  the project is refused before the task exists, so a typo cannot silently run the
+  task without the server meant.
+- **Optional automatic scope.** `[capabilities] mcp_activation = "needed"` passes only
+  the approved servers the brief lists under `capability_needs`, matched by name the
+  same way the needs check matches them. The default stays `"approved"` so existing
+  projects behave as before.
+- **Recorded.** `mcp.config` lists the servers passed and why the others were left
+  out, so a run's tool set can be explained afterwards.
+
+Rejected: letting the scope name servers that are not approved (approval would no
+longer mean anything); a separate per-task approval flow (one approval per project
+and definition is already pinned to a fingerprint; the scope only removes).
+

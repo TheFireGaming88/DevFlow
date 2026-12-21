@@ -58,6 +58,14 @@ def register(sub: Any) -> None:
         help="interpret the request into a brief first; stop to ask if anything blocks it",
     )
     add_plan_flags(r)
+    scope = r.add_mutually_exclusive_group()
+    scope.add_argument(
+        "--mcp",
+        action="append",
+        metavar="NAME",
+        help="pass only this approved MCP server of the project (repeatable)",
+    )
+    scope.add_argument("--no-mcp", action="store_true", help="pass no MCP servers to this task")
     r.set_defaults(handler=cmd_run)
 
 
@@ -149,6 +157,9 @@ def cmd_run(args: argparse.Namespace) -> int:
     if not args.plan and (args.stepwise or args.review):
         raise ValidationError("--stepwise and --review need --plan")
     ctx.runner.check_options(args.runtime, model=args.model, effort=args.effort, cwd=cwd)
+    chosen = args.mcp or ([] if args.no_mcp else None)
+    if chosen is not None:
+        ctx.capabilities.check_scope(args.project, chosen)
     task = ctx.tasks.submit(
         args.request,
         project=args.project,
@@ -156,6 +167,8 @@ def cmd_run(args: argparse.Namespace) -> int:
         model=args.model,
         effort=args.effort,
     )
+    if chosen is not None:
+        ctx.capabilities.set_task_scope(task.id, task.project_id, chosen)
     printer = None if args.quiet else EventPrinter()
     planning = ctx.settings.planning
     options = PlanOptions(

@@ -3,18 +3,21 @@
 DevFlow finds a project's MCP servers, shows what each one would run, and enables
 only the ones the user approved, and only while their definition is unchanged.
 Under the Claude CLI's default ``mcp = "approved"`` policy nothing else is loaded.
+A task can narrow that further: to the servers it was given (``devflow run
+--mcp``), or, with ``mcp_activation = "needed"``, to the ones its brief needs.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from devflow.capabilities.mcp import McpServer, read_servers, summarize
+from devflow.capabilities.needs import names_match
 from devflow.core.logging_setup import get_logger
 from devflow.domain.enums import CapabilityKind, CapabilityStatus
-from devflow.domain.models import Capability, Project
+from devflow.domain.models import Capability, Project, TaskBrief
 from devflow.errors import InvalidTransitionError, ValidationError
 from devflow.storage.db import Database
 from devflow.storage.repositories import capabilities as capabilities_repo
@@ -25,6 +28,8 @@ log = get_logger("capabilities")
 
 MCP = CapabilityKind.MCP_SERVER
 CHANGED = "definition changed since approval; review it and approve again"
+SCOPE_EVENT = "mcp.scope"
+Activation = Literal["approved", "needed"]
 
 
 @dataclass
@@ -47,8 +52,9 @@ class EnabledServers:
 
 
 class CapabilityService:
-    def __init__(self, db: Database) -> None:
+    def __init__(self, db: Database, *, activation: Activation = "approved") -> None:
         self.db = db
+        self.activation = activation
 
     # --- discovery ---------------------------------------------------------------
 
@@ -200,6 +206,81 @@ class CapabilityService:
                     )
                     events_repo.append(conn, "capability.changed", _payload(cap))
         return out
+
+    # --- task scope (SKL-006) ---------------------------------------------------------
+
+    def check_scope(self, project: str | None, names: list[str]) -> list[str]:
+        """The chosen server names, sorted; refuses one that is not an approved server
+        of the project, so a typo does not run the task without the server meant."""
+        wanted = sorted(set(names))
+        if wanted:
+            if project is None:
+                raise ValidationError("choosing MCP servers needs a project (--project)")
+            with self.db.read() as conn:
+                project_id = projects_repo.find(conn, project).id
+                approved = {
+                    c.name
+                    for c in capabilities_repo.list_all(
+                        conn, project_id=project_id, status=CapabilityStatus.APPROVED
+                    )
+                }
+            unknown = [n for n in wanted if n not in approved]
+            if unknown:
+                have = ", ".join(sorted(approved)) or "none"
+                raise ValidationError(
+                    f"not an approved MCP server of this project: {', '.join(unknown)} "
+                    f"(approved: {have})"
+                )
+        return wanted
+
+    def set_task_scope(self, task_id: str, project: str | None, names: list[str]) -> None:
+        """Give a task only these approved servers ([] for none)."""
+        wanted = self.check_scope(project, names)
+        with self.db.transaction() as conn:
+            events_repo.append(conn, SCOPE_EVENT, {"servers": wanted}, task_id=task_id)
+
+    def task_scope(self, task_id: str) -> list[str] | None:
+        """The servers chosen for the task, or None when it was given no choice."""
+        with self.db.read() as conn:
+            found = [e for e in events_repo.list_for_task(conn, task_id) if e.kind == SCOPE_EVENT]
+        if not found:
+            return None
+        servers = found[-1].payload.get("servers")
+        return [str(s) for s in servers] if isinstance(servers, list) else []
+
+    def scope(
+        self, enabled: EnabledServers, *, task_id: str, brief: TaskBrief | None
+    ) -> EnabledServers:
+        """Narrow the enabled servers to the task's scope, saying what was left out."""
+        chosen = self.task_scope(task_id)
+        if chosen is not None:
+            keep = {n: d for n, d in enabled.servers.items() if n in chosen}
+            notes = [
+                *enabled.notes,
+                *(
+                    f"{n}: chosen for this task but not enabled now"
+                    for n in chosen
+                    if n not in keep
+                ),
+            ]
+            why = "not chosen for this task"
+        elif self.activation == "needed":
+            wanted = [
+                need.name
+                for need in (brief.capability_needs if brief else [])
+                if need.kind == "mcp_server"
+            ]
+            keep = {
+                n: d for n, d in enabled.servers.items() if any(names_match(w, n) for w in wanted)
+            }
+            notes = list(enabled.notes)
+            why = "not among the task's needs (mcp_activation = needed)"
+        else:
+            return enabled
+        left = sorted(n for n in enabled.servers if n not in keep)
+        if left:
+            notes.append(f"left out: {', '.join(left)} ({why})")
+        return EnabledServers(servers=keep, notes=notes)
 
 
 def _root(project: Project) -> Path:

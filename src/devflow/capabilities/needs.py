@@ -58,6 +58,13 @@ def _key(name: str) -> str:
     return re.sub(r"[^a-z0-9]", "", name.lower())
 
 
+def names_match(need: str, server: str) -> bool:
+    """A need names a server when one name contains the other, ignoring case and
+    punctuation ("Roblox Studio" names "roblox-studio-mcp")."""
+    a, b = _key(need), _key(server)
+    return bool(a and b) and (a in b or b in a)
+
+
 def assess(needs: list[CapabilityNeed], ctx: NeedContext) -> list[CapabilityNeed]:
     """Each need with DevFlow's own status and the reason for it."""
     out: list[CapabilityNeed] = []
@@ -138,9 +145,7 @@ def _mcp(name: str, ctx: NeedContext) -> tuple[Any, str]:
     matches = [
         c
         for c in ctx.mcp
-        if c.kind == CapabilityKind.MCP_SERVER
-        and key
-        and (key in _key(c.name) or _key(c.name) in key)
+        if c.kind == CapabilityKind.MCP_SERVER and key and names_match(name, c.name)
     ]
     if not matches:
         return (

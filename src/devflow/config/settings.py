@@ -205,6 +205,18 @@ class PlanningSettings(_Strict):
     escalate_effort: Effort | None = None
 
 
+class CapabilitySettings(_Strict):
+    """Which approved MCP servers a task gets (spec SKL-006).
+
+    ``mcp_activation``: "approved" passes every approved server of the project;
+    "needed" passes only the approved servers the task's brief lists as needs (a
+    task without a brief then gets none). A task's own choice (``devflow run --mcp``)
+    wins over both.
+    """
+
+    mcp_activation: Literal["approved", "needed"] = "approved"
+
+
 class Settings(_Strict):
     home: Path
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
@@ -217,6 +229,7 @@ class Settings(_Strict):
     research: ResearchSettings = Field(default_factory=ResearchSettings)
     planning: PlanningSettings = Field(default_factory=PlanningSettings)
     routing: RoutingSettings = Field(default_factory=RoutingSettings)
+    capabilities: CapabilitySettings = Field(default_factory=CapabilitySettings)
 
     @property
     def config_path(self) -> Path:
@@ -366,6 +379,11 @@ max_revisions = 3              # plan review: revisions from answers that ask fo
 # model and/or effort before DevFlow gives up (unset: give up at once).
 # escalate_model = "sonnet"
 # escalate_effort = "high"
+
+[capabilities]
+# Which approved MCP servers a task gets: "approved" (all of the project's approved
+# servers) or "needed" (only those the task's brief lists as needs).
+mcp_activation = "approved"
 
 # Routing: after "plan first", pick model and effort from the brief. The first
 # matching rule wins; a model or effort you chose for the message always wins.

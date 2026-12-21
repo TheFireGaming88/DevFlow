@@ -176,3 +176,113 @@ def test_capability_cli(
     assert code == 0 and "runs a local program" in out
     code, out, _ = run(capsys, "capability", "list", "--status", "approved")
     assert "approved (enabled)" in out
+
+
+def _scoped_run(
+    ctx: AppContext, fake_claude: FakeClaude, service: CapabilityService, task_id: str
+) -> dict[str, object]:
+    adapter = ClaudeCliAdapter(
+        ClaudeCliSettings(executable=str(fake_claude.path)),
+        base_env=fake_claude.env(str(CLAUDE_FIXTURES / "outcome_schema_success.jsonl")),
+    )
+    runner = ExecutionRunner(
+        ctx.db, ctx.tasks, ctx.approvals, RuntimeRegistry([adapter]), capabilities=service
+    )
+    assert runner.run_task(task_id, runtime="claude-cli").task.state == TaskState.COMPLETED
+    (config,) = [e.payload for e in ctx.tasks.events(task_id) if e.kind == "mcp.config"]
+    return config
+
+
+def test_a_task_gets_only_the_servers_chosen_for_it(
+    setup: tuple[AppContext, Path], fake_claude: FakeClaude
+) -> None:
+    ctx, _ = setup
+    ctx.capabilities.scan("game")
+    for cap_id in _by_name(ctx.capabilities).values():
+        ctx.capabilities.approve(cap_id)
+
+    with pytest.raises(ValidationError, match=r"not an approved MCP server.*serach"):
+        ctx.capabilities.check_scope("game", ["serach"])
+    with pytest.raises(ValidationError, match="needs a project"):
+        ctx.capabilities.check_scope(None, ["search"])
+    assert ctx.capabilities.check_scope(None, []) == []
+
+    task = ctx.tasks.submit("Reply with ok", project="game", runtime="claude-cli")
+    ctx.capabilities.set_task_scope(task.id, "game", ["search"])
+    config = _scoped_run(ctx, fake_claude, ctx.capabilities, task.id)
+    assert config == {
+        "servers": ["search"],
+        "notes": ["left out: files (not chosen for this task)"],
+    }
+    seen = fake_claude.calls()[-1]["mcp_config"]
+    assert isinstance(seen, dict) and list(seen["content"]["mcpServers"]) == ["search"]
+
+    none = ctx.tasks.submit("Reply with ok", project="game", runtime="claude-cli")
+    ctx.capabilities.set_task_scope(none.id, "game", [])
+    config = _scoped_run(ctx, fake_claude, ctx.capabilities, none.id)
+    assert config["servers"] == [] and "left out: files, search" in str(config["notes"])
+    argv = fake_claude.calls()[-1]["argv"]
+    assert isinstance(argv, list) and "--mcp-config" not in argv
+
+
+def test_needed_activation_follows_the_brief(
+    setup: tuple[AppContext, Path], fake_claude: FakeClaude
+) -> None:
+    from devflow.domain.models import CapabilityNeed, TaskBrief
+    from devflow.storage.repositories import tasks as tasks_repo
+
+    ctx, _ = setup
+    ctx.capabilities.scan("game")
+    for cap_id in _by_name(ctx.capabilities).values():
+        ctx.capabilities.approve(cap_id)
+    needed = CapabilityService(ctx.db, activation="needed")
+
+    task = ctx.tasks.submit("Look it up", project="game", runtime="claude-cli")
+    brief = TaskBrief(
+        summary="Look it up.",
+        capability_needs=[CapabilityNeed(kind="mcp_server", name="Search", why="find it")],
+    )
+    with ctx.db.transaction() as conn:
+        tasks_repo.set_brief(conn, task.id, brief)
+    config = _scoped_run(ctx, fake_claude, needed, task.id)
+    assert config["servers"] == ["search"]
+    assert config["notes"] == [
+        "left out: files (not among the task's needs (mcp_activation = needed))"
+    ]
+
+    bare = ctx.tasks.submit("Reply with ok", project="game", runtime="claude-cli")
+    assert _scoped_run(ctx, fake_claude, needed, bare.id)["servers"] == []
+    # An explicit choice wins over the activation setting.
+    chosen = ctx.tasks.submit("Reply with ok", project="game", runtime="claude-cli")
+    needed.set_task_scope(chosen.id, "game", ["files"])
+    assert _scoped_run(ctx, fake_claude, needed, chosen.id)["servers"] == ["files"]
+
+
+def test_run_flags_choose_servers(
+    capsys: pytest.CaptureFixture[str],
+    configured: FakeClaude,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "proj"
+    root.mkdir()
+    _write(root, SERVERS)
+    assert run(capsys, "project", "add", "proj", "--path", str(root))[0] == 0
+    run(capsys, "capability", "scan", "proj")
+    code, out, _ = run(capsys, "capability", "list", "--project", "proj", "--json")
+    for cap in json.loads(out):
+        assert run(capsys, "capability", "approve", cap["id"])[0] == 0
+    _use(monkeypatch, configured, "outcome_schema_success.jsonl")
+
+    code, _, err = run(capsys, "run", "hi", "--project", "proj", "--mcp", "nope")
+    assert code != 0 and "not an approved MCP server" in err
+    code, out, _ = run(capsys, "task", "list", "--json")
+    assert json.loads(out) == []  # refused before a task was created
+
+    code, _, _ = run(capsys, "run", "hi", "--project", "proj", "--mcp", "files", "--quiet")
+    assert code == 0
+    seen = configured.calls()[-1]["mcp_config"]
+    assert isinstance(seen, dict) and list(seen["content"]["mcpServers"]) == ["files"]
+    code, _, _ = run(capsys, "run", "hi", "--project", "proj", "--no-mcp", "--quiet")
+    argv = configured.calls()[-1]["argv"]
+    assert code == 0 and isinstance(argv, list) and "--mcp-config" not in argv

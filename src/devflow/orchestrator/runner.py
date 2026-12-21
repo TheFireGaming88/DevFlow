@@ -1108,7 +1108,9 @@ class ExecutionRunner:
         """Approved MCP servers for the task's project, if the runtime takes them."""
         if self.capabilities is None or task.project_id is None:
             return {}
-        enabled = self.capabilities.enabled_servers(task.project_id)
+        enabled = self.capabilities.scope(
+            self.capabilities.enabled_servers(task.project_id), task_id=task.id, brief=task.brief
+        )
         if not enabled.servers and not enabled.notes:
             return {}
         passed = adapter.capabilities().mcp == "devflow"

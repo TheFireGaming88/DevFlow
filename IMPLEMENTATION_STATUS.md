@@ -1,6 +1,6 @@
 # Implementation status
 
-Updated 2026-12-21 (after SKL-002/003), version 0.1.0, branch `claude/festive-bohr-5x42ss`.
+Updated 2026-12-21 (after SKL-006), version 0.1.0, branch `claude/festive-bohr-5x42ss`.
 Status values: **done** (implemented and tested), **partial** (the named part is
 implemented and tested, the rest is not), **not started**. Nothing listed as done
 relies on simulated behaviour; where a test uses a double (the fake `claude`
@@ -10,7 +10,7 @@ executable, a local HTTP server) that is stated.
 
 | Check | Result |
 |---|---|
-| `pytest -q` | 487 passed, 6 skipped (4 live tests, opt-in; the real StyLua/selene test and the real Rojo test when those tools are not on PATH; with them on PATH both pass) |
+| `pytest -q` | 490 passed, 6 skipped (4 live tests, opt-in; the real StyLua/selene test and the real Rojo test when those tools are not on PATH; with them on PATH both pass) |
 | `DEVFLOW_LIVE_CLAUDE=1 pytest tests/live` | 2 passed against Claude Code 2.1.353 (real CLI, `haiku`, effort `low`); the workflow test (3rd) passed in a separate run: one real runtime step wrote `ok.txt`, DevFlow's own check verified its content, task completed; the research test (4th) passed in its own run: one real call used WebSearch and WebFetch, DevFlow recorded the fetched python.org page as fetched (HTTP 200) and kept the cited bundle |
 | `ruff check src tests`, `ruff format` | clean |
 | `mypy src` (strict) | no issues in 104 source files |
@@ -180,7 +180,7 @@ untrusted, capped context section.
 | SKL-002, SKL-003 | partial | the brief lists `capability_needs` (program, MCP server, application, modality; why; required or recommended); DevFlow checks each with code: a program on this host's PATH when the runtime runs here, an MCP server against the project's registry (approved, needs approval, disabled, rejected, gone), a modality against the runtime; an application is never marked available. Missing ones, with what they are needed for, are shown in the plan message and `task interpret`, recorded as `capability.needs`, checked again before the run and listed in the run prompt; `devflow task needs` checks again on demand (`test_capability_needs.py` x2, live). The needs are the model's inference; nothing is installed or enabled from them |
 | SKL-004 | partial | transport, command and arguments or URL, resolved executable, package and whether it is pinned, env/header names (never values), source file, fingerprint; no publisher or signature data (none in `.mcp.json`) |
 | SKL-005 | done | nothing runs until approved; the CLI runs with `--strict-mcp-config` by default; approvals are pinned to the definition's fingerprint; a run that still loads an unapproved configured server is stopped (`test_capabilities.py`, `test_claude_cli_mcp.py`, live) |
-| SKL-006 | partial | approve, disable, reject per project; no per-task activation yet |
+| SKL-006 | partial | approve, disable, reject per project; per task: `devflow run --mcp NAME` (repeatable) or `--no-mcp` passes only those approved servers (an unknown or unapproved name is refused before the task is created), and `[capabilities] mcp_activation = "needed"` passes only the approved servers the brief lists as needs; what was left out is recorded in `mcp.config` (`test_capabilities.py` x3). No per-task choice in the chat or web UI yet |
 | SKL-007..SKL-009 | not started | |
 | SKL-010 | partial | records carry a kind and say whether the server runs a local program; only MCP servers are recorded |
 
