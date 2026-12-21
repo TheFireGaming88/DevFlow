@@ -1,6 +1,6 @@
 # Implementation status
 
-Updated 2026-12-21 (after workflow run patterns, EXP-004), version 0.1.0, branch `claude/festive-bohr-5x42ss`.
+Updated 2026-12-21 (after browser notifications, MOB-003 local part), version 0.1.0, branch `claude/festive-bohr-5x42ss`.
 Status values: **done** (implemented and tested), **partial** (the named part is
 implemented and tested, the rest is not), **not started**. Nothing listed as done
 relies on simulated behaviour; where a test uses a double (the fake `claude`
@@ -10,7 +10,7 @@ executable, a local HTTP server) that is stated.
 
 | Check | Result |
 |---|---|
-| `pytest -q` | 522 passed, 7 skipped (4 live tests, opt-in; the real StyLua/selene, Rojo and Lune tests when those tools are not on PATH; with them on PATH all three pass) |
+| `pytest -q` | 524 passed, 7 skipped (4 live tests, opt-in; the real StyLua/selene, Rojo and Lune tests when those tools are not on PATH; with them on PATH all three pass) |
 | `DEVFLOW_LIVE_CLAUDE=1 pytest tests/live` | 2 passed against Claude Code 2.1.353 (real CLI, `haiku`, effort `low`); the workflow test (3rd) passed in a separate run: one real runtime step wrote `ok.txt`, DevFlow's own check verified its content, task completed; the research test (4th) passed in its own run: one real call used WebSearch and WebFetch, DevFlow recorded the fetched python.org page as fetched (HTTP 200) and kept the cited bundle |
 | `ruff check src tests`, `ruff format` | clean |
 | `mypy src` (strict) | no issues in 105 source files |
@@ -20,6 +20,7 @@ executable, a local HTTP server) that is stated.
 | Live Luau task | three `devflow run` tasks on the real CLI (`haiku`, `low`) in a Rojo test repository with StyLua 2.7.0 and selene 0.33.0 set as named checks (selene with a small custom standard library: `base: lua51`, `lua_versions: luau`, a few Roblox globals). 1: added a typed `Shared.clamp` and its use, matching the 4-space style; the model also tried to run the linters through Bash, the policy blocked it and the task paused; deny and `task resume` finished it and both DevFlow checks passed. `task changes` listed the two files, `task revert` refused while one had a later edit, then restored both (work tree clean). 2 (after the prompt said not to run DevFlow's checks): one call, no attempt to run them, both checks passed. 3: the committed client script had an undefined global; selene failed, the fix round in the same session removed the line, the re-run passed, and `task changes` showed both the requested function and the fix |
 | Live attachments | `devflow serve` + Playwright with the real CLI (`haiku`, `low`): a 64x64 red PNG attached with the composer's Attach button was uploaded, shown as a thumbnail on the message (desktop and 390 px), and the reply was "Red"; the event log shows one Read of the file in the DevFlow home's attachments folder, no console errors. Before building it, two direct `claude -p` calls showed the same Read denied without `--add-dir` and allowed with it |
 | Live capability needs | `devflow task interpret` on the real CLI (`haiku`, `low`) in a Rojo test project, request "build the place file with Rojo, then open it in Roblox Studio and check that the spawn point works": the brief listed `rojo` (program, found on PATH: available) and Roblox Studio (application: not checked, no approved MCP server); both shown under the plan, recorded as `capability.needs` |
+| Browser notifications | `devflow serve` + Playwright (Chromium) with `Notification` replaced by a recorder: after Notify was pressed, a task failed and an approval was requested from another process; the page created "DevFlow: Task failed" (body "Build the lobby: failed: rojo build failed: missing Packages") and "DevFlow: Approval needed" at 1200 px and 390 px, the choice was kept in localStorage, no console errors. With the real API and the permission granted by Playwright, no errors either; whether headless Chromium displayed them was not observable |
 | Run slots in the web UI | `devflow serve` + Playwright (Chromium) with one task holding a slot in a work tree and a second waiting for it (both from another process): the composer showed "Running 1 of 2: Add a coin pickup to the lobby in obby; 1 waiting to start" at 1200 px and 390 px, no console errors |
 | Composer MCP choice | `devflow serve` + Playwright (Chromium), runtime = the fake CLI: with a project that has two approved servers the composer showed "approved MCP servers / no MCP servers / only files / only search"; sending with "only search" passed only `search` in the run's MCP config; no console errors |
 | Live research | `devflow research ask` on the real CLI (`haiku`, `low`, from a minimal environment): one WebSearch and one WebFetch, 2 sources cited, the fetched sqlite.org page marked fetched, the cited but unfetched release-log page marked not fetched and listed as unverified, task completed. The research events were not checked in a browser |
@@ -206,5 +207,5 @@ channel, and the event log can be replayed by any client.
 | Unsupported model/effort rejected clearly | done | `test_chat_service.py::test_unsupported_options_write_nothing`, `test_web.py::test_bad_options_and_busy_conversation` |
 | Conversation remains after session cleanup | done | `test_chat_service.py::test_send_runs_task_learns_and_keeps_history` |
 | Learning keeps only evidence-backed records, no secrets or raw transcripts | done | `test_experience.py` |
-| Paired mobile client | not started | |
+| Paired mobile client | not started | groundwork only: notices (finished, failed, cancelled, approval, question, paused) come from the event log after any event id (`GET /api/notices`, `/api/notices/stream`), so a later paired client can catch up; the web UI's Notify button shows them as browser notifications on this computer (MOB-003 local part, `test_notices.py`) |
 | Phone approvals cannot bypass desktop policy | not started | |

@@ -45,6 +45,7 @@ from devflow.errors import (
 from devflow.inspection.service import refresh_profile
 from devflow.orchestrator.changes import revert_task, task_changes, task_patch
 from devflow.orchestrator.collector import result_branch
+from devflow.orchestrator.notices import latest_event_id, notices_after
 from devflow.orchestrator.planner import is_plan
 from devflow.orchestrator.workflow_history import summarize, workflow_runs
 from devflow.orchestrator.workflow_runner import STARTED_EVENT as WORKFLOW_STARTED
@@ -772,6 +773,50 @@ def create_app(
                         yield 'data: {"kind": "stream.end"}\n\n'
                         return
                 if await request.is_disconnected():
+                    return
+                await asyncio.sleep(SSE_POLL_SECONDS)
+                quiet += SSE_POLL_SECONDS
+                if quiet >= SSE_HEARTBEAT_SECONDS:
+                    quiet = 0.0
+                    yield ": keep-alive\n\n"
+
+        return StreamingResponse(
+            gen(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
+
+    def fetch_notices(after: int | None) -> tuple[list[dict[str, Any]], int]:
+        with ctx.db.read() as conn:
+            if after is None:  # from now on
+                return [], latest_event_id(conn)
+            return notices_after(conn, after)
+
+    @app.get("/api/notices")
+    async def list_notices(after: int | None = None) -> dict[str, Any]:
+        """Finished tasks, approvals, questions and pauses after an event id (MOB-003).
+        Without ``after``: none, and the id to start from."""
+        items, last = await call(fetch_notices, after)
+        return {"notices": items, "last_id": last}
+
+    @app.get("/api/notices/stream")
+    async def notice_stream(
+        request: Request, after: int | None = None, once: bool = False
+    ) -> StreamingResponse:
+        """The same notices as server-sent events, for a client that notifies."""
+        last_header = request.headers.get("last-event-id")
+
+        async def gen() -> AsyncIterator[str]:
+            start = int(last_header) if last_header and last_header.isdigit() else after
+            _, last = await call(fetch_notices, None) if start is None else ([], start)
+            quiet = 0.0
+            yield "retry: 2000\n\n"
+            while True:
+                batch, top = await call(fetch_notices, last)
+                for notice in batch:
+                    yield f"id: {notice['id']}\ndata: {json.dumps(notice)}\n\n"
+                last = top
+                if once or await request.is_disconnected():
                     return
                 await asyncio.sleep(SSE_POLL_SECONDS)
                 quiet += SSE_POLL_SECONDS

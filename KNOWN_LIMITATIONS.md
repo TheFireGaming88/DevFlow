@@ -132,6 +132,12 @@
 - Loopback only, no user authentication, single user. Not suitable for exposing on
   a network; remote and phone access are not implemented.
 - Messages are shown as plain text (no Markdown rendering).
+- **Notifications only while a DevFlow page is open.** The Notify button shows
+  browser notifications for every conversation (finished, failed, cancelled,
+  approval, question, paused) while a DevFlow tab is open, even in the background;
+  with every tab closed nothing arrives (no service worker or push), and nothing
+  reaches a phone until pairing exists. Notices start from the moment Notify is on;
+  earlier events are not replayed.
 
 ## Workflows
 

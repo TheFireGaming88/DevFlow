@@ -864,4 +864,57 @@ function init() {
   }).catch((err) => toast(err.message));
 }
 
+// --- notifications (MOB-003) -------------------------------------------------------
+
+const NOTICE_LABELS = {
+  completed: "Task finished", failed: "Task failed", cancelled: "Task cancelled",
+  approval: "Approval needed", question: "Question for you", paused: "Workflow paused",
+};
+
+function setNotify(on) {
+  $("notify").setAttribute("aria-pressed", on ? "true" : "false");
+  if (state.notices) { state.notices.close(); state.notices = null; }
+  if (!on) return;
+  // Start from now: notices for events before this page opened are not shown.
+  const source = new EventSource("/api/notices/stream");
+  state.notices = source;
+  source.onmessage = (msg) => showNotice(JSON.parse(msg.data));
+}
+
+function showNotice(notice) {
+  // The open conversation already shows its own events while the page is visible.
+  if (!document.hidden && state.conversation && state.conversation.id === notice.conversation_id) return;
+  const title = `DevFlow: ${NOTICE_LABELS[notice.kind] || notice.kind}`;
+  const body = `${notice.title}: ${notice.text}`;
+  const n = new Notification(title, { body, tag: `${notice.task_id}:${notice.kind}` });
+  n.onclick = () => {
+    window.focus();
+    if (notice.conversation_id) openConversation(notice.conversation_id).catch((err) => toast(err.message));
+    n.close();
+  };
+}
+
+async function toggleNotify() {
+  if (!("Notification" in window)) {
+    toast("This browser cannot show notifications");
+    return;
+  }
+  const on = $("notify").getAttribute("aria-pressed") !== "true";
+  if (on && Notification.permission !== "granted") {
+    const answer = await Notification.requestPermission();
+    if (answer !== "granted") {
+      toast("Notifications are blocked for this page in the browser settings");
+      return;
+    }
+  }
+  localStorage.setItem("devflow.notify", on ? "1" : "0");
+  setNotify(on);
+}
+
+$("notify").addEventListener("click", () => toggleNotify().catch((err) => toast(err.message)));
+if (localStorage.getItem("devflow.notify") === "1" && "Notification" in window
+    && Notification.permission === "granted") {
+  setNotify(true);
+}
+
 init();
