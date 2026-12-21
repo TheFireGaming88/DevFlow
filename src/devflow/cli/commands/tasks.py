@@ -162,12 +162,14 @@ def cmd_show(args: argparse.Namespace) -> int:
     ctx = open_app(args.home)
     task = ctx.tasks.get(args.task_id)
     outcome = ctx.tasks.outcome(task.id)
+    after = ctx.tasks.dependencies(task.id)
     events = ctx.tasks.events(task.id) if args.events or args.json else []
     if args.json:
         emit_json(
             {
                 "task": task.model_dump(mode="json"),
                 "outcome": outcome.model_dump(mode="json") if outcome else None,
+                "after": [{"task_id": t, "state": st} for t, st in after],
                 "events": [e.model_dump(mode="json") for e in events],
             }
         )
@@ -183,6 +185,7 @@ def cmd_show(args: argparse.Namespace) -> int:
             ("created", task.created_at),
             ("completed", task.completed_at or "-"),
             ("error", json.dumps(task.error) if task.error else "-"),
+            ("runs after", ", ".join(f"{t} ({st})" for t, st in after) or "-"),
         ]
     )
     print("\nrequest:\n" + task.request_text)

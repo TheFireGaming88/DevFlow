@@ -272,3 +272,20 @@ def list_unleased_active(conn: sqlite3.Connection, active: list[TaskState]) -> l
         [*(s.value for s in active), utcnow_iso()],
     )
     return [_task(r) for r in rows]
+
+
+def add_dependencies(conn: sqlite3.Connection, task_id: str, depends_on: list[str]) -> None:
+    conn.executemany(
+        "INSERT OR IGNORE INTO task_dependencies(task_id, depends_on) VALUES (?, ?)",
+        [(task_id, other) for other in depends_on],
+    )
+
+
+def dependencies(conn: sqlite3.Connection, task_id: str) -> list[tuple[str, str]]:
+    """(task id, state) of the tasks this task runs after, in the order they were named."""
+    rows = conn.execute(
+        "SELECT t.id, t.state FROM task_dependencies d JOIN tasks t ON t.id = d.depends_on"
+        " WHERE d.task_id = ? ORDER BY d.rowid",
+        (task_id,),
+    ).fetchall()
+    return [(r["id"], r["state"]) for r in rows]

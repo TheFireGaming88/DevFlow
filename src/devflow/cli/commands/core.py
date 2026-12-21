@@ -80,7 +80,9 @@ def slot_lines(execution: dict[str, Any] | None) -> tuple[str | None, list[str]]
         for r in execution["running"]
     ]
     for w in execution["waiting"]:
-        if w.get("reason") == "work_tree":
+        if w.get("reason") == "after":
+            lines.append(f"  {w['task_id']} runs after {w['task']} ({w['state']})")
+        elif w.get("reason") == "work_tree":
             lines.append(f"  {w['task_id']} waits for {w['holder']} in {w['workspace']}")
         else:
             lines.append(f"  {w['task_id']} waits for a slot ({w.get('running')} running)")

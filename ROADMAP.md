@@ -89,8 +89,9 @@ Dependency-ordered. Each milestone ends with passing tests and updated status do
 - **M8d part 2**: fix rounds limited to the task's files unless allowed (ADR-036);
   `*.spec.luau` tests through the project's own Lune script (ADR-037).
 
-- **Bounded parallel runs** (ORC-007): one task per work tree and at most
-  `max_parallel` at once, across processes (ADR-038).
+- **Bounded parallel runs and task dependencies** (ORC-007): one task per work
+  tree and at most `max_parallel` at once, across processes; `--after TASK`
+  (ADR-038).
 
 - **Workflow run patterns** (EXP-004): each workflow's runs per version, with the
   checks that failed first, the ones fixed and fix rounds (`workflow runs`).

@@ -53,6 +53,13 @@ def register(sub: Any) -> None:
     r.add_argument("--timeout", type=int, help="seconds before the run is interrupted")
     r.add_argument("--quiet", action="store_true", help="print only the final result")
     r.add_argument(
+        "--after",
+        action="append",
+        default=[],
+        metavar="TASK",
+        help="start only once this task has completed (repeatable)",
+    )
+    r.add_argument(
         "--plan",
         action="store_true",
         help="interpret the request into a brief first; stop to ask if anything blocks it",
@@ -166,6 +173,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         runtime=args.runtime,
         model=args.model,
         effort=args.effort,
+        after=args.after,
     )
     if chosen is not None:
         ctx.capabilities.set_task_scope(task.id, task.project_id, chosen)

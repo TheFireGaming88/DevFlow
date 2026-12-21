@@ -79,6 +79,13 @@ def register(sub: Any) -> None:
     r.add_argument("--cwd", help="working directory for runtime calls and checks")
     r.add_argument("--timeout", type=int, help="seconds before one runtime call is stopped")
     r.add_argument("--quiet", action="store_true", help="print only the step results")
+    r.add_argument(
+        "--after",
+        action="append",
+        default=[],
+        metavar="TASK",
+        help="start only once this task has completed (repeatable)",
+    )
     r.set_defaults(handler=cmd_run)
 
     rs = wsub.add_parser("resume", help="continue a paused or interrupted workflow run")
@@ -260,6 +267,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         timeout_seconds=args.timeout,
         on_event=printer,
         cancel=CancelToken(),
+        after=args.after,
     )
     return print_workflow_summary(summary)
 

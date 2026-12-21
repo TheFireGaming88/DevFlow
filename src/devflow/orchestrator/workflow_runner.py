@@ -328,10 +328,16 @@ class WorkflowExecutor:
         timeout_seconds: int | None = None,
         on_event: EventCallback | None = None,
         cancel: CancelToken | None = None,
+        after: list[str] | None = None,
     ) -> WorkflowSummary:
         record, wf = self._runnable(workflow_id, version, inputs or {}, runtime, model, effort, cwd)
         task = self.tasks.submit(
-            request_text, project=project, runtime=runtime, model=model, effort=effort
+            request_text,
+            project=project,
+            runtime=runtime,
+            model=model,
+            effort=effort,
+            after=after,
         )
         return self._begin(
             task.id,

@@ -740,6 +740,12 @@ web server), so an in-process lock would not cover them.
   event.
 - **Execution only.** Runtime execution and workflow runs take slots; read-only
   calls (interpretation, research, collecting a cloud result) do not.
+- **Dependencies wait in the same loop** (added later, migration 0015,
+  `task_dependencies`). A task named with `--after` must complete first; that wait
+  has no time limit (the earlier task can run as long as any run), and
+  `wait_seconds` starts only once the task waits for a slot. A failed or cancelled
+  earlier task fails the task without running it, and cannot be named at submit.
+  Dependencies can only name tasks that already exist, so they cannot form a cycle.
 
 Rejected: a lock file per work tree (stale after a crash, and it would live in the
 user's project); refusing at once (a second chat message in the same project is

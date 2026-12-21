@@ -59,6 +59,11 @@ def make_title(request_text: str, limit: int = 80) -> str:
     return first if len(first) <= limit else first[: limit - 1].rstrip() + "\u2026"
 
 
+COMPLETED_STATE = TaskState.COMPLETED.value
+FAILED_STATE = TaskState.FAILED.value
+CANCELLED_STATE = TaskState.CANCELLED.value
+
+
 class TaskService:
     def __init__(self, db: Database) -> None:
         self.db = db
@@ -76,8 +81,11 @@ class TaskService:
         runtime: str | None = None,
         model: str | None = None,
         effort: str | None = None,
+        after: list[str] | None = None,
     ) -> Task:
-        """Persist a natural-language request as a new task (spec ORC-001)."""
+        """Persist a natural-language request as a new task (spec ORC-001).
+
+        ``after``: tasks that must complete before this one starts (ORC-007)."""
         with self.db.transaction() as conn:
             task = self.insert_in(
                 conn,
@@ -89,6 +97,7 @@ class TaskService:
                 runtime=runtime,
                 model=model,
                 effort=effort,
+                after=after,
             )
         log.info("task %s received", task.id)
         return task
@@ -105,6 +114,7 @@ class TaskService:
         runtime: str | None = None,
         model: str | None = None,
         effort: str | None = None,
+        after: list[str] | None = None,
     ) -> Task:
         """``submit`` inside a caller's transaction, for decisions that must be atomic."""
         text = request_text.strip()
@@ -115,6 +125,13 @@ class TaskService:
         project_id = projects_repo.find(conn, project).id if project else None
         if parent_task_id:
             tasks_repo.get(conn, parent_task_id)
+        depends_on = list(dict.fromkeys(after or []))
+        for other_id in depends_on:
+            other = tasks_repo.get(conn, other_id)
+            if other.state in (TaskState.FAILED, TaskState.CANCELLED):
+                raise ValidationError(
+                    f"task {other.id} ended {other.state.value}; a task after it would never start"
+                )
         task = tasks_repo.insert(
             conn,
             title=title or make_title(text),
@@ -126,12 +143,15 @@ class TaskService:
             requested_model=model,
             requested_effort=effort,
         )
-        events_repo.append(
-            conn,
-            "task.received",
-            {"title": task.title, "project_id": project_id, "runtime": runtime},
-            task_id=task.id,
-        )
+        received: dict[str, Any] = {
+            "title": task.title,
+            "project_id": project_id,
+            "runtime": runtime,
+        }
+        if depends_on:
+            tasks_repo.add_dependencies(conn, task.id, depends_on)
+            received["after"] = depends_on
+        events_repo.append(conn, "task.received", received, task_id=task.id)
         return task
 
     # --- queries ---------------------------------------------------------------
@@ -288,6 +308,11 @@ class TaskService:
         with self.db.transaction() as conn:
             tasks_repo.release_lease(conn, task_id, owner)
 
+    def dependencies(self, task_id: str) -> list[tuple[str, str]]:
+        """(task id, state) of the tasks this task runs after."""
+        with self.db.read() as conn:
+            return tasks_repo.dependencies(conn, task_id)
+
     def run_slots(self, max_parallel: int) -> dict[str, Any]:
         """What runs now across processes, and what waits for a slot (ORC-007)."""
         running: list[dict[str, Any]] = []
@@ -328,20 +353,31 @@ class TaskService:
     ) -> None:
         """Take a run slot for a task whose lease ``owner`` holds (ORC-007).
 
-        Waits while another running task holds the same work tree, or while
-        ``max_parallel`` tasks run (0: no limit). The check and the claim are one
-        IMMEDIATE transaction, so two processes cannot both take the last slot or one
-        work tree. Raises BusyError when the wait ends or is cancelled; the slot is
-        freed with the lease."""
-        deadline = time.monotonic() + wait_seconds
+        Waits first for the tasks it runs after to complete (with no time limit, as
+        they can take as long as a run; cancellable), then while another running task
+        holds the same work tree, or while ``max_parallel`` tasks run (0: no limit),
+        up to ``wait_seconds``. The check and the claim are one IMMEDIATE
+        transaction, so two processes cannot both take the last slot or one work
+        tree. Raises BusyError when the wait ends, is cancelled, or a task it runs
+        after failed or was cancelled; the slot is freed with the lease."""
+        deadline: float | None = None  # starts when the task waits for a slot
         announced: dict[str, Any] | None = None
         while True:
             with self.db.transaction() as conn:
                 now = utcnow_iso()
+                before = tasks_repo.dependencies(conn, task_id)
+                ended = next(
+                    ((t, st) for t, st in before if st in (FAILED_STATE, CANCELLED_STATE)), None
+                )
+                if ended is not None:
+                    raise BusyError(
+                        f"task {ended[0]}, which this task runs after, ended {ended[1]}"
+                    )
+                pending = next(((t, st) for t, st in before if st != COMPLETED_STATE), None)
                 others = [r for r in tasks_repo.running_slots(conn, now) if r[0] != task_id]
                 holder = next((t for t, ws in others if workspace and ws == workspace), None)
                 full = max_parallel > 0 and len(others) >= max_parallel
-                if holder is None and not full:
+                if pending is None and holder is None and not full:
                     if not tasks_repo.take_slot(conn, task_id, owner, workspace, now):
                         raise InvalidTransitionError(f"task {task_id} lost its lease")
                     if announced is not None:
@@ -350,7 +386,10 @@ class TaskService:
                         )
                     return
             why: dict[str, Any]
-            if holder is not None:
+            if pending is not None:
+                why = {"reason": "after", "task": pending[0], "state": pending[1]}
+                text = f"task {pending[0]}, which this task runs after, is {pending[1]}"
+            elif holder is not None:
                 why = {"reason": "work_tree", "workspace": workspace, "holder": holder}
                 text = f"task {holder} is running in {workspace}"
             else:
@@ -363,8 +402,11 @@ class TaskService:
                 announced = why
             if cancel is not None and cancel.cancelled:
                 raise BusyError(f"cancelled while waiting to start: {text}")
-            if time.monotonic() >= deadline:
-                raise BusyError(f"waited {wait_seconds:g}s to start, but {text}")
+            if pending is None:
+                if deadline is None:
+                    deadline = time.monotonic() + wait_seconds
+                if time.monotonic() >= deadline:
+                    raise BusyError(f"waited {wait_seconds:g}s to start, but {text}")
             if cancel is not None:
                 cancel.wait(poll_seconds)
             else:
