@@ -127,7 +127,8 @@ Dependency-ordered. Each milestone ends with passing tests and updated status do
 ## Later
 
 Capabilities beyond MCP servers and project skills (personal skills, plugins and CLI
-tools in the registry, choosing which skills load, SKL-008..009;
+tools in the registry, choosing which skills load, rollback to an earlier server
+definition (SKL-008; approvals are already pinned, and SKL-009 maps servers to tasks);
 capability needs from the brief are checked since SKL-002/003, and a task can be
 given a subset of the approved MCP servers since SKL-006, from the CLI, the chat
 and the web composer);
@@ -135,4 +136,6 @@ DevFlow as an MCP server for other clients.
 
 Research refresh and
 ranking (RES-007/008/010), quality engine and multimodal evaluation,
-semantic retrieval, API-key provider adapters as explicit opt-ins, benchmarks.
+semantic retrieval, API-key provider adapters as explicit opt-ins, benchmarks
+(EXP-007 compares versions on recorded runs; rerunning the same requests on two
+versions would be a real benchmark and is left for the user to start).
