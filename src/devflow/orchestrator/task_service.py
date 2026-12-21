@@ -211,7 +211,29 @@ class TaskService:
         self._detach_external_sessions(task_id)
         return cancelled
 
+    def token_totals(self, task_id: str) -> dict[str, dict[str, int]]:
+        """Token counts per model over every runtime call of the task, as the runtime
+        reported them (MOD-005); empty when none were reported."""
+        totals: dict[str, dict[str, int]] = {}
+        for event in self.events(task_id):
+            if event.kind != "runtime.result":
+                continue
+            tokens = event.payload.get("tokens")
+            if not isinstance(tokens, dict):
+                continue
+            for model, counts in tokens.items():
+                if not isinstance(counts, dict):
+                    continue
+                into = totals.setdefault(str(model), {})
+                for key, value in counts.items():
+                    if isinstance(value, int) and not isinstance(value, bool):
+                        into[key] = into.get(key, 0) + value
+        return totals
+
     def record_outcome(self, outcome: TaskOutcome) -> TaskOutcome:
+        tokens = self.token_totals(outcome.task_id)
+        if tokens:
+            outcome = outcome.model_copy(update={"metrics": {**outcome.metrics, "tokens": tokens}})
         with self.db.transaction() as conn:
             tasks_repo.get(conn, outcome.task_id)
             stored = outcomes_repo.upsert(conn, outcome)

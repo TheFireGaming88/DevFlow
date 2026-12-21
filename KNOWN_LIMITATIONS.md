@@ -53,6 +53,11 @@
 
 ## Chat and context
 
+- **Token counts come from the runtime only.** They are Claude Code's own per-model
+  counts; the cloud routine runtime reports none. They are recorded, not budgeted:
+  nothing stops a task at a token count, and cost estimates are not kept because
+  on a subscription they are not charges.
+
 - One active task per conversation. Follow-ups queue behind it and run in order;
   they are not sent into the running Claude turn. Queued requests continue
   automatically only in the process that ran the previous task (the web server, or

@@ -47,7 +47,7 @@ from devflow.runtimes.base import (
     RuntimeStatus,
     ValidatedRun,
 )
-from devflow.runtimes.claude_stream import StreamState, parse_line
+from devflow.runtimes.claude_stream import StreamState, parse_line, token_usage
 
 log = get_logger("runtimes.claude_cli")
 
@@ -510,6 +510,7 @@ class ClaudeCliAdapter:
             "elapsed_seconds": round(elapsed, 3),
             "num_turns": res.get("num_turns"),
             "duration_ms": res.get("duration_ms"),
+            "tokens": token_usage(res),
             "claude_code_version": state.claude_code_version,
             "permission_mode": state.permission_mode,
             "api_key_source": state.api_key_source,

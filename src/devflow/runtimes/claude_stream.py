@@ -93,6 +93,35 @@ class StreamState:
         return list(merged.values())
 
 
+# Claude Code's result `modelUsage` keys, per model, and the names DevFlow stores.
+_TOKEN_KEYS = {
+    "inputTokens": "input",
+    "outputTokens": "output",
+    "cacheReadInputTokens": "cache_read",
+    "cacheCreationInputTokens": "cache_creation",
+}
+
+
+def token_usage(result: dict[str, Any] | None) -> dict[str, dict[str, int]]:
+    """Token counts per model from a result's ``modelUsage`` (MOD-005); costs are left
+    out: on a subscription they are estimates, not charges."""
+    usage = (result or {}).get("modelUsage")
+    out: dict[str, dict[str, int]] = {}
+    if not isinstance(usage, dict):
+        return out
+    for model, counts in usage.items():
+        if not isinstance(counts, dict):
+            continue
+        kept = {
+            name: int(counts[key])
+            for key, name in _TOKEN_KEYS.items()
+            if isinstance(counts.get(key), int) and not isinstance(counts.get(key), bool)
+        }
+        if kept:
+            out[str(model)] = kept
+    return out
+
+
 def parse_line(line: str, state: StreamState) -> list[RuntimeEvent]:
     """Translate one stdout line into normalized events, updating ``state``."""
     line = line.strip()
@@ -200,6 +229,7 @@ def _translate(msg: dict[str, Any], state: StreamState) -> list[RuntimeEvent]:
                     "num_turns": msg.get("num_turns"),
                     "duration_ms": msg.get("duration_ms"),
                     "models": state.effective_models,
+                    "tokens": token_usage(msg),
                     "permission_denials": len(msg.get("permission_denials") or []),
                     "api_error_status": msg.get("api_error_status"),
                 },

@@ -10,7 +10,7 @@ executable, a local HTTP server) that is stated.
 
 | Check | Result |
 |---|---|
-| `pytest -q` | 423 passed, 6 skipped (4 live tests, opt-in; the real StyLua/selene test and the real Rojo test when those tools are not on PATH; with them on PATH both pass) |
+| `pytest -q` | 426 passed, 6 skipped (4 live tests, opt-in; the real StyLua/selene test and the real Rojo test when those tools are not on PATH; with them on PATH both pass) |
 | `DEVFLOW_LIVE_CLAUDE=1 pytest tests/live` | 2 passed against Claude Code 2.1.353 (real CLI, `haiku`, effort `low`); the workflow test (3rd) passed in a separate run: one real runtime step wrote `ok.txt`, DevFlow's own check verified its content, task completed; the research test (4th) passed in its own run: one real call used WebSearch and WebFetch, DevFlow recorded the fetched python.org page as fetched (HTTP 200) and kept the cited bundle |
 | `ruff check src tests`, `ruff format` | clean |
 | `mypy src` (strict) | no issues in 94 source files |
@@ -95,7 +95,7 @@ a clone that pushes the result branch), not against a real cloud session.
 | other EXP | not started | |
 | MOD-001 | done | `RuntimeAdapter` interface with two adapters |
 | MOD-002 | partial | runtime capability flags; no modality metadata |
-| MOD-005 | partial | model requested and reported, effort requested, turns, duration; token counts not stored |
+| MOD-005 | done | model requested and reported, effort requested, turns, duration, errors; token counts per model (input, output, cache read, cache creation) from Claude Code's `modelUsage` on every `runtime.result` event, summed over all of a task's calls into the outcome and shown by `task show` (`test_tokens.py`). The applied effort is not reported by the runtime (listed as unverified); cost estimates are not stored |
 | MOD-003 | partial | `[[routing.rules]]` pick model and effort from the brief's domain and complexity; the user's explicit choice wins; options the runtime rejects are not applied; each decision recorded as `task.routed` (`test_routing.py`, `test_chat_plan.py`). Cost, latency and quality are not inputs yet, and whole tasks are routed, not subtasks |
 | MOD-006 | done | default model/effort per runtime, interpretation model/effort, routing rules, all in config.toml |
 | MOD-008 | done | runtime claims kept apart from DevFlow-verified checks |

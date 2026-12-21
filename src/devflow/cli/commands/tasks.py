@@ -177,6 +177,9 @@ def cmd_show(args: argparse.Namespace) -> int:
         print(f"\noutcome ({outcome.validation.status.value}):\n{outcome.summary}")
         if outcome.validation.unverified:
             print("unverified: " + "; ".join(outcome.validation.unverified))
+        tokens = outcome.metrics.get("tokens")
+        if isinstance(tokens, dict) and tokens:
+            print("tokens:     " + "; ".join(_token_line(m, c) for m, c in tokens.items()))
     if events:
         print("\nevents:")
         for event in events:
@@ -377,3 +380,13 @@ def cmd_recover(args: argparse.Namespace) -> int:
     else:
         print("no interrupted tasks")
     return 0
+
+
+def _token_line(model: str, counts: object) -> str:
+    if not isinstance(counts, dict):
+        return model
+    parts = [f"{counts[k]} {k.replace('_', ' ')}" for k in TOKEN_ORDER if k in counts]
+    return f"{model}: {', '.join(parts)}"
+
+
+TOKEN_ORDER = ("input", "output", "cache_read", "cache_creation")
