@@ -695,3 +695,24 @@ task's files unless the user allows more.
 Rejected: a pre-tool-call filter on Edit/Write paths (Claude Code's permission
 rules would need per-file allow rules for every run and would not cover Bash);
 reverting the out-of-scope files automatically (see above).
+
+## ADR-037: Spec tests run through the project's own Lune script
+
+Status: accepted (spec roadmap M8d).
+
+Roblox projects name tests `*.spec.luau` (TestEZ style), but there is no single
+command that runs them: TestEZ and Jest Lua run inside the Roblox engine, and Lune,
+the standalone Luau runtime, has no test runner of its own. Projects that test
+outside Studio usually keep a script for it under `.lune/`.
+
+- **Use what the project has.** Inspection looks for a `test`, `tests`, `spec` or
+  `specs` script where `lune run` would find it (Lune's documented lookup in the
+  project folder: the folder itself, `lune/`, `.lune/`) and, when `lune` is on the
+  host, suggests `lune run <name>` as a `tests` check. Like the other suggestions
+  (ADR-024), only the user sets it.
+- **No runner of DevFlow's own.** Writing one would mean choosing a test framework
+  and a Roblox API stand-in for the user's code; a check that passes on DevFlow's
+  assumptions would not say the project's tests pass.
+- **Matched to the real tool.** Lune 0.11.2 also matches `<name>/init.luau` and
+  refuses a name with two matches in one folder; inspection follows that and
+  warns instead of suggesting a command that would fail.

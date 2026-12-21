@@ -267,3 +267,98 @@ def test_rojo_build_check_runs_with_the_real_tool(
     assert summary.task.state == TaskState.FAILED
     out = env.steps(summary.task.id)["rojo"].output
     assert out["exit_code"] == 1 and "not a valid JSON model" in out["output"]
+
+
+def test_lune_test_script_is_found_where_lune_run_looks(tmp_path: Path) -> None:
+    root = roblox_project(tmp_path / "game")
+    (root / ".lune").mkdir()
+    (root / ".lune/test.luau").write_text("--> Runs the specs\nprint('ok')\n")
+    which, version = _fake_tools("lune")
+    profile = inspect_project(root, which=which, version=version)
+
+    assert ".lune/test.luau" in profile.files
+    assert "Lune test script: .lune/test.luau (`lune run test`): Runs the specs" in profile.facts
+    (check,) = profile.suggested_checks
+    assert check.name == "tests" and check.command == ["lune", "run", "test"]
+    assert "1 *.spec files" in check.reason and "exit non-zero" in check.reason
+
+    # Lune looks in the project folder before lune/ and .lune/: a test.luau there wins.
+    (root / "test.luau").write_text("print('root')\n")
+    facts = inspect_project(root, which=which, version=version).facts
+    assert "Lune test script: test.luau (`lune run test`)" in facts
+
+    # Without Lune on this machine: the script is reported, no check suggested.
+    which, version = _fake_tools()
+    profile = inspect_project(root, which=which, version=version)
+    assert profile.suggested_checks == []
+    assert any(f.startswith("Lune test script: test.luau") for f in profile.facts)
+
+
+def test_other_lune_test_names_and_folders(tmp_path: Path) -> None:
+    root = roblox_project(tmp_path / "game")
+    (root / "lune").mkdir()
+    (root / "lune/tests.lua").write_text("print('ok')\n")
+    (root / "lune/build.luau").write_text("print('not a test')\n")
+    which, version = _fake_tools("lune")
+    (check,) = inspect_project(root, which=which, version=version).suggested_checks
+    assert check.command == ["lune", "run", "tests"]
+    assert "lune/tests.lua is the project's Lune test script" in check.reason
+
+    (root / "lune/tests.lua").unlink()
+    assert inspect_project(root, which=which, version=version).suggested_checks == []
+
+    # A folder with an init file is a script; a folder without one is passed over.
+    (root / "spec").mkdir()  # specs kept in a root folder: not a script
+    (root / ".lune/spec").mkdir(parents=True)
+    (root / ".lune/spec/init.luau").write_text("print('ok')\n")
+    (check,) = inspect_project(root, which=which, version=version).suggested_checks
+    assert check.command == ["lune", "run", "spec"]
+    assert ".lune/spec/init.luau is the project's Lune test script" in check.reason
+
+    # Two matches in one folder: Lune refuses the name, so nothing is suggested.
+    (root / ".lune/spec.lua").write_text("print('also')\n")
+    profile = inspect_project(root, which=which, version=version)
+    assert profile.suggested_checks == []
+    assert (
+        "`lune run spec` would fail here: .lune/spec.lua and .lune/spec/init.luau both match"
+        in profile.warnings[0]
+    )
+
+
+LUNE_TEST = (
+    "--> Runs the specs\n"
+    'local Math = require("../src/shared/Math")\n'
+    'assert(Math.add(1, 2) == 3, "add failed")\n'
+    'print("1 test passed")\n'
+)
+
+
+@pytest.mark.skipif(not shutil.which("lune"), reason="Lune is not on PATH")
+def test_lune_test_check_runs_with_the_real_tool(
+    home: Path,
+    fake_claude: object,
+    tmp_path: Path,
+) -> None:
+    from devflow.domain.enums import TaskState
+    from tests.integration.test_workflow_runner import RUN, Env, flow
+
+    env = Env(home, fake_claude, tmp_path)  # type: ignore[arg-type]
+    root = roblox_project(env.workdir)
+    (root / ".lune").mkdir()
+    (root / ".lune/test.luau").write_text(LUNE_TEST)
+    profile = inspect_project(root)
+    assert any(t.name == "lune" and t.version for t in profile.tools)
+    (check,) = [c for c in profile.suggested_checks if c.name == "tests"]
+    step = {"id": "tests", "type": "deterministic_validation", "depends_on": ["build"]}
+    env.register(flow(RUN, {**step, "command": check.command}))
+    summary = env.start()
+    assert summary.task.state == TaskState.COMPLETED, summary.steps
+    out = env.steps(summary.task.id)["tests"].output
+    assert out["exit_code"] == 0 and "1 test passed" in out["output"]
+
+    math = root / "src/shared/Math.luau"
+    math.write_text(math.read_text().replace("a + b", "a - b"))
+    summary = env.start()
+    assert summary.task.state == TaskState.FAILED
+    out = env.steps(summary.task.id)["tests"].output
+    assert out["exit_code"] == 1 and "add failed" in out["output"]

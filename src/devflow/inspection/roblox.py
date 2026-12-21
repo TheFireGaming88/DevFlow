@@ -12,6 +12,15 @@ Formats, as documented by each tool:
   ``stylua --check <paths>`` exits 1 when files need formatting.
 - selene ``selene.toml`` (``std``); ``selene <paths>`` lints.
 - ``.luaurc`` (JSON): ``languageMode`` strict / nonstrict / nocheck.
+- Lune scripts (lune-org.github.io/docs/getting-started/2-command-line-usage):
+  ``lune run <name>`` looks for the script in the current directory, then in ``lune``
+  and ``.lune`` there (then the same folders in the home directory); ``.luau`` is the
+  recommended extension, ``.lua`` also works; a first-line ``-->`` comment is the
+  description ``lune list`` shows. Lune has no test runner of its own, so a project's
+  tests run through its own script. Seen with Lune 0.11.2 (not in the docs): a
+  ``<name>/init.luau`` folder also matches, a folder without an init file is passed
+  over, the first folder with a match wins, and two matches in one folder (``test.luau``
+  and ``test.lua``) make ``lune run`` fail; a script that raises an error exits 1.
 """
 
 from __future__ import annotations
@@ -35,6 +44,10 @@ STYLUA_KEYS = (
     "call_parentheses",
     "line_endings",
 )
+# Script names taken as the project's test runner, in this order.
+LUNE_TEST_NAMES = ("test", "tests", "spec", "specs")
+LUNE_DIRS = ("", "lune", ".lune")  # the project-folder part of Lune's lookup order
+LUNE_FORMS = ("{}.luau", "{}.lua", "{}/init.luau", "{}/init.lua")
 MAX_MAPPINGS = 40
 MAX_DEPTH = 12
 MAX_HEADERS = 5_000
@@ -52,6 +65,9 @@ class RobloxFindings:
     # Rojo project files with a tree, and whether the tree is a whole place (DataModel).
     rojo_projects: list[tuple[str, bool]] = field(default_factory=list)
     missing_paths: list[str] = field(default_factory=list)  # Rojo $path entries not on disk
+    spec_files: int = 0  # *.spec.luau / *.spec.lua files
+    # The project's Lune test script: (name for `lune run`, its path relative to the root).
+    lune_test: tuple[str, str] | None = None
 
 
 def _rojo_mappings(
@@ -221,7 +237,42 @@ def _sources(root: Path, found: RobloxFindings) -> int:
         found.facts.append(line + " (Packages folders not counted)")
     if specs:
         found.facts.append(f"Tests: {specs} *.spec.luau/*.spec.lua files (TestEZ-style naming)")
+    found.spec_files = specs
     return total
+
+
+def _lune_script(root: Path, name: str) -> list[str]:
+    """What ``lune run <name>`` matches in the first project folder that has a match:
+    one path, several (Lune refuses the name as ambiguous) or none."""
+    for folder in LUNE_DIRS:
+        forms = [form.format(name) for form in LUNE_FORMS]
+        matches = [f"{folder}/{f}" if folder else f for f in forms]
+        matches = [rel for rel in matches if (root / rel).is_file()]
+        if matches:
+            return matches
+    return []
+
+
+def _lune(root: Path, found: RobloxFindings) -> None:
+    for name in LUNE_TEST_NAMES:
+        matches = _lune_script(root, name)
+        if not matches:
+            continue
+        if len(matches) > 1:
+            found.warnings.append(
+                f"`lune run {name}` would fail here: {' and '.join(matches)} both match, "
+                "and Lune refuses an ambiguous script name"
+            )
+            return
+        rel = matches[0]
+        found.lune_test = (name, rel)
+        found.files.append(rel)
+        lines = head(root / rel).lstrip("\ufeff").splitlines()
+        first = lines[0].strip() if lines else ""
+        about = first[3:].strip() if first.startswith("-->") else ""
+        line = f"Lune test script: {rel} (`lune run {name}`)"
+        found.facts.append(line + (f": {about[:120]}" if about else ""))
+        return
 
 
 def inspect_roblox(root: Path) -> RobloxFindings | None:
@@ -234,6 +285,7 @@ def inspect_roblox(root: Path) -> RobloxFindings | None:
     sources = _sources(root, found)
     if not (has_rojo or sources or "wally.toml" in found.files):
         return None
+    _lune(root, found)
     if not found.source_dirs and (root / "src").is_dir():
         found.source_dirs.append("src")
     return found

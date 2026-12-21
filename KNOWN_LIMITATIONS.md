@@ -236,8 +236,16 @@
   syntax error builds too (selene reports those). A project whose Wally
   `Packages` folder is not installed fails the build check until `wally install`
   has run; inspection says so.
-- **Known formats only.** Rojo, Rokit, Aftman, Foreman, Wally, StyLua, selene and
-  `.luaurc` are recognized; a `.luaurc` with comments or trailing commas is reported
+- **`*.spec.luau` tests run only through the project's own Lune script.** DevFlow
+  suggests `lune run <name>` when the project has a `test`, `tests`, `spec` or `specs`
+  script where `lune run` finds it (the project folder, then `lune/`, then `.lune/`);
+  it has no runner of its own, and Lune has none either. The check passes when the
+  script exits 0, so a script that prints failures but exits 0 hides them. Specs
+  that need the Roblox engine (TestEZ or Jest Lua inside Studio, `run-in-roblox`)
+  cannot run here. The lookup rules beyond the documentation (init folders,
+  ambiguous names) were seen with Lune 0.11.2 and may change in other versions.
+- **Known formats only.** Rojo, Rokit, Aftman, Foreman, Wally, StyLua, selene, Lune
+  scripts and `.luaurc` are recognized; a `.luaurc` with comments or trailing commas is reported
   as unreadable. Other ecosystems get only git and manifest names.
 
 ## Task changes and revert

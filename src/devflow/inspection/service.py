@@ -70,6 +70,18 @@ def _checks(found: RobloxFindings, tools: dict[str, ToolStatus]) -> list[Suggest
                 reason="selene.toml is present; selene lints the Luau sources",
             )
         )
+    lune = tools.get("lune")
+    if lune and lune.path and found.lune_test:
+        name, rel = found.lune_test
+        specs = f"; the project has {found.spec_files} *.spec files" if found.spec_files else ""
+        checks.append(
+            SuggestedCheck(
+                name="tests",
+                command=["lune", "run", name],
+                reason=f"{rel} is the project's Lune test script{specs}. It passes when the "
+                "script exits 0, so make sure a failing test makes it exit non-zero",
+            )
+        )
     rojo = tools.get("rojo")
     if rojo and rojo.path and found.rojo_projects:
         project_file, is_place = found.rojo_projects[0]
