@@ -286,3 +286,38 @@ def test_run_flags_choose_servers(
     code, _, _ = run(capsys, "run", "hi", "--project", "proj", "--no-mcp", "--quiet")
     argv = configured.calls()[-1]["argv"]
     assert code == 0 and isinstance(argv, list) and "--mcp-config" not in argv
+
+
+def test_duplicates_and_version_conflicts_are_reported(
+    setup: tuple[AppContext, Path], fake_claude: FakeClaude
+) -> None:
+    from devflow.capabilities.mcp import McpServer, conflicts, split_package
+
+    assert split_package("@acme/files-mcp@1.4.2") == ("@acme/files-mcp", "1.4.2")
+    assert split_package("@acme/files-mcp") == ("@acme/files-mcp", None)
+    assert split_package("tool==2.0") == ("tool", "2.0")
+    assert split_package("plain") == ("plain", None)
+
+    ctx, root = setup
+    _write(
+        root,
+        {
+            **SERVERS,
+            "files-copy": SERVERS["files"],
+            "files-new": {"command": "npx", "args": ["-y", "@acme/files-mcp@1.5.0"]},
+            "search-again": {"type": "http", "url": "https://search.example.com/mcp/"},
+        },
+    )
+    report = ctx.capabilities.scan("game")
+    text = " | ".join(report.warnings)
+    assert "files and files-copy run the same server" in text
+    assert "search and search-again run the same server" in text
+    assert "two versions of @acme/files-mcp (files, files-copy: 1.4.2; files-new: 1.5.0)" in text
+    assert SECRET not in text
+
+    ids = _by_name(ctx.capabilities)
+    ctx.capabilities.approve(ids["files"])
+    ctx.capabilities.approve(ids["files-copy"])
+    enabled = ctx.capabilities.enabled_servers(ctx.capabilities.list_capabilities()[0].project_id)
+    assert any("approved servers conflict: files and files-copy" in n for n in enabled.notes)
+    assert conflicts([McpServer("a", {"command": "x"}), McpServer("b", {"command": "y"})]) == []

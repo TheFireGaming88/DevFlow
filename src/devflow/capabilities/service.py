@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
-from devflow.capabilities.mcp import McpServer, read_servers, summarize
+from devflow.capabilities.mcp import McpServer, conflicts, read_servers, summarize
 from devflow.capabilities.needs import names_match
 from devflow.core.logging_setup import get_logger
 from devflow.domain.enums import CapabilityKind, CapabilityStatus
@@ -64,7 +64,9 @@ class CapabilityService:
             proj = projects_repo.find(conn, project)
         root = _root(proj)
         servers, warnings = read_servers(root)
-        report = ScanReport(proj.id, str(root / ".mcp.json"), warnings=warnings)
+        report = ScanReport(
+            proj.id, str(root / ".mcp.json"), warnings=[*warnings, *conflicts(servers)]
+        )
         names = {s.name for s in servers}
         with self.db.transaction() as conn:
             for server in servers:
@@ -198,6 +200,8 @@ class CapabilityService:
                 changed.append(cap)
             else:
                 out.servers[cap.name] = server.definition
+        clashes = conflicts([McpServer(n, d) for n, d in out.servers.items()])
+        out.notes += [f"approved servers conflict: {c}" for c in clashes]
         if changed:
             with self.db.transaction() as conn:
                 for cap in changed:

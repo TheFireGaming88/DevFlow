@@ -111,9 +111,57 @@ def _package(command: str, args: list[str]) -> str | None:
     return next((a for a in args if not a.startswith("-")), None)
 
 
+def split_package(package: str) -> tuple[str, str | None]:
+    """``@scope/pkg@1.2.3`` -> (``@scope/pkg``, ``1.2.3``); ``pkg==1.2`` -> (``pkg``, ``1.2``)."""
+    if "==" in package:
+        name, _, version = package.partition("==")
+        return name, version or None
+    name, sep, version = package[1:].rpartition("@")
+    if sep and name:
+        return package[0] + name, version or None
+    return package, None
+
+
+def conflicts(servers: list[McpServer]) -> list[str]:
+    """Servers that duplicate each other or pull two versions of one package (SKL-007).
+
+    Duplicates run the same command and arguments, or connect to the same URL, under
+    different names; Claude Code would start both and offer every tool twice.
+    """
+    found: list[str] = []
+    targets: dict[str, list[str]] = {}
+    packages: dict[str, dict[str, list[str]]] = {}
+    for server in servers:
+        d = server.definition
+        command, url = d.get("command"), d.get("url")
+        if isinstance(command, str):
+            args = [str(a) for a in d.get("args") or [] if isinstance(a, (str, int, float))]
+            target = " ".join([command, *args])
+            package = _package(command, args)
+            if package:
+                name, version = split_package(package)
+                packages.setdefault(name, {}).setdefault(version or "unpinned", []).append(
+                    server.name
+                )
+        elif isinstance(url, str):
+            target = url.rstrip("/")
+        else:
+            continue
+        targets.setdefault(target, []).append(server.name)
+    for target, names in targets.items():
+        if len(names) > 1:
+            found.append(
+                f"{' and '.join(names)} run the same server ({redact_text(target)[:200]}); "
+                "approve only one"
+            )
+    for name, versions in packages.items():
+        if len(versions) > 1:
+            uses = "; ".join(f"{', '.join(n)}: {v}" for v, n in sorted(versions.items()))
+            found.append(f"two versions of {redact_text(name)} ({uses})")
+    return found
+
+
 def _pinned(package: str) -> bool:
     """Whether a package spec names an exact version (``pkg@1.2.3``, ``pkg==1.2``)."""
-    if "==" in package:
-        return True
-    name, sep, version = package[1:].rpartition("@")  # skip a leading scope '@'
-    return bool(sep and name and version and version[0].isdigit())
+    _, version = split_package(package)
+    return bool(version) and (version or "")[0].isdigit()
