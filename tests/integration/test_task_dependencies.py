@@ -131,3 +131,23 @@ def test_a_chat_message_after_another_task(
     body = {"text": "third", "after": ["task_nope"]}
     response = client.post(f"/api/conversations/{other}/messages", json=body, headers=H)
     assert response.status_code == 404 and "task_nope" in response.text
+
+
+def test_cancelling_a_task_names_the_tasks_that_wait_for_it(
+    home: Path, ctx: AppContext, capsys: pytest.CaptureFixture[str]
+) -> None:
+    first = ctx.tasks.submit("first")
+    second = ctx.tasks.submit("second", after=[first.id])
+    done = ctx.tasks.submit("done", after=[first.id])
+    _set_state(ctx, done.id, TaskState.COMPLETED)
+    assert ctx.tasks.dependents(first.id) == [(second.id, "received"), (done.id, "completed")]
+
+    code, out, _ = run(capsys, "--home", str(home), "task", "show", first.id)
+    assert code == 0
+    assert f"{second.id} (received), {done.id} (completed)" in out
+
+    code, out, _ = run(capsys, "--home", str(home), "task", "cancel", first.id)
+    assert code == 0
+    assert f"note: 1 task(s) run after it and will now fail without running: {second.id}" in out
+    with pytest.raises(BusyError, match=f"task {first.id}, which this task runs after, ended"):
+        _claim(ctx, second.id)

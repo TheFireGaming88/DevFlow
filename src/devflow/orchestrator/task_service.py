@@ -313,6 +313,11 @@ class TaskService:
         with self.db.read() as conn:
             return tasks_repo.dependencies(conn, task_id)
 
+    def dependents(self, task_id: str) -> list[tuple[str, str]]:
+        """(task id, state) of the tasks that run after this task."""
+        with self.db.read() as conn:
+            return tasks_repo.dependents(conn, task_id)
+
     def run_slots(self, max_parallel: int) -> dict[str, Any]:
         """What runs now across processes, and what waits for a slot (ORC-007)."""
         running: list[dict[str, Any]] = []

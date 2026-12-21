@@ -20,6 +20,7 @@ from devflow.cli.live import (
 from devflow.cli.output import emit_json, kv, table
 from devflow.cli.plan import review_answer, run_plan
 from devflow.domain.enums import TaskState
+from devflow.domain.lifecycle import is_terminal
 from devflow.errors import ValidationError
 from devflow.orchestrator.changes import revert_task, task_changes, task_patch
 from devflow.orchestrator.collector import result_branch
@@ -163,6 +164,7 @@ def cmd_show(args: argparse.Namespace) -> int:
     task = ctx.tasks.get(args.task_id)
     outcome = ctx.tasks.outcome(task.id)
     after = ctx.tasks.dependencies(task.id)
+    before = ctx.tasks.dependents(task.id)
     events = ctx.tasks.events(task.id) if args.events or args.json else []
     if args.json:
         emit_json(
@@ -170,6 +172,7 @@ def cmd_show(args: argparse.Namespace) -> int:
                 "task": task.model_dump(mode="json"),
                 "outcome": outcome.model_dump(mode="json") if outcome else None,
                 "after": [{"task_id": t, "state": st} for t, st in after],
+                "run_after_it": [{"task_id": t, "state": st} for t, st in before],
                 "events": [e.model_dump(mode="json") for e in events],
             }
         )
@@ -186,6 +189,7 @@ def cmd_show(args: argparse.Namespace) -> int:
             ("completed", task.completed_at or "-"),
             ("error", json.dumps(task.error) if task.error else "-"),
             ("runs after", ", ".join(f"{t} ({st})" for t, st in after) or "-"),
+            ("run after it", ", ".join(f"{t} ({st})" for t, st in before) or "-"),
         ]
     )
     print("\nrequest:\n" + task.request_text)
@@ -209,6 +213,12 @@ def cmd_cancel(args: argparse.Namespace) -> int:
     ctx = open_app(args.home)
     task = ctx.tasks.cancel(args.task_id, reason=args.reason)
     print(f"task {task.id} {task.state.value}")
+    stranded = [t for t, st in ctx.tasks.dependents(task.id) if not is_terminal(TaskState(st))]
+    if stranded:
+        print(
+            f"note: {len(stranded)} task(s) run after it and will now fail without running: "
+            + ", ".join(stranded)
+        )
     return 0
 
 

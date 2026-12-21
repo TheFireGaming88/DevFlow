@@ -289,3 +289,13 @@ def dependencies(conn: sqlite3.Connection, task_id: str) -> list[tuple[str, str]
         (task_id,),
     ).fetchall()
     return [(r["id"], r["state"]) for r in rows]
+
+
+def dependents(conn: sqlite3.Connection, task_id: str) -> list[tuple[str, str]]:
+    """(task id, state) of the tasks that run after this task, oldest first."""
+    rows = conn.execute(
+        "SELECT t.id, t.state FROM task_dependencies d JOIN tasks t ON t.id = d.task_id"
+        " WHERE d.depends_on = ? ORDER BY t.created_at, t.id",
+        (task_id,),
+    ).fetchall()
+    return [(r["id"], r["state"]) for r in rows]
