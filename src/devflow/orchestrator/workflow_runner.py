@@ -523,7 +523,8 @@ class WorkflowExecutor:
         adapter = self.runner.registry.get(str(info["runtime"]))
         run = _Run(self, task_id, wf, info, adapter, on_event, cancel or CancelToken())
         run.interrupted = interrupted
-        with self.runner.lease(task_id):
+        with self.runner.lease(task_id) as owner:
+            self.runner.take_slot(task_id, owner, run._cwd(), run.cancel, on_event)
             try:
                 run.execute()
             except Exception as exc:

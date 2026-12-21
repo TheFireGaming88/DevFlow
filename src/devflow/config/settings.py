@@ -184,6 +184,19 @@ class RoutingSettings(_Strict):
     rules: list[RoutingRule] = Field(default_factory=list)
 
 
+class ExecutionSettings(_Strict):
+    """How many tasks run at once (ORC-007).
+
+    Never two in one work tree (a git work tree, or the folder outside git): a task
+    waits while another runs there, as their edits and change records would mix.
+    ``max_parallel``: at most this many tasks run at once on this DevFlow home
+    (0: no limit). ``wait_seconds``: how long a task waits to start before it fails.
+    """
+
+    max_parallel: int = Field(default=2, ge=0, le=32)
+    wait_seconds: int = Field(default=1800, ge=0, le=86_400)
+
+
 class PlanningSettings(_Strict):
     """What "plan first" does once the brief is ready (spec 5.5, WFE-001).
 
@@ -231,6 +244,7 @@ class Settings(_Strict):
     interpretation: InterpretationSettings = Field(default_factory=InterpretationSettings)
     research: ResearchSettings = Field(default_factory=ResearchSettings)
     planning: PlanningSettings = Field(default_factory=PlanningSettings)
+    execution: ExecutionSettings = Field(default_factory=ExecutionSettings)
     routing: RoutingSettings = Field(default_factory=RoutingSettings)
     capabilities: CapabilitySettings = Field(default_factory=CapabilitySettings)
 
@@ -370,6 +384,11 @@ runtime = "claude-cli"
 # effort = "low"
 timeout_seconds = 600
 in_plan = true                 # research the brief's research questions before the work
+
+[execution]
+# Tasks never run two at once in one work tree; they wait for each other.
+max_parallel = 2               # tasks running at once on this DevFlow home (0: no limit)
+wait_seconds = 1800            # how long a task waits to start before it fails
 
 [planning]
 # After "plan first": run several subtasks step by step (one checkpointed runtime

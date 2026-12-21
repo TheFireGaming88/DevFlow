@@ -72,6 +72,10 @@ class RuntimeExecutionError(DevFlowError):
     exit_code = 10
 
 
+class BusyError(DevFlowError):
+    """A task could not start: its work tree or every run slot stayed busy (ORC-007)."""
+
+
 class GitError(DevFlowError):
     """A git command DevFlow needed failed (not installed, not a repository, no access)."""
 

@@ -41,6 +41,7 @@ from devflow.domain.enums import (
     TaskState,
     ValidationStatus,
 )
+from devflow.domain.lifecycle import is_terminal
 from devflow.domain.models import (
     Approval,
     CapabilityNeed,
@@ -51,7 +52,9 @@ from devflow.domain.models import (
     ValidationRecord,
 )
 from devflow.errors import (
+    BusyError,
     DevFlowError,
+    GitError,
     InvalidTransitionError,
     RuntimeUnavailableError,
     UnsupportedOptionError,
@@ -167,6 +170,8 @@ class ExecutionRunner:
         learner: Learner | None = None,
         routing_rules: list[RoutingRule] | None = None,
         capabilities: CapabilityService | None = None,
+        max_parallel: int = 2,
+        wait_seconds: float = 1800,
     ) -> None:
         self.db = db
         self.tasks = tasks
@@ -175,6 +180,9 @@ class ExecutionRunner:
         self.learner = learner
         self.routing_rules = routing_rules or []
         self.capabilities = capabilities
+        self.max_parallel = max_parallel  # ORC-007; 0: no limit
+        self.wait_seconds = wait_seconds
+        self.poll_seconds = 1.0
 
     # --- option checks ---------------------------------------------------------
 
@@ -794,7 +802,8 @@ class ExecutionRunner:
         on_event: EventCallback | None,
         cancel: CancelToken | None,
     ) -> RunSummary:
-        with self._lease(task_id):
+        with self._lease(task_id) as owner:
+            self.take_slot(task_id, owner, run.request.cwd, cancel, on_event)
             if self.tasks.get(task_id).state != TaskState.EXECUTING:  # interrupted runs stay
                 self.tasks.transition(
                     task_id, TaskState.EXECUTING, reason=f"running on {adapter.name}"
@@ -818,6 +827,37 @@ class ExecutionRunner:
     def lease(self, task_id: str) -> AbstractContextManager[str]:
         """Hold the task's lease (renewed in the background) for a multi-step run."""
         return self._lease(task_id)
+
+    def take_slot(
+        self,
+        task_id: str,
+        owner: str,
+        cwd: Path | None,
+        cancel: CancelToken | None,
+        on_event: EventCallback | None = None,
+    ) -> None:
+        """Wait for a run slot and the task's work tree (ORC-007), holding the lease.
+
+        A task that cannot start in time, or is cancelled while it waits, ends failed
+        or cancelled, and BusyError says why."""
+        try:
+            self.tasks.claim_slot(
+                task_id,
+                owner,
+                workspace_key(cwd),
+                max_parallel=self.max_parallel,
+                wait_seconds=self.wait_seconds,
+                poll_seconds=self.poll_seconds,
+                cancel=cancel,
+                on_wait=_wait_notice(on_event),
+            )
+        except BusyError as exc:
+            if not is_terminal(self.tasks.get(task_id).state):
+                if cancel is not None and cancel.cancelled:
+                    self.tasks.transition(task_id, TaskState.CANCELLED, reason=str(exc))
+                else:
+                    self.tasks.fail(task_id, str(exc))
+            raise
 
     def run_session(
         self,
@@ -1320,3 +1360,25 @@ def build_outcome(
         metrics=redact(metrics),
         created_at=utcnow_iso(),
     )
+
+
+def _wait_notice(on_event: EventCallback | None) -> Callable[[str], None] | None:
+    """Tell a live caller (the CLI) why its task has not started; not a runtime event."""
+    if on_event is None:
+        return None
+
+    def notice(text: str) -> None:
+        message = f"waiting to start: {text}"
+        on_event(RuntimeEvent(kind=EventKind.WARNING, data={"code": "waiting", "message": message}))
+
+    return notice
+
+
+def workspace_key(cwd: Path | None) -> str | None:
+    """The work tree a run in ``cwd`` can change: its git work tree, else the folder."""
+    if cwd is None:
+        return None
+    try:
+        return str(GitRepo(cwd).toplevel())
+    except (GitError, RuntimeUnavailableError):
+        return str(cwd.resolve())

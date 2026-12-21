@@ -716,3 +716,32 @@ outside Studio usually keep a script for it under `.lune/`.
 - **Matched to the real tool.** Lune 0.11.2 also matches `<name>/init.luau` and
   refuses a name with two matches in one folder; inspection follows that and
   warns instead of suggesting a command that would fail.
+
+## ADR-038: Run slots on the task row, one task per work tree
+
+Status: accepted (ORC-007, WFE-007 in part).
+
+Two tasks editing one work tree at once make conflicting edits, and DevFlow could
+no longer tell their changes apart (task changes are work-tree snapshots,
+ADR-027). Runs also start from separate processes (`devflow run`, the
+web server), so an in-process lock would not cover them.
+
+- **The slot is on the task row**, next to the lease: `slot_workspace` and
+  `slot_at` (migration 0014). A slot counts only while the task's lease is live,
+  and releasing the lease frees it, so a crashed run cannot hold a work tree.
+- **Check and claim in one IMMEDIATE transaction.** SQLite serializes them, so two
+  processes cannot both take the last slot or the same work tree.
+- **The work tree is the git work tree** of the run's folder (`git rev-parse
+  --show-toplevel`), else the folder itself.
+- **Waiting, not refusing.** A task waits (polling, cancellable) for its work tree
+  and for a free slot (`[execution] max_parallel`, default 2 because parallel
+  Claude Code runs share one subscription's usage limits), up to `wait_seconds`;
+  then it fails with the reason. Each change in why it waits is a `task.waiting`
+  event.
+- **Execution only.** Runtime execution and workflow runs take slots; read-only
+  calls (interpretation, research, collecting a cloud result) do not.
+
+Rejected: a lock file per work tree (stale after a crash, and it would live in the
+user's project); refusing at once (a second chat message in the same project is
+normal and should run when the first is done).
+

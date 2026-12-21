@@ -78,6 +78,20 @@ Dependency-ordered. Each milestone ends with passing tests and updated status do
 - **Fix escalation** (ORC-009): a fix round that changes nothing can be followed by
   one round on a stronger model or effort in the same session (opt-in).
 
+- **Capabilities in the task** (SKL-001..003, 006, 007, 010): needs inferred from
+  the brief and checked; a task or chat message can use a subset of the approved
+  MCP servers; duplicate servers and package versions are flagged; project skills
+  are listed.
+
+- **Task search and threads** (CHAT-009): finished tasks are found by their
+  summaries; one task's thread can be shown on its own (CLI, API, web sidebar).
+
+- **M8d part 2**: fix rounds limited to the task's files unless allowed (ADR-036);
+  `*.spec.luau` tests through the project's own Lune script (ADR-037).
+
+- **Bounded parallel runs** (ORC-007): one task per work tree and at most
+  `max_parallel` at once, across processes (ADR-038).
+
 - **Retention** (CONV-008): opt-in removal of raw runtime output and attachment
   files after a number of days, keeping every DevFlow record.
 

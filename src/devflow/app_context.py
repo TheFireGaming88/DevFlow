@@ -73,6 +73,8 @@ def _context(settings: Settings, db: Database) -> AppContext:
         learner=experience.learner,
         routing_rules=settings.routing.rules,
         capabilities=capabilities,
+        max_parallel=settings.execution.max_parallel,
+        wait_seconds=settings.execution.wait_seconds,
     )
     context = ContextBuilder(db, settings.context)
     research = ResearchService(db, tasks, runner, settings.research)

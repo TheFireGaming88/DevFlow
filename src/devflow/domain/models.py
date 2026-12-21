@@ -192,6 +192,8 @@ class Task(Record):
     error: dict[str, Any] | None = None
     lease_owner: str | None = None
     lease_expires_at: str | None = None
+    slot_workspace: str | None = None  # the work tree of a running task (ORC-007)
+    slot_at: str | None = None
     created_at: str
     updated_at: str
     completed_at: str | None = None

@@ -229,10 +229,30 @@ def renew_lease(conn: sqlite3.Connection, task_id: str, owner: str, expires_at: 
 
 def release_lease(conn: sqlite3.Connection, task_id: str, owner: str) -> None:
     conn.execute(
-        "UPDATE tasks SET lease_owner = NULL, lease_expires_at = NULL"
-        " WHERE id = ? AND lease_owner = ?",
+        "UPDATE tasks SET lease_owner = NULL, lease_expires_at = NULL,"
+        " slot_workspace = NULL, slot_at = NULL WHERE id = ? AND lease_owner = ?",
         (task_id, owner),
     )
+
+
+def running_slots(conn: sqlite3.Connection, now: str) -> list[tuple[str, str | None]]:
+    """(task id, work tree) of the tasks that hold a run slot and a live lease."""
+    rows = conn.execute(
+        "SELECT id, slot_workspace FROM tasks WHERE slot_at IS NOT NULL"
+        " AND lease_owner IS NOT NULL AND lease_expires_at >= ? ORDER BY slot_at",
+        (now,),
+    ).fetchall()
+    return [(r["id"], r["slot_workspace"]) for r in rows]
+
+
+def take_slot(
+    conn: sqlite3.Connection, task_id: str, owner: str, workspace: str | None, now: str
+) -> bool:
+    cursor = conn.execute(
+        "UPDATE tasks SET slot_workspace = ?, slot_at = ? WHERE id = ? AND lease_owner = ?",
+        (workspace, now, task_id, owner),
+    )
+    return cursor.rowcount == 1
 
 
 def list_unleased_active(conn: sqlite3.Connection, active: list[TaskState]) -> list[Task]:

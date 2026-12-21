@@ -347,6 +347,10 @@ function describeEvent(event) {
     case "result.collected": return `result collected from ${p.branch} (${p.commit_count} commit(s))`;
     case "session.detached": return ["err", p.note];
     case "task.queued": return `queued at position ${p.position}`;
+    case "task.waiting": return p.reason === "work_tree"
+      ? `waiting: task ${p.holder} is running in this work tree`
+      : `waiting: ${p.running} tasks are running (max_parallel ${p.limit})`;
+    case "task.slot_taken": return "started after waiting";
     case "task.brief": return `brief: ${p.summary}${p.blocking_questions?.length ? ` (${p.blocking_questions.length} question(s))` : ""}`;
     case "interpretation.failed": return ["err", `no usable brief: ${(p.reasons || []).join("; ")}`];
     case "task.awaiting_input": return "waiting for your answer";

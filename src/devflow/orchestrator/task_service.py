@@ -10,8 +10,10 @@ from __future__ import annotations
 
 import os
 import socket
+import time
+from collections.abc import Callable
 from datetime import timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from devflow.core.clock import utcnow, utcnow_iso
 from devflow.core.logging_setup import get_logger
@@ -19,7 +21,7 @@ from devflow.core.redaction import redact_text
 from devflow.domain.enums import ApprovalState, SessionState, TaskState
 from devflow.domain.lifecycle import check_task_transition, is_terminal
 from devflow.domain.models import ExecutionEvent, Task, TaskOutcome
-from devflow.errors import InvalidTransitionError, ValidationError
+from devflow.errors import BusyError, InvalidTransitionError, ValidationError
 from devflow.storage.db import Database
 from devflow.storage.repositories import approvals as approvals_repo
 from devflow.storage.repositories import events as events_repo
@@ -28,6 +30,9 @@ from devflow.storage.repositories import projects as projects_repo
 from devflow.storage.repositories import queue as queue_repo
 from devflow.storage.repositories import sessions as sessions_repo
 from devflow.storage.repositories import tasks as tasks_repo
+
+if TYPE_CHECKING:
+    from devflow.runtimes.base import CancelToken
 
 log = get_logger("orchestrator")
 
@@ -281,6 +286,62 @@ class TaskService:
     def release_lease(self, task_id: str, owner: str) -> None:
         with self.db.transaction() as conn:
             tasks_repo.release_lease(conn, task_id, owner)
+
+    def claim_slot(
+        self,
+        task_id: str,
+        owner: str,
+        workspace: str | None,
+        *,
+        max_parallel: int,
+        wait_seconds: float,
+        poll_seconds: float = 1.0,
+        cancel: CancelToken | None = None,
+        on_wait: Callable[[str], None] | None = None,
+    ) -> None:
+        """Take a run slot for a task whose lease ``owner`` holds (ORC-007).
+
+        Waits while another running task holds the same work tree, or while
+        ``max_parallel`` tasks run (0: no limit). The check and the claim are one
+        IMMEDIATE transaction, so two processes cannot both take the last slot or one
+        work tree. Raises BusyError when the wait ends or is cancelled; the slot is
+        freed with the lease."""
+        deadline = time.monotonic() + wait_seconds
+        announced: dict[str, Any] | None = None
+        while True:
+            with self.db.transaction() as conn:
+                now = utcnow_iso()
+                others = [r for r in tasks_repo.running_slots(conn, now) if r[0] != task_id]
+                holder = next((t for t, ws in others if workspace and ws == workspace), None)
+                full = max_parallel > 0 and len(others) >= max_parallel
+                if holder is None and not full:
+                    if not tasks_repo.take_slot(conn, task_id, owner, workspace, now):
+                        raise InvalidTransitionError(f"task {task_id} lost its lease")
+                    if announced is not None:
+                        events_repo.append(
+                            conn, "task.slot_taken", {"workspace": workspace}, task_id=task_id
+                        )
+                    return
+            why: dict[str, Any]
+            if holder is not None:
+                why = {"reason": "work_tree", "workspace": workspace, "holder": holder}
+                text = f"task {holder} is running in {workspace}"
+            else:
+                why = {"reason": "max_parallel", "running": len(others), "limit": max_parallel}
+                text = f"{len(others)} tasks are running (max_parallel = {max_parallel})"
+            if why != announced:
+                self.add_event(task_id, "task.waiting", why)
+                if on_wait is not None:
+                    on_wait(text)
+                announced = why
+            if cancel is not None and cancel.cancelled:
+                raise BusyError(f"cancelled while waiting to start: {text}")
+            if time.monotonic() >= deadline:
+                raise BusyError(f"waited {wait_seconds:g}s to start, but {text}")
+            if cancel is not None:
+                cancel.wait(poll_seconds)
+            else:
+                time.sleep(poll_seconds)
 
     def mark_awaiting_input(
         self, task_id: str, questions: list[str], *, review: bool = False

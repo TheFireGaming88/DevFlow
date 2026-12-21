@@ -276,7 +276,8 @@
   a revert sees them as later edits and refuses without `--force`.
 - **Whole work tree.** The snapshot covers the repository the run's folder is in,
   so files another program changes in that repository while the task runs are
-  counted as the task's. Every snapshot hashes the untracked files again, which is
+  counted as the task's (other DevFlow tasks of the same DevFlow home wait for it,
+  ORC-007). Every snapshot hashes the untracked files again, which is
   slow for very large untracked files.
 - **No partial revert** of single files or hunks yet; a revert is all of the task's
   files or none.
@@ -318,6 +319,20 @@
 - **Reported, not enforced.** A missing required capability does not stop the task
   or reroute it; the plan message and the run prompt say so and the runtime is told
   not to claim that part.
+
+## Parallel runs
+
+- **Two tasks in one work tree run one after the other.** Execution runs and
+  workflow runs wait for each other per work tree (the git work tree, or the folder
+  when it is not in git); nested folders outside git count as different work trees.
+  Interpretation, research and result collection read only and take no slot, and a
+  cloud dispatch holds its slot only while it fires: the cloud session itself is
+  not counted.
+- **A waiting web turn holds its thread.** The web server waits in the turn's
+  background thread; the turn shows "waiting" in its events and can be cancelled.
+- **No dependencies between tasks.** A task cannot wait for another task to finish
+  first; only the subtasks of a generated plan run in dependency order, in one
+  workflow. Two DevFlow homes on one machine do not see each other's slots.
 
 ## Platform
 
