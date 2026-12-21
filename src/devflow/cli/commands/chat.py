@@ -43,6 +43,9 @@ def register(sub: Any) -> None:
 
     sh = csub.add_parser("show", help="show a conversation's messages")
     sh.add_argument("conversation_id")
+    sh.add_argument(
+        "--task", help="only this task's thread: its request, questions, answers, result"
+    )
     sh.add_argument("--limit", type=int)
     sh.add_argument("--json", action="store_true")
     sh.set_defaults(handler=cmd_show)
@@ -93,7 +96,7 @@ def register(sub: Any) -> None:
     rq.add_argument("--quiet", action="store_true")
     rq.set_defaults(handler=cmd_run_queued)
 
-    f = csub.add_parser("search", help="keyword search over messages")
+    f = csub.add_parser("search", help="keyword search over messages and task summaries")
     f.add_argument("text")
     f.add_argument("--conversation")
     f.add_argument("--project")
@@ -162,7 +165,7 @@ def cmd_list(args: argparse.Namespace) -> int:
 def cmd_show(args: argparse.Namespace) -> int:
     ctx = open_app(args.home)
     conv = ctx.chat.get_conversation(args.conversation_id)
-    messages = ctx.chat.messages(conv.id, limit=args.limit)
+    messages = ctx.chat.messages(conv.id, limit=args.limit, task_id=args.task)
     if args.json:
         emit_json(
             {
@@ -172,7 +175,7 @@ def cmd_show(args: argparse.Namespace) -> int:
         )
         return 0
     queued = {t.id for t in ctx.chat.queued_tasks(conv.id)}
-    print(f"{conv.title} ({conv.id})")
+    print(f"{conv.title} ({conv.id})" + (f", task {args.task}" if args.task else ""))
     for m in messages:
         task = f" [{m.task_id}]" if m.task_id else ""
         mark = " (queued)" if m.task_id in queued else ""
@@ -298,16 +301,31 @@ def _run_queue(
 def cmd_search(args: argparse.Namespace) -> int:
     ctx = open_app(args.home)
     hits = ctx.chat.search(args.text, conversation_id=args.conversation, project=args.project)
+    tasks = ctx.chat.search_tasks(
+        args.text, conversation_id=args.conversation, project=args.project
+    )
     if args.json:
-        emit_json(hits)
-    else:
+        emit_json({"messages": [m.model_dump(mode="json") for m in hits], "tasks": tasks})
+        return 0
+    if tasks:
+        print("tasks (title, request and result summary):")
         table(
-            ["MESSAGE", "CONVERSATION", "ROLE", "TEXT"],
+            ["TASK", "CONVERSATION", "STATE", "SUMMARY"],
             [
-                (m.id, m.conversation_id, m.role.value, m.content[:80].replace("\n", " "))
-                for m in hits
+                (
+                    t["task_id"],
+                    t["conversation_id"] or "-",
+                    t["state"],
+                    (t["summary"] or "")[:80].replace("\n", " "),
+                )
+                for t in tasks
             ],
         )
+        print("\nmessages:")
+    table(
+        ["MESSAGE", "CONVERSATION", "ROLE", "TEXT"],
+        [(m.id, m.conversation_id, m.role.value, m.content[:80].replace("\n", " ")) for m in hits],
+    )
     return 0
 
 

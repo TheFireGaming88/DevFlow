@@ -1,6 +1,6 @@
 # Implementation status
 
-Updated 2026-12-21 (after the chat MCP choice), version 0.1.0, branch `claude/festive-bohr-5x42ss`.
+Updated 2026-12-21 (after CHAT-009 summaries and threads), version 0.1.0, branch `claude/festive-bohr-5x42ss`.
 Status values: **done** (implemented and tested), **partial** (the named part is
 implemented and tested, the rest is not), **not started**. Nothing listed as done
 relies on simulated behaviour; where a test uses a double (the fake `claude`
@@ -10,7 +10,7 @@ executable, a local HTTP server) that is stated.
 
 | Check | Result |
 |---|---|
-| `pytest -q` | 496 passed, 6 skipped (4 live tests, opt-in; the real StyLua/selene test and the real Rojo test when those tools are not on PATH; with them on PATH both pass) |
+| `pytest -q` | 499 passed, 6 skipped (4 live tests, opt-in; the real StyLua/selene test and the real Rojo test when those tools are not on PATH; with them on PATH both pass) |
 | `DEVFLOW_LIVE_CLAUDE=1 pytest tests/live` | 2 passed against Claude Code 2.1.353 (real CLI, `haiku`, effort `low`); the workflow test (3rd) passed in a separate run: one real runtime step wrote `ok.txt`, DevFlow's own check verified its content, task completed; the research test (4th) passed in its own run: one real call used WebSearch and WebFetch, DevFlow recorded the fetched python.org page as fetched (HTTP 200) and kept the cited bundle |
 | `ruff check src tests`, `ruff format` | clean |
 | `mypy src` (strict) | no issues in 105 source files |
@@ -76,7 +76,7 @@ a clone that pushes the result branch), not against a real cloud session.
 | CHAT-006 | done | unmodified `claude` CLI signed in by the user |
 | CHAT-007 | done | tool activity, approvals, final reply |
 | CHAT-008 | partial | follow-ups queue as new tasks and run in order after the active task completes (`test_chat_queue.py`); a message sent while a task waits for answers is routed to that task (`test_chat_plan.py`); routing a follow-up into a running Claude turn is not implemented (no documented way in print mode) |
-| CHAT-009 | partial | many conversations per project, keyword search; per-task threads not implemented |
+| CHAT-009 | partial | many conversations per project; keyword search over messages and over finished tasks' title, request and result summary (migration 0013 indexes existing outcomes; `chat search`, `/api/search/tasks`); a task's thread (`chat show --task`: its request, questions, answers and result) (`test_task_search.py`, `test_web.py`). The web UI has no search box or thread view yet |
 | CHAT-010 | partial | files attached to a message (`chat send --attach`, the composer's Attach button or a pasted image) are copied into the DevFlow home (migration 0011, outside the project folder), bound to the message and its task, named with their absolute paths in the prompt, and their folders passed with `--add-dir` to every call of that task (start, approval resume, interrupted resume, interpretation, workflow steps and fix rounds); the cloud routine refuses them; the web view shows images inline and other files as downloads (`test_attachments.py`, `test_attachment_names.py`, `test_web.py`). Live: see the attachments row above. Later tasks do not get earlier attachments; no audio or video |
 
 ## Context, experience, models

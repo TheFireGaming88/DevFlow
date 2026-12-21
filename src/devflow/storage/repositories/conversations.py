@@ -114,10 +114,17 @@ def list_messages(
     *,
     limit: int | None = None,
     before_id: str | None = None,
+    task_id: str | None = None,
 ) -> list[Message]:
-    """Messages in chronological order; ``limit`` keeps the most recent ones."""
+    """Messages in chronological order; ``limit`` keeps the most recent ones.
+
+    ``task_id`` keeps only the messages of that task: its thread (CHAT-009).
+    """
     params: list[Any] = [conversation_id]
     where = "conversation_id = ?"
+    if task_id:
+        where += " AND task_id = ?"
+        params.append(task_id)
     if before_id:
         where += " AND rowid < (SELECT rowid FROM messages WHERE id = ?)"
         params.append(before_id)

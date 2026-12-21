@@ -129,6 +129,8 @@ def test_chat_round_trip_with_stream(client_factory, tmp_path: Path) -> None:  #
 
     hits = client.get("/api/search", params={"q": "reply"}).json()
     assert hits
+    found = client.get("/api/search/tasks", params={"q": "reply"}).json()
+    assert [t["task_id"] for t in found] == [task_id]
 
 
 def test_bad_options_and_busy_conversation(client_factory) -> None:  # type: ignore[no-untyped-def]

@@ -5,6 +5,7 @@ import sqlite3
 from devflow.core.clock import utcnow_iso
 from devflow.domain.models import TaskOutcome, ValidationRecord
 from devflow.storage.db import dumps, loads
+from devflow.storage.fts import match_query
 
 
 def _row(row: sqlite3.Row) -> TaskOutcome:
@@ -43,6 +44,12 @@ def upsert(conn: sqlite3.Connection, outcome: TaskOutcome) -> TaskOutcome:
             outcome.created_at or utcnow_iso(),
         ),
     )
+    conn.execute("DELETE FROM task_outcomes_fts WHERE task_id = ?", (outcome.task_id,))
+    conn.execute(
+        "INSERT INTO task_outcomes_fts(task_id, text)"
+        " SELECT id, title || char(10) || request_text || char(10) || ? FROM tasks WHERE id = ?",
+        (outcome.summary, outcome.task_id),
+    )
     result = get(conn, outcome.task_id)
     assert result is not None
     return result
@@ -62,3 +69,33 @@ def list_for_project(
         (project_id, limit),
     )
     return [_row(r) for r in rows]
+
+
+def search(
+    conn: sqlite3.Connection,
+    text: str,
+    *,
+    conversation_id: str | None = None,
+    project_id: str | None = None,
+    limit: int = 20,
+) -> list[dict[str, str | None]]:
+    """Finished tasks whose title, request or summary match ``text``, best first (CHAT-009)."""
+    query = match_query(text)
+    if query is None:
+        return []
+    sql = (
+        "SELECT t.id, t.conversation_id, t.project_id, t.title, t.state, t.completed_at,"
+        " o.summary FROM task_outcomes_fts f JOIN task_outcomes o ON o.task_id = f.task_id"
+        " JOIN tasks t ON t.id = o.task_id WHERE task_outcomes_fts MATCH ?"
+    )
+    params: list[object] = [query]
+    if conversation_id:
+        sql += " AND t.conversation_id = ?"
+        params.append(conversation_id)
+    if project_id:
+        sql += " AND t.project_id = ?"
+        params.append(project_id)
+    sql += " ORDER BY bm25(task_outcomes_fts) LIMIT ?"
+    params.append(limit)
+    keys = ("task_id", "conversation_id", "project_id", "title", "state", "completed_at", "summary")
+    return [dict(zip(keys, row, strict=True)) for row in conn.execute(sql, params)]

@@ -63,6 +63,7 @@ from devflow.storage.db import Database
 from devflow.storage.repositories import attachments as attachments_repo
 from devflow.storage.repositories import conversations as conversations_repo
 from devflow.storage.repositories import events as events_repo
+from devflow.storage.repositories import outcomes as outcomes_repo
 from devflow.storage.repositories import projects as projects_repo
 from devflow.storage.repositories import queue as queue_repo
 from devflow.storage.repositories import tasks as tasks_repo
@@ -159,10 +160,29 @@ class ChatService:
         with self.db.read() as conn:
             return conversations_repo.get(conn, conversation_id)
 
-    def messages(self, conversation_id: str, *, limit: int | None = None) -> list[Message]:
+    def messages(
+        self, conversation_id: str, *, limit: int | None = None, task_id: str | None = None
+    ) -> list[Message]:
+        """The conversation's messages, or only one task's thread with ``task_id``."""
         with self.db.read() as conn:
             conversations_repo.get(conn, conversation_id)
-            return conversations_repo.list_messages(conn, conversation_id, limit=limit)
+            if task_id is not None:
+                task = tasks_repo.get(conn, task_id)
+                if task.conversation_id != conversation_id:
+                    raise ValidationError(f"task {task_id} is not in this conversation")
+            return conversations_repo.list_messages(
+                conn, conversation_id, limit=limit, task_id=task_id
+            )
+
+    def search_tasks(
+        self, text: str, *, conversation_id: str | None = None, project: str | None = None
+    ) -> list[dict[str, str | None]]:
+        """Finished tasks whose title, request or summary match (CHAT-009)."""
+        with self.db.read() as conn:
+            project_id = projects_repo.find(conn, project).id if project else None
+            return outcomes_repo.search(
+                conn, text, conversation_id=conversation_id, project_id=project_id
+            )
 
     def search(
         self, text: str, *, conversation_id: str | None = None, project: str | None = None

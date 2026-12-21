@@ -125,6 +125,9 @@
 
 ## Web interface
 
+- **No search box or task thread view.** Search (`/api/search`,
+  `/api/search/tasks`) and task threads (`chat show --task`) exist in the API and
+  CLI, but the web UI does not show them yet.
 - Loopback only, no user authentication, single user. Not suitable for exposing on
   a network; remote and phone access are not implemented.
 - Messages are shown as plain text (no Markdown rendering).

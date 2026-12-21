@@ -536,6 +536,15 @@ def create_app(
         hits = await call(ctx.chat.search, q, conversation_id=conversation_id, project=project)
         return [m.model_dump(mode="json") for m in hits]
 
+    @app.get("/api/search/tasks")
+    async def search_tasks(
+        q: str, conversation_id: str | None = None, project: str | None = None
+    ) -> list[dict[str, Any]]:
+        """Finished tasks whose title, request or result summary match (CHAT-009)."""
+        return await call(
+            ctx.chat.search_tasks, q, conversation_id=conversation_id, project=project
+        )
+
     # --- tasks -----------------------------------------------------------------------
 
     @app.get("/api/tasks/{task_id}")
