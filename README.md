@@ -27,7 +27,8 @@ Version 0.1.0, early. Working today:
 
 - **Workflows**: registered workflow definitions run step by step: runtime steps,
   checks DevFlow runs itself (your test command), bounded fix-and-recheck loops,
-  approval gates, resume after a pause.
+  approval gates, resume after a pause. Each version's runs are kept: DevFlow can
+  propose the next version from them, compare two versions, and roll back.
 - **Research**: a read-only call with web search and fetch returns cited findings;
   DevFlow marks a source as fetched only when it saw the page come back in that run.
   Used on its own, before a plan-first task runs, and as a workflow step.
@@ -100,6 +101,7 @@ devflow capability approve <id>       # pinned to this definition
 # The scan also lists the project's Claude Code skills (.claude/skills) and what in them can run.
 devflow task needs <task-id>          # programs, MCP servers, apps, modalities it needs: found or not
 devflow run "..." --project mygame --mcp files   # only this approved server (--no-mcp: none); chat send takes the same
+devflow capability map --project mygame         # which servers tasks had and used, and how those tasks ended
 
 # Workflows: a change, your tests run by DevFlow, fixes until they pass (max 3):
 devflow workflow register examples/workflows/general.change_with_tests.yaml
@@ -108,6 +110,17 @@ devflow workflow run general.change_with_tests "Add a slugify helper" --project 
 devflow workflow steps <task-id>
 devflow task resume <task-id>         # after an approval gate or an interruption
 devflow chat send <conversation-id> "Add a slugify helper" --workflow general.change_with_tests
+
+# What the runs of a workflow say, and changing it on that evidence (never on its own):
+devflow workflow runs general.change_with_tests       # per version: outcomes, checks that failed first, fixes
+devflow workflow propose general.change_with_tests --output next.yaml   # then: devflow workflow register next.yaml
+devflow workflow compare general.change_with_tests    # the version runs use against the last validated one
+devflow workflow promote general.change_with_tests 2  # or: reject ... 2 --reason "..."
+devflow workflow rollback general.change_with_tests --reason "..."      # back to the newest validated version
+
+# Order and parallelism: one task per work tree, at most [execution] max_parallel at once
+devflow run "Write the tests for it" --project mygame --after <task-id>
+devflow status                        # running tasks and what the waiting ones wait for
 
 # Research with cited sources (read-only; web search and fetch):
 devflow research ask "Which SQLite version added STRICT tables?"
