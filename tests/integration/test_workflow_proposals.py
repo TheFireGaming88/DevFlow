@@ -241,3 +241,16 @@ def test_rollback_returns_to_the_newest_validated_version(
     assert code != 0 and "v3 was rejected; pick another version" in err
     code, out, _ = run(capsys, "workflow", "rollback", "test.flow", "--to", "1", "--reason", "y")
     assert "rejected test.flow v2" in out and "use v1 (candidate) by default" in out
+
+
+def test_a_budget_that_stops_runs_becomes_a_note(
+    home: Path, fake_claude: FakeClaude, tmp_path: Path
+) -> None:
+    env = Env(home, fake_claude, tmp_path)
+    env.register(flow(RUN, CHECK, FIX, budgets={"max_runtime_calls": 1}))
+    for _ in range(2):  # the check fails first; the fix round has no call left
+        assert _state(_start(env, {"2": {"ok.txt": "ok"}})) == TaskState.FAILED
+    result = propose(env.ctx.db, "test.flow")
+    (note,) = [p for p in result.notes if p.check == "budgets.max_runtime_calls"]
+    assert note.text.startswith("budgets.max_runtime_calls (now 1) stopped 2 of 2 runs")
+    assert len(note.evidence) == 2

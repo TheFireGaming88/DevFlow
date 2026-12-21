@@ -142,6 +142,22 @@ def propose(
     additions: dict[str, list[str]] = {}
     for check in (s for s in _ordered(wf) if s.type == StepType.DETERMINISTIC_VALIDATION):
         result.proposals += _for_check(wf, check, runs, min_runs, additions)
+    stopped: dict[str, list[str]] = {}
+    for r in runs:
+        if r.budget_stop:
+            stopped.setdefault(r.budget_stop, []).append(r.task_id)
+    for budget, task_ids in sorted(stopped.items()):
+        if len(task_ids) >= min_runs:
+            planned = getattr(wf.budgets, budget)
+            result.proposals.append(
+                Proposal(
+                    NOTE,
+                    f"budgets.{budget}",
+                    f"budgets.{budget} (now {planned}) stopped {len(task_ids)} of {len(runs)} "
+                    "runs; see `devflow workflow runs` for what the runs used before raising it",
+                    evidence=task_ids,
+                )
+            )
     if not additions:
         result.reason = "no check failed on its first run in at least half of the runs"
         return result
