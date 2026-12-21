@@ -382,7 +382,8 @@
 - **A waiting web turn holds its thread.** The web server waits in the turn's
   background thread; the turn shows "waiting" in its events and can be cancelled.
 - **Dependencies are named by hand and waited for in the foreground.** `--after
-  TASK` works on `devflow run` and `workflow run`, not in the chat composer, and
+  TASK` works on `devflow run`, `workflow run`, `chat send` and the message API,
+  not in the web composer (no field for it), and
   the waiting process (or web turn) holds its lease and thread until the earlier
   task ends, with no time limit: a task after one paused for approval waits until
   it is answered or the wait is cancelled. A task whose run was interrupted has

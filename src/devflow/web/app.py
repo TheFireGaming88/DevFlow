@@ -170,6 +170,7 @@ class MessageIn(BaseModel):
     # Only these approved MCP servers for the new task ([] for none); None: the
     # [capabilities] setting decides.
     mcp_servers: list[str] | None = Field(default=None, max_length=50)
+    after: list[str] | None = Field(default=None, max_length=20)  # task ids (ORC-007)
 
 
 class CollectIn(BaseModel):
@@ -433,6 +434,7 @@ def create_app(
             review=body.review,
             attachments=body.attachments,
             mcp_servers=body.mcp_servers,
+            after=body.after,
         )
         out: dict[str, Any] = {
             "task": turn.task.model_dump(mode="json"),

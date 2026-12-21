@@ -88,6 +88,13 @@ def register(sub: Any) -> None:
         help="give the task only this approved MCP server of the project (repeatable)",
     )
     scope.add_argument("--no-mcp", action="store_true", help="give the task no MCP servers")
+    s.add_argument(
+        "--after",
+        action="append",
+        default=[],
+        metavar="TASK",
+        help="start the new task only once this task has completed (repeatable)",
+    )
     s.set_defaults(handler=cmd_send)
 
     rq = csub.add_parser("run-queued", help="run the conversation's queued requests now")
@@ -211,6 +218,7 @@ def cmd_send(args: argparse.Namespace) -> int:
             review=args.review,
             attachments=[a.id for a in uploaded],
             mcp_servers=args.mcp or ([] if args.no_mcp else None),
+            after=args.after,
         )
     except Exception:
         for a in uploaded:  # not sent: do not keep a copy

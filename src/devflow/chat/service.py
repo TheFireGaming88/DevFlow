@@ -224,6 +224,7 @@ class ChatService:
         review: bool | None = None,
         attachments: list[str] | None = None,
         mcp_servers: list[str] | None = None,
+        after: list[str] | None = None,
     ) -> PreparedTurn | QueuedTurn:
         """Record a user message and either prepare it to run now or queue it (CHAT-008).
 
@@ -251,6 +252,9 @@ class ChatService:
         ``mcp_servers`` gives the new task only these approved MCP servers of the
         project ([] for none; None: the ``[capabilities]`` setting decides) (SKL-006).
         A name that is not approved is refused before anything is written.
+
+        ``after``: tasks the new task starts only after, once they have completed
+        (ORC-007); a message that answers a waiting task ignores it.
         """
         conversation = self.get_conversation(conversation_id)
         if not text.strip():
@@ -303,6 +307,7 @@ class ChatService:
                     runtime=runtime,
                     model=model,
                     effort=effort,
+                    after=after,
                 )
                 user_message = conversations_repo.add_message(
                     conn,
@@ -385,6 +390,7 @@ class ChatService:
         review: bool | None = None,
         attachments: list[str] | None = None,
         mcp_servers: list[str] | None = None,
+        after: list[str] | None = None,
     ) -> PreparedTurn:
         """``submit`` that refuses instead of queueing when the conversation is busy."""
         turn = self.submit(
@@ -403,6 +409,7 @@ class ChatService:
             review=review,
             attachments=attachments,
             mcp_servers=mcp_servers,
+            after=after,
         )
         assert isinstance(turn, PreparedTurn)
         return turn
@@ -893,6 +900,7 @@ class ChatService:
         timeout_seconds: int | None = None,
         attachments: list[str] | None = None,
         mcp_servers: list[str] | None = None,
+        after: list[str] | None = None,
     ) -> ChatTurn:
         prepared = self.prepare(
             conversation_id,
@@ -908,6 +916,7 @@ class ChatService:
             review=review,
             attachments=attachments,
             mcp_servers=mcp_servers,
+            after=after,
         )
         return self.execute(
             prepared, on_event=on_event, cancel=cancel, timeout_seconds=timeout_seconds

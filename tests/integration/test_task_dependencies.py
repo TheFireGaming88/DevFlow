@@ -14,6 +14,7 @@ from devflow.errors import BusyError, NotFoundError, ValidationError
 from devflow.runtimes.base import CancelToken
 from tests.conftest import FakeClaude
 from tests.integration.test_cli_runtimes import run
+from tests.integration.test_web import H, client_factory  # noqa: F401
 from tests.integration.test_workflow_runner import RUN, Env, flow
 
 
@@ -100,3 +101,33 @@ def test_runs_after_another_and_status(
 
     code, _, err = run(capsys, "run", "x", "--after", "task_nope")
     assert code != 0 and "task_nope" in err
+
+
+def test_a_chat_message_after_another_task(
+    home: Path,
+    fake_claude: FakeClaude,
+    tmp_path: Path,
+    client_factory,  # type: ignore[no-untyped-def]  # noqa: F811
+) -> None:
+    from devflow.chat.service import PreparedTurn
+    from tests.integration.test_chat_service import Env as ChatEnv
+    from tests.integration.test_workflow_runner import structured
+
+    env = ChatEnv(home, fake_claude, structured(tmp_path, "structured_success.jsonl", "g.jsonl"))
+    first = env.ctx.tasks.submit("first")
+    conv = env.chat.create_conversation()
+    prepared = env.chat.submit(conv.id, "second", runtime="claude-cli", after=[first.id])
+    assert isinstance(prepared, PreparedTurn)
+    assert env.ctx.tasks.dependencies(prepared.task.id) == [(first.id, "received")]
+    _set_state(env.ctx, first.id, TaskState.FAILED)
+    env.chat.execute(prepared)  # the turn ends with the task failed, not an exception
+    task = env.ctx.tasks.get(prepared.task.id)
+    assert task.state == TaskState.FAILED
+    assert "which this task runs after, ended failed" in str(task.error)
+    assert fake_claude.calls() == []
+
+    client, _, _ = client_factory("")
+    other = client.post("/api/conversations", json={}, headers=H).json()["id"]
+    body = {"text": "third", "after": ["task_nope"]}
+    response = client.post(f"/api/conversations/{other}/messages", json=body, headers=H)
+    assert response.status_code == 404 and "task_nope" in response.text
