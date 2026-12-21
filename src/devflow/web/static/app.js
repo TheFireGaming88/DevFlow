@@ -79,6 +79,23 @@ async function loadStatus() {
   updatePlanOptions();
   updateOptionNote();
   renderUsage(state.status.plan_usage);
+  renderSlots(state.status.execution);
+}
+
+function renderSlots(execution) {
+  const box = $("run-slots");
+  if (!execution || (!execution.running.length && !execution.waiting.length)) {
+    box.hidden = true;
+    return;
+  }
+  const limit = execution.max_parallel || "no limit";
+  const name = (r) => (r.title || r.task_id).slice(0, 40);
+  const folder = (r) => (r.workspace ? r.workspace.split(/[\\/]/).pop() : "no folder");
+  const running = execution.running.map((r) => `${name(r)} in ${folder(r)}`).join(", ");
+  let text = `Running ${execution.running.length} of ${limit}${running ? `: ${running}` : ""}`;
+  if (execution.waiting.length) text += `; ${execution.waiting.length} waiting to start`;
+  box.textContent = text;
+  box.hidden = false;
 }
 
 function renderUsage(reading) {
@@ -390,6 +407,9 @@ function connectStream(after) {
     state.lastEventId = event.id;
     if (event.kind === "runtime.rate_limit") {
       api("/api/status").then((s) => { state.status.plan_usage = s.plan_usage; renderUsage(s.plan_usage); }).catch(() => {});
+    }
+    if (["task.waiting", "task.slot_taken", "task.state_changed"].includes(event.kind)) {
+      api("/api/status").then((s) => renderSlots(s.execution)).catch(() => {});
     }
     const line = describeEvent(event);
     if (line) {

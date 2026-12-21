@@ -50,6 +50,7 @@ def collect_status(home: str | None) -> dict[str, Any]:
         "pending_approvals": 0,
         "routines_configured": [r.name for r in settings.routines],
         "plan_usage": None,
+        "execution": None,
     }
     if settings.db_path.exists():
         info["schema_version"] = db.schema_version()
@@ -62,7 +63,28 @@ def collect_status(home: str | None) -> dict[str, Any]:
                     approvals_repo.list_approvals(conn, state=ApprovalState.PENDING)
                 )
                 info["plan_usage"] = last_reading(conn)
+            info["execution"] = ctx.tasks.run_slots(ctx.settings.execution.max_parallel)
     return info
+
+
+def slot_lines(execution: dict[str, Any] | None) -> tuple[str | None, list[str]]:
+    """Running and waiting tasks: a summary and one line per task (ORC-007)."""
+    if execution is None:
+        return None, []
+    limit = execution["max_parallel"] or "no limit"
+    summary = f"{len(execution['running'])} (max_parallel {limit})"
+    if execution["waiting"]:
+        summary += f", {len(execution['waiting'])} waiting"
+    lines = [
+        f"  {r['task_id']} runs in {r['workspace'] or 'no folder'} since {r['since']}"
+        for r in execution["running"]
+    ]
+    for w in execution["waiting"]:
+        if w.get("reason") == "work_tree":
+            lines.append(f"  {w['task_id']} waits for {w['holder']} in {w['workspace']}")
+        else:
+            lines.append(f"  {w['task_id']} waits for a slot ({w.get('running')} running)")
+    return summary, lines
 
 
 def cmd_status(args: argparse.Namespace) -> int:
@@ -71,6 +93,7 @@ def cmd_status(args: argparse.Namespace) -> int:
         emit_json(info)
         return 0
     ready = info["database_exists"] and info["schema_version"] == info["schema_latest"]
+    running, slot_details = slot_lines(info["execution"])
     kv(
         [
             ("devflow", info["version"]),
@@ -90,6 +113,9 @@ def cmd_status(args: argparse.Namespace) -> int:
             ("pending approvals", info["pending_approvals"]),
             ("routine profiles", ", ".join(info["routines_configured"]) or "none"),
             ("plan usage", usage_line(info["plan_usage"])),
+            *([("running", running)] if running else []),
         ]
     )
+    for line in slot_details:
+        print(line)
     return 0 if ready else 1

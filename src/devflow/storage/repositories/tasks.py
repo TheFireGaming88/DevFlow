@@ -245,6 +245,16 @@ def running_slots(conn: sqlite3.Connection, now: str) -> list[tuple[str, str | N
     return [(r["id"], r["slot_workspace"]) for r in rows]
 
 
+def slot_rows(conn: sqlite3.Connection, now: str) -> list[sqlite3.Row]:
+    """Tasks with a live lease: those running (slot_at set) and those holding the
+    lease without a slot (waiting for one, or in a read-only call)."""
+    return conn.execute(
+        "SELECT id, title, slot_workspace, slot_at FROM tasks"
+        " WHERE lease_owner IS NOT NULL AND lease_expires_at >= ? ORDER BY slot_at, created_at",
+        (now,),
+    ).fetchall()
+
+
 def take_slot(
     conn: sqlite3.Connection, task_id: str, owner: str, workspace: str | None, now: str
 ) -> bool:

@@ -249,6 +249,7 @@ def create_app(
             "active_tasks": runs.active(),
             "planning": ctx.settings.planning.model_dump(mode="json"),
             "plan_usage": await call(_usage),
+            "execution": await call(ctx.tasks.run_slots, ctx.settings.execution.max_parallel),
         }
 
     @app.get("/api/models/check")

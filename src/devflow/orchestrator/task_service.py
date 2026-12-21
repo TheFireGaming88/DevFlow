@@ -8,6 +8,7 @@ outcome that carries a validation record (spec section 20).
 
 from __future__ import annotations
 
+import json
 import os
 import socket
 import time
@@ -286,6 +287,32 @@ class TaskService:
     def release_lease(self, task_id: str, owner: str) -> None:
         with self.db.transaction() as conn:
             tasks_repo.release_lease(conn, task_id, owner)
+
+    def run_slots(self, max_parallel: int) -> dict[str, Any]:
+        """What runs now across processes, and what waits for a slot (ORC-007)."""
+        running: list[dict[str, Any]] = []
+        waiting: list[dict[str, Any]] = []
+        with self.db.read() as conn:
+            for row in tasks_repo.slot_rows(conn, utcnow_iso()):
+                if row["slot_at"] is not None:
+                    running.append(
+                        {
+                            "task_id": row["id"],
+                            "title": row["title"],
+                            "workspace": row["slot_workspace"],
+                            "since": row["slot_at"],
+                        }
+                    )
+                    continue
+                last = conn.execute(
+                    "SELECT kind, payload_json FROM events WHERE task_id = ?"
+                    " AND kind IN ('task.waiting', 'task.slot_taken') ORDER BY id DESC LIMIT 1",
+                    (row["id"],),
+                ).fetchone()
+                if last is not None and last["kind"] == "task.waiting":
+                    why = json.loads(last["payload_json"])
+                    waiting.append({"task_id": row["id"], "title": row["title"], **why})
+        return {"max_parallel": max_parallel, "running": running, "waiting": waiting}
 
     def claim_slot(
         self,

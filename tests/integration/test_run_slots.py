@@ -16,6 +16,7 @@ from devflow.orchestrator.runner import workspace_key
 from devflow.runtimes.base import CancelToken
 from devflow.storage.repositories import tasks as tasks_repo
 from tests.conftest import FakeClaude
+from tests.integration.test_web import client_factory  # noqa: F401
 from tests.integration.test_workflow_runner import RUN, Env, flow
 
 
@@ -200,3 +201,46 @@ def test_two_processes_take_turns_in_one_work_tree(
     assert f"waiting to start: task {holder} is running in {repo.resolve()}" in out2
     assert len(fake_claude.calls()) == 2
     assert {t.state for t in ctx.tasks.list_tasks()} == {TaskState.COMPLETED}
+
+
+def test_status_shows_running_and_waiting_tasks(
+    ctx: AppContext,
+    capsys: pytest.CaptureFixture[str],
+    client_factory,  # type: ignore[no-untyped-def]  # noqa: F811
+) -> None:
+    import json
+
+    from tests.integration.test_cli_runtimes import run
+
+    holder, _ = _running(ctx, "/w/game")
+    task = ctx.tasks.submit("second")
+    owner = ctx.tasks.acquire_lease(task.id)  # waits, as a run in another process would
+    with pytest.raises(BusyError):
+        ctx.tasks.claim_slot(task.id, owner, "/w/game", max_parallel=2, wait_seconds=0)
+    other = ctx.tasks.submit("interpreting")
+    ctx.tasks.acquire_lease(other.id)  # a lease without a slot and no wait: not listed
+
+    slots = ctx.tasks.run_slots(2)
+    assert [r["task_id"] for r in slots["running"]] == [holder]
+    assert slots["running"][0]["workspace"] == "/w/game"
+    assert slots["waiting"] == [
+        {
+            "task_id": task.id,
+            "title": task.title,
+            "reason": "work_tree",
+            "workspace": "/w/game",
+            "holder": holder,
+        }
+    ]
+
+    code, out, _ = run(capsys, "status")
+    assert code == 0
+    assert "running            1 (max_parallel 2), 1 waiting" in out
+    assert f"  {holder} runs in /w/game since " in out
+    assert f"  {task.id} waits for {holder} in /w/game" in out
+    code, out, _ = run(capsys, "status", "--json")
+    assert json.loads(out)["execution"]["running"][0]["task_id"] == holder
+
+    client, _, _ = client_factory("")
+    execution = client.get("/api/status").json()["execution"]
+    assert execution["max_parallel"] == 2 and execution["waiting"][0]["task_id"] == task.id
