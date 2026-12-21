@@ -91,6 +91,7 @@ Dependency-ordered. Each milestone ends with passing tests and updated status do
 
 - **Bounded parallel runs and task dependencies** (ORC-007): one task per work
   tree and at most `max_parallel` at once, across processes; `--after TASK`
+  from the CLI, chat, API and web composer; cancel names the tasks left waiting
   (ADR-038).
 
 - **Workflow run patterns** (EXP-004): each workflow's runs per version, with the
