@@ -88,7 +88,8 @@ def _attachment_json(a: Any) -> dict[str, Any]:
         "media_type": a.media_type,
         "size_bytes": a.size_bytes,
         "url": f"/api/attachments/{a.id}",
-        "image": a.media_type in INLINE_IMAGES,
+        "image": a.media_type in INLINE_IMAGES and not a.removed_at,
+        "removed_at": a.removed_at,
     }
 
 
@@ -452,6 +453,11 @@ def create_app(
     async def get_attachment(attachment_id: str) -> FileResponse:
         attachment = await call(ctx.attachments.get, attachment_id)
         path = ctx.attachments.path_of(attachment)
+        if attachment.removed_at:
+            raise NotFoundError(
+                f"attachment {attachment_id} was removed by the retention policy on "
+                f"{attachment.removed_at[:10]}"
+            )
         if not path.is_file():
             raise NotFoundError(f"the file of attachment {attachment_id} is gone")
         # Only raster images are shown in the page; anything else is a download, so an

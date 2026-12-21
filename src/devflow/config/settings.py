@@ -98,9 +98,17 @@ class WebSettings(_Strict):
 
 
 class RetentionSettings(_Strict):
-    # How long DevFlow keeps raw execution artifacts it created for failed or
-    # cancelled tasks before cleanup may remove them.
+    """What `devflow retention prune` removes (CONV-008); nothing while unset.
+
+    Raw runtime output (text, tool calls and tool results) of finished tasks goes
+    after ``runtime_events_days``; a failed or cancelled task keeps it at least
+    ``failed_task_recovery_days``. Attachment files go after ``attachments_days``.
+    Tasks, decisions, outcomes, messages and approved knowledge are never removed.
+    """
+
     failed_task_recovery_days: int = Field(default=14, ge=0, le=3650)
+    runtime_events_days: int | None = Field(default=None, ge=1, le=3650)
+    attachments_days: int | None = Field(default=None, ge=1, le=3650)
     # DevFlow never deletes Claude Code's own transcripts in this release; the value is
     # recorded so cleanup reports state the policy explicitly.
     claude_transcripts: Literal["retain"] = "retain"
@@ -314,7 +322,13 @@ host = "127.0.0.1"
 port = 8765
 
 [retention]
+# `devflow retention prune` (also run when `devflow serve` starts) removes raw
+# runtime output (text, tool calls, tool results) of finished tasks older than
+# runtime_events_days, and attachment files older than attachments_days. Unset:
+# keep. Failed or cancelled tasks keep theirs at least failed_task_recovery_days.
 failed_task_recovery_days = 14
+# runtime_events_days = 90
+# attachments_days = 30
 
 [context]
 budget_chars = 24000

@@ -9,6 +9,7 @@ from typing import Any
 
 from devflow.app_context import open_app
 from devflow.errors import ConfigError
+from devflow.storage.retention import describe, prune
 
 
 def register(sub: Any) -> None:
@@ -45,6 +46,9 @@ def cmd_serve(args: argparse.Namespace) -> int:
         raise ConfigError(
             "the web chat needs the optional web dependencies: pip install 'devflow[web]'"
         ) from exc
+    policy = ctx.settings.retention
+    if policy.runtime_events_days is not None or policy.attachments_days is not None:
+        print(f"retention: {describe(prune(ctx.db, policy))}")
     app = create_app(ctx, allowed_hosts=allowed_hosts_for(host, port))
     url = f"http://{'[' + host + ']' if ':' in host else host}:{port}/"
     print(f"DevFlow chat on {url} (Ctrl+C stops)")

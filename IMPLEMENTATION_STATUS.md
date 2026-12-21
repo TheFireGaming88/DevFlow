@@ -1,6 +1,6 @@
 # Implementation status
 
-Updated 2026-12-21 (after ORC-009 escalation), version 0.1.0, branch `claude/festive-bohr-5x42ss`.
+Updated 2026-12-21 (after CONV-008), version 0.1.0, branch `claude/festive-bohr-5x42ss`.
 Status values: **done** (implemented and tested), **partial** (the named part is
 implemented and tested, the rest is not), **not started**. Nothing listed as done
 relies on simulated behaviour; where a test uses a double (the fake `claude`
@@ -10,10 +10,10 @@ executable, a local HTTP server) that is stated.
 
 | Check | Result |
 |---|---|
-| `pytest -q` | 474 passed, 6 skipped (4 live tests, opt-in; the real StyLua/selene test and the real Rojo test when those tools are not on PATH; with them on PATH both pass) |
+| `pytest -q` | 480 passed, 6 skipped (4 live tests, opt-in; the real StyLua/selene test and the real Rojo test when those tools are not on PATH; with them on PATH both pass) |
 | `DEVFLOW_LIVE_CLAUDE=1 pytest tests/live` | 2 passed against Claude Code 2.1.353 (real CLI, `haiku`, effort `low`); the workflow test (3rd) passed in a separate run: one real runtime step wrote `ok.txt`, DevFlow's own check verified its content, task completed; the research test (4th) passed in its own run: one real call used WebSearch and WebFetch, DevFlow recorded the fetched python.org page as fetched (HTTP 200) and kept the cited bundle |
 | `ruff check src tests`, `ruff format` | clean |
-| `mypy src` (strict) | no issues in 100 source files |
+| `mypy src` (strict) | no issues in 102 source files |
 | Live MCP policy | real CLI: a plain `claude -p` started a project `.mcp.json` server unasked; with `--strict-mcp-config --mcp-config` only the passed server loaded; a `devflow run` in a project with one approved and one unapproved server loaded only the approved one (`source: dynamic`) |
 | Live interpretation | `devflow task interpret --model haiku --effort low` on the real CLI: brief schema accepted with `--tools Read,Glob,Grep`, brief parsed with no warnings, defaults assumed instead of questions asked |
 | Real Luau tools | StyLua 2.7.0, selene 0.33.0 and Rojo 7.8.1 built with `cargo install` (test-only, not DevFlow dependencies). Rojo: the suggested `rojo build <project> --output {tmp}/build.rbxl` check ran through DevFlow's check runner, wrote only into the per-run folder (nothing in the project) and passed; a malformed `.model.json` failed it with exit 1 (`test_inspection.py`, runs when `rojo` is on PATH). StyLua and selene: `project inspect` found both with their versions next to the project's pins; the suggested `stylua --check` passed on clean files and exited 1 on a formatting diff; selene exited 1 on an undefined global (`std = "lua51"`; `std = "roblox"` could not download Roblox's API dump here). The Projects view showed the profile and Inspect re-read it, no console errors |
@@ -65,7 +65,7 @@ a clone that pushes the result branch), not against a real cloud session.
 | CONV-005 | done | learning runs before cleanup (`test_chat_service.py`) |
 | CONV-006 | done | cleanup stores an exact report; conversation survives cleanup |
 | CONV-007 | partial | event stream replay (`after`, `Last-Event-ID`), startup recovery, resume after restart; re-attaching to the output of a run that outlived DevFlow is not possible |
-| CONV-008 | not started | retention policy is fixed to "retain" |
+| CONV-008 | partial | `[retention] runtime_events_days` and `attachments_days` (unset: keep): `devflow retention prune [--dry-run]`, also run when `devflow serve` starts, removes the raw runtime output events (text, tool calls, tool results, API retries) of finished tasks older than the policy, and attachment files (the row stays with the removal date, migration 0012; the prompt and the web view say it was removed); failed and cancelled tasks keep theirs at least `failed_task_recovery_days`; tasks, decisions, outcomes, messages, workflow steps, token counts and knowledge are never removed; each prune is a `retention.pruned` event (`test_retention.py`, `test_web.py`). Claude Code's own transcripts stay under Claude Code's settings |
 | CHAT-001 | done | web chat and `devflow chat` with history, status, cancel, results |
 | CHAT-002 | done | project selection; plain-language requests |
 | CHAT-003 | partial | model and effort selection; options come from the documented alias/effort table, not from the account (Claude Code has no command to list entitled models) |

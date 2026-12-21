@@ -410,3 +410,32 @@ def test_an_oversized_upload_is_refused(client_factory, monkeypatch) -> None:  #
         f"/api/conversations/{conv['id']}/attachments?filename=a.bin", content=b"12345", headers=H
     )
     assert r.status_code == 422 and "over 4 bytes" in r.json()["error"]
+
+
+def test_a_removed_attachment_is_listed_but_not_served(client_factory, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+    from datetime import timedelta
+
+    from devflow.config.settings import RetentionSettings
+    from devflow.core.clock import utcnow
+    from devflow.storage.retention import prune
+
+    client, runs, ctx = client_factory("outcome_schema_success.jsonl")
+    conv = client.post("/api/conversations", json={}, headers=H).json()
+    shot = client.post(
+        f"/api/conversations/{conv['id']}/attachments?filename=a.png",
+        content=b"\x89PNG",
+        headers=H,
+    ).json()
+    r = client.post(
+        f"/api/conversations/{conv['id']}/messages",
+        json={"text": "Reply with ok", "attachments": [shot["id"]]},
+        headers=H,
+    )
+    _wait_task(client, runs, r.json()["task"]["id"])
+    prune(ctx.db, RetentionSettings(attachments_days=1), now=utcnow() + timedelta(days=2))
+
+    (user, _) = client.get(f"/api/conversations/{conv['id']}").json()["messages"]
+    (listed,) = user["attachments"]
+    assert listed["removed_at"] and listed["image"] is False
+    gone = client.get(shot["url"])
+    assert gone.status_code == 404 and "removed by the retention policy" in gone.json()["error"]

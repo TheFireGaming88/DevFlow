@@ -301,6 +301,7 @@ class Attachment(Record):
     sha256: str
     stored_path: str  # relative to the attachments folder of the DevFlow home
     created_at: str
+    removed_at: str | None = None  # the file was removed by the retention policy
 
 
 class ExperienceRecord(Record):

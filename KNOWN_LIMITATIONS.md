@@ -60,6 +60,11 @@
   JavaScript and TypeScript (other files by path only), so they can miss unusual
   definitions. In a git work tree `.gitignore` decides what is listed (hidden
   folders included); outside git, hidden folders are skipped.
+- **Retention runs when asked.** `devflow retention prune` and the start of
+  `devflow serve` apply the `[retention]` policy; nothing runs on a timer, and a
+  pruned task's event stream no longer shows its tool calls or text (its outcome,
+  steps and messages stay). Claude Code's own session transcripts are kept under
+  Claude Code's settings; DevFlow does not remove them.
 - **Plan usage is the last reading, not a live value.** Claude Code reports its
   usage windows only during a run, so the figure shown is from the last run on
   this DevFlow home (its time is shown); other Claude use (claude.ai, another
@@ -114,7 +119,7 @@
   and later tasks in the conversation do not get earlier files (attach again).
   Only the Claude CLI runtime takes them; a cloud routine cannot read files on this
   machine. At most 10 files of 20 MB each per message; they are kept in the DevFlow
-  home until deleted by hand (no retention policy, CONV-008), and the web view
+  home until `[retention] attachments_days` removes them (unset: kept), and the web view
   shows only PNG, JPEG, GIF and WebP inline (anything else is a download). No
   audio or video handling.
 

@@ -14,6 +14,7 @@ from devflow.cli.commands import (
     core,
     projects,
     research,
+    retention,
     runtimes,
     serve,
     tasks,
@@ -32,6 +33,7 @@ COMMAND_MODULES = [
     capabilities,
     workflows,
     research,
+    retention,
     serve,
 ]
 

@@ -558,3 +558,34 @@ Rejected: restarting in a new session on the stronger model (loses the attempts 
 costs the context again); escalating on every failure (most failures are fixed in
 the first round, and the early stop is what detects "stuck"); switching runtime
 (a different runtime cannot resume the session).
+
+## ADR-032: Retention removes raw output, never DevFlow's records
+
+Status: accepted (CONV-008).
+
+Raw execution artifacts grow without bound: every runtime call stores its text,
+tool calls and tool results as events, and attachments are whole files. The
+`[retention]` policy removes those after a number of days the user sets, and
+nothing else.
+
+- **Opt-in.** `runtime_events_days` and `attachments_days` are unset by default, so
+  an upgrade never deletes anything; `--dry-run` counts first.
+- **Raw output only.** Removed: `runtime.text`, `runtime.tool_use`,
+  `runtime.tool_result`, `runtime.api_retry`. Kept: tasks and their state changes,
+  outcomes and validation, workflow steps and check results, approvals, messages,
+  `runtime.result` (models and token counts), rate-limit readings and knowledge.
+- **Finished tasks only, failed ones longer.** A task that can still run keeps
+  everything; failed and cancelled tasks keep their raw output at least
+  `failed_task_recovery_days` (the setting existed before without effect), since
+  that is when it is needed to understand what went wrong.
+- **Rows stay.** A removed attachment keeps its row with `removed_at`, so the
+  conversation still says what was attached; files are deleted after the database
+  commit, so a failed commit never loses a file the database still points to.
+- **When asked.** `devflow retention prune` and the start of `devflow serve`; no
+  background timer to reason about.
+
+Rejected: deleting old tasks or conversations (they are the user's history and
+the context of later work); changing Claude Code's transcript settings (they are
+the user's Claude Code configuration, and they cover sessions DevFlow did not
+start); `--no-session-persistence` (resuming a session is how approvals and fixes
+work).

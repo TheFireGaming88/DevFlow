@@ -344,6 +344,7 @@ class ChatService:
         inputs: dict[str, str] | None = None,
         stepwise: bool | None = None,
         review: bool | None = None,
+        attachments: list[str] | None = None,
     ) -> PreparedTurn:
         """``submit`` that refuses instead of queueing when the conversation is busy."""
         turn = self.submit(
@@ -360,6 +361,7 @@ class ChatService:
             inputs=inputs,
             stepwise=stepwise,
             review=review,
+            attachments=attachments,
         )
         assert isinstance(turn, PreparedTurn)
         return turn
@@ -848,6 +850,7 @@ class ChatService:
         on_event: EventCallback | None = None,
         cancel: CancelToken | None = None,
         timeout_seconds: int | None = None,
+        attachments: list[str] | None = None,
     ) -> ChatTurn:
         prepared = self.prepare(
             conversation_id,
@@ -861,6 +864,7 @@ class ChatService:
             inputs=inputs,
             stepwise=stepwise,
             review=review,
+            attachments=attachments,
         )
         return self.execute(
             prepared, on_event=on_event, cancel=cancel, timeout_seconds=timeout_seconds

@@ -78,6 +78,9 @@ Dependency-ordered. Each milestone ends with passing tests and updated status do
 - **Fix escalation** (ORC-009): a fix round that changes nothing can be followed by
   one round on a stronger model or effort in the same session (opt-in).
 
+- **Retention** (CONV-008): opt-in removal of raw runtime output and attachment
+  files after a number of days, keeping every DevFlow record.
+
 ## Next
 
 1. **M8d Roblox build and tests**
@@ -94,6 +97,6 @@ Capabilities beyond MCP servers (skills, CLI tools such as selene and Rojo, per-
 activation, inferring needed capabilities from the brief, SKL-002/003/006..009);
 DevFlow as an MCP server for other clients.
 
-Retention settings for failed-task artifacts (CONV-008), research refresh and
+Research refresh and
 ranking (RES-007/008/010), quality engine and multimodal evaluation,
 semantic retrieval, API-key provider adapters as explicit opt-ins, benchmarks.

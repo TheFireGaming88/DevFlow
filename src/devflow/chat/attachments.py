@@ -145,6 +145,9 @@ def prompt_section(attachments: list[Attachment], root: Path) -> str | None:
         "folder, so do not edit or move them:",
     ]
     for a in attachments:
+        if a.removed_at:
+            lines.append(f"- {a.filename}: removed by the retention policy on {a.removed_at[:10]}")
+            continue
         path = (root / a.stored_path).resolve()
         lines.append(f"- {a.filename} ({a.media_type}, {human_size(a.size_bytes)}): {path}")
     return "\n".join(lines)
@@ -152,4 +155,8 @@ def prompt_section(attachments: list[Attachment], root: Path) -> str | None:
 
 def folders(attachments: list[Attachment], root: Path) -> list[Path]:
     """The folders to pass to the runtime, one per attachment and nothing more."""
-    return list(dict.fromkeys((root / a.stored_path).resolve().parent for a in attachments))
+    return list(
+        dict.fromkeys(
+            (root / a.stored_path).resolve().parent for a in attachments if not a.removed_at
+        )
+    )

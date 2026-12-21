@@ -356,10 +356,12 @@ function humanSize(bytes) {
 }
 
 function renderAttachments(items) {
-  return el("div", { class: "attachments" }, items.map((a) => a.image
-    ? el("a", { href: a.url, target: "_blank", rel: "noopener", title: a.filename },
-      el("img", { class: "thumb", src: a.url, alt: a.filename }))
-    : el("a", { class: "chip", href: a.url, download: a.filename }, `${a.filename} (${humanSize(a.size_bytes)})`)));
+  return el("div", { class: "attachments" }, items.map((a) => a.removed_at
+    ? el("span", { class: "chip muted" }, `${a.filename} (removed ${a.removed_at.slice(0, 10)})`)
+    : a.image
+      ? el("a", { href: a.url, target: "_blank", rel: "noopener", title: a.filename },
+        el("img", { class: "thumb", src: a.url, alt: a.filename }))
+      : el("a", { class: "chip", href: a.url, download: a.filename }, `${a.filename} (${humanSize(a.size_bytes)})`)));
 }
 
 // --- composer -----------------------------------------------------------------------
