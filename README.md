@@ -159,6 +159,7 @@ after you validate them:
 ```bash
 devflow experience list
 devflow experience promote <record-id>       # or: reject <record-id> --reason "..."
+devflow experience usage                     # which tasks each validated lesson reached, and how they ended
 ```
 
 `devflow --help` and `devflow <command> --help` list every option.
