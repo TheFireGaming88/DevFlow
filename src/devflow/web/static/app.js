@@ -519,10 +519,11 @@ async function send(event) {
         workflow: $("workflow").value || null, inputs: parseInputs($("workflow-inputs").value),
         stepwise: $("plan-first").checked && !$("workflow").value ? $("stepwise").checked : null,
         review: $("plan-first").checked ? $("review-plan").checked : null,
-        attachments, mcp_servers: mcpChoice(),
+        attachments, mcp_servers: mcpChoice(), after: parseAfter($("after").value),
       },
     });
     $("prompt").value = "";
+    $("after").value = "";
     state.pending = [];
     renderPending();
     if (res.queued) toast(`queued (position ${res.position}); it runs after the current task`);
@@ -533,6 +534,11 @@ async function send(event) {
   } catch (err) {
     toast(err.message);
   }
+}
+
+function parseAfter(text) {
+  const ids = text.split(/[\s,]+/).filter(Boolean);
+  return ids.length ? ids : null;
 }
 
 function parseInputs(text) {

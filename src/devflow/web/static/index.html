@@ -69,6 +69,8 @@
             <select id="workflow" aria-label="Workflow"><option value="">no workflow</option></select>
             <select id="mcp" aria-label="MCP servers" hidden title="Which of the project's approved MCP servers this task gets"></select>
             <input id="workflow-inputs" class="inputs" hidden aria-label="Workflow inputs" placeholder="name=value; name=value">
+            <input id="after" class="inputs" aria-label="Run after tasks" placeholder="after task id(s)"
+              title="Start this message's task only after these tasks complete; separate several ids with spaces or commas">
             <span id="option-note" class="note"></span>
           </div>
           <div id="plan-usage" class="usage" title="What Claude Code last reported during a run; DevFlow cannot ask for it between runs"></div>
