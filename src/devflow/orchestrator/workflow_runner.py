@@ -32,7 +32,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
-from devflow.capabilities.programs import program_found
+from devflow.capabilities.programs import program_found, program_version
 from devflow.context.builder import ContextBuilder
 from devflow.core.logging_setup import get_logger
 from devflow.core.redaction import redact_text
@@ -573,6 +573,7 @@ class _Run:
         self.adapter = adapter
         self.on_event = on_event
         self.cancel = cancel
+        self.tool_versions: dict[str, str | None] = {}  # program -> "name version"
         self.reports: list[StepReport] = []
         self.new_approvals: list[Approval] = []
         self.status: dict[str, str] = {}  # step id -> completed | failed | skipped | not_needed
@@ -1174,6 +1175,11 @@ class _Run:
         cwd = self._cwd()
         started = time.monotonic()
         base: dict[str, Any] = {"command": step.command, "cwd": str(cwd) if cwd else None}
+        program = step.command[0]
+        if program not in self.tool_versions:  # asked once per run (EXP-001)
+            self.tool_versions[program] = program_version(program, cwd)
+        if self.tool_versions[program]:
+            base["tool_version"] = self.tool_versions[program]
         try:
             # "{tmp}" in an argument is a folder made for this run and removed after it,
             # so a build check can write its output without touching the project.
@@ -1294,6 +1300,8 @@ class _Run:
                 if rec is None or rec.state not in (StepState.COMPLETED, StepState.FAILED):
                     continue
                 line = "DevFlow check " + _check_line(step, rec.output or {})
+                if (rec.output or {}).get("tool_version"):
+                    line += f" [{rec.output['tool_version']}]"  # type: ignore[index]
                 if rec.state == StepState.COMPLETED:
                     passed.append(line)
                 elif step.required and step.on_failure == "fail_task":
@@ -1396,6 +1404,8 @@ def _step_payload(
     if step.type == StepType.DETERMINISTIC_VALIDATION and "exit_code" in output:
         payload["command"] = " ".join(step.command or [])
         payload["exit_code"] = output.get("exit_code")
+        if output.get("tool_version"):
+            payload["tool_version"] = output["tool_version"]
         if rerun:
             payload["rerun"] = True
         if state == StepState.FAILED:

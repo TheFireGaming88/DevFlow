@@ -320,6 +320,14 @@
   or reroute it; the plan message and the run prompt say so and the runtime is told
   not to claim that part.
 
+## Tool versions
+
+- **Only for known programs.** A check's program version is recorded when the
+  program is one whose `--version` only prints a version (the Roblox tools and a
+  few common ones); for anything else, a project script included, nothing is run
+  to ask, so no version is recorded. A tool reached through a wrapper (`npx`,
+  `python -m`) reports the wrapper's version.
+
 ## Workflow run patterns
 
 - **Read back, not interpreted.** `workflow runs` lists and counts what each run

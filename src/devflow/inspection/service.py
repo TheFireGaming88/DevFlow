@@ -8,10 +8,10 @@ Rokit or Aftman report the pinned version), with a short timeout.
 from __future__ import annotations
 
 import shutil
-import subprocess
 from collections.abc import Callable
 from pathlib import Path
 
+from devflow.capabilities.programs import tool_version
 from devflow.core.clock import utcnow_iso
 from devflow.core.redaction import redact_text
 from devflow.domain.models import Project, ProjectProfile, SuggestedCheck, ToolStatus
@@ -28,25 +28,8 @@ MANIFESTS = {
 }
 MAX_FACTS = 40
 MAX_FACT_CHARS = 400
-VERSION_TIMEOUT = 5
 
 Which = Callable[[str], str | None]
-
-
-def tool_version(path: str, cwd: Path) -> str | None:
-    try:
-        done = subprocess.run(
-            [path, "--version"],
-            cwd=cwd,
-            capture_output=True,
-            text=True,
-            timeout=VERSION_TIMEOUT,
-            check=False,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return None
-    lines = (done.stdout or done.stderr or "").strip().splitlines()
-    return lines[0][:80] if done.returncode == 0 and lines else None
 
 
 def _checks(found: RobloxFindings, tools: dict[str, ToolStatus]) -> list[SuggestedCheck]:
