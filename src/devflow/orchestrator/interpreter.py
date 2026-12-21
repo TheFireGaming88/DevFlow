@@ -10,8 +10,15 @@ from __future__ import annotations
 
 from typing import Any
 
+from devflow.capabilities.needs import (
+    KINDS,
+    MAX_NEEDS,
+    MODALITIES,
+    normalize_modality,
+    report_lines,
+)
 from devflow.core.redaction import redact_text
-from devflow.domain.models import SubtaskBrief, Task, TaskBrief
+from devflow.domain.models import CapabilityNeed, SubtaskBrief, Task, TaskBrief
 
 # Read-only tools for the interpretation call: it may look at the project to avoid
 # asking questions the files answer (INT-004), but it cannot change anything.
@@ -63,6 +70,26 @@ BRIEF_SCHEMA: dict[str, Any] = {
             **_STR_LIST,
             "description": "Checkable conditions for the whole request.",
         },
+        "capability_needs": {
+            "type": "array",
+            "description": "What the work needs beyond reading and editing files and "
+            "running ordinary shell commands: programs (by executable name, e.g. rojo), "
+            "MCP servers, desktop applications it must control (e.g. Roblox Studio), and "
+            f"modalities ({', '.join(MODALITIES)}). Usually short or empty.",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "kind": {"type": "string", "enum": list(KINDS)},
+                    "name": {"type": "string"},
+                    "why": {"type": "string", "description": "What it is needed for."},
+                    "required": {
+                        "type": "boolean",
+                        "description": "false when it only helps (e.g. a formatter).",
+                    },
+                },
+                "required": ["kind", "name", "why"],
+            },
+        },
         "subtasks": {
             "type": "array",
             "description": "Separable parts, only when the request has them.",
@@ -98,7 +125,9 @@ INTERPRETER_NOTE = (
     "under inferred_assumptions. Ask a blocking question only when the work cannot "
     "sensibly start without the answer and only the user knows it; put questions that "
     "documentation can answer in research_questions instead. Otherwise assume and say "
-    "so. Split into "
+    "so. List in capability_needs only what the work really depends on beyond files and "
+    "the shell, with why; do not list a program just because it would be convenient. "
+    "Split into "
     "subtasks only when the request has separable parts, each with measurable "
     "acceptance criteria and dependencies by key."
 )
@@ -192,6 +221,7 @@ def parse_brief(data: dict[str, Any] | None, *, source: str) -> tuple[TaskBrief 
         keys.append(key)
     if len(raw_subtasks) > MAX_SUBTASKS:
         warnings.append(f"kept the first {MAX_SUBTASKS} subtasks")
+    needs = _parse_needs(data.get("capability_needs"), warnings)
 
     brief = TaskBrief(
         summary=summary,
@@ -207,9 +237,43 @@ def parse_brief(data: dict[str, Any] | None, *, source: str) -> tuple[TaskBrief 
         research_questions=_clean_list(data.get("research_questions"))[:MAX_RESEARCH_QUESTIONS],
         acceptance_criteria=_clean_list(data.get("acceptance_criteria")),
         subtasks=subtasks,
+        capability_needs=needs,
         source=source,
     )
     return brief, warnings
+
+
+def _parse_needs(value: Any, warnings: list[str]) -> list[CapabilityNeed]:
+    raw_needs: list[Any] = value if isinstance(value, list) else []
+    needs: list[CapabilityNeed] = []
+    seen: set[tuple[str, str]] = set()
+    for raw in raw_needs:
+        if not isinstance(raw, dict):
+            continue
+        kind = raw.get("kind")
+        name = _clean_text(raw.get("name"), 100)
+        if kind not in KINDS or name is None:
+            warnings.append("dropped a capability need without a known kind and a name")
+            continue
+        if kind == "modality":
+            name = normalize_modality(name)
+        if (kind, name.lower()) in seen:
+            continue
+        seen.add((kind, name.lower()))
+        required = raw.get("required")
+        needs.append(
+            CapabilityNeed(
+                kind=kind,
+                name=name,
+                why=_clean_text(raw.get("why"), 300),
+                required=required if isinstance(required, bool) else True,
+            )
+        )
+        if len(needs) >= MAX_NEEDS:
+            if len(raw_needs) > MAX_NEEDS:
+                warnings.append(f"kept the first {MAX_NEEDS} capability needs")
+            break
+    return needs
 
 
 def brief_section(brief: TaskBrief) -> str:
@@ -264,4 +328,7 @@ def plan_message(brief: TaskBrief) -> str:
             "",
             f"{len(brief.subtasks)} subtasks: " + ", ".join(s.title for s in brief.subtasks),
         ]
+    needs = report_lines(brief.capability_needs)
+    if needs:
+        lines += ["", *needs]
     return "\n".join(lines)

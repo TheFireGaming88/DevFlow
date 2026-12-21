@@ -23,9 +23,7 @@ so a paused run continues after its last finished step.
 from __future__ import annotations
 
 import json
-import os
 import re
-import shutil
 import subprocess
 import tempfile
 import time
@@ -34,6 +32,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from devflow.capabilities.programs import program_found
 from devflow.context.builder import ContextBuilder
 from devflow.core.logging_setup import get_logger
 from devflow.core.redaction import redact_text
@@ -1006,7 +1005,8 @@ class _Run:
         fresh = self.session_id is None
         if fresh:
             task = self.x.tasks.get(self.task_id)
-            parts.append(self.x.runner._prompt(task, self.context_text))  # with all research
+            # The task prompt, with all research and the capability check.
+            parts.append(self.x.runner._prompt(task, self.context_text, self.adapter))
             inputs = self.info.get("inputs") or {}
             if inputs:
                 parts.append(
@@ -1319,19 +1319,6 @@ def _step_payload(
         if state == StepState.FAILED:
             payload["failure"] = telling_line(str(output.get("output") or ""))
     return payload
-
-
-def program_found(command: list[str], cwd: Path | None) -> bool:
-    """Whether a check's program exists, resolved the way the check will run it."""
-    if not command:
-        return False
-    program = command[0]
-    if os.sep in program or (os.altsep and os.altsep in program):
-        path = Path(program)
-        if not path.is_absolute() and cwd is not None:
-            path = cwd / path
-        return path.is_file() and os.access(path, os.X_OK)
-    return shutil.which(program) is not None
 
 
 def _unavailable_line(step: WorkflowStep, *, with_id: bool = False) -> str:

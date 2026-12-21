@@ -130,6 +130,26 @@ class SubtaskBrief(Record):
     acceptance_criteria: list[str] = Field(default_factory=list)
 
 
+NeedKind = Literal["program", "mcp_server", "application", "modality"]
+NeedStatus = Literal["available", "missing", "needs_approval", "unverified"]
+
+
+class CapabilityNeed(Record):
+    """Something the work needs beyond reading and editing files (SKL-002, SKL-003).
+
+    ``kind``, ``name``, ``why`` and ``required`` are the interpreter's inference;
+    ``status`` and ``detail`` are DevFlow's own check against this host, the project's
+    MCP registry and the runtime, made when the brief is recorded and again before a run.
+    """
+
+    kind: NeedKind
+    name: str
+    why: str | None = None
+    required: bool = True
+    status: NeedStatus | None = None
+    detail: str | None = None
+
+
 class TaskBrief(Record):
     """Structured interpretation of a request (spec INT-001..INT-008).
 
@@ -152,6 +172,7 @@ class TaskBrief(Record):
     research_questions: list[str] = Field(default_factory=list)
     acceptance_criteria: list[str] = Field(default_factory=list)
     subtasks: list[SubtaskBrief] = Field(default_factory=list)
+    capability_needs: list[CapabilityNeed] = Field(default_factory=list)
     clarifications: list[str] = Field(default_factory=list)
     source: str | None = None  # runtime and model that produced it
 

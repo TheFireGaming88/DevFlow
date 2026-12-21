@@ -16,6 +16,17 @@ from dataclasses import dataclass
 CATALOG_DATE = "2026-12-20"
 CATALOG_SOURCE = "https://code.claude.com/docs/en/model-config"
 
+# "All current models support text and image input, text output, ..." per
+# https://platform.claude.com/docs/en/about-claude/models/overview (read 2026-12-21).
+# Audio and video input and image or audio output are not listed for any model.
+CLAUDE_MODALITIES: dict[str, bool] = {
+    "image_input": True,
+    "audio_input": False,
+    "video_input": False,
+    "image_output": False,
+    "audio_output": False,
+}
+
 EFFORT_LEVELS: tuple[str, ...] = ("low", "medium", "high", "xhigh", "max")
 _FULL = EFFORT_LEVELS
 _NO_XHIGH = ("low", "medium", "high", "max")

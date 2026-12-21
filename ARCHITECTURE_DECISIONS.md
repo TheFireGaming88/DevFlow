@@ -589,3 +589,33 @@ the context of later work); changing Claude Code's transcript settings (they are
 the user's Claude Code configuration, and they cover sessions DevFlow did not
 start); `--no-session-persistence` (resuming a session is how approvals and fixes
 work).
+
+## ADR-033: Capability needs are inferred by the model and checked by code
+
+Status: accepted (SKL-002, SKL-003, MOD-009 partly).
+
+A request often depends on more than files: a program (Rojo), an MCP server, a
+desktop application (Roblox Studio), or a modality (reading a sketch). The
+interpretation call already reads the request and the project, so its brief now
+lists `capability_needs` with the reason for each; DevFlow does the checking.
+
+- **Code decides availability.** A program is looked up on PATH only when the
+  runtime runs on the DevFlow host; an MCP server is matched against the project's
+  registry, so "found but not approved" and "rejected by you" are told apart from
+  "not there"; a modality is compared with the runtime's documented model inputs
+  and outputs (models overview, read 2026-12-21). An application is never marked
+  available, because nothing in reach can prove a tool controls it.
+- **Checked twice.** Once when the brief is recorded (plan message, `task
+  interpret`, the `capability.needs` event) and again when the run prompt is built,
+  so an approval or install in between is reflected; `devflow task needs` checks on
+  demand.
+- **Told to the runtime.** The run prompt lists what could not be confirmed and asks
+  the runtime not to claim results that depend on it.
+- **No action taken.** Nothing is installed, approved or enabled from a need, and a
+  missing need does not block the task: the list is a model's inference and a false
+  positive must not stop work the user asked for.
+
+Rejected: a keyword table from request words to tools (brittle, and the model
+already reads the request); blocking on any missing required need (a guessed need
+would stop real work); probing tools by running them (DevFlow runs only what the
+user configured as a check).

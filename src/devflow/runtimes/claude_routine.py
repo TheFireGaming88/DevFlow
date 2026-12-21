@@ -40,6 +40,7 @@ from devflow.runtimes.base import (
     RuntimeStatus,
     ValidatedRun,
 )
+from devflow.runtimes.model_catalog import CLAUDE_MODALITIES
 
 log = get_logger("runtimes.claude_routine")
 
@@ -91,6 +92,7 @@ class ClaudeRoutineAdapter:
             resume=False,
             cancel=False,
             result_retrieval="external",
+            modalities=dict(CLAUDE_MODALITIES),
             billing="your Claude plan (cloud session started by the routine)",
             notes=[
                 "Experimental Anthropic interface (research preview); it may change.",

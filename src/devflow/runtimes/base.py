@@ -68,6 +68,12 @@ class Capabilities(_Model):
     # Whether the runtime can read files on the DevFlow host outside the project
     # folder, such as chat attachments (CHAT-010).
     local_files: bool = False
+    # Whether the runtime's tools run on the DevFlow host, so a program DevFlow finds
+    # on PATH here is one the runtime can run too.
+    runs_on_host: bool = False
+    # What the runtime's models take in and produce beyond text (MOD-002), such as
+    # "image_input". A modality that is not listed is unknown, not absent.
+    modalities: dict[str, bool] = Field(default_factory=dict)
     notes: list[str] = Field(default_factory=list)
 
 

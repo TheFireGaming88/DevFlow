@@ -263,6 +263,24 @@
 - **No partial revert** of single files or hunks yet; a revert is all of the task's
   files or none.
 
+## Capability needs
+
+- **The list is the model's guess.** `capability_needs` come from the
+  interpretation call; DevFlow checks each entry but cannot know what the model left
+  out, and a model can list something the work does not need.
+- **Application control is never confirmed.** An application need (Roblox Studio,
+  Maya, Blender) is always "not checked": DevFlow cannot tell whether an MCP server or
+  tool really drives it, and it never assumes so (spec 5.7).
+- **Name matching is loose.** An MCP server need matches a registered server whose
+  name contains it or is contained in it, ignoring case and punctuation; a server
+  named differently from the need is reported as missing.
+- **Programs are looked up, not run.** "Available" means the executable is on PATH
+  (or at the relative path in the project); its version is not checked. For a
+  runtime that runs elsewhere (the cloud routine) programs are "not checked".
+- **Reported, not enforced.** A missing required capability does not stop the task
+  or reroute it; the plan message and the run prompt say so and the runtime is told
+  not to claim that part.
+
 ## Platform
 
 - Tests use a POSIX shell wrapper for the fake CLI, so the adapter integration tests

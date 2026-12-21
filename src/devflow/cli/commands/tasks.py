@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from devflow.app_context import open_app
+from devflow.capabilities.needs import need_line
 from devflow.cli.commands.workflows import resume_workflow
 from devflow.cli.live import (
     EXIT_AWAITING_INPUT,
@@ -115,6 +116,18 @@ def register(sub: Any) -> None:
     rv.add_argument("task_id")
     rv.add_argument("--force", action="store_true")
     rv.set_defaults(handler=cmd_revert)
+
+    nd = tsub.add_parser(
+        "needs",
+        help="check again what the task needs beyond files (programs, MCP servers, ...)",
+        description="Checks the capability needs in the task's brief against this "
+        "machine, the project's approved MCP servers and the runtime. Installs, approves "
+        "and enables nothing.",
+    )
+    nd.add_argument("task_id")
+    nd.add_argument("--runtime", help="default: the task's runtime, else claude-cli")
+    nd.add_argument("--json", action="store_true")
+    nd.set_defaults(handler=cmd_needs)
 
     r = tsub.add_parser("recover", help="mark tasks whose runner died as interrupted")
     r.add_argument("--json", action="store_true")
@@ -366,6 +379,24 @@ def cmd_revert(args: argparse.Namespace) -> int:
     print(f"restored {len(restored)} file(s) to how they were before task {args.task_id}:")
     for path in restored:
         print(f"  {path}")
+    return 0
+
+
+def cmd_needs(args: argparse.Namespace) -> int:
+    ctx = open_app(args.home)
+    task = ctx.tasks.get(args.task_id)
+    if task.brief is None:
+        raise ValidationError(f"task {task.id} has no brief; interpret it first")
+    adapter = ctx.runtimes.get(args.runtime or task.runtime or "claude-cli")
+    needs = ctx.runner.check_needs(task, task.brief, adapter)
+    if args.json:
+        emit_json({"runtime": adapter.name, "needs": [n.model_dump(mode="json") for n in needs]})
+        return 0
+    if not needs:
+        print("the brief lists nothing beyond reading and editing files")
+        return 0
+    for need in needs:
+        print(f"- {need_line(need)}")
     return 0
 
 

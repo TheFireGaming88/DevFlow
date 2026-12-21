@@ -22,6 +22,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from devflow.capabilities.needs import NEEDS_EVENT, NeedContext, assess, event_payload
+from devflow.capabilities.needs import prompt_section as needs_section
 from devflow.capabilities.service import CapabilityService
 from devflow.chat.attachments import folders as attachment_folders
 from devflow.chat.attachments import prompt_section as attachment_section
@@ -41,6 +43,7 @@ from devflow.domain.enums import (
 )
 from devflow.domain.models import (
     Approval,
+    CapabilityNeed,
     ExecutionSession,
     Task,
     TaskBrief,
@@ -98,6 +101,7 @@ from devflow.runtimes.base import (
 from devflow.runtimes.registry import RuntimeRegistry
 from devflow.storage.db import Database
 from devflow.storage.repositories import attachments as attachments_repo
+from devflow.storage.repositories import capabilities as capabilities_repo
 from devflow.storage.repositories import projects as projects_repo
 from devflow.storage.repositories import research as research_repo
 from devflow.storage.repositories import sessions as sessions_repo
@@ -237,7 +241,7 @@ class ExecutionRunner:
             )
         adapter = self.registry.get(runtime)
         workdir = cwd or self._project_root(task)
-        prompt = self._prompt(task, context_text)
+        prompt = self._prompt(task, context_text, adapter)
         if adapter.capabilities().result_retrieval == "external":
             # The result comes back through the repository: the task id and delivery
             # instructions let the cloud session push a collectable branch
@@ -408,7 +412,7 @@ class ExecutionRunner:
             prompt = INTERRUPTED_RESUME_PROMPT
             cwd = self._session_cwd(previous) or self._project_root(task)
         else:
-            prompt = f"{INTERRUPTED_RESTART_NOTE}\n\n{self._prompt(task, context_text)}"
+            prompt = f"{INTERRUPTED_RESTART_NOTE}\n\n{self._prompt(task, context_text, adapter)}"
             cwd = self._project_root(task)
         request = RunRequest(
             prompt=prompt,
@@ -604,6 +608,16 @@ class ExecutionRunner:
                     warnings = [result.error or f"interpretation {result.status}"]
                 if brief is not None and previous is not None:
                     brief = brief.model_copy(update={"clarifications": previous.clarifications})
+                if brief is not None and brief.capability_needs:
+                    brief = brief.model_copy(
+                        update={"capability_needs": self.check_needs(task, brief, adapter)}
+                    )
+                    self.tasks.add_event(
+                        task.id,
+                        NEEDS_EVENT,
+                        event_payload(brief.capability_needs),
+                        session_id=session_id,
+                    )
                 if previous is not None:
                     self.tasks.add_event(
                         task.id,
@@ -1133,12 +1147,34 @@ class ExecutionRunner:
             found = attachments_repo.for_task(conn, task.id)
         return attachment_section(found, attachments_repo.root(self.db.path))
 
-    def _prompt(self, task: Task, context_text: str | None) -> str:
+    def check_needs(
+        self, task: Task, brief: TaskBrief, adapter: RuntimeAdapter | None
+    ) -> list[CapabilityNeed]:
+        """The brief's capability needs, checked now (SKL-003).
+
+        Without an adapter the statuses recorded with the brief are kept.
+        """
+        if adapter is None or not brief.capability_needs:
+            return brief.capability_needs
+        root = self._project_root(task)
+        with self.db.read() as conn:
+            mcp = (
+                capabilities_repo.list_all(conn, project_id=task.project_id)
+                if task.project_id
+                else []
+            )
+        context = NeedContext(adapter.name, adapter.capabilities(), root, mcp)
+        return assess(brief.capability_needs, context)
+
+    def _prompt(
+        self, task: Task, context_text: str | None, adapter: RuntimeAdapter | None = None
+    ) -> str:
         with self.db.read() as conn:
             research = research_section(research_repo.list_for_task(conn, task.id))
         brief = brief_section(task.brief) if task.brief else None
+        needs = needs_section(self.check_needs(task, task.brief, adapter)) if task.brief else None
         attached = self._attachment_text(task)
-        parts = [p for p in (context_text, brief, research, attached) if p]
+        parts = [p for p in (context_text, brief, needs, research, attached) if p]
         if not parts:
             return task.request_text
         return "\n\n".join([*parts, f"# Request\n\n{task.request_text}"])

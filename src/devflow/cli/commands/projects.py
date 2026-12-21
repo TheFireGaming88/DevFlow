@@ -8,12 +8,12 @@ from pathlib import Path
 from typing import Any
 
 from devflow.app_context import open_app
+from devflow.capabilities.programs import program_found
 from devflow.cli.output import emit_json, kv, table
 from devflow.context.file_index import refresh as refresh_index
 from devflow.domain.models import Project, ProjectCheckDef
 from devflow.errors import ValidationError
 from devflow.inspection.service import profile_lines, refresh_profile
-from devflow.orchestrator.workflow_runner import program_found
 from devflow.storage.repositories import project_files as project_files_repo
 from devflow.storage.repositories import projects as projects_repo
 

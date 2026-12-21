@@ -93,8 +93,9 @@ Dependency-ordered. Each milestone ends with passing tests and updated status do
 
 ## Later
 
-Capabilities beyond MCP servers (skills, CLI tools such as selene and Rojo, per-task
-activation, inferring needed capabilities from the brief, SKL-002/003/006..009);
+Capabilities beyond MCP servers (skills and plugins in the registry, per-task
+activation, SKL-006..009; capability needs from the brief are checked since
+SKL-002/003);
 DevFlow as an MCP server for other clients.
 
 Research refresh and

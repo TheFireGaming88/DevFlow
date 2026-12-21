@@ -5,6 +5,7 @@ from __future__ import annotations
 import sys
 from typing import Any, TextIO
 
+from devflow.capabilities.needs import report_lines
 from devflow.domain.enums import TaskState
 from devflow.domain.models import Task
 from devflow.orchestrator.collector import result_branch
@@ -153,4 +154,7 @@ def report_interpretation(interpreted: InterpretSummary, out: TextIO | None = No
         print(questions_message(brief), file=out)
         return True
     print(brief_section(brief), file=out)
+    needs = report_lines(brief.capability_needs)
+    if needs:
+        print("", *needs, sep="\n", file=out)
     return False

@@ -97,6 +97,7 @@ devflow task answer <task-id> "go ahead"                        # runs it
 devflow capability scan mygame
 devflow capability show <id>          # what it would run; env/header names only
 devflow capability approve <id>       # pinned to this definition
+devflow task needs <task-id>          # programs, MCP servers, apps, modalities it needs: found or not
 
 # Workflows: a change, your tests run by DevFlow, fixes until they pass (max 3):
 devflow workflow register examples/workflows/general.change_with_tests.yaml
