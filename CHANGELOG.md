@@ -5,9 +5,9 @@
 A third review looked at what Undo does to files. In 1.0.0rc1 and rc2 it could remove
 files that were there before the task, in rare cases: use this version instead.
 
-- Undo removes only files made while the task ran. One that Git ignored before, that was
-  moved into the project, or that lies in a repository of its own stays where it is, and
-  the list of changes names it.
+- Undo removes only files that were not there before the task. One that Git ignored before,
+  that was moved into the project, or that lies in a repository of its own stays where it is,
+  also when the task changed it, and the list of changes names it.
 - Undo looks at the disk as well as at the snapshots, so later work in a file that Git
   ignores now, or whose name differs only in case, is not overwritten.
 - It never writes or removes anything through a link to another folder, Windows junctions
@@ -15,7 +15,10 @@ files that were there before the task, in rare cases: use this version instead.
 - What it removes or replaces is kept for 30 days, in a folder the reply can open: something
   you saved while the task ran may be among it.
 - Each file is replaced in one step: with a full disk it stays as it was, and the undo can
-  be finished later. No task starts in the folder meanwhile. Line endings stay the same.
+  be finished later. No task starts in the folder meanwhile. Line endings stay the same, and
+  Git LFS files come back whole even when the task changed `.gitattributes`.
+- When you changed a file again after the task, the page asks whether to undo anyway.
+- A change made in the same second in which Git last looked, with the same size, is seen.
 - A crash is noticed also when Windows gave the old process number to another program.
 
 ## 1.0.0rc2 (2026-12-22)

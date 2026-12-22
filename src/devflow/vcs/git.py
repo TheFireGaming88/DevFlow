@@ -18,17 +18,20 @@ import shutil
 import subprocess
 import tempfile
 from dataclasses import dataclass
+from itertools import pairwise
 from pathlib import Path
 
 from devflow.core.processes import no_window
 from devflow.core.redaction import redact_text
 from devflow.errors import GitError, RuntimeUnavailableError, ValidationError
 from devflow.vcs.files import Entry, Old, put_back
+from devflow.vcs.notes import Notes
 
 GIT_TIMEOUT_SECONDS = 120.0
 _REMOTE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
 _SHA_RE = re.compile(r"^[0-9a-f]{40}([0-9a-f]{24})?$")
 # How git writes the kind of a file in a tree.
+LFS_POINTER = b"version https://git-lfs.github.com/spec/"
 _KINDS = {"100755": "exec", "120000": "link", "160000": "repo"}
 _NOT_FOUND = ("couldn't find remote ref", "could not find remote ref")
 
@@ -218,9 +221,9 @@ class GitRepo:
         with tempfile.TemporaryDirectory(prefix="devflow-snap-") as tmp:
             temp_index = Path(tmp) / "index"
             if index.is_file():
-                shutil.copyfile(
-                    index, temp_index
-                )  # keeps stat data: unchanged files are not re-read
+                # Unchanged files are not read again, thanks to the stat data in it. Its own
+                # time counts, too: by it git knows which files may have changed unnoticed.
+                shutil.copy2(index, temp_index)
             env = {"GIT_INDEX_FILE": str(temp_index)}
             top = str(self.toplevel())
             self._run("-C", top, "add", "--all", "--", ".", env_extra=env)
@@ -264,6 +267,27 @@ class GitRepo:
                 found[path] = Entry(0, 0, sha, _KINDS.get(mode, "file"))
         return found
 
+    def ignored(self) -> list[str]:
+        """The files git ignores, from the top of the work tree; a folder ignored as a whole
+        is one entry that ends with "/"."""
+        out = self._run(
+            "-C",
+            str(self.toplevel()),
+            *("ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory"),
+        )
+        found = sorted(p for p in out.stdout.decode("utf-8", "replace").split("\0") if p)
+        # A folder is listed also when it only happens to hold nothing but ignored files,
+        # then together with them. New files in that one are not ignored.
+        return [
+            p
+            for p, after in pairwise([*found, ""])
+            if not (p.endswith("/") and after.startswith(p))
+        ]
+
+    def unread(self, before: str, after: str) -> list[str]:
+        """git fails on what it cannot read, so a snapshot leaves nothing out."""
+        return []
+
     def on_disk(self, path: str, entry: Entry | None) -> bool:
         """Whether the file at ``path`` is this version, also where git ignores it."""
         target = self.toplevel() / path
@@ -282,13 +306,15 @@ class GitRepo:
         out = self._run("-C", str(self.toplevel()), "hash-object", "--", path, check=False)
         return out.returncode == 0 and out.stdout.decode().strip() == entry.content
 
-    def restore(self, tree: str, changes: list[FileChange], aside: Path) -> list[str]:
+    def restore(
+        self, tree: str, changes: list[FileChange], aside: Path, notes: Notes | None = None
+    ) -> list[str]:
         """Put the listed files back as they are in ``tree``: files the change added
         are removed, the others are written from the tree with their mode. What was
-        there goes to ``aside``.
+        there goes to ``aside``; ``notes`` say how the files were on disk.
 
         Everything is read first, so that nothing is touched when something is missing."""
-        top = self.toplevel()
+        notes = notes or Notes()
         entries = self.entries(tree)
         wanted: dict[str, Old | None] = {}
         for change in changes:
@@ -298,17 +324,38 @@ class GitRepo:
             entry = entries.get(change.path)
             if entry is None or entry.kind == "repo":
                 raise GitError(f"{change.path} is not in the snapshot")
-            # With git's own filters, as a checkout does: line endings on Windows
-            # (core.autocrlf) and Git LFS files, whose blob is only a pointer.
-            how = "blob" if entry.kind == "link" else "--filters"
-            data = self._run("cat-file", how, f"{tree}:{change.path}").stdout
-            if b"\r\n" in data and _has_unix_lines(top / change.path):
-                # A checkout would write CRLF (core.autocrlf), but this file has LF.
-                raw = self._run("cat-file", "blob", f"{tree}:{change.path}").stdout
-                data = raw if data.replace(b"\r\n", b"\n") == raw else data
-            wanted[change.path] = Old(data, entry.kind)
-        put_back(top, wanted, aside)
+            kind = entry.kind
+            if kind == "link" and notes.was_plain(change.path):
+                kind = "file"  # core.symlinks=false, usual on Windows: the target as text
+            if entry.kind == "link":
+                data = self._run("cat-file", "blob", f"{tree}:{change.path}").stdout
+            else:
+                data = self._content(tree, change.path, notes.size(change.path))
+            wanted[change.path] = Old(data, kind)
+        put_back(self.toplevel(), wanted, aside)
         return list(wanted)
+
+    def _content(self, tree: str, path: str, size: int | None) -> bytes:
+        """A file of a snapshot as it was on disk, where it had ``size`` bytes.
+
+        git's own filters come first, as in a checkout: line endings (core.autocrlf) and Git
+        LFS, where the blob is only a pointer. They follow the attributes of the snapshot,
+        not those on disk, which the task may have changed (git 2.41 or newer)."""
+        spec = f"{tree}:{path}"
+        data = self._run("cat-file", "--filters", spec, env_extra={"GIT_ATTR_SOURCE": tree}).stdout
+        if size is None or len(data) == size:
+            return data
+        raw = self._run("cat-file", "blob", spec).stdout
+        if _unix_lines(data) == _unix_lines(raw):  # written with the other line endings
+            for other in (raw, _unix_lines(raw).replace(b"\n", b"\r\n")):
+                if len(other) == size:
+                    return other
+        if data.startswith(LFS_POINTER):
+            raise GitError(
+                f"Git LFS did not give the earlier version of {path}. Nothing was changed: "
+                "update Git, then undo again"
+            )
+        return data
 
     def read_file(self, ref: str, path: str, *, max_bytes: int) -> bytes | None:
         """A file's content at a commit, or None if absent. Raises if over max_bytes."""
@@ -323,12 +370,8 @@ class GitRepo:
         return self._run("cat-file", "blob", spec).stdout
 
 
-def _has_unix_lines(path: Path) -> bool:
-    try:
-        data = path.read_bytes()
-    except OSError:
-        return False
-    return b"\n" in data and b"\r\n" not in data
+def _unix_lines(data: bytes) -> bytes:
+    return data.replace(b"\r\n", b"\n")
 
 
 def _stderr(proc: subprocess.CompletedProcess[bytes]) -> str:

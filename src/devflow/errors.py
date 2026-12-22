@@ -76,6 +76,10 @@ class BusyError(DevFlowError):
     """A task could not start: its work tree or every run slot stayed busy (ORC-007)."""
 
 
+class ChangedSinceError(PolicyError):
+    """Undoing a task would overwrite what was changed after it."""
+
+
 class GitError(DevFlowError):
     """A git command DevFlow needed failed (not installed, not a repository, no access)."""
 

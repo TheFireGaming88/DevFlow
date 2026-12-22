@@ -400,7 +400,7 @@ def cmd_revert(args: argparse.Namespace) -> int:
     elif not undone.kept:
         print(f"task {args.task_id} changed no files; nothing to revert")
     if undone.kept:
-        print("left in place, there before the task or a repository of its own:")
+        print("left as it is: there before the task, not readable or a repository of its own:")
         for path in undone.kept:
             print(f"  {path}")
     return 0

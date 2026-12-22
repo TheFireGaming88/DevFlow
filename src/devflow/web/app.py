@@ -186,6 +186,10 @@ class FolderIn(BaseModel):
     undone_task_id: str | None = None
 
 
+class RevertIn(BaseModel):
+    overwrite: bool = False
+
+
 class MessageIn(BaseModel):
     text: str = Field(min_length=1, max_length=200_000)
     runtime: str = CLAUDE_CLI
@@ -850,9 +854,11 @@ def create_app(
         return await call(q)
 
     @app.post("/api/tasks/{task_id}/revert")
-    async def revert(task_id: str) -> dict[str, Any]:
-        """Put the task's files back; refused when they changed again since (no force)."""
-        undone = await call(revert_task, ctx.tasks, task_id)
+    async def revert(task_id: str, body: RevertIn | None = None) -> dict[str, Any]:
+        """Put the task's files back; refused when they changed again since, unless the user
+        was asked about that (``overwrite``)."""
+        overwrite = body is not None and body.overwrite
+        undone = await call(revert_task, ctx.tasks, task_id, overwrite=overwrite)
         return {"task_id": task_id, "restored": undone.restored, "kept": undone.kept}
 
     @app.post("/api/tasks/{task_id}/cancel")

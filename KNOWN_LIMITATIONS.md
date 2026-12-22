@@ -332,7 +332,9 @@
   removed: Git ignored it before, or the task moved it in. On Linux, which does not tell when
   a file was made, that holds for files with an old date too, such as those from an archive.
   A task's commits in a repository inside the project are not undone, and a Windows junction
-  that a task made is neither listed nor removed. Empty folders stay.
+  that a task made is neither listed nor removed. Empty folders stay. A file that Git ignored
+  before and the task changed stays as the task left it: there is no copy of it. With a Git
+  older than 2.41, a Git LFS file is refused when the task changed `.gitattributes`.
 - **Undo is for files.** What a task did inside Roblox Studio or Maya through their
   connections is undone in that program.
 - **What you save while a task runs counts as the task's.** Undo takes back a place or a

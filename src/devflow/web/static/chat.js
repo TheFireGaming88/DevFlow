@@ -238,7 +238,16 @@ async function showChanges(taskId, box) {
       const ok = await askConfirm({ title: t("changes.revert_title"), danger: true, ok: t("changes.revert"), no: t("changes.keep"),
         text: tn("changes.revert_text", c.files.length) });
       if (!ok) return;
-      const r = await post(`/api/tasks/${taskId}/revert`);
+      let r;
+      try {
+        r = await post(`/api/tasks/${taskId}/revert`);
+      } catch (err) {
+        if (err.type !== "ChangedSinceError") throw err;
+        const sure = await askConfirm({ title: t("changes.overwrite_title"), danger: true, ok: t("changes.overwrite"), no: t("changes.keep"),
+          text: `${err.message} ${t("changes.overwrite_text")}` });
+        if (!sure) return;
+        r = await post(`/api/tasks/${taskId}/revert`, { overwrite: true });
+      }
       toast(tn("changes.reverted", r.restored.length));
       await showChanges(taskId, box);
     };

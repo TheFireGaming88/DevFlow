@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import sys
 import time
 from collections.abc import Iterator
 from pathlib import Path
@@ -13,7 +14,13 @@ from pathlib import Path
 import pytest
 
 from devflow.app_context import initialize
-from devflow.errors import BusyError, GitError, InvalidTransitionError, PolicyError
+from devflow.errors import (
+    BusyError,
+    ChangedSinceError,
+    GitError,
+    InvalidTransitionError,
+    PolicyError,
+)
 from devflow.orchestrator import changes
 from devflow.orchestrator.changes import (
     SNAPSHOT_EVENT,
@@ -533,7 +540,7 @@ def test_no_task_starts_in_the_folder_during_an_undo(
     seen: list[list[str]] = []
     real = changes._plan
 
-    def plan(what: TaskChanges, current: dict[str, files.Entry]) -> object:
+    def plan(what: TaskChanges, current: dict[str, files.Entry], noted: object) -> object:
         root = what.repo_root
         seen.append(work.tasks.running_in(root))
         other = work.tasks.submit("another").id
@@ -542,7 +549,7 @@ def test_no_task_starts_in_the_folder_during_an_undo(
             work.tasks.claim_slot(other, owner, root, max_parallel=3, wait_seconds=0)
         with pytest.raises(InvalidTransitionError):  # the same undo from a second window
             work.undo()
-        return real(what, current)
+        return real(what, current, noted)
 
     monkeypatch.setattr(changes, "_plan", plan)
     work.undo()
@@ -622,3 +629,215 @@ def test_an_undo_works_from_one_drive_to_another(
     work.undo()
     taken = task_changes(work.tasks, work.id).taken_away
     assert not made.exists() and taken and (taken / "b.lua").read_text() == "new"
+
+
+# --- the second review: what the first corrections missed --------------------------------
+
+
+@GIT
+def test_files_in_git_lfs_come_back_whole_when_the_task_changed_the_attributes(
+    work: _Work,
+) -> None:
+    """Git LFS keeps a small pointer in git; here a filter of the test's own does the same."""
+    kept = work.work.parent / "kept"
+    script = work.work.parent / "filter.py"
+    script.write_text(
+        "import sys, hashlib, pathlib\n"
+        f"kept = pathlib.Path({str(kept)!r}); kept.mkdir(exist_ok=True)\n"
+        "head = b'version https://git-lfs.github.com/spec/v1\\n'\n"
+        "data = sys.stdin.buffer.read()\n"
+        "if sys.argv[1] == 'clean':\n"
+        "    name = hashlib.sha256(data).hexdigest(); (kept / name).write_bytes(data)\n"
+        "    data = head + name.encode()\n"
+        "else:\n"
+        "    data = (kept / data[len(head):].decode()).read_bytes()\n"
+        "sys.stdout.buffer.write(data)\n"
+    )
+    for name in ("clean", "smudge"):
+        command = f'"{Path(sys.executable).as_posix()}" "{script.as_posix()}" {name}'
+        _git(work.work, "config", f"filter.big.{name}", command)
+    work.write(".gitattributes", "*.fbx filter=big -text\n")
+    model = work.write("model.fbx", "THE MODEL" * 50)
+    work.start()
+    work.write(".gitattributes", "# none\n")
+    work.write("model.fbx", "changed by the task")
+    work.end()
+    if _git_version() < (2, 41):  # it reads only the attributes on disk
+        with pytest.raises(GitError, match="Git LFS did not give"):
+            work.undo()
+        assert model.read_text() == "changed by the task"
+        return
+    work.undo()
+    assert model.read_text() == "THE MODEL" * 50
+
+
+def _git_version() -> tuple[int, ...]:
+    out = subprocess.run(["git", "--version"], capture_output=True, text=True, check=True).stdout
+    return tuple(int(n) for n in out.split()[2].split(".")[:2])
+
+
+@GIT
+def test_a_file_that_was_there_is_kept_also_when_the_task_changed_it(
+    work: _Work, tmp_path: Path
+) -> None:
+    work.write(".gitignore", "settings.json\ncache/\n")
+    settings = work.write("settings.json", "the user's")
+    cached = work.write("cache/deep/result.bin", "the user's")
+    library = work.write("lib/mod.lua", "a library")
+    for args in (("init", "-q"), ("add", "."), ("commit", "-qm", "i")):
+        _git(library.parent, *args)
+    work.start()
+    work.write(".gitignore", "")
+    for path in (settings, cached, library):
+        path.write_text("one line more")
+    (library.parent / ".git").rename(tmp_path / "gone")
+    work.write("made.lua", "by the task")
+    work.end()
+    done = work.undo()
+    assert {"settings.json", "cache/deep/result.bin", "lib/mod.lua"} <= set(done.kept)
+    assert {p.read_text() for p in (settings, cached, library)} == {"one line more"}
+    assert not (work.work / "made.lua").exists()
+
+
+@GIT
+def test_a_new_file_next_to_ignored_ones_is_still_the_tasks(work: _Work) -> None:
+    work.write(".gitignore", "*.log\n")
+    work.write("logs/a.log", "1")  # git calls the whole folder ignored, too
+    work.start()
+    made = work.write("logs/readme.md", "by the task")
+    work.end()
+    assert work.undo().kept == [] and not made.exists()
+
+
+@BOTH
+def test_a_script_that_was_renamed_and_changed_goes_back(work: _Work) -> None:
+    work.write("Scripts/door.lua", "door\n" * 5)
+    work.write("Scripts/main.lua", "require door\n")
+    work.start()
+    (work.work / "Scripts").rename(work.work / "src")
+    (work.work / "src" / "door.lua").rename(work.work / "src" / "gate.lua")
+    work.write("src/gate.lua", "door\n" * 5 + "more\n")
+    work.write("src/main.lua", "require gate\n")
+    work.end()
+    assert work.undo().kept == []
+    left = {
+        p.relative_to(work.work).as_posix()
+        for p in work.work.rglob("*")
+        if p.is_file() and ".git" not in p.parts
+    }
+    assert left == {"Scripts/door.lua", "Scripts/main.lua"}
+
+
+@GIT
+def test_a_file_the_task_changed_and_then_ignored_goes_back(work: _Work) -> None:
+    env = work.write(".env", "KEY=\n")
+    work.start()
+    work.write(".gitignore", ".env\n")
+    env.write_text("KEY=filled in by the task\n")
+    time.sleep(0.05)
+    work.end()
+    time.sleep(0.05)
+    env.write_text("KEY=the user's own\n")
+    with pytest.raises(ChangedSinceError, match=r"\.env"):
+        work.undo()
+    old = time.time() - 60
+    env.write_text("KEY=filled in by the task\n")
+    os.utime(env, (old, old))  # as if nobody had touched it afterwards
+    work.undo()
+    assert env.read_bytes() == b"KEY=\n"
+
+
+@GIT
+def test_later_work_in_a_file_that_stays_anyway_is_no_obstacle(work: _Work) -> None:
+    work.write(".gitignore", "*.rbxl\n")
+    place = work.write("place.rbxl", "months")
+    work.start()
+    work.write(".gitignore", "")
+    work.end()
+    place.write_text("months, and today")
+    assert work.undo().kept == ["place.rbxl"]
+    assert place.read_text() == "months, and today"
+
+
+@BOTH
+def test_names_that_begin_with_a_dash(work: _Work) -> None:
+    note = work.write("- notes.txt", "old")
+    work.start()
+    note.write_text("new")
+    work.end()
+    work.undo()
+    assert note.read_text() == "old"
+
+
+@BOTH
+def test_the_user_can_decide_to_undo_over_later_work(work: _Work) -> None:
+    door = work.write("door.lua", "old")
+    work.start()
+    door.write_text("by the task")
+    work.end()
+    door.write_text("by the user, later")
+    with pytest.raises(ChangedSinceError):
+        work.undo()
+    revert_task(work.tasks, work.id, overwrite=True)
+    assert door.read_text() == "old"
+    taken = task_changes(work.tasks, work.id).taken_away
+    assert taken is not None and (taken / "door.lua").read_text() == "by the user, later"
+    with pytest.raises(PolicyError, match="already"):
+        revert_task(work.tasks, work.id, overwrite=True)
+
+
+@GIT
+def test_a_link_that_git_wrote_as_a_text_file_stays_one(
+    work: _Work, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _git(work.work, "config", "core.symlinks", "false")
+    work.write("AGENTS.md", "rules")
+    link = work.write("CLAUDE.md", "AGENTS.md")
+    _git(work.work, "add", "AGENTS.md")
+    blob = _git(work.work, "hash-object", "-w", "CLAUDE.md").strip()
+    _git(work.work, "update-index", "--add", "--cacheinfo", f"120000,{blob},CLAUDE.md")
+    work.start()
+    link.write_text("new rules")
+    work.end()
+
+    def refused(*_: object, **__: object) -> None:
+        raise OSError(1314, "A required privilege is not held by the client")
+
+    monkeypatch.setattr(files.os, "symlink", refused)
+    work.undo()
+    assert not link.is_symlink() and link.read_text() == "AGENTS.md"
+
+
+@GIT
+def test_line_endings_come_back_as_they_were(work: _Work) -> None:
+    _git(work.work, "config", "core.autocrlf", "true")
+    work.write(".gitattributes", "*.bat text eol=crlf\n")
+    batch = work.write("run.bat", "@echo off\r\ngoto end\r\n")
+    unix = work.write("run.sh", "#!/bin/sh\necho 1\n")
+    windows = work.write("win.txt", "a\r\nb\r\n")
+    work.start()
+    batch.write_bytes(b"@echo off\n")
+    unix.unlink()
+    windows.write_bytes(b"a\nc\n")
+    work.end()
+    work.undo()
+    assert batch.read_bytes() == b"@echo off\r\ngoto end\r\n"
+    assert unix.read_bytes() == b"#!/bin/sh\necho 1\n"
+    assert windows.read_bytes() == b"a\r\nb\r\n"
+
+
+@GIT
+def test_a_change_right_after_git_looked_is_seen(work: _Work) -> None:
+    """The same size and time as in git's index: only the content tells."""
+    _git(work.work, "config", "core.trustctime", "false")
+    door = work.write("door.lua", "a")
+    at = (int(time.time()) - 60) * 10**9
+    os.utime(door, ns=(at, at))
+    _git(work.work, "add", ".")
+    os.utime(work.work / ".git" / "index", ns=(at, at))
+    work.start()
+    door.write_text("b")
+    os.utime(door, ns=(at, at))
+    assert work.end() == [("M", "door.lua")]
+    work.undo()
+    assert door.read_text() == "a"

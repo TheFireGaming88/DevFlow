@@ -29,6 +29,7 @@ async function api(path, options = {}) {
   if (!res.ok) {
     const error = new Error(serverText(data.error || data.detail?.[0]?.msg || `HTTP ${res.status}`));
     error.status = res.status;
+    error.type = data.type;
     throw error;
   }
   return data;

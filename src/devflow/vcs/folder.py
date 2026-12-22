@@ -28,6 +28,7 @@ from devflow.core.logging_setup import get_logger
 from devflow.errors import GitError, ValidationError
 from devflow.vcs.files import Entry, Old, is_link, put_back
 from devflow.vcs.git import FileChange
+from devflow.vcs.notes import NOTES, Notes
 
 log = get_logger("vcs.folder")
 
@@ -211,6 +212,13 @@ class FolderSnapshots:
             path: e for path, e in entries.items() if e.mtime_ns < taken - RACY_NS and e.content
         }
 
+    def ignored(self) -> list[str]:
+        return []
+
+    def unread(self, before: str, after: str) -> list[str]:
+        """What one of two snapshots could not read, so that nothing is known about it."""
+        return sorted({p for tree in (before, after) for p in self._load(tree).get("unread", [])})
+
     # --- comparing ---------------------------------------------------------------------
 
     def tree_changes(
@@ -220,7 +228,7 @@ class FolderSnapshots:
         one of them could not read."""
         old, new = self._read(before)[1], self._read(after)[1]
         only = set(paths) if paths else None
-        unread = {p for tree in (before, after) for p in self._load(tree).get("unread", [])}
+        unread = self.unread(before, after)
         changes = []
         for path in sorted(old.keys() | new.keys()):
             if only is not None and path not in only:
@@ -281,9 +289,11 @@ class FolderSnapshots:
 
     # --- undoing -------------------------------------------------------------------------
 
-    def restore(self, tree: str, changes: list[FileChange], aside: Path) -> list[str]:
+    def restore(
+        self, tree: str, changes: list[FileChange], aside: Path, notes: Notes | None = None
+    ) -> list[str]:
         """Put the listed files back as they are in ``tree``; added files are removed. What
-        was there goes to ``aside``.
+        was there goes to ``aside``. The copies are exact, so ``notes`` are not needed.
 
         Everything needed is read first, so that nothing is touched when a copy is missing."""
         entries = self.entries(tree)
@@ -367,6 +377,10 @@ def clean_up(store: Path, *, days: float = KEEP_DAYS) -> int:
     for folder in (store / TAKEN).glob("*"):
         if folder.stat().st_mtime < limit:
             shutil.rmtree(folder, ignore_errors=True)
+    for path in (store / NOTES).glob("*"):
+        with contextlib.suppress(OSError):
+            if path.stat().st_mtime < limit:
+                path.unlink()
     trees = store / "trees"
     if not trees.is_dir():
         return 0

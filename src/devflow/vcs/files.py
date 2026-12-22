@@ -73,6 +73,16 @@ def link_above(root: Path, path: str) -> str | None:
     return None
 
 
+def made_at(info: os.stat_result) -> int:
+    """When a file was made, in nanoseconds; 0 where the system does not say (Linux)."""
+    exact = getattr(info, "st_birthtime_ns", None)
+    if exact is not None:
+        return int(exact)
+    if os.name == "nt":  # before Python 3.12
+        return info.st_ctime_ns
+    return int(getattr(info, "st_birthtime", 0) * 1e9)
+
+
 def older_than(path: Path, moment: float) -> bool:
     """Whether a file was made before ``moment``. Where the system does not say when a file
     was made (Linux), the last change counts."""
@@ -80,10 +90,7 @@ def older_than(path: Path, moment: float) -> bool:
         info = path.lstat()
     except OSError:
         return False
-    made = getattr(info, "st_birthtime", None)
-    if made is None:
-        made = info.st_ctime if os.name == "nt" else info.st_mtime
-    return float(made) < moment - CLOCK_SLACK
+    return (made_at(info) or info.st_mtime_ns) / 1e9 < moment - CLOCK_SLACK
 
 
 def put_back(root: Path, wanted: dict[str, Old | None], aside: Path) -> None:
@@ -95,7 +102,7 @@ def put_back(root: Path, wanted: dict[str, Old | None], aside: Path) -> None:
     gone = {path for path, old in wanted.items() if old is None}
     for path, old in wanted.items():
         target = root / path
-        if path.startswith(("-", "/")) or ".." in path.split("/") or root not in target.parents:
+        if path.startswith("/") or ".." in path.split("/") or root not in target.parents:
             raise ValidationError(f"invalid path in the snapshot: {path!r}")
         link = link_above(root, path)
         if link is not None and link not in gone:
@@ -118,11 +125,7 @@ def put_back(root: Path, wanted: dict[str, Old | None], aside: Path) -> None:
     for path in links:  # last: Windows may not allow them, which must not stop the others
         old = wanted[path]
         assert old is not None
-        target = root / path
-        remove_file(target)
-        _clear(target)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        os.symlink(old.data.decode("utf-8", "surrogateescape"), target)
+        _write_link(root / path, old.data.decode("utf-8", "surrogateescape"))
 
 
 def _set_aside(path: Path, to: Path, *, move: bool) -> None:
@@ -197,20 +200,37 @@ def write_file(path: Path, data: bytes, *, executable: bool = False) -> None:
         if os.name != "nt":
             mode = stat.S_IMODE(part.stat().st_mode)
             part.chmod(mode | 0o111 if executable else mode & ~0o111)
-        if is_link(path):
-            path.unlink()
-        _clear(path)
-        try:
-            os.replace(part, path)
-        except PermissionError:
-            if before is None or not stat.S_ISREG(before.st_mode):
-                raise
-            path.chmod(before.st_mode | stat.S_IWRITE)  # Windows keeps a read-only file
-            os.replace(part, path)
+        _swap(part, path)
     except BaseException:
         with contextlib.suppress(OSError):
             part.unlink()
         raise
+
+
+def _write_link(path: Path, target: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    part = path.with_name(f".devflow-{secrets.token_hex(6)}.tmp")
+    os.symlink(target, part)  # where this is not allowed, what is there stays
+    try:
+        _swap(part, path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            part.unlink()
+        raise
+
+
+def _swap(part: Path, path: Path) -> None:
+    """Put a finished file or link in its place."""
+    if is_link(path):
+        path.unlink()
+    _clear(path)
+    try:
+        os.replace(part, path)
+    except PermissionError:
+        if not path.is_file():
+            raise
+        path.chmod(path.stat().st_mode | stat.S_IWRITE)  # Windows keeps a read-only file
+        os.replace(part, path)
 
 
 def _hide(path: Path) -> None:

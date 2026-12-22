@@ -947,9 +947,15 @@ Status: accepted.
   cannot undo and touches nothing.
 - Undo reads everything it needs before it writes the first file.
 - **A snapshot is not the disk.** Git leaves ignored files out, and a folder may not have
-  been readable. So "not in the first snapshot" does not mean "made by the task": a file is
-  removed only when it was made after the task began, or when it is one the task renamed. And
-  "not in the snapshot now" does not mean "not there": the disk is asked before writing.
+  been readable. So "not in the first snapshot" does not mean "made by the task", and "not
+  in the snapshot now" does not mean "not there": the disk is asked before writing.
+- **Notes instead of guesses** (`vcs/notes.py`). With the first snapshot DevFlow notes what
+  git ignores and, for each file, its size and when it was made. By these an undo knows a
+  file that was there before, one that was renamed and then changed, the line endings a file
+  had, and a Git LFS file that comes back as a pointer. Only a file that came from outside the
+  project is still told by its age.
+- **Later work is a question, not a dead end.** The page names the files that changed again
+  after the task and asks; what it then replaces is kept like the rest.
 - **One place writes** (`vcs/files.py`), for both kinds: checks first, then removals, then
   files, each replaced in one step, never through a link. The task holds the folder like a
   running one meanwhile. What cannot be put back is said before anything is touched.

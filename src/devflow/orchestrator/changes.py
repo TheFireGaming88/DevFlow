@@ -11,9 +11,9 @@ files back, and refuses when any of them changed again since the task ended, so
 later work is never overwritten without ``force``.
 
 A snapshot does not see everything: git leaves ignored files out, and a folder may not
-have been readable. So a file that is new in the second snapshot is removed only when it
-was made while the task ran, and one that is missing from a snapshot is looked for on
-disk before anything is written there.
+have been readable. So the first one comes with notes (``vcs/notes.py``), a file that is
+new in the second snapshot is removed only when it was not there before the task, and one
+that is missing from a snapshot is looked for on disk before anything is written there.
 """
 
 from __future__ import annotations
@@ -28,6 +28,7 @@ from typing import Any
 
 from devflow.core.logging_setup import get_logger
 from devflow.errors import (
+    ChangedSinceError,
     DevFlowError,
     GitError,
     NotFoundError,
@@ -35,9 +36,11 @@ from devflow.errors import (
     RuntimeUnavailableError,
 )
 from devflow.orchestrator.task_service import ACTIVE_STATES, TaskService
-from devflow.vcs.files import Entry, is_link, link_above, older_than
+from devflow.vcs import notes as notes_of
+from devflow.vcs.files import Entry, is_link, link_above, made_at, older_than
 from devflow.vcs.folder import TAKEN, FolderSnapshots
 from devflow.vcs.git import FileChange, GitRepo
+from devflow.vcs.notes import Notes
 
 log = get_logger("changes")
 
@@ -59,6 +62,7 @@ class TaskChanges:
     reverted: bool
     repo: WorkTree
     taken: float = 0.0  # when the first snapshot was begun
+    ended: float = 0.0  # when the last one was begun
     kept: list[str] = field(default_factory=list)  # what the undo left in place
     taken_away: Path | None = None  # the folder with what the undo removed and replaced
 
@@ -66,7 +70,7 @@ class TaskChanges:
 @dataclass(frozen=True)
 class Undone:
     restored: list[str]
-    kept: list[str]  # there before the task, or a repository of its own: left in place
+    kept: list[str]  # left in place: there before the task, not readable, or a repository
 
 
 def store_dir(tasks: TaskService) -> Path:
@@ -105,6 +109,9 @@ def snapshot(tasks: TaskService, task_id: str, cwd: Path | None, phase: str) -> 
         else:  # as it was opened then: the task may have run ``git init`` meanwhile
             repo, kind = work_tree_of(tasks, first), first.get("kind", "git")
         tree = repo.snapshot_tree()
+        if first is None:
+            noted = notes_of.take(repo.toplevel(), repo.entries(tree), repo.ignored())
+            notes_of.save(store_dir(tasks), task_id, noted)
         payload = {
             "phase": phase,
             "kind": kind,
@@ -151,6 +158,7 @@ def task_changes(tasks: TaskService, task_id: str) -> TaskChanges:
         reverted=bool(undone),
         repo=repo,
         taken=float(before["taken"]),
+        ended=float(after["taken"]),
         kept=list(undone[-1].get("kept", [])) if undone else [],
         taken_away=_taken_away(tasks, undone),
     )
@@ -171,8 +179,13 @@ def task_patch(tasks: TaskService, task_id: str) -> tuple[str, bool]:
     return repo.tree_patch(before["tree"], after["tree"], max_bytes=MAX_PATCH_BYTES)
 
 
-def revert_task(tasks: TaskService, task_id: str, *, force: bool = False) -> Undone:
-    """Write back the files the task changed, as they were before it ran."""
+def revert_task(
+    tasks: TaskService, task_id: str, *, force: bool = False, overwrite: bool = False
+) -> Undone:
+    """Write back the files the task changed, as they were before it ran.
+
+    ``overwrite``: also those that changed again after it. ``force``: that, and also while
+    another task works there or when it was undone before."""
     task = tasks.get(task_id)
     if task.state in ACTIVE_STATES:
         raise PolicyError(f"task {task_id} is {task.state.value}; cancel it or let it finish first")
@@ -182,21 +195,21 @@ def revert_task(tasks: TaskService, task_id: str, *, force: bool = False) -> Und
     if not changes.files:
         return Undone([], [])
     with tasks.hold_folder(task_id, changes.repo_root, force=force):
-        return _undo(tasks, task_id, changes, force=force)
+        return _undo(tasks, task_id, changes, overwrite=force or overwrite)
 
 
-def _undo(tasks: TaskService, task_id: str, changes: TaskChanges, *, force: bool) -> Undone:
+def _undo(tasks: TaskService, task_id: str, changes: TaskChanges, *, overwrite: bool) -> Undone:
     repo = changes.repo
-    now = repo.snapshot_tree()
-    plan = _plan(changes, repo.entries(now))
-    if plan.drift and not force:
-        raise PolicyError(
+    notes = notes_of.load(store_dir(tasks), task_id)
+    plan = _plan(changes, repo.entries(repo.snapshot_tree()), notes)
+    if plan.drift and not overwrite:
+        raise ChangedSinceError(
             f"these files changed again after the task: {', '.join(plan.drift[:10])}. "
             "Undoing would lose that work"
         )
     aside = _new_folder(store_dir(tasks) / TAKEN, task_id)
     try:
-        restored = repo.restore(changes.before, plan.undo, aside)
+        restored = repo.restore(changes.before, plan.undo, aside, notes)
     except DevFlowError:
         raise
     except OSError as exc:
@@ -212,7 +225,7 @@ def _undo(tasks: TaskService, task_id: str, changes: TaskChanges, *, force: bool
         REVERTED_EVENT,
         {
             "files": restored[:200],
-            "forced": bool(plan.drift) and force,
+            "forced": bool(plan.drift),
             "count": len(restored),
             "kept": plan.kept[:200],
             "taken_away": aside.name,
@@ -242,7 +255,7 @@ class _Plan:
     drift: list[str] = field(default_factory=list)
 
 
-def _plan(changes: TaskChanges, current: dict[str, Entry]) -> _Plan:
+def _plan(changes: TaskChanges, current: dict[str, Entry], notes: Notes) -> _Plan:
     """What to do with each changed file, from the snapshots and from what is on disk."""
     repo = changes.repo
     top = repo.toplevel()
@@ -250,9 +263,25 @@ def _plan(changes: TaskChanges, current: dict[str, Entry]) -> _Plan:
     added = {f.path for f in changes.files if f.path not in old}
     deleted = [f.path for f in changes.files if f.path not in new and f.path in old]
     moved = {old[p].identity for p in deleted}
+    births = {notes.made(p) for p in deleted} - {0}
+    repositories = tuple(f"{p}/" for p, e in old.items() if e.kind == "repo")
     other_case = {p.casefold(): p for p in deleted}
     listed = {p.casefold(): p for p in current}
-    plan = _Plan()
+    plan = _Plan(kept=[f"{p}/" for p in repo.unread(changes.before, changes.after)])
+
+    def there_before(path: str, made: Entry | None) -> bool:
+        if notes.was_ignored(path) or path.startswith(repositories):
+            return True
+        if not older_than(top / path, changes.taken):
+            return False
+        # Made earlier, but not here: it came from another folder and may be the only copy,
+        # unless the task moved or renamed one that comes back.
+        return not (
+            (made is not None and made.identity in moved)
+            or _made(top / path) in births
+            or _one_file(top, path, other_case.get(path.casefold()))
+        )
+
     for change in changes.files:
         path = change.path
         was, made, now = old.get(path), new.get(path), current.get(path)
@@ -265,27 +294,36 @@ def _plan(changes: TaskChanges, current: dict[str, Entry]) -> _Plan:
             twin = listed.get(path.casefold())
             if link in added or (twin in added and _one_file(top, path, twin)):
                 unlisted = False  # what the task made in its place, which goes first
-        if unlisted:
-            if repo.on_disk(path, was):
-                continue
-            if not repo.on_disk(path, made):
-                plan.drift.append(path)
-        elif _same(now, was):
+        if repo.on_disk(path, was) if unlisted else _same(now, was):
             continue  # one that is gone again, or that an undo that stopped has put back
-        elif not _same(now, made):
+        if was is None and there_before(path, made):
+            plan.kept.append(path)
+            continue
+        if unlisted and made is None:  # the last snapshot could not see it either
+            if _changed(top / path) > changes.ended:
+                plan.drift.append(path)
+        elif not (repo.on_disk(path, made) if unlisted else _same(now, made)):
             plan.drift.append(path)
-        if was is None and older_than(top / path, changes.taken):
-            # Not made by the task, unless the task moved or renamed one that comes back.
-            renamed = other_case.get(path.casefold())
-            if not ((made is not None and made.identity in moved) or _one_file(top, path, renamed)):
-                plan.kept.append(path)
-                continue
         plan.undo.append(change)
     return plan
 
 
 def _is_file_or_link(path: Path) -> bool:
     return os.path.lexists(path) and (is_link(path) or not path.is_dir())
+
+
+def _made(path: Path) -> int:
+    try:
+        return made_at(path.lstat())
+    except OSError:
+        return 0
+
+
+def _changed(path: Path) -> float:
+    try:
+        return path.lstat().st_mtime
+    except OSError:
+        return 0.0
 
 
 def _same(a: Entry | None, b: Entry | None) -> bool:

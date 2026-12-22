@@ -400,6 +400,27 @@ def test_the_page_opens_what_an_undo_took_away(
     assert (opened[0] / "menu.txt").read_text() == "x"
 
 
+def test_the_page_can_undo_over_later_work_after_asking(
+    client_factory,  # type: ignore[no-untyped-def]  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    work = tmp_path / "game"
+    work.mkdir()
+    client, runs, _ = client_factory(DONE, FAKE_CLAUDE_WRITES=json.dumps({"1": {"menu.txt": "x"}}))
+    project = client.post(
+        "/api/projects", json={"name": "game", "path": str(work)}, headers=H
+    ).json()
+    conv = client.post("/api/conversations", json={"project": project["id"]}, headers=H).json()
+    task_id = _task_id(_send(client, conv["id"], "write a menu"))
+    _wait_task(client, runs, task_id)
+    (work / "menu.txt").write_text("the user's own")
+    refused = client.post(f"/api/tasks/{task_id}/revert", headers=H)
+    assert refused.status_code == 403 and refused.json()["type"] == "ChangedSinceError"
+    assert (work / "menu.txt").read_text() == "the user's own"
+    r = client.post(f"/api/tasks/{task_id}/revert", json={"overwrite": True}, headers=H)
+    assert r.json()["restored"] == ["menu.txt"] and not (work / "menu.txt").exists()
+
+
 def test_a_computer_that_slept_does_not_lose_the_running_task(
     client_factory,  # type: ignore[no-untyped-def]  # noqa: F811
     tmp_path: Path,
