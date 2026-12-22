@@ -1022,10 +1022,15 @@ Status: accepted.
 Status: accepted, at the user's request.
 
 - `--agents` defines `worker` (Sonnet), `helper` (Haiku) and replaces `Explore` (Haiku instead of
-  the lead's model). The instructions tell the lead to decide, to do the hard parts, to hand out
-  independent parts together, and to check them.
-- A helper starts with about 12,500 tokens of its own, so the lead does small jobs itself. How
+  the lead's model). The instructions tell the lead to decide, to keep the hardest part, to hand
+  out the rest from about 150 lines or two separable parts on, and to check the whole once.
+- A helper starts with about 12,500 tokens of its own, so the lead does smaller jobs itself. How
   much is handed out is the model's decision; DevFlow does not split the work in code.
+- Tried once each with Opus on the same request (a seven-module Python program with tests, about
+  1,250 lines). A first wording that only offered helpers: none used, 25,587 output tokens of
+  Opus, 176 s. Helpers off: 30,257, 217 s. This wording: three workers at once, 8,417 of Opus and
+  26,342 of Sonnet, 202 s; its tests passed. So it saves the expensive model's tokens, not the
+  total, and it was not faster than the first wording. One run each: no more than an indication.
 - Helpers start none of their own, and only one at a time may use Studio or Maya. The permission
   mode covers them too. `[claude_cli] workers = false` turns them off.
 

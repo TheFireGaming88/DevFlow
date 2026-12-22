@@ -93,7 +93,9 @@
 - **No time limit means no end by itself.** A command that never finishes (a server Claude left
   running) keeps the task at work until you stop it; the activity says what it waits for.
 - **How much is handed to helpers is the model's decision.** On small tasks it works alone, which
-  is cheaper: each helper starts with about 12,500 tokens of its own.
+  is cheaper: each helper starts with about 12,500 tokens of its own. In one trial per setting the
+  chosen model wrote about a third of the tokens it wrote alone, the helpers wrote the rest, and
+  the time was about the same (ADR-053). Quality was checked only by the tests of that trial.
 - **Claude Code transcripts are retained.** DevFlow does not delete the CLI's local
   session files; the cleanup report says so.
 - If DevFlow is killed while a run is active, the `claude` child (started in its own
