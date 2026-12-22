@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 import threading
 import time
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -44,9 +46,62 @@ def test_describe_probes_version_flags_and_auth(fake_claude: FakeClaude) -> None
 
 def test_describe_reports_missing_cli_flags_and_login(fake_claude: FakeClaude) -> None:
     old = _adapter(fake_claude, fake_claude.env(FAKE_CLAUDE_HELP="--print only")).describe()
-    assert not old.available and "lacks required flags" in old.detail
+    assert not old.available and old.problem == "outdated" and "too old" in old.detail
     logged_out = _adapter(fake_claude, fake_claude.env(FAKE_CLAUDE_LOGGED_IN="0")).describe()
     assert not logged_out.available and "not signed in" in logged_out.detail
+    assert logged_out.problem == "signed_out"
+
+
+@pytest.mark.skipif(os.name == "nt", reason="the test double is an .exe there")
+def test_an_old_copy_on_path_does_not_hide_the_current_one(
+    fake_claude: FakeClaude, tmp_path: Path
+) -> None:
+    old, new = tmp_path / "npm" / "claude", tmp_path / "user" / ".local" / "bin" / "claude"
+    for path in (old, new):
+        path.parent.mkdir(parents=True)
+    old.write_text("#!/bin/sh\necho '2.0.40 (Claude Code) --print'\n", encoding="utf-8")
+    old.chmod(0o755)
+    env = {**fake_claude.env(), "HOME": str(tmp_path / "user"), "PATH": f"{old.parent}:/usr/bin"}
+    alone = ClaudeCliAdapter(ClaudeCliSettings(), base_env=env).describe()
+    assert (alone.problem, alone.version) == ("outdated", "2.0.40")
+    new.symlink_to(fake_claude.path)
+    adapter = ClaudeCliAdapter(ClaudeCliSettings(), base_env=env)
+    assert adapter.describe().available
+    assert adapter.resolve_executable() == str(new)
+
+
+def test_a_claude_that_does_not_answer_is_not_called_missing(fake_claude: FakeClaude) -> None:
+    def slow(*args: Any, **kwargs: Any) -> Any:
+        raise subprocess.TimeoutExpired("claude", 20)
+
+    adapter = ClaudeCliAdapter(
+        ClaudeCliSettings(executable=str(fake_claude.path)),
+        base_env=fake_claude.env(),
+        run_probe=slow,
+    )
+    assert adapter.describe().problem == "no_answer"
+
+
+@pytest.mark.parametrize(
+    ("said", "error_type", "told"),
+    [
+        ("Not logged in · Please run /login", "signed_out", "Sign in again"),
+        ("OAuth token revoked · Please run /login", "signed_out", "Sign in again"),
+        ("You've hit your session limit · resets 3:45pm", "usage_limit", "limit of your Claude"),
+        ("API Error: 500 Internal server error", "completed", "API Error: 500"),
+    ],
+)
+def test_sign_in_and_limit_errors_say_what_to_do(
+    fake_claude: FakeClaude, tmp_path: Path, said: str, error_type: str, told: str
+) -> None:
+    lines = (CLAUDE_FIXTURES / "structured_success.jsonl").read_text(encoding="utf-8").splitlines()
+    last = json.loads(lines[-1])
+    last |= {"is_error": True, "result": said, "terminal_reason": "completed"}
+    replay = tmp_path / "error.jsonl"
+    replay.write_text("\n".join([*lines[:-1], json.dumps(last)]) + "\n", encoding="utf-8")
+    result, _ = _run(_adapter(fake_claude, fake_claude.env(str(replay))), RunRequest(prompt="x"))
+    assert (result.status, result.error_type) == ("failed", error_type)
+    assert told in str(result.error) and said in str(result.error)
 
 
 def test_describe_when_executable_missing(tmp_path: Path) -> None:

@@ -377,6 +377,21 @@ def test_preferences_and_setup(web, home: Path) -> None:  # type: ignore[no-unty
     assert {a["id"] for a in client.get("/api/areas").json()} >= {"modeling_3d", "vfx", "audio"}
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="needs Windows PowerShell")
+def test_a_failed_install_leaves_its_window_open(monkeypatch: pytest.MonkeyPatch) -> None:
+    from devflow import desktop_help
+
+    failing = "$ErrorActionPreference = ''Stop''; Write-Error ''no network''; exit 1"
+    monkeypatch.setattr(desktop_help, "INSTALL_WINDOWS", failing.replace("''", "'"))
+    monkeypatch.setattr(desktop_help, "PAUSE", "Write-Output 'paused here'")
+    started: list[list[str]] = []
+    desktop_help.claude_setup(
+        "install", executable=None, start=lambda cmd, **_: started.append(cmd)
+    )
+    done = subprocess.run(started[0], capture_output=True, text=True, errors="replace", timeout=120)
+    assert "paused here" in done.stdout and "no network" in done.stdout + done.stderr
+
+
 def test_setup_opens_only_the_official_commands() -> None:
     from devflow.desktop_help import claude_setup
 
@@ -393,6 +408,8 @@ def test_setup_opens_only_the_official_commands() -> None:
         claude_setup("install", executable=None, platform="linux", start=start)["started"] is False
     )
     assert len(started) == 2
+    # The installer ends its own session when it fails; the window must outlive it.
+    assert "powershell.exe -NoProfile -NoLogo -Command 'irm" in started[0][-1]
     with pytest.raises(DevFlowError):
         claude_setup("login", executable=None, platform="win32", start=start)
 

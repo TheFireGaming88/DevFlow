@@ -28,7 +28,7 @@ import time
 from collections import deque
 from collections.abc import Callable, Mapping
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from devflow.config.settings import ClaudeCliSettings
 from devflow.core.logging_setup import get_logger
@@ -100,6 +100,24 @@ STDERR_TAIL_LINES = 200
 
 _VERSION_RE = re.compile(r"(\d+\.\d+\.\d+)")
 
+# What Claude Code says when a sign-in is missing or over, and when the plan's limit is
+# reached (https://code.claude.com/docs/en/errors, read 2026-12-22). Its advice, /login,
+# is a command of its terminal interface and does not exist in DevFlow.
+_SIGNED_OUT_RE = re.compile(
+    r"Please run /login|^Not logged in|^Login expired|OAuth token (?:revoked|has expired)"
+    r"|token has expired|401 Invalid authentication credentials|^Authentication required"
+    r"|Please login again",
+    re.IGNORECASE,
+)
+_LIMIT_RE = re.compile(r"You've hit your (?:session|weekly|\w+) limit", re.IGNORECASE)
+SIGN_IN_AGAIN = (
+    "Claude Code is not signed in any more. Sign in again (System page, or `claude auth login` "
+    "in a terminal), then send the request again."
+)
+PLAN_LIMIT = (
+    "The usage limit of your Claude plan is reached. Send the request again after it resets."
+)
+
 Runner = Callable[..., subprocess.CompletedProcess[str]]
 
 
@@ -119,6 +137,7 @@ class ClaudeCliAdapter:
         self._run_probe = run_probe
         self._status: RuntimeStatus | None = None
         self._fallback_flag: bool | None = None  # known after describe()
+        self._chosen: str | None = None  # the copy describe() found fit for use
 
     # --- discovery -------------------------------------------------------------
 
@@ -153,11 +172,18 @@ class ClaudeCliAdapter:
         )
 
     def resolve_executable(self) -> str | None:
+        found = self._installed()
+        if self._chosen in found:
+            return self._chosen
+        return found[0] if found else None
+
+    def _installed(self) -> list[str]:
+        """Every copy of the CLI DevFlow may use, the one on PATH first."""
         exe = self.settings.executable
-        path_env = self._base_env.get("PATH")
         if os.path.sep in exe or (os.altsep and os.altsep in exe):
-            return exe if Path(exe).is_file() else None
-        return shutil.which(exe, path=path_env) or self._native_install(exe)
+            return [exe] if Path(exe).is_file() else []
+        found = [shutil.which(exe, path=self._base_env.get("PATH")), self._native_install(exe)]
+        return list(dict.fromkeys(f for f in found if f))
 
     def _native_install(self, exe: str) -> str | None:
         """Where Claude Code's own installer puts it, when that folder is not on PATH yet.
@@ -198,12 +224,13 @@ class ClaudeCliAdapter:
                 capabilities=caps,
             )
             return self._status
-        exe = self.resolve_executable()
-        if exe is None:
+        installed = self._installed()
+        if not installed:
             self._status = RuntimeStatus(
                 name=NAME,
                 kind=KIND,
                 available=False,
+                problem="missing",
                 detail=(
                     f"Claude Code CLI {self.settings.executable!r} not found on PATH. Install "
                     "it and sign in with `claude auth login` on this machine."
@@ -212,37 +239,57 @@ class ClaudeCliAdapter:
             )
             return self._status
         warnings: list[str] = []
-        try:
-            version_proc = self._probe(exe, "--version")
-            help_proc = self._probe(exe, "--help")
-            auth_proc = self._probe(exe, "auth", "status", "--json")
-        except (OSError, subprocess.TimeoutExpired) as exc:
+        required = REQUIRED_FLAGS + (MCP_FLAGS if self.settings.mcp == "approved" else ())
+        # An old copy on PATH (npm, WinGet) must not hide the current one that Claude
+        # Code's installer put in the user's folder.
+        looked: list[tuple[str, str | None, list[str], str]] = []
+        failure = ""
+        for exe in installed:
+            try:
+                version_text = self._probe(exe, "--version").stdout or ""
+                help_text = self._probe(exe, "--help").stdout or ""
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                failure = failure or f"could not run {exe}: {exc}"
+                continue
+            match = _VERSION_RE.search(version_text)
+            missing = [f for f in required if f not in help_text]
+            looked.append((exe, match.group(1) if match else None, missing, help_text))
+            if not missing:
+                break
+        auth: dict[str, Any] = {}
+        if looked:
+            exe, version, missing, help_text = min(looked, key=lambda x: len(x[2]))
+            try:
+                auth = _parse_auth(self._probe(exe, "auth", "status", "--json").stdout)
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                failure, looked = f"could not run {exe}: {exc}", []
+        if not looked:
             self._status = RuntimeStatus(
                 name=NAME,
                 kind=KIND,
                 available=False,
-                detail=f"could not run {exe}: {exc}",
+                problem="no_answer",
+                detail=failure,
                 capabilities=caps,
             )
             return self._status
-        match = _VERSION_RE.search(version_proc.stdout or "")
-        version = match.group(1) if match else None
-        required = REQUIRED_FLAGS + (MCP_FLAGS if self.settings.mcp == "approved" else ())
-        missing = [f for f in required if f not in (help_proc.stdout or "")]
-        self._fallback_flag = FALLBACK_FLAG in (help_proc.stdout or "")
+        self._chosen = exe
+        self._fallback_flag = FALLBACK_FLAG in help_text
         if self.settings.fallback_models and not self._fallback_flag:
             warnings.append(
                 f"fallback_models is set but CLI {version or '?'} has no {FALLBACK_FLAG}; "
                 "runs go without a fallback"
             )
-        auth = _parse_auth(auth_proc.stdout)
-        available = True
+        problem: Literal["outdated", "signed_out"] | None = None
         detail = "ready"
         if missing:
-            available = False
-            detail = f"CLI {version or '?'} lacks required flags: {', '.join(missing)}"
+            problem = "outdated"
+            detail = (
+                f"Claude Code {version or '?'} is too old for DevFlow; install the current "
+                f"version (missing: {', '.join(missing)})"
+            )
         elif not auth.get("loggedIn"):
-            available = False
+            problem = "signed_out"
             detail = "Claude Code CLI is not signed in; run `claude auth login` yourself."
         if self.settings.billing_mode == "subscription":
             present = [v for v in API_BILLING_VARS if self._base_env.get(v)]
@@ -254,7 +301,8 @@ class ClaudeCliAdapter:
         self._status = RuntimeStatus(
             name=NAME,
             kind=KIND,
-            available=available,
+            available=problem is None,
+            problem=problem,
             detail=detail,
             version=version,
             auth={k: auth.get(k) for k in ("loggedIn", "authMethod", "apiProvider")},
@@ -665,6 +713,22 @@ class ClaudeCliAdapter:
             )
         if res.get("is_error"):
             status_code = res.get("api_error_status")
+            said = str(res.get("result") or "")
+            if _SIGNED_OUT_RE.search(said):
+                self._status = None  # look again before the next run
+                return RunResult(
+                    status="failed",
+                    error=f"{SIGN_IN_AGAIN}\nClaude Code said: {said}",
+                    error_type="signed_out",
+                    **base,
+                )
+            if _LIMIT_RE.search(said):
+                return RunResult(
+                    status="failed",
+                    error=f"{PLAN_LIMIT}\nClaude Code said: {said}",
+                    error_type="usage_limit",
+                    **base,
+                )
             return RunResult(
                 status="failed",
                 error=str(res.get("result") or "the run reported an error"),

@@ -24,6 +24,7 @@ from urllib.parse import urlsplit
 from devflow.capabilities.mcp import MCP_FILE, read_servers
 from devflow.config.secrets import SecretStore
 from devflow.errors import ValidationError
+from devflow.mcp.client import DEFAULT_TIMEOUT
 from devflow.mcp.maya_port import DEFAULT_PORT, open_command
 
 LOOPBACK = ("127.0.0.1", "localhost", "::1")
@@ -47,6 +48,8 @@ class App:
     guidance: str = ""  # told to the model when a task has the server
     platforms: tuple[str, ...] = ("win32", "darwin", "linux")
     needs_entry: bool = False  # the user pastes the application's mcp.json entry
+    timeout: float = DEFAULT_TIMEOUT  # for the connection test
+    silent: str = ""  # what to tell the user when the test gets no answer in time
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -111,8 +114,10 @@ MAYA = App(
     steps=(
         "Open Maya 2027.3 or later in a normal (interactive) session.",
         "Windows > Settings/Preferences > Preferences > MCP: enable 'Maya MCP Server'.",
-        "Leave 'MCP tools enabled' on Read-only and click Save.",
+        "Leave 'MCP tools enabled' on Read-only, set 'New token on' to Demand, click Save, "
+        "then OK.",
         "Click Copy next to 'mcp.json entry' and paste it here.",
+        "Press Connect here. When Maya asks 'Connect MCP server?', click OK in Maya.",
     ),
     docs=(
         "https://help.autodesk.com/cloudhelp/2027/ENU/Maya-MCP/files/"
@@ -125,6 +130,11 @@ MAYA = App(
         "not work from here; use the devflow_maya tools to change the scene, if you have them."
     ),
     needs_entry=True,
+    timeout=60.0,
+    silent=(
+        "Maya did not answer. Look at Maya: if it asks 'Connect MCP server?', click OK and "
+        "test again"
+    ),
 )
 
 MAYA_SCRIPTS = App(
@@ -159,6 +169,33 @@ def roblox_for_this_user(definition: dict[str, Any], local_app_data: str) -> dic
     if " " not in local_app_data:
         return definition
     return {**definition, "args": ["/c", "cd /d %LOCALAPPDATA%\\Roblox && mcp.bat"]}
+
+
+def roblox_missing(definition: dict[str, Any], local_app_data: str) -> str | None:
+    """Why Studio's server cannot start, when its launcher is not on this computer."""
+    if definition != ROBLOX_WINDOWS or not local_app_data:
+        return None
+    launcher = Path(local_app_data) / "Roblox" / "mcp.bat"
+    if launcher.is_file():
+        return None
+    return (
+        "Roblox Studio's MCP server is not on this computer yet. Update and open Roblox Studio, "
+        f"turn on 'Enable Studio as MCP server', then test again (looked for {launcher})"
+    )
+
+
+def nothing_open(app: App | None, said: str | None) -> str | None:
+    """Studio's server answers even while no Studio is connected to it: with an empty list."""
+    if app is not ROBLOX or said is None:
+        return None
+    try:
+        data = json.loads(said) if said.strip() else []
+    except ValueError:
+        return None
+    lists = [v for v in data.values() if isinstance(v, list)] if isinstance(data, dict) else [data]
+    if not lists or any(lists):
+        return None
+    return "Roblox Studio is not connected: open Studio and your place, then test again"
 
 
 def get_app(app_id: str) -> App:
@@ -205,8 +242,8 @@ def prepare(
         {"type": "http", "url": url, "headers": header},
         [
             f"the token is in {where}, not in {MCP_FILE}",
-            "with 'New token on: Connect' Maya makes a new token each time it starts the "
-            "server; connect again with the new entry then",
+            "set 'New token on' to Demand in Maya: with 'Connect' Maya makes a new token each "
+            "time it starts the server, and you have to connect again with the new entry",
         ],
     )
 

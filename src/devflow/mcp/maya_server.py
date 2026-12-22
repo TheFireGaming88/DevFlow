@@ -25,6 +25,7 @@ from devflow.mcp.server import text
 from devflow.policy.inline import InlineApprovals, Notify
 
 MAX_CODE = 100_000
+STATUS_TIMEOUT = 10.0  # shorter than the connection test's own limit (client.DEFAULT_TIMEOUT)
 
 INSTRUCTIONS = (
     "Tools for the Maya session open on this computer. Look before you change: maya_status, "
@@ -114,7 +115,8 @@ class MayaTools:
         self, name: str, args: dict[str, Any], stop: threading.Event, notify: Notify
     ) -> dict[str, Any]:
         if name == "maya_status":
-            return self._read(maya_port.STATUS, {})
+            # Quick, or the connection test ends first and nobody learns the reason.
+            return self._read(maya_port.STATUS, {}, timeout=STATUS_TIMEOUT)
         if name == "maya_scene":
             return self._read(
                 maya_port.SCENE,
@@ -126,8 +128,8 @@ class MayaTools:
             return self._script(args, stop, notify)
         return text(f"unknown tool {name}", error=True)
 
-    def _read(self, code: str, args: dict[str, Any]) -> dict[str, Any]:
-        answer = maya_port.run(code, args=args, undo=False, port=self.port, timeout=60)
+    def _read(self, code: str, args: dict[str, Any], *, timeout: float = 60) -> dict[str, Any]:
+        answer = maya_port.run(code, args=args, undo=False, port=self.port, timeout=timeout)
         if not answer.get("ok"):
             return text(str(answer.get("error")), error=True)
         return text(json.dumps(answer.get("result"), ensure_ascii=False, indent=1))

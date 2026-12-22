@@ -378,6 +378,7 @@ const TEXTS = {
   "connect.replace": ["Replace an entry named {name} that I wrote myself", "Sostituisci una voce chiamata {name} che ho scritto io"],
   "connect.go": ["Connect", "Collega"],
   "connect.connecting": ["Connecting...", "Collegamento in corso..."],
+  "connect.connecting_maya": ["Connecting... If Maya asks \"Connect MCP server?\", click OK in Maya.", "Collegamento in corso... Se Maya chiede \"Connect MCP server?\", premi OK in Maya."],
   "connect.docs": ["Official guide", "Guida ufficiale"],
   "connect.done": ["{name} is connected", "{name} è collegato"],
   "connect.saved": ["{name} is saved, but it does not answer yet. Open the program and press Test.", "{name} è salvato, ma non risponde ancora. Apri il programma e premi Prova."],
@@ -393,8 +394,9 @@ const TEXTS = {
   "app.maya": ["Let tasks read the open scene through the server built into Maya 2027.3.", "Permette alle attività di leggere la scena aperta tramite il server incluso in Maya 2027.3."],
   "app.maya.1": ["Open Maya 2027.3 or later in a normal (interactive) session.", "Apri Maya 2027.3 o successivo in una sessione normale (interattiva)."],
   "app.maya.2": ["Windows > Settings/Preferences > Preferences > MCP: enable 'Maya MCP Server'.", "Windows > Settings/Preferences > Preferences > MCP: attiva 'Maya MCP Server'."],
-  "app.maya.3": ["Leave 'MCP tools enabled' on Read-only and click Save.", "Lascia 'MCP tools enabled' su Read-only e premi Save."],
+  "app.maya.3": ["Leave 'MCP tools enabled' on Read-only, set 'New token on' to Demand, click Save, then OK.", "Lascia 'MCP tools enabled' su Read-only, metti 'New token on' su Demand, premi Save e poi OK."],
   "app.maya.4": ["Click Copy next to 'mcp.json entry' and paste it here.", "Premi Copy accanto a 'mcp.json entry' e incolla qui."],
+  "app.maya.5": ["Press Connect here. When Maya asks 'Connect MCP server?', click OK in Maya.", "Premi Collega qui. Quando Maya chiede 'Connect MCP server?', premi OK in Maya."],
   "app.maya-scripts": ["Change the open Maya scene with scripts you approve one by one in DevFlow.", "Modifica la scena aperta in Maya con script che approvi uno per uno in DevFlow."],
   "app.maya-scripts.1": ["Open Maya in a normal (interactive) session.", "Apri Maya in una sessione normale (interattiva)."],
   "app.maya-scripts.2": ["Turn on the switch below and restart Maya, or run the command below in the Script Editor, on a Python tab.", "Attiva l'interruttore qui sotto e riavvia Maya, oppure esegui il comando qui sotto nello Script Editor, in una scheda Python."],
@@ -485,6 +487,12 @@ const TEXTS = {
   "setup.state_ready": ["Ready", "Pronto"],
   "setup.state_login": ["Not signed in", "Accesso da fare"],
   "setup.state_install": ["Not installed", "Non installato"],
+  "setup.state_outdated": ["Too old", "Da aggiornare"],
+  "setup.state_no_answer": ["No answer", "Non risponde"],
+  "setup.outdated_text": ["Claude Code {v} is installed, but it is too old for DevFlow. Install the current version, then check again.", "Claude Code {v} è installato, ma è troppo vecchio per DevFlow. Installa la versione attuale, poi controlla di nuovo."],
+  "setup.no_answer_text": ["Claude Code is installed but did not answer in time. This can happen right after installing it: check again.", "Claude Code è installato ma non ha risposto in tempo. Può succedere subito dopo l'installazione: controlla di nuovo."],
+  "setup.update": ["Update Claude Code", "Aggiorna Claude Code"],
+  "setup.login_again": ["Sign in again", "Accedi di nuovo"],
   "setup.state_checking": ["Checking", "Controllo"],
   "setup.checking": ["Looking for Claude Code...", "Cerco Claude Code..."],
   "setup.ready_text": ["Installed and signed in. Version {v}.", "Installato e con accesso effettuato. Versione {v}."],
@@ -670,9 +678,33 @@ const SERVER_TEXTS_IT = {
   "The workflow is paused and needs your approval to continue:": "Il lavoro è in pausa e serve la tua approvazione per continuare:",
   "run exceeded its timeout": "ha superato il tempo massimo",
   "stopped: the CLI reported apiKeySource=": "fermata: questa esecuzione sarebbe stata pagata con una chiave API e non con il tuo piano Claude. Togli la chiave dalle impostazioni di Claude Code.",
-  "confirm the risk first": "C'è qualcosa di pericoloso: leggilo prima di decidere se installarla."
+  "confirm the risk first": "C'è qualcosa di pericoloso: leggilo prima di decidere se installarla.",
+  "Claude Code is not signed in any more.": "Claude Code non ha più l'accesso al tuo account. Accedi di nuovo dalla pagina Sistema, poi rimanda la richiesta.",
+  "The usage limit of your Claude plan is reached.": "Hai raggiunto il limite di utilizzo del tuo piano Claude. Rimanda la richiesta quando si azzera.",
+  "Claude Code said:": "Claude Code ha risposto:",
+  "install Claude Code first, then sign in": "Prima installa Claude Code, poi accedi.",
+  "Roblox Studio is not connected: open Studio": "Roblox Studio non è collegato: apri Studio e il tuo place, poi premi Prova.",
+  "Roblox Studio's MCP server is not on this computer yet.": "Il server MCP di Roblox Studio non è ancora su questo computer. Aggiorna e apri Roblox Studio, attiva \"Enable Studio as MCP server\", poi premi Prova.",
+  "Maya did not answer. Look at Maya": "Maya non ha risposto. Guarda Maya: se chiede \"Connect MCP server?\", premi OK, poi premi Prova.",
+  "Maya did not finish within": "Maya non ha finito in tempo. Forse è occupato o mostra una finestra: guarda Maya, poi riprova.",
+  "paste the entry Maya shows": "Incolla la voce che trovi in Maya: Preferences > MCP > Copy accanto a 'mcp.json entry'."
 };
-const WHOLE_IT = ["stopped: the CLI", "it gave itself permissions", "skills.sh was not searched", "the repository changed", "confirm the risk first"];
+// Messages with a value inside: a port, a program's name, a time.
+const SERVER_PATTERNS_IT = [
+  [/^nothing listens on (\S+)\. [\s\S]*?: (import maya[\s\S]*)$/, "Maya non risponde su $1. Apri Maya con l'opzione \"Apri la connessione quando Maya si avvia\" attiva, oppure esegui questo comando nello Script Editor, in una scheda Python: $2"],
+  [/^Maya answered without running the script[\s\S]*?: (import maya[\s\S]*)$/, "Maya ha risposto senza eseguire lo script: la porta deve essere aperta per Python. Esegui questo comando nello Script Editor, in una scheda Python: $1"],
+  [/^the server refused the token \(HTTP (\d+)\)[\s\S]*$/, "Il programma ha rifiutato il token (HTTP $1): copia la voce aggiornata e collega di nuovo."],
+  [/^nothing answers at (\S+) \([\s\S]*\)$/, "Nessuno risponde su $1: apri il programma e controlla che la connessione sia attiva."],
+  [/^no answer from (\S+) within (\d+)s$/, "$1 non ha risposto entro $2 secondi: guarda se il programma mostra una finestra, poi riprova."],
+  [/^no answer to \S+ within (\d+)s$/, "Il programma non ha risposto entro $1 secondi: guarda se mostra una finestra, poi riprova."],
+  [/^the server program ended(?: with exit code (-?\d+))?(?:: ([\s\S]*))?$/, (_, code, why) => `Il programma si è chiuso${code ? ` (codice ${code})` : ""}${why ? `: ${why}` : "."}`],
+  [/^(.+) was not found on this computer$/, "$1 non si trova su questo computer."],
+  [/^Claude Code said: You've hit your (\w+) limit(?: · resets (.+))?$/, (_, which, reset) => `Limite raggiunto: ${{ session: "sessione di 5 ore", weekly: "settimanale" }[which] || which}${reset ? `, si azzera: ${reset}` : ""}.`],
+  [/^(?:(claude-cli|[\d.]+): )?Claude Code (\S+) is too old for DevFlow[\s\S]*$/, "Claude Code $2 è troppo vecchio per DevFlow: installa la versione attuale."],
+  [/^(?:(?:claude-cli|[\d.]+): )?Claude Code CLI is not signed in[\s\S]*$/, "Claude Code non ha ancora l'accesso al tuo account: accedi dalla pagina Sistema."],
+  [/^(?:(?:claude-cli|no version): )?Claude Code CLI '.+?' not found[\s\S]*$/, "Claude Code non è installato: installalo dalla pagina Sistema."],
+];
+const WHOLE_IT = ["Claude Code is not signed in", "The usage limit of", "Roblox Studio", "Maya did not", "paste the entry", "stopped: the CLI", "it gave itself permissions", "skills.sh was not searched", "the repository changed", "confirm the risk first"];
 
 function t(key, values = {}) {
   const pair = TEXTS[key];
@@ -689,6 +721,9 @@ function serverText(text) {
   if (Prefs.language() !== "it") return source;
   const every = /^Allow every (.+) call for the rest of this task$/.exec(source);
   if (every) return `Consenti sempre ${every[1]} fino alla fine dell'attività`;
+  for (const [pattern, italian] of SERVER_PATTERNS_IT) {
+    if (pattern.test(source)) return source.replace(pattern, italian);
+  }
   for (const [english, italian] of Object.entries(SERVER_TEXTS_IT)) {
     if (!source.startsWith(english)) continue;
     if (WHOLE_IT.some((start) => english.startsWith(start))) return italian;

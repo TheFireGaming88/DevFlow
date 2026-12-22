@@ -7,6 +7,7 @@ import json
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -206,6 +207,30 @@ def test_devflows_own_lines_are_translated_and_claudes_are_not() -> None:
             check=True,
         ).stdout
 
+    from devflow.mcp.client import probe
+    from devflow.mcp.maya_port import MayaError
+    from devflow.mcp.maya_port import run as run_in_maya
+    from devflow.runtimes import claude_cli
+
+    with pytest.raises(MayaError) as closed:
+        run_in_maya("result = 1", port=9)
+    missing = str(probe({"command": "no-such-program-here"}).error)
+    ended = str(probe({"command": sys.executable, "args": ["-c", "raise SystemExit(3)"]}).error)
+    nobody = str(probe({"type": "http", "url": "http://127.0.0.1:9/mcp"}).error)
+    for source, italian in [
+        (str(closed.value), "Maya non risponde su 127.0.0.1:9. Apri Maya"),
+        (missing, "no-such-program-here non si trova"),
+        (ended, "Il programma si è chiuso (codice 3)."),
+        (nobody, "Nessuno risponde su http://127.0.0.1:9/mcp"),
+        (claude_cli.SIGN_IN_AGAIN, "Claude Code non ha più l'accesso"),
+        (claude_cli.PLAN_LIMIT, "Hai raggiunto il limite"),
+        (
+            "Claude Code said: You've hit your session limit · resets 3:45pm",
+            "Limite raggiunto: sessione di 5 ore, si azzera: 3:45pm.",
+        ),
+    ]:
+        assert shown(source).startswith(italian), source
+    assert "import maya.cmds as cmds" in shown(str(closed.value))
     assert shown("Cancelled.") == "Annullata."
     assert shown("The task failed: run exceeded its timeout") == (
         "L'attività non è riuscita: ha superato il tempo massimo"

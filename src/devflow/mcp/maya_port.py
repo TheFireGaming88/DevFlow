@@ -115,7 +115,8 @@ def _exchange(line: str, answer: Path, port: int, timeout: float) -> dict[str, A
         conn = socket.create_connection((HOST, port), timeout=CONNECT_TIMEOUT)
     except OSError as exc:
         raise MayaError(
-            f"nothing listens on {HOST}:{port}. In Maya's Script Editor, on a Python tab, run: "
+            f"nothing listens on {HOST}:{port}. Open Maya with 'Open the connection when Maya "
+            "starts' on in DevFlow, or run this in Maya's Script Editor, on a Python tab: "
             + open_command(port)
         ) from exc
     reply = b""

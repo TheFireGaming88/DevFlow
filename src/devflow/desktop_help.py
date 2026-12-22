@@ -48,7 +48,9 @@ def claude_setup(
     """
     if action == "install":
         command = INSTALL_WINDOWS if platform == "win32" else INSTALL_OTHER
-        script = command
+        # In a PowerShell of its own: the installer ends its session when it fails, and
+        # the window must stay open for the reason to be read.
+        script = f"powershell.exe -NoProfile -NoLogo -Command {_quoted(command)}"
     else:
         command = SIGN_IN
         if executable is None:

@@ -79,6 +79,12 @@ TEXTS = {
         "DevFlow sta ancora lavorando su {count} attività e si chiuderà da solo alla fine.\n\n"
         "Per seguire il lavoro, apri di nuovo DevFlow.",
     ),
+    "no_answer": (
+        "DevFlow is already running but does not answer. End it (on Windows: DevFlow in the "
+        "Task Manager), then start it again.",
+        "DevFlow è già aperto ma non risponde. Chiudilo da Gestione attività (cerca DevFlow), "
+        "poi aprilo di nuovo.",
+    ),
     "in_browser": (
         "DevFlow is open in your browser:\n{url}\n\nPress OK here to stop DevFlow.",
         "DevFlow è aperto nel tuo browser:\n{url}\n\nPremi OK qui per fermare DevFlow.",
@@ -613,10 +619,7 @@ def run(
         if _join(state, settings.home, window=window, windowed=windowed):
             return 0
         if time.monotonic() > deadline:
-            raise ConfigError(
-                "DevFlow is already running but does not answer. End it (on Windows: "
-                "DevFlow in the Task Manager), then start it again."
-            )
+            raise ConfigError(_text("no_answer", settings.home))
         time.sleep(0.3)
     try:
         state.unlink(missing_ok=True)

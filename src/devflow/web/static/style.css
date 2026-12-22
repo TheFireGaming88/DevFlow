@@ -129,6 +129,8 @@ button.chip.pick { min-height: 26px; }
 .remark .icon { width: 16px; height: 16px; margin-top: 2px; color: var(--accent-ink); }
 .remark.warn { background: var(--warn-soft); } .remark.warn .icon { color: var(--warn); }
 .remark.bad { background: var(--danger-soft); } .remark.bad .icon { color: var(--danger); }
+.connect-result { display: grid; gap: 8px; }
+.remark.good .icon { color: var(--good); }
 .remark span { min-width: 0; overflow-wrap: anywhere; }
 .loading { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 13px; }
 .spinner { width: 16px; height: 16px; flex: none; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--accent-ink); animation: turn .8s linear infinite; }

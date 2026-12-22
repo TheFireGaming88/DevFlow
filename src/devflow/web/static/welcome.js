@@ -38,9 +38,18 @@ function claudeState() {
   const checks = (state.doctor || []).filter((c) => c.name === "Claude Code");
   const runtime = claudeRuntime();
   if (!state.doctor && !runtime) return "checking";
-  if (checks.length ? checks.some((c) => c.level === "problem") : !runtime?.available) return runtime?.version ? "login" : "install";
+  if (checks.length ? checks.some((c) => c.level === "problem") : !runtime?.available) {
+    return { signed_out: "login", outdated: "outdated", no_answer: "no_answer" }[runtime?.problem] || "install";
+  }
   return "ready";
 }
+
+const claudeText = (now) => ({
+  ready: () => t("setup.ready_text", { v: claudeRuntime()?.version || "" }),
+  login: () => t("setup.login_text"),
+  outdated: () => t("setup.outdated_text", { v: claudeRuntime()?.version || "" }),
+  no_answer: () => t("setup.no_answer_text"),
+}[now] || (() => t("setup.missing_text")))();
 
 function setupButtons(again) {
   const status = el("div", { class: "setup-status", role: "status" });
@@ -53,10 +62,12 @@ function setupButtons(again) {
       !res.started && res.command ? el("div", { class: "command" }, el("code", {}, res.command), button(t("common.copy"), () => copyText(res.command), { icon: "copy" })) : null,
     ].filter(Boolean));
   };
+  // A sign-in can end while Claude Code still counts it as there, so it stays within reach.
+  if (now === "ready") return [el("div", { class: "actions" }, button(t("setup.login_again"), run("login"), { kind: "quiet" })), status];
   return [el("div", { class: "actions" },
-    button(t("setup.install"), run("install"), { small: false, kind: now === "install" ? "primary" : "", icon: "download" }),
+    button(t(now === "outdated" ? "setup.update" : "setup.install"), run("install"), { small: false, kind: ["install", "outdated"].includes(now) ? "primary" : "", icon: "download" }),
     button(t("setup.login"), run("login"), { small: false, kind: now === "login" ? "primary" : "", icon: "check" }),
-    button(t("setup.again"), again, { small: false, kind: "quiet", icon: "refresh" })), status];
+    button(t("setup.again"), again, { small: false, kind: now === "no_answer" ? "primary" : "quiet", icon: "refresh" })), status];
 }
 
 // The card on the System page.
@@ -65,8 +76,7 @@ function claudeCard(again) {
   const ready = now === "ready";
   return el("div", { class: `card claude ${ready ? "" : "attention"}` },
     el("div", { class: "card-head" }, icon(ready ? "check" : "warn"), el("h3", {}, "Claude Code"), chip(t(`setup.state_${now}`), ready ? "good" : "bad")),
-    muted(ready ? t("setup.ready_text", { v: claudeRuntime()?.version || "" }) : now === "login" ? t("setup.login_text") : t("setup.missing_text")),
-    ready ? null : setupButtons(again));
+    muted(claudeText(now)), setupButtons(again));
 }
 
 async function checkClaude() {
@@ -102,8 +112,8 @@ function renderWelcome() {
   const claude = () => {
     const now = claudeState();
     if (now === "checking") return step(1, t("welcome.claude"), false, loading(t("setup.checking")));
-    if (now === "ready") return step(1, t("welcome.claude"), true, muted(t("setup.ready_text", { v: claudeRuntime()?.version || "" })));
-    return step(1, t("welcome.claude"), false, el("p", {}, now === "login" ? t("setup.login_text") : t("setup.missing_text")),
+    if (now === "ready") return step(1, t("welcome.claude"), true, muted(claudeText(now)));
+    return step(1, t("welcome.claude"), false, el("p", {}, claudeText(now)),
       setupButtons(async () => { await checkClaude(); draw(); }));
   };
   const add = () => (project

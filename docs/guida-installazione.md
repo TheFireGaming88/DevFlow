@@ -90,14 +90,16 @@ cmds.commandPort(name="127.0.0.1:7002", close=True)
 **B. Leggere la scena (server ufficiale Autodesk, Maya 2027.3 o più recente).**
 
 1. **Windows > Settings/Preferences > Preferences > MCP**: attiva **Maya MCP Server**,
-   lascia **Read-only**, premi **Save**.
+   lascia **Read-only**, metti **New token on** su **Demand** (altrimenti il token cambia a
+   ogni avvio di Maya), premi **Save** e poi **OK**.
 2. Premi **Copy** accanto a **mcp.json entry**.
 3. In DevFlow: **Progetti > Maya 2027 > Collega**, incolla e conferma.
-4. Maya chiede se accettare il collegamento: conferma. Lo chiede a ogni collegamento.
+4. Maya chiede **Connect MCP server?**: premi **OK** in Maya entro un minuto. Lo chiede a ogni
+   collegamento, quindi anche quando parte un'attività che usa questo server.
 
 Secondo la documentazione Autodesk, la parte che esegue script di questo server non
 funziona con Claude Code da terminale: per modificare la scena usa il collegamento A.
-Se Maya genera un token nuovo a ogni avvio, copia di nuovo l'entry e ripeti il punto 3.
+Se il token è cambiato, copia di nuovo l'entry e ripeti il punto 3.
 
 Prima prova consigliata: *"Dimmi cosa c'è nella scena, poi crea una sfera chiamata prova"*.
 
@@ -108,9 +110,11 @@ Prima prova consigliata: *"Dimmi cosa c'è nella scena, poi crea una sfera chiam
 | Non sai da dove partire | la pagina **Sistema**, oppure `devflow doctor --connect` |
 | Claude Code non trovato o non collegato | i pulsanti nella prima schermata, poi **Controlla di nuovo** |
 | DevFlow non si apre | leggi il messaggio che compare: dice dove sono i log |
-| Studio: "not connected" | Studio aperto, opzione MCP attiva, poi **Prova** |
-| Maya: "nothing listens" | riavvia Maya con l'opzione attiva, o esegui il comando della porta |
-| Maya: "refused the token" | copia l'entry aggiornata e collega di nuovo |
+| Claude Code "Da aggiornare" | **Sistema > Aggiorna Claude Code**, poi **Controlla di nuovo** |
+| "Claude Code non ha più l'accesso" | **Sistema > Accedi di nuovo**, poi rimanda la richiesta |
+| Studio non è collegato | Studio aperto con il tuo place, opzione MCP attiva, poi **Prova** |
+| Maya non risponde | riavvia Maya con l'opzione attiva, o esegui il comando della porta |
+| Maya ha rifiutato il token | copia l'entry aggiornata e collega di nuovo |
 | Nessuna skill da skills.sh | installa Node.js e riavvia DevFlow |
 | Un'attività ha rovinato dei file | apri le sue **modifiche** e premi **Annulla modifiche** |
 

@@ -41,6 +41,10 @@ class McpError(DevFlowError):
     """The server could not be reached or answered with an error."""
 
 
+class McpTimeoutError(McpError):
+    """The server is there but did not answer in time."""
+
+
 @dataclass
 class McpTool:
     name: str
@@ -61,6 +65,7 @@ class ProbeResult:
     tools: list[McpTool] = field(default_factory=list)
     call_text: str | None = None  # what the health tool said, when one was called
     call_failed: bool = False
+    timed_out: bool = False
     seconds: float = 0.0
 
     @property
@@ -131,6 +136,7 @@ def probe(
         result.ok = True
     except McpError as exc:
         result.error = redact_text(str(exc))
+        result.timed_out = isinstance(exc, McpTimeoutError)
     finally:
         if transport is not None:
             transport.close()
@@ -203,6 +209,15 @@ def _call(
         if isinstance(c, dict) and c.get("type") == "text"
     ]
     return redact_text("\n".join(texts)[:MAX_TEXT]), bool(answer.get("isError"))
+
+
+def _console_text(data: bytes) -> str:
+    """Windows' own programs, cmd.exe among them, write in the console's code page."""
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        encoding = "oem" if sys.platform == "win32" else "utf-8"
+        return data.decode(encoding, errors="replace")
 
 
 def _left(deadline: float) -> float:
@@ -281,7 +296,7 @@ class _Stdio:
 
     def _ended(self) -> str:
         self._errors.join(1)
-        detail = self.stderr.decode("utf-8", errors="replace").strip()
+        detail = _console_text(self.stderr).strip()
         code = self.proc.poll()
         text = "the server program ended" + (f" with exit code {code}" if code is not None else "")
         return f"{text}: {detail[-600:]}" if detail else text
@@ -295,7 +310,7 @@ class _Stdio:
             try:
                 message = self.inbox.get(timeout=max(0.05, deadline - time.monotonic()))
             except queue.Empty:
-                raise McpError(f"no answer to {method} within {timeout:.0f}s") from None
+                raise McpTimeoutError(f"no answer to {method} within {timeout:.0f}s") from None
             if message is None:
                 self.inbox.put(None)
                 raise McpError(self._ended())
@@ -394,6 +409,8 @@ class _Http:
             raise McpError(f"HTTP {exc.code} from {self.url}: {detail}") from exc
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
             reason = getattr(exc, "reason", exc)
+            if isinstance(reason, TimeoutError):
+                raise McpTimeoutError(f"no answer from {self.url} within {timeout:.0f}s") from exc
             raise McpError(f"nothing answers at {self.url} ({reason})") from exc
         if not body.strip():
             return

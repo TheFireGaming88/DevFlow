@@ -242,6 +242,75 @@ def test_roblox_studio_uses_the_documented_commands(ctx: AppContext) -> None:
         prepare(apps.ROBLOX, secrets=secrets, platform="linux")
 
 
+def test_studio_without_an_open_place_is_not_called_connected(
+    ctx: AppContext, project: Path
+) -> None:
+    _studio(ctx, project, "nothing-open")
+    cap = ctx.capabilities.list_capabilities()[0]
+    result = ctx.capabilities.test(cap.id)
+    assert result.ok and not result.ready and "open Studio" in str(result.call_text)
+    _studio(ctx, project, "ok")
+    assert ctx.capabilities.test(cap.id).ready
+
+
+def _studio(ctx: AppContext, project: Path, mode: str) -> None:
+    servers = {"mcpServers": {"Roblox_Studio": fake_studio(mode)}}
+    (project / ".mcp.json").write_text(json.dumps(servers), encoding="utf-8")
+    ctx.capabilities.scan("game")
+    ctx.capabilities.approve(ctx.capabilities.list_capabilities()[0].id)
+
+
+@pytest.mark.parametrize(
+    ("said", "open_"),
+    [
+        ("[]", False),
+        ("", False),
+        ('{"studios": []}', False),
+        ('{"studios": [{"id": 1}]}', True),
+        ('{"count": 0}', True),
+        ("Studio 1: Obby", True),
+        ("[1]", True),
+    ],
+)
+def test_only_an_empty_list_means_no_studio(said: str, open_: bool) -> None:
+    assert (apps.nothing_open(apps.ROBLOX, said) is None) is open_
+    assert apps.nothing_open(apps.MAYA_SCRIPTS, said) is None
+
+
+def test_a_missing_studio_launcher_is_explained(tmp_path: Path) -> None:
+    local = tmp_path / "AppData" / "Local"
+    told = apps.roblox_missing(dict(apps.ROBLOX_WINDOWS), str(local))
+    assert told and "Enable Studio as MCP server" in told
+    (local / "Roblox").mkdir(parents=True)
+    (local / "Roblox" / "mcp.bat").write_text("@echo off", encoding="utf-8")
+    assert apps.roblox_missing(dict(apps.ROBLOX_WINDOWS), str(local)) is None
+    assert apps.roblox_missing({"command": "other"}, str(tmp_path / "none")) is None
+
+
+def test_a_waiting_maya_points_to_its_dialog(
+    ctx: AppContext, project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Maya holds its answer until the user accepts the connection in a dialog."""
+    from dataclasses import replace
+
+    class Waiting(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            time.sleep(3)
+
+        def log_message(self, *args: Any) -> None:
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Waiting)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    assert apps.MAYA.timeout == 60
+    monkeypatch.setitem(apps.BY_SERVER, "maya", replace(apps.MAYA, timeout=0.5))
+    done = ctx.capabilities.connect_app(
+        "game", "maya", entry=copied_entry(f"http://127.0.0.1:{server.server_port}/mcp")
+    )
+    server.shutdown()
+    assert done.probe and not done.probe.ok and "click OK" in str(done.probe.error)
+
+
 def test_studio_tools_follow_the_policy(
     ctx: AppContext, project: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -25,8 +25,10 @@ from devflow.capabilities.apps import (
     SELF_COMMAND,
     App,
     get_app,
+    nothing_open,
     prepare,
     roblox_for_this_user,
+    roblox_missing,
     write_server,
 )
 from devflow.capabilities.mcp import McpServer, conflicts, read_servers, summarize
@@ -327,7 +329,7 @@ class CapabilityService:
             result,
         )
 
-    def test(self, capability_id: str, *, timeout: float = DEFAULT_TIMEOUT) -> ProbeResult:
+    def test(self, capability_id: str, *, timeout: float | None = None) -> ProbeResult:
         """Really connect to an approved server and record what it offers.
 
         This starts the server's program, so it needs the same approval as a task does.
@@ -349,12 +351,21 @@ class CapabilityService:
         if missing:
             return ProbeResult(ok=False, error=_missing_secret(cap.name, missing))
         app = BY_SERVER.get(cap.name)
-        result = probe(
-            definition,
-            timeout=timeout,
-            health_tool=app.health_tool if app else None,
-            cwd=str(root),
-        )
+        absent = roblox_missing(server.definition, os.environ.get("LOCALAPPDATA", ""))
+        if app is ROBLOX and absent:
+            result = ProbeResult(ok=False, error=absent)
+        else:
+            result = probe(
+                definition,
+                timeout=timeout or (app.timeout if app else DEFAULT_TIMEOUT),
+                health_tool=app.health_tool if app else None,
+                cwd=str(root),
+            )
+        if result.timed_out and app and app.silent:
+            result.error = app.silent
+        closed = nothing_open(app, result.call_text) if result.ready else None
+        if closed:
+            result.call_text, result.call_failed = closed, True
         with self.db.transaction() as conn:
             # A server that is off now keeps the tool list it had: the read policy needs it.
             stored = result.as_dict()

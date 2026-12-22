@@ -22,6 +22,14 @@ from devflow.runtimes.claude_cli import NAME as CLAUDE_CLI
 from devflow.storage.db import Database
 
 Level = Literal["ok", "warning", "problem"]
+CLAUDE_FIXES = {
+    "missing": "install Claude Code (https://code.claude.com/docs/en/setup), then run "
+    "`claude auth login`",
+    "outdated": "install the current Claude Code (https://code.claude.com/docs/en/setup)",
+    "signed_out": "run `claude auth login`",
+    "no_answer": "try again; if it stays so, install Claude Code again "
+    "(https://code.claude.com/docs/en/setup)",
+}
 
 
 @dataclass(frozen=True)
@@ -61,10 +69,7 @@ def run_checks(home: str | Path | None = None, *, connect: bool = False) -> list
             "Claude Code",
             "ok" if status.available else "problem",
             f"{status.version or 'no version'}: {status.detail}",
-            None
-            if status.available
-            else "install Claude Code (https://code.claude.com/docs/en/setup), then run "
-            "`claude auth login`",
+            None if status.available else CLAUDE_FIXES[status.problem or "missing"],
         )
     )
     checks += [Check("Claude Code", "warning", w) for w in status.warnings]

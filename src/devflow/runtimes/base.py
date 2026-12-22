@@ -86,6 +86,8 @@ class RuntimeStatus(_Model):
     kind: str
     available: bool
     detail: str
+    # Why it is not available, when the user can do something about it.
+    problem: Literal["missing", "outdated", "signed_out", "no_answer"] | None = None
     version: str | None = None
     auth: dict[str, Any] = Field(default_factory=dict)
     capabilities: Capabilities

@@ -208,14 +208,31 @@ function renderConnect(project, apps, ondone = renderProjects) {
     const entry = el("textarea", { rows: 6, placeholder: t("connect.entry"), "aria-label": t("connect.entry"), spellcheck: "false", class: "mono" });
     const port = el("input", { type: "number", placeholder: "7002", min: "1024", max: "65535" });
     const replace = el("input", { type: "checkbox" });
-    const result = el("div", { class: "muted", role: "status" });
+    const result = el("div", { class: "connect-result", role: "status" });
+    // The outcome stays here: on the first screen there is no other place that shows it.
+    const tell = (id, probe) => {
+      const why = !probe ? "" : probe.ok ? probe.call_text || t("probe.no_details") : probe.error;
+      result.replaceChildren(...(probe?.ready
+        ? [el("div", { class: "remark good" }, icon("check"), el("span", {}, t("connect.done", { name: app.title })))]
+        : [el("div", { class: "remark warn" }, icon("warn"), el("span", {}, serverText(why || t("connect.saved", { name: app.title })))),
+          el("div", { class: "actions" }, button(t("caps.test"), async () => {
+            result.replaceChildren(waiting());
+            try {
+              const again = await post(`/api/capabilities/${id}/test`);
+              tell(id, again);
+              if (again.ready) await ondone({ test: again });
+            } catch (err) { result.textContent = err.message; }
+          }, { icon: "refresh" }))]));
+    };
+    const waiting = () => loading(t(app.id === "maya" ? "connect.connecting_maya" : "connect.connecting"));
     const go = button(t("connect.go"), async () => {
-      result.replaceChildren(loading(t("connect.connecting")));
+      result.replaceChildren(waiting());
       try {
         const done = await post(`/api/projects/${project.id}/connect`, {
           app: app.id, entry: app.needs_entry ? entry.value : null, port: Number(port.value) || null, replace: replace.checked,
         });
-        toast(done.test?.ready ? t("connect.done", { name: app.title }) : t("connect.saved", { name: app.title }));
+        tell(done.capability.id, done.test);
+        if (done.test?.ready) toast(t("connect.done", { name: app.title }));
         await ondone(done);
       } catch (err) { result.textContent = err.message; }
     }, { kind: "primary" });
@@ -248,9 +265,9 @@ function renderProbe(c) {
   if (!c.probe) return muted(t("probe.never"));
   const at = when(c.probed_at);
   const p = c.probe;
-  if (!p.ok) return el("div", { class: "remark bad" }, icon("warn"), el("span", {}, t("probe.failed", { when: at, why: p.error })));
+  if (!p.ok) return el("div", { class: "remark bad" }, icon("warn"), el("span", {}, t("probe.failed", { when: at, why: serverText(p.error) })));
   if (p.call_failed) {
-    return el("div", { class: "remark warn" }, icon("warn"), el("span", {}, t("probe.not_ready", { when: at, why: p.call_text || t("probe.no_details") })));
+    return el("div", { class: "remark warn" }, icon("warn"), el("span", {}, t("probe.not_ready", { when: at, why: serverText(p.call_text) || t("probe.no_details") })));
   }
   const names = p.tools.map((k) => `${k.name}${k.read_only === true ? ` (${t("probe.reads")})` : ""}`).join(", ");
   return el("details", {}, el("summary", {}, t("probe.connected", { when: at, n: p.tools.length })), muted(names || t("common.none")));
@@ -335,7 +352,7 @@ function checkName(name) {
 
 // What works needs no details, except the version and the data folder; the rest does.
 function checkText(check) {
-  if (check.level !== "ok" || ["DevFlow", "data"].includes(check.name)) return check.detail;
+  if (check.level !== "ok" || ["DevFlow", "data"].includes(check.name)) return serverText(check.detail);
   if (check.name.startsWith(MCP_CHECK)) return t("check.mcp_ok");
   return has(`check.${check.name}.ok`) ? t(`check.${check.name}.ok`) : t("check.ok");
 }

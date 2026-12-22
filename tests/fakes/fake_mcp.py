@@ -1,6 +1,6 @@
 """A small stdio MCP server for tests of DevFlow's connection check.
 
-Usage: fake_mcp.py [ok|crash|silent|noisy]; its tools carry Roblox Studio's names.
+Usage: fake_mcp.py [ok|crash|silent|noisy|nothing-open]; its tools carry Roblox Studio's names.
 """
 
 import json
@@ -51,7 +51,8 @@ def main():
             else:
                 send({"id": request_id, "result": {"tools": TOOLS[2:]}})
         elif method == "tools/call":
-            text = {"type": "text", "text": "Place1 (id 7)"}
+            said = '{"studios": []}' if mode == "nothing-open" else "Place1 (id 7)"
+            text = {"type": "text", "text": said}
             send({"id": request_id, "result": {"content": [text], "isError": False}})
     return 0
 
