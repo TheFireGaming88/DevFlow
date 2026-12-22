@@ -133,6 +133,27 @@ $replies = @(Get-Content $answers -Encoding UTF8)
 Write-Host ("MCP answers: " + (($replies | ForEach-Object { $_.Substring(0, [Math]::Min(300, $_.Length)) }) -join "`n"))
 Assert (($replies.Count -eq 2) -and ($replies[0] -match "protocolVersion") -and ($replies[1] -match '"tools"')) "an MCP server answers over standard input and output"
 
+# --- published skills, from the real sources -----------------------------------------
+# The runner has Git and Node.js, as the guide recommends.
+$found = Invoke-Cli @("skill", "find", "roblox datastore")
+Assert ($found -match "(?m)^[\w.-]+/[\w.-]+@\S+") "the skill search finds published skills"
+Assert ($found -notmatch "skills.sh was not searched|skills failed|did not finish") "skills.sh is searched through npx"
+Invoke-Cli @("skill", "install", "anthropics/skills@skills/skill-creator", "--yes") | Out-Null
+$skills = Invoke-Cli @("skill", "list", "--json")
+Assert ($skills -match '"skill-creator"') "a published skill is installed"
+$copy = @(Get-ChildItem (Join-Path $testHome "skills") -Recurse -Filter SKILL.md)
+Assert (($copy.Count -ge 1) -and ((Get-Content $copy[0].FullName -Raw -Encoding UTF8) -match "name: skill-creator")) "its files are in the data folder"
+Invoke-Cli @("skill", "updates") | Out-Null
+Assert ($LASTEXITCODE -eq 0) "installed skills are checked for updates"
+$fullPath = $env:Path
+$env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
+$plain = Invoke-Cli @("skill", "show", "anthropics/skills@skills/skill-creator")
+$env:Path = $fullPath
+# GitHub limits requests without an account, and other machines share this address.
+Assert ($plain -match "about |403|429|limit") "a skill is read without Git, or the reason is clear"
+Invoke-Cli @("skill", "remove", "skill-creator") | Out-Null
+Assert ((Invoke-Cli @("skill", "list", "--json")) -notmatch '"skill-creator"') "a skill is removed"
+
 $picker = Start-Process $cli -ArgumentList "pick-folder" -PassThru -NoNewWindow -RedirectStandardOutput (Join-Path $work "picker.txt")
 Start-Sleep -Seconds 8
 if ($picker.HasExited) { Write-Host (Get-Content (Join-Path $work "picker.txt") -Raw) }
