@@ -144,7 +144,7 @@ def test_a_crash_is_noticed_while_the_page_is_open(
                 "UPDATE tasks SET lease_expires_at = '2000-01-01T00:00:00.000+00:00' WHERE id = ?",
                 (task_id,),
             )
-        deadline = time.time() + 10
+        deadline = time.time() + 90
         while not _open(client, conv_id)["active_task_interrupted"]:
             assert time.time() < deadline, "the crash was not noticed"
             time.sleep(0.05)
@@ -208,12 +208,12 @@ def test_requests_in_line_stay_out_of_each_others_context(
     client.post(f"/api/tasks/{removed}/cancel", headers=H)
     gate.write_text("go")
     for task_id in (first, second, third):
-        deadline = time.time() + 20
+        deadline = time.time() + 90
         while client.get(f"/api/tasks/{task_id}").json()["task"]["state"] != "completed":
             assert time.time() < deadline
             time.sleep(0.05)
     # The task ends just before its reply is saved; this event tells the page about it.
-    deadline = time.time() + 20
+    deadline = time.time() + 90
     while not any(
         e["kind"] == "chat.reply"
         for e in client.get("/api/events", params={"task_id": third}).json()
@@ -429,7 +429,7 @@ def test_a_computer_that_slept_does_not_lose_the_running_task(
     client, runs, ctx = client_factory(DONE, FAKE_CLAUDE_GATE=str(gate))
     conv = client.post("/api/conversations", json={}, headers=H).json()
     task_id = _task_id(_send(client, conv["id"], "write a menu"))
-    deadline = time.time() + 20
+    deadline = time.time() + 90
     while not ctx.tasks.has_event(task_id, "session.started"):
         assert time.time() < deadline
         time.sleep(0.05)
@@ -464,7 +464,7 @@ def test_a_queued_request_that_cannot_start_says_so_under_itself(
     monkeypatch.setattr(ctx.chat.context, "build", broken)
     gate.write_text("go")
     _wait_task(client, runs, first)
-    deadline = time.time() + 20
+    deadline = time.time() + 90
     while ctx.tasks.get(second).state != TaskState.FAILED:
         assert time.time() < deadline
         time.sleep(0.05)

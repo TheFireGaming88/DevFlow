@@ -193,7 +193,7 @@ def test_two_processes_take_turns_in_one_work_tree(
         )
 
     def until(check: object, what: str) -> None:
-        deadline = time.monotonic() + 30
+        deadline = time.monotonic() + 90
         while not check():  # type: ignore[operator]
             assert time.monotonic() < deadline, what
             time.sleep(0.05)

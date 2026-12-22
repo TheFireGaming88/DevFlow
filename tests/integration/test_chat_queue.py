@@ -146,13 +146,13 @@ def test_web_runs_queued_requests_after_completion(
         assert run_now.status_code == 409
 
         gate.write_text("go")
-        runs.wait(first["task"]["id"], timeout=20)
-        deadline = time.time() + 20
+        runs.wait(first["task"]["id"], timeout=90)
+        deadline = time.time() + 90
         while time.time() < deadline:
             if env.ctx.tasks.get(second["task"]["id"]).state == TaskState.COMPLETED:
                 break
             time.sleep(0.05)
-        runs.wait(second["task"]["id"], timeout=20)
+        runs.wait(second["task"]["id"], timeout=90)
         view = client.get(f"/api/conversations/{conv['id']}").json()
         assert view["queued_task_ids"] == [] and view["active_task"] is None
         replies = [m for m in view["messages"] if m["role"] == "assistant"]
@@ -172,19 +172,19 @@ def test_web_queue_waits_after_cancel_until_asked(
         first = client.post(url, json={"text": "long"}, headers=H).json()
         second = client.post(url, json={"text": "next"}, headers=H).json()
         first_id, second_id = first["task"]["id"], second["task"]["id"]
-        deadline = time.time() + 10
+        deadline = time.time() + 90
         while env.ctx.tasks.get(first_id).state != TaskState.EXECUTING:
             assert time.time() < deadline
             time.sleep(0.05)
         client.post(f"/api/tasks/{first_id}/cancel", headers=H)
-        runs.wait(first_id, timeout=20)
+        runs.wait(first_id, timeout=90)
         assert env.ctx.tasks.get(first_id).state == TaskState.CANCELLED
         time.sleep(0.2)
         assert env.ctx.tasks.get(second_id).state == TaskState.RECEIVED  # not auto-started
         started = client.post(f"/api/conversations/{conv['id']}/queue/run", headers=H).json()
         assert started["started"] == second_id
         client.post(f"/api/tasks/{second_id}/cancel", headers=H)
-        runs.wait(second_id, timeout=20)
+        runs.wait(second_id, timeout=90)
         assert env.ctx.tasks.get(second_id).state == TaskState.CANCELLED
 
 

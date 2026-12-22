@@ -80,7 +80,7 @@ def make(client_factory: Any, releases: Releases, config: Path, tmp_path: Path) 
 
 
 def ends(client: Any, state: str) -> dict[str, Any]:
-    deadline = time.monotonic() + 30
+    deadline = time.monotonic() + 90
     while time.monotonic() < deadline:
         now: dict[str, Any] = client.get(ROUTE).json()
         if now["state"] == state:
@@ -209,7 +209,7 @@ def test_a_task_started_meanwhile_waits_for_the_update(make: Any, fake_claude: A
     time.sleep(0.7)
     assert not fake_claude.calls() and task in client.app.state.runs.active()
     update.adapter.updating.clear()
-    client.app.state.runs.wait(task, timeout=20)
+    client.app.state.runs.wait(task, timeout=90)
     assert fake_claude.calls()
 
 

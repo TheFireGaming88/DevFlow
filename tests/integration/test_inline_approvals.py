@@ -64,7 +64,7 @@ def test_the_prompt_tool_answers_as_documented(ctx: AppContext) -> None:
     # Two at once: the answer "for the rest of this task" to one covers the other.
     _ask(client, 3, edit, script="A")
     _ask(client, 4, edit, script="B")
-    deadline = time.monotonic() + 5
+    deadline = time.monotonic() + 90
     while len(ctx.approvals.list_approvals(state=ApprovalState.PENDING)) < 2:
         assert time.monotonic() < deadline
         time.sleep(0.02)

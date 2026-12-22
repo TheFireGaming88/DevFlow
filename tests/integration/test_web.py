@@ -67,8 +67,8 @@ def client_factory(home: Path, fake_claude: FakeClaude):  # type: ignore[no-unty
 
 
 def _wait_task(client: TestClient, runs: RunManager, task_id: str) -> dict[str, object]:
-    runs.wait(task_id, timeout=20)
-    deadline = time.time() + 10
+    runs.wait(task_id, timeout=90)
+    deadline = time.time() + 90
     while time.time() < deadline:
         info = client.get(f"/api/tasks/{task_id}").json()
         if not info["running_here"]:
@@ -160,7 +160,7 @@ def test_bad_options_and_busy_conversation(client_factory) -> None:  # type: ign
         headers=H,
     )
     assert busy.status_code == 422 and "still" in busy.json()["error"]
-    deadline = time.time() + 10
+    deadline = time.time() + 90
     while ctx.tasks.get(task_id).state.value != "executing" and time.time() < deadline:
         time.sleep(0.05)
     assert client.post(f"/api/tasks/{task_id}/cancel", headers=H).json()["cancel"] == "requested"

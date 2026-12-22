@@ -436,7 +436,7 @@ class _Client:
 
 
 def _pending(ctx: AppContext) -> Any:
-    deadline = time.monotonic() + 5
+    deadline = time.monotonic() + 90
     while time.monotonic() < deadline:
         items = ctx.approvals.list_approvals(state=ApprovalState.PENDING)
         if items:

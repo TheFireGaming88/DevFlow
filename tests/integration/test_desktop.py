@@ -42,7 +42,7 @@ class Running:
         self.exit: int | None = None
         self.thread = threading.Thread(target=self._run, args=(port,), daemon=True)
         self.thread.start()
-        deadline = time.monotonic() + 30
+        deadline = time.monotonic() + 90
         while not window.opened and time.monotonic() < deadline:
             time.sleep(0.05)
         assert window.opened, "the program did not start"
@@ -170,7 +170,7 @@ def test_asked_to_end_it_closes_its_window(
     monkeypatch.setenv("DEVFLOW_CLAUDE_EXECUTABLE", "no-such-claude")
     program = threading.Thread(target=desktop.run, args=(home,), kwargs={"port": free_port()})
     program.start()
-    deadline = time.monotonic() + 30
+    deadline = time.monotonic() + 90
     while not (made and made[0].processes) and time.monotonic() < deadline:
         time.sleep(0.05)
     browser = made[0].processes[0]
@@ -324,7 +324,7 @@ def test_a_browser_left_in_the_background_is_ended(
     window = desktop.BrowserWindow(Path("msedge.exe"), "http://127.0.0.1:1/", profile)
     window.open()
     browser = window.processes[0]
-    deadline = time.monotonic() + 20
+    deadline = time.monotonic() + 90
     while not window.seen and time.monotonic() < deadline:
         assert window.is_open()
         time.sleep(0.05)

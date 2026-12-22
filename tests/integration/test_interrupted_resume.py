@@ -167,7 +167,7 @@ def test_web_shows_and_resumes_an_interrupted_task(home: Path, fake_claude: Fake
         assert data["active_task"]["id"] == task_id
         assert data["active_task_interrupted"] is True  # startup recovery marked it
         assert client.post(f"/api/tasks/{task_id}/resume", headers=headers).status_code == 202
-        runs.wait(task_id, timeout=20)
+        runs.wait(task_id, timeout=90)
         data = client.get(f"/api/conversations/{conversation_id}").json()
         assert data["active_task"] is None
         assert data["messages"][-1]["metadata"]["task_state"] == "completed"

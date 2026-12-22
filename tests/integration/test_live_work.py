@@ -102,7 +102,7 @@ def _send(
     return r.json()  # type: ignore[no-any-return]
 
 
-def _until(check, what: str, seconds: float = 15) -> None:  # type: ignore[no-untyped-def]
+def _until(check, what: str, seconds: float = 90.0) -> None:  # type: ignore[no-untyped-def]
     deadline = time.time() + seconds
     while not check():
         assert time.time() < deadline, f"not in time: {what}"
@@ -138,7 +138,7 @@ def test_a_live_message_reaches_the_running_task(
     read = [e for e in ctx.tasks.events(task_id) if e.kind == "runtime.message_read"]
     assert [e.payload["message_id"] for e in read] == [live()["id"]]
     gate.touch()
-    runs.wait(task_id, timeout=20)
+    runs.wait(task_id, timeout=90)
     assert ctx.tasks.get(task_id).state == TaskState.COMPLETED
     _until(lambda: len(fake_claude.calls()) == 2, "the queued request")
     assert "--replay-user-messages" in _argv(fake_claude, 0)
@@ -148,7 +148,7 @@ def test_live_without_running_work_is_an_ordinary_request(web, ctx: AppContext) 
     client, runs, conv = web
     sent = _send(client, conv, "hello", live=True)
     assert sent["queued"] is False and "live" not in sent
-    runs.wait(sent["task"]["id"], timeout=20)  # type: ignore[index]
+    runs.wait(sent["task"]["id"], timeout=90)  # type: ignore[index]
 
 
 def test_an_old_claude_code_gets_live_messages_in_line(
@@ -170,7 +170,7 @@ def test_an_old_claude_code_gets_live_messages_in_line(
     _until(lambda: fake_claude.calls(), "the run")
     assert _send(client, conv, "faster", live=True)["queued"] is True
     gate.touch()
-    runs.wait(task_id, timeout=20)
+    runs.wait(task_id, timeout=90)
     argv = _argv(fake_claude, 0)
     assert "--input-format" not in argv and "--agents" not in argv
 
@@ -233,7 +233,7 @@ def test_the_mode_belongs_to_the_conversation(
     client, runs, conv = web
     url = f"/api/conversations/{conv}"
     assert client.get(url).json()["conversation"]["permission_mode"] == "auto"
-    runs.wait(_send(client, conv)["task"]["id"], timeout=20)  # type: ignore[index]
+    runs.wait(_send(client, conv)["task"]["id"], timeout=90)  # type: ignore[index]
     argv = _argv(fake_claude)
     assert argv[argv.index("--permission-mode") + 1] == "auto"
     note = argv[argv.index("--append-system-prompt") + 1]
@@ -241,12 +241,12 @@ def test_the_mode_belongs_to_the_conversation(
 
     assert client.patch(url, json={"permission_mode": "plan"}).status_code == 422
     assert client.patch(url, json={"permission_mode": "acceptEdits"}).status_code == 200
-    runs.wait(_send(client, conv)["task"]["id"], timeout=20)  # type: ignore[index]
+    runs.wait(_send(client, conv)["task"]["id"], timeout=90)  # type: ignore[index]
     argv = _argv(fake_claude)
     assert argv[argv.index("--permission-mode") + 1] == "acceptEdits"
     assert "has to agree" in argv[argv.index("--append-system-prompt") + 1]
 
-    runs.wait(_send(client, conv, permission_mode="auto")["task"]["id"], timeout=20)  # type: ignore[index]
+    runs.wait(_send(client, conv, permission_mode="auto")["task"]["id"], timeout=90)  # type: ignore[index]
     assert client.get(url).json()["conversation"]["permission_mode"] == "auto"
     other = client.post("/api/conversations", json={}).json()["id"]
     assert (
@@ -399,7 +399,7 @@ def test_captures_are_kept_and_shown(
     lines = _lines(extra=[_capture(PNG), _capture(PNG), svg, disguised])
     _use(ctx, fake_claude, fake_claude.env(_stream(tmp_path, "img.jsonl", lines)))
     task_id = str(_send(client, conv)["task"]["id"])  # type: ignore[index]
-    runs.wait(task_id, timeout=20)
+    runs.wait(task_id, timeout=90)
 
     (image,) = ctx.images.for_task(task_id)  # the same picture once, and only real ones
     shown = client.get(f"/api/images/{image.id}")

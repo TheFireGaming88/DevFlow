@@ -134,6 +134,9 @@ Dependency-ordered. Each milestone ends with passing tests and updated status do
    and Maya 2027 on the user's computer.
 2. **Measure skills, styles and helpers.** Run the same requests with and without them, so that a
    proposal can rest on results (needs the user's go-ahead: every run costs plan usage).
+3. **Faster writes on Windows.** Every write opens and closes the database, which takes about
+   0.2 s on the Windows machines of CI. Measure it on a real computer, then keep one connection
+   open if it counts.
 
 ## Later
 

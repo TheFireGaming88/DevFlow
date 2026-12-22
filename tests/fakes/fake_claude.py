@@ -233,7 +233,7 @@ def main() -> int:
             ),
             flush=True,
         )
-        deadline = time.time() + 30
+        deadline = time.time() + 90
         while not interrupted["flag"] and time.time() < deadline:
             time.sleep(0.05)
         print(
@@ -279,7 +279,7 @@ def main() -> int:
         # Hold the run until the test creates the gate file (deterministic overlap).
         if not gate:
             return
-        deadline = time.time() + 30
+        deadline = time.time() + 90
         while not os.path.exists(gate) and time.time() < deadline:
             time.sleep(0.02)
             if listener:
