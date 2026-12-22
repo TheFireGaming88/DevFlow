@@ -294,6 +294,10 @@ def test_the_user_can_choose_the_area_and_skip_skills(ctx: AppContext, web, fake
     assert intake["areas"] == ["modeling_3d"] and "Maya" in intake["notices"][0]
     r = client.post(f"/api/conversations/{conv}/messages", json={"text": "x", "areas": ["magic"]})
     assert r.status_code == 422 and "unknown area" in r.json()["error"]
+    # Shown again when the page is opened later.
+    first = client.get(f"/api/conversations/{conv}").json()["messages"][0]
+    assert first["metadata"]["areas"]
+    assert client.get("/static/app.js").headers["cache-control"] == "no-cache"
 
 
 def test_cancel_while_the_question_is_open(ctx: AppContext, web, fake_claude) -> None:  # type: ignore[no-untyped-def]

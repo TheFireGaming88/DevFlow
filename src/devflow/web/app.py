@@ -48,6 +48,7 @@ from devflow.errors import (
 from devflow.inspection.service import refresh_profile
 from devflow.orchestrator.changes import revert_task, task_changes, task_patch
 from devflow.orchestrator.collector import result_branch
+from devflow.orchestrator.intake import EVENT as INTAKE_EVENT
 from devflow.orchestrator.notices import latest_event_id, notices_after
 from devflow.orchestrator.planner import is_plan
 from devflow.orchestrator.workflow_history import (
@@ -103,6 +104,15 @@ def _attachment_json(a: Any) -> dict[str, Any]:
         "image": a.media_type in INLINE_IMAGES and not a.removed_at,
         "removed_at": a.removed_at,
     }
+
+
+class _Static(StaticFiles):
+    """The page's own files, checked again each time: an update must not mix old and new."""
+
+    async def get_response(self, path: str, scope: Any) -> Any:
+        response = await super().get_response(path, scope)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
 
 
 class _Guard:
@@ -437,18 +447,21 @@ def create_app(
         def q() -> dict[str, Any]:
             conv = ctx.chat.get_conversation(conversation_id)
             active = ctx.chat.active_task(conversation_id)
+            messages = [m.model_dump(mode="json") for m in ctx.chat.messages(conv.id)]
             with ctx.db.read() as conn:
                 last_event = events_repo.latest_id(conn)
+                for m in messages:
+                    if m["role"] == "user" and m["task_id"]:
+                        read = events_repo.latest_payload(conn, m["task_id"], INTAKE_EVENT)
+                        if read:
+                            m["metadata"]["areas"] = read.get("areas", [])
             attached: dict[str, list[dict[str, Any]]] = {}
             for a in ctx.attachments.for_conversation(conv.id):
                 if a.message_id:
                     attached.setdefault(a.message_id, []).append(_attachment_json(a))
             return {
                 "conversation": conv.model_dump(mode="json"),
-                "messages": [
-                    {**m.model_dump(mode="json"), "attachments": attached.get(m.id, [])}
-                    for m in ctx.chat.messages(conv.id)
-                ],
+                "messages": [{**m, "attachments": attached.get(m["id"], [])} for m in messages],
                 "active_task": active.model_dump(mode="json") if active else None,
                 "active_task_interrupted": bool(active and ctx.tasks.is_interrupted(active.id)),
                 "active_task_awaiting_input": bool(
@@ -948,5 +961,5 @@ def create_app(
     async def index() -> FileResponse:
         return FileResponse(STATIC_DIR / "index.html", headers={"Cache-Control": "no-cache"})
 
-    app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+    app.mount("/static", _Static(directory=STATIC_DIR), name="static")
     return app

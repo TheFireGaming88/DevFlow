@@ -74,13 +74,17 @@ Maya: la porta non ha password. Se preferisci aprirla solo quando serve, lascia 
 ed esegui questo nello **Script Editor**, scheda **Python**:
 
 ```python
-import maya.cmds as cmds; cmds.commandPort(name="127.0.0.1:7002", sourceType="python")
+import maya.cmds as cmds
+
+cmds.commandPort(name="127.0.0.1:7002", sourceType="python")
 ```
 
 Per chiuderla:
 
 ```python
-import maya.cmds as cmds; cmds.commandPort(name="127.0.0.1:7002", close=True)
+import maya.cmds as cmds
+
+cmds.commandPort(name="127.0.0.1:7002", close=True)
 ```
 
 **B. Leggere la scena (server ufficiale Autodesk, Maya 2027.3 o più recente).**
