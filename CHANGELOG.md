@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.0 (2026-12-22)
+
+The first release: the same program as 1.0.0rc3. It installs over a release candidate and
+keeps its data.
+
+Not tried yet: a real Roblox Studio and a real Maya 2027 (the connections follow their
+official documentation), and a signed-in Claude Code on Windows. See KNOWN_LIMITATIONS.md.
+
 ## 1.0.0rc3 (2026-12-22)
 
 A third review looked at what Undo does to files. In 1.0.0rc1 and rc2 it could remove

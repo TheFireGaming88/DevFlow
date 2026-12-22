@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "devflow"
-version = "1.0.0rc3"
+version = "1.0.0"
 description = "DevFlow: a local-first, provider-neutral AI development orchestration engine."
 readme = "README.md"
 requires-python = ">=3.11"
