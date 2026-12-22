@@ -28,6 +28,7 @@ from devflow.orchestrator.changes import (
     Undone,
     revert_task,
     snapshot,
+    store_dir,
     task_changes,
 )
 from devflow.vcs import files
@@ -736,15 +737,38 @@ def test_a_file_the_task_changed_and_then_ignored_goes_back(work: _Work) -> None
     env.write_text("KEY=filled in by the task\n")
     time.sleep(0.05)
     work.end()
+    assert work.undo().kept == []
+    assert env.read_bytes() == b"KEY=\n"
+
+
+@GIT
+@pytest.mark.parametrize("backup", [False, True])
+def test_a_file_the_task_ignored_and_the_user_changed_later(work: _Work, backup: bool) -> None:
+    if backup and os.name == "nt":
+        pytest.skip("Windows gives a file put back within 15 seconds the times of the old one")
+    env = work.write(".env", "KEY=\n")
+    work.start()
+    work.write(".gitignore", ".env\n")
+    env.write_text("KEY=filled in by the task\n")
+    work.end()
     time.sleep(0.05)
     env.write_text("KEY=the user's own\n")
+    if backup:  # copied from elsewhere, with its date
+        os.utime(env, (time.time() - 60, time.time() - 60))
     with pytest.raises(ChangedSinceError, match=r"\.env"):
         work.undo()
-    old = time.time() - 60
-    env.write_text("KEY=filled in by the task\n")
-    os.utime(env, (old, old))  # as if nobody had touched it afterwards
-    work.undo()
-    assert env.read_bytes() == b"KEY=\n"
+
+
+@BOTH
+def test_no_guessing_when_the_notes_are_gone(work: _Work) -> None:
+    door = work.write("door.lua", "old")
+    work.start()
+    door.write_text("new")
+    work.end()
+    (store_dir(work.tasks) / "notes" / work.id).unlink()
+    with pytest.raises(GitError, match="no longer has a copy"):
+        work.undo()
+    assert door.read_text() == "new"
 
 
 @GIT

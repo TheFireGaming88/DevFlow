@@ -68,10 +68,10 @@ def save(store: Path, task_id: str, notes: Notes) -> None:
         raise
 
 
-def load(store: Path, task_id: str) -> Notes:
-    """The notes of a task; empty for one that ran before there were any."""
+def load(store: Path, task_id: str) -> Notes | None:
+    """The notes of a task; None: there are none, or no longer."""
     try:
         data = json.loads(zlib.decompress((store / NOTES / task_id).read_bytes()))
     except (OSError, zlib.error, ValueError):
-        return Notes()
+        return None
     return Notes(data["files"], frozenset(data["ignored"]))

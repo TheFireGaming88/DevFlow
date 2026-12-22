@@ -63,6 +63,7 @@ class TaskChanges:
     repo: WorkTree
     taken: float = 0.0  # when the first snapshot was begun
     ended: float = 0.0  # when the last one was begun
+    noted: bool = False  # there were notes with the first one
     kept: list[str] = field(default_factory=list)  # what the undo left in place
     taken_away: Path | None = None  # the folder with what the undo removed and replaced
 
@@ -119,6 +120,7 @@ def snapshot(tasks: TaskService, task_id: str, cwd: Path | None, phase: str) -> 
             "tree": tree,
             "head": repo.head(),
             "taken": taken,
+            "noted": first is None,
         }
     except (GitError, RuntimeUnavailableError, OSError) as exc:
         if phase == "before" and not events:
@@ -159,6 +161,7 @@ def task_changes(tasks: TaskService, task_id: str) -> TaskChanges:
         repo=repo,
         taken=float(before["taken"]),
         ended=float(after["taken"]),
+        noted=bool(before.get("noted")),
         kept=list(undone[-1].get("kept", [])) if undone else [],
         taken_away=_taken_away(tasks, undone),
     )
@@ -201,6 +204,10 @@ def revert_task(
 def _undo(tasks: TaskService, task_id: str, changes: TaskChanges, *, overwrite: bool) -> Undone:
     repo = changes.repo
     notes = notes_of.load(store_dir(tasks), task_id)
+    if notes is None:
+        if changes.noted:  # without them it would be a guess whose a file is
+            raise GitError("DevFlow no longer has a copy of the files before the task")
+        notes = Notes()
     plan = _plan(changes, repo.entries(repo.snapshot_tree()), notes)
     if plan.drift and not overwrite:
         raise ChangedSinceError(
@@ -320,10 +327,13 @@ def _made(path: Path) -> int:
 
 
 def _changed(path: Path) -> float:
+    """When a file last changed. One copied here from a backup keeps its old date, so the
+    other time counts, too: of its last change of any kind, on Windows of its making."""
     try:
-        return path.lstat().st_mtime
+        info = path.lstat()
     except OSError:
         return 0.0
+    return max(info.st_mtime, info.st_ctime)
 
 
 def _same(a: Entry | None, b: Entry | None) -> bool:
