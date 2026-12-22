@@ -188,6 +188,21 @@ $icon = Invoke-WebRequest "http://127.0.0.1:$port/static/icon.svg" -UseBasicPars
 Assert ($icon.StatusCode -eq 200) "the static files are in the package"
 $checks = Invoke-RestMethod "http://127.0.0.1:$port/api/doctor"
 Assert (@($checks | Where-Object { $_.name -eq "data" -and $_.level -eq "ok" }).Count -eq 1) "the setup check runs in the desktop program"
+# The sign-in button: Anthropic's own program starts in a window. Nobody signs in here.
+$opened = Invoke-RestMethod "http://127.0.0.1:$port/api/setup/claude" -Method Post -ContentType "application/json" `
+    -Headers @{ "X-DevFlow-Client" = "test" } -Body '{"action":"login"}'
+$signIn = $null
+foreach ($attempt in 1..30) {
+    $signIn = Get-CimInstance Win32_Process -Filter "Name = 'claude.exe'" |
+        Where-Object { $_.CommandLine -match "auth\W+login" } | Select-Object -First 1
+    if ($signIn) { break }
+    Start-Sleep -Seconds 1
+}
+Start-Sleep -Seconds 4
+Save-Screen "sign-in"
+Assert ($opened.started -and $signIn) "the sign-in button opens Claude Code's own sign-in"
+# Only this window and what it started.
+& taskkill.exe /PID $signIn.ParentProcessId /T /F | Out-Null
 $second = Start-Process $program -ArgumentList "--port $port" -Wait -PassThru
 Assert ($second.ExitCode -eq 0) "a second start finds the running one and ends"
 Assert (@(Get-Process DevFlow).Count -eq 1) "only one DevFlow runs"
