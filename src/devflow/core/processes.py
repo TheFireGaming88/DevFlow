@@ -9,6 +9,7 @@ import os
 import re
 import shutil
 import sys
+from collections.abc import Mapping
 from pathlib import Path
 
 # The last line of an npm command shim: "%dp0%\\node_modules\\pkg\\cli.js" %*
@@ -112,3 +113,10 @@ def _windows_process_running(pid: int, name_hint: str | None) -> bool | None:
         return True
     finally:
         kernel32.CloseHandle(handle)
+
+
+def which(command: str, env: Mapping[str, str]) -> str | None:
+    """The full path of ``command`` as a program started with ``env`` would find it."""
+    if os.path.sep in command or (os.altsep and os.altsep in command):
+        return command if Path(command).is_file() else None
+    return shutil.which(command, path=env.get("PATH") or env.get("Path"))

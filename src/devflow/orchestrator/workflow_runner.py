@@ -1006,9 +1006,10 @@ class _Run:
             effort=effort or self.info.get("effort"),
             output_schema=OUTCOME_SCHEMA if caps.structured_output else None,
             resume_session_id=session,
-            append_system_prompt=WORKER_NOTE.format(task_id=self.task_id),
             timeout_seconds=timeout,
-            mcp_servers=self.x.runner.mcp_servers_for(task, self.adapter),
+            **self.x.runner.mcp_options(
+                task, self.adapter, WORKER_NOTE.format(task_id=self.task_id)
+            ),
             extra_allowed_tools=self._approved_rules(),
             add_dirs=self.x.runner.attachment_dirs(task),
         )

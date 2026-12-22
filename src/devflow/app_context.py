@@ -64,7 +64,9 @@ def _context(settings: Settings, db: Database) -> AppContext:
     approvals = ApprovalService(db)
     runtimes = RuntimeRegistry.from_settings(settings)
     experience = ExperienceService(db)
-    capabilities = CapabilityService(db, activation=settings.capabilities.mcp_activation)
+    capabilities = CapabilityService(
+        db, activation=settings.capabilities.mcp_activation, home=settings.home
+    )
     runner = ExecutionRunner(
         db,
         tasks,

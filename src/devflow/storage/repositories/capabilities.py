@@ -17,6 +17,7 @@ def _capability(row: sqlite3.Row) -> Capability:
     data = dict(row)
     data["summary"] = loads(data.pop("summary_json")) or {}
     data["present"] = bool(data["present"])
+    data["probe"] = loads(data.pop("probe_json"))
     return Capability(**data)
 
 
@@ -109,6 +110,21 @@ def set_present(conn: sqlite3.Connection, capability_id: str, present: bool) -> 
     conn.execute(
         "UPDATE capabilities SET present = ?, updated_at = ? WHERE id = ?",
         (int(present), utcnow_iso(), capability_id),
+    )
+
+
+def set_tool_policy(conn: sqlite3.Connection, capability_id: str, policy: str) -> None:
+    conn.execute(
+        "UPDATE capabilities SET tool_policy = ?, updated_at = ? WHERE id = ?",
+        (policy, utcnow_iso(), capability_id),
+    )
+
+
+def set_probe(conn: sqlite3.Connection, capability_id: str, probe: dict[str, Any]) -> None:
+    now = utcnow_iso()
+    conn.execute(
+        "UPDATE capabilities SET probe_json = ?, probed_at = ?, updated_at = ? WHERE id = ?",
+        (dumps(probe), now, now, capability_id),
     )
 
 

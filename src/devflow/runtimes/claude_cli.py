@@ -376,9 +376,14 @@ class ClaudeCliAdapter:
         if req.tools is not None:
             # Verified with Claude Code 2.1.353: StructuredOutput stays available.
             cmd += ["--tools", ",".join(req.tools)]
-        allowed = [*self.settings.allowed_tools, *req.extra_allowed_tools]
-        if self.settings.disallowed_tools:
-            cmd += ["--disallowedTools", *self.settings.disallowed_tools]
+        allowed = [
+            *self.settings.allowed_tools,
+            *req.mcp_allowed_tools,
+            *req.extra_allowed_tools,
+        ]
+        denied = [*self.settings.disallowed_tools, *req.mcp_denied_tools]
+        if denied:
+            cmd += ["--disallowedTools", *denied]
         if allowed:
             # Variadic flag last: the prompt goes through stdin, so nothing follows it.
             cmd += ["--allowedTools", *allowed]

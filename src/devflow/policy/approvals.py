@@ -130,6 +130,44 @@ class ApprovalService:
             )
         return decided
 
+    def expire(self, approval_id: str, reason: str) -> Approval:
+        """Withdraw a request nobody decided, when what asked for it is no longer waiting."""
+        with self.db.transaction() as conn:
+            current = approvals_repo.get(conn, approval_id)
+            if current.state != ApprovalState.PENDING:
+                raise InvalidTransitionError(
+                    f"approval {approval_id} is already {current.state.value}"
+                )
+            expired = approvals_repo.decide(
+                conn,
+                approval_id,
+                ApprovalState.EXPIRED,
+                decided_by="devflow",
+                channel="devflow",
+                note=reason,
+            )
+            events_repo.append(
+                conn,
+                "approval.decided",
+                {"approval_id": approval_id, "decision": "expired", "channel": "devflow"},
+                task_id=current.task_id,
+                session_id=current.session_id,
+            )
+        return expired
+
+    def expire_inline(self, task_id: str) -> int:
+        """Withdraw requests of a run that ended while its tool call was still waiting."""
+        waiting = self.list_approvals(state=ApprovalState.PENDING, task_id=task_id)
+        count = 0
+        for approval in waiting:
+            if approval.resolution_hint.get("inline"):
+                try:
+                    self.expire(approval.id, "the run ended before a decision")
+                    count += 1
+                except InvalidTransitionError:
+                    pass  # decided in the meantime
+        return count
+
     def get(self, approval_id: str) -> Approval:
         with self.db.read() as conn:
             return approvals_repo.get(conn, approval_id)

@@ -24,7 +24,7 @@ from typing import Any
 
 from devflow.capabilities.needs import NEEDS_EVENT, NeedContext, assess, event_payload
 from devflow.capabilities.needs import prompt_section as needs_section
-from devflow.capabilities.service import CapabilityService
+from devflow.capabilities.service import CapabilityService, LaunchServers
 from devflow.capabilities.usage import TOOLS_EVENT
 from devflow.chat.attachments import folders as attachment_folders
 from devflow.chat.attachments import prompt_section as attachment_section
@@ -263,9 +263,8 @@ class ExecutionRunner:
             model=model,
             effort=effort,
             output_schema=OUTCOME_SCHEMA if adapter.capabilities().structured_output else None,
-            append_system_prompt=WORKER_NOTE.format(task_id=task.id),
             timeout_seconds=timeout_seconds,
-            mcp_servers=self._mcp_servers(task, adapter),
+            **self.mcp_options(task, adapter, WORKER_NOTE.format(task_id=task.id)),
             add_dirs=self.attachment_dirs(task),
         )
         validated = adapter.validate(request)
@@ -355,9 +354,8 @@ class ExecutionRunner:
             output_schema=OUTCOME_SCHEMA if adapter.capabilities().structured_output else None,
             resume_session_id=previous.external_handle,
             extra_allowed_tools=approved_rules,
-            append_system_prompt=WORKER_NOTE.format(task_id=task.id),
             timeout_seconds=timeout_seconds,
-            mcp_servers=self._mcp_servers(task, adapter),
+            **self.mcp_options(task, adapter, WORKER_NOTE.format(task_id=task.id)),
             add_dirs=self.attachment_dirs(task),
         )
         validated = adapter.validate(request)
@@ -432,9 +430,8 @@ class ExecutionRunner:
             output_schema=OUTCOME_SCHEMA if adapter.capabilities().structured_output else None,
             resume_session_id=previous.external_handle if continue_session and previous else None,
             extra_allowed_tools=approved_rules,
-            append_system_prompt=WORKER_NOTE.format(task_id=task.id),
             timeout_seconds=timeout_seconds,
-            mcp_servers=self._mcp_servers(task, adapter),
+            **self.mcp_options(task, adapter, WORKER_NOTE.format(task_id=task.id)),
             add_dirs=self.attachment_dirs(task),
         )
         validated = adapter.validate(request)
@@ -912,8 +909,16 @@ class ExecutionRunner:
     def learn(self, task_id: str, session_id: str, outcome: TaskOutcome) -> None:
         self._learn(task_id, session_id, outcome)
 
-    def mcp_servers_for(self, task: Task, adapter: RuntimeAdapter) -> dict[str, dict[str, Any]]:
-        return self._mcp_servers(task, adapter)
+    def mcp_options(self, task: Task, adapter: RuntimeAdapter, note: str) -> dict[str, Any]:
+        """The run request's MCP servers, their tool rules, and the system prompt with
+        what DevFlow knows about using the connected applications."""
+        launch = self._mcp_servers(task, adapter)
+        return {
+            "mcp_servers": launch.servers,
+            "mcp_allowed_tools": launch.allowed,
+            "mcp_denied_tools": launch.denied,
+            "append_system_prompt": "\n\n".join([note, *launch.guidance]),
+        }
 
     def _open_session(
         self, task_id: str, adapter: RuntimeAdapter, run: ValidatedRun, *, purpose: str = "execute"
@@ -1080,6 +1085,10 @@ class ExecutionRunner:
     def _finish_session(
         self, session_id: str, state: SessionState, result: RunResult | None
     ) -> None:
+        with self.db.read() as conn:
+            owner = sessions_repo.get(conn, session_id).task_id
+        # A tool call that was still waiting for the user ended with the run.
+        self.approvals.expire_inline(owner)
         with self.db.transaction() as conn:
             if result is not None:
                 sessions_repo.update_runtime_info(
@@ -1161,27 +1170,35 @@ class ExecutionRunner:
             except Exception:  # pragma: no cover - logged, never fatal to the run
                 log.exception("lease renewal failed for task %s", task_id)
 
-    def _mcp_servers(self, task: Task, adapter: RuntimeAdapter) -> dict[str, dict[str, Any]]:
+    def _mcp_servers(self, task: Task, adapter: RuntimeAdapter) -> LaunchServers:
         """Approved MCP servers for the task's project, if the runtime takes them."""
         if self.capabilities is None or task.project_id is None:
-            return {}
+            return LaunchServers()
         enabled = self.capabilities.scope(
             self.capabilities.enabled_servers(task.project_id), task_id=task.id, brief=task.brief
         )
         if not enabled.servers and not enabled.notes:
-            return {}
+            return LaunchServers()
         passed = adapter.capabilities().mcp == "devflow"
-        notes = list(enabled.notes)
-        if not passed and enabled.servers:
-            notes.append(
+        launch = LaunchServers(notes=list(enabled.notes))
+        if passed:
+            launch = self.capabilities.for_launch(
+                enabled, project_id=task.project_id, task_id=task.id
+            )
+        elif enabled.servers:
+            launch.notes.append(
                 f"{adapter.name} uses its own MCP configuration; approved servers not passed"
             )
         self.tasks.add_event(
             task.id,
             "mcp.config",
-            {"servers": sorted(enabled.servers) if passed else [], "notes": notes},
+            {
+                "servers": sorted(launch.servers),
+                "notes": launch.notes,
+                "allowed": launch.allowed,
+            },
         )
-        return enabled.servers if passed else {}
+        return launch
 
     def _project_root(self, task: Task) -> Path | None:
         if not task.project_id:

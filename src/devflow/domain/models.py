@@ -110,6 +110,12 @@ class Capability(Record):
     decided_at: str | None = None
     created_at: str
     updated_at: str
+    # What a task may do with the server unasked: nothing (ask), use the tools that only
+    # read (read), or use every tool (all).
+    tool_policy: Literal["ask", "read", "all"] = "ask"
+    # What the server answered when DevFlow last connected to it, and when.
+    probe: dict[str, Any] | None = None
+    probed_at: str | None = None
 
     @property
     def enabled(self) -> bool:

@@ -27,10 +27,6 @@ HELP = """Usage: claude [options] [command] [prompt]
 # DevFlow stops the CLI with SIGINT, or CTRL_BREAK on Windows.
 STOP_SIGNALS = [signal.SIGINT] + ([signal.SIGBREAK] if hasattr(signal, "SIGBREAK") else [])
 
-# The real CLI reads and writes UTF-8 whatever the console's code page is.
-for stream in (sys.stdin, sys.stdout, sys.stderr):
-    stream.reconfigure(encoding="utf-8")
-
 ENV_KEYS = [
     "ANTHROPIC_API_KEY",
     "ANTHROPIC_AUTH_TOKEN",
@@ -182,4 +178,7 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    # The real CLI reads and writes UTF-8 whatever the console's code page is.
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8")
     raise SystemExit(main())

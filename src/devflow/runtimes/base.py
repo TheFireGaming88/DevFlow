@@ -103,6 +103,9 @@ class RunRequest(_Model):
     # MCP servers the user approved in DevFlow, by name, as Claude Code's
     # ``mcpServers`` entries. Under the default policy nothing else is loaded.
     mcp_servers: dict[str, dict[str, Any]] = Field(default_factory=dict)
+    # Permission rules from each server's tool policy.
+    mcp_allowed_tools: list[str] = Field(default_factory=list)
+    mcp_denied_tools: list[str] = Field(default_factory=list)
     # Folders outside ``cwd`` the runtime may read: the task's attachments (CHAT-010).
     add_dirs: list[Path] = Field(default_factory=list)
 

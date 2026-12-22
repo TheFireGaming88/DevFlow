@@ -50,6 +50,8 @@ def cmd_decide(args: argparse.Namespace) -> int:
         args.approval_id, approve=args.approve, channel="cli", note=args.note
     )
     print(f"approval {approval.id} {approval.state.value}")
-    if approval.state == ApprovalState.APPROVED and approval.task_id:
+    if approval.resolution_hint.get("inline"):
+        print("the running task was waiting for this and goes on by itself")
+    elif approval.state == ApprovalState.APPROVED and approval.task_id:
         print(f"resume the task with: devflow task resume {approval.task_id}")
     return 0

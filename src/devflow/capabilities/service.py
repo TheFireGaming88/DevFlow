@@ -9,17 +9,32 @@ A task can narrow that further: to the servers it was given (``devflow run
 
 from __future__ import annotations
 
+import re
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
+from devflow.capabilities.apps import (
+    BY_SERVER,
+    LOOPBACK,
+    MAYA,
+    MAYA_SCRIPTS,
+    SELF_COMMAND,
+    App,
+    get_app,
+    prepare,
+    write_server,
+)
 from devflow.capabilities.mcp import McpServer, conflicts, read_servers, summarize
 from devflow.capabilities.needs import names_match
 from devflow.capabilities.skills import Skill, executable_parts, read_skills
+from devflow.config.secrets import PLACEHOLDER, SecretStore
 from devflow.core.logging_setup import get_logger
 from devflow.domain.enums import CapabilityKind, CapabilityStatus
 from devflow.domain.models import Capability, Project, TaskBrief
-from devflow.errors import InvalidTransitionError, ValidationError
+from devflow.errors import InvalidTransitionError, NotFoundError, ValidationError
+from devflow.mcp.client import DEFAULT_TIMEOUT, ProbeResult, probe
 from devflow.storage.db import Database
 from devflow.storage.repositories import capabilities as capabilities_repo
 from devflow.storage.repositories import events as events_repo
@@ -36,6 +51,7 @@ NOT_GATED = (
 CHANGED = "definition changed since approval; review it and approve again"
 SCOPE_EVENT = "mcp.scope"
 Activation = Literal["approved", "needed"]
+POLICIES = ("ask", "read", "all")
 
 
 @dataclass
@@ -57,10 +73,41 @@ class EnabledServers:
     notes: list[str] = field(default_factory=list)
 
 
+@dataclass
+class LaunchServers:
+    """What a run gets: definitions ready to start, tool rules and advice for the model."""
+
+    servers: dict[str, dict[str, Any]] = field(default_factory=dict)
+    notes: list[str] = field(default_factory=list)
+    allowed: list[str] = field(default_factory=list)
+    denied: list[str] = field(default_factory=list)
+    guidance: list[str] = field(default_factory=list)
+
+
+@dataclass
+class Connection:
+    """The outcome of connecting an application to a project."""
+
+    app: App
+    capability: Capability
+    change: str  # added, updated or unchanged: what happened to .mcp.json
+    file: str
+    notes: list[str]
+    probe: ProbeResult | None
+
+
 class CapabilityService:
-    def __init__(self, db: Database, *, activation: Activation = "approved") -> None:
+    def __init__(
+        self,
+        db: Database,
+        *,
+        activation: Activation = "approved",
+        home: Path | None = None,
+    ) -> None:
         self.db = db
         self.activation = activation
+        self.home = home if home is not None else db.path.parent
+        self.secrets = SecretStore(self.home)
 
     # --- discovery ---------------------------------------------------------------
 
@@ -215,6 +262,153 @@ class CapabilityService:
             events_repo.append(conn, f"capability.{status.value}", _payload(cap))
             return cap
 
+    def set_tool_policy(self, capability_id: str, policy: str) -> Capability:
+        """What tasks may do with the server's tools without asking."""
+        if policy not in POLICIES:
+            raise ValidationError(f"the tool policy is one of: {', '.join(POLICIES)}")
+        with self.db.transaction() as conn:
+            cap = capabilities_repo.get(conn, capability_id)
+            if cap.kind == SKILL:
+                raise InvalidTransitionError(NOT_GATED)
+            capabilities_repo.set_tool_policy(conn, cap.id, policy)
+            cap = capabilities_repo.get(conn, cap.id)
+            events_repo.append(conn, "capability.tool_policy", {**_payload(cap), "policy": policy})
+            return cap
+
+    # --- applications -------------------------------------------------------------------
+
+    def connect_app(
+        self,
+        project: str,
+        app_id: str,
+        *,
+        entry: str | None = None,
+        port: int | None = None,
+        policy: str | None = None,
+        replace: bool = False,
+        test: bool = True,
+    ) -> Connection:
+        """Add an application's server to the project, approve it, and try it.
+
+        The user asked for exactly this server, so connecting is the approval; the
+        connection stays when the test fails, because the application may just be closed.
+        """
+        app = get_app(app_id)
+        if policy is not None and policy not in POLICIES:
+            raise ValidationError(f"the tool policy is one of: {', '.join(POLICIES)}")
+        with self.db.read() as conn:
+            proj = projects_repo.find(conn, project)
+            known = capabilities_repo.find(conn, proj.id, MCP, app.server)
+        root = _root(proj)
+        current = {s.name: s.definition for s in read_servers(root)[0]}.get(app.server)
+        prepared = prepare(app, secrets=self.secrets, entry=entry, port=port)
+        change = write_server(
+            root, app.server, prepared.definition, replace=replace or _made_by_devflow(app, current)
+        )
+        self.scan(proj.id)
+        with self.db.read() as conn:
+            cap = capabilities_repo.find(conn, proj.id, MCP, app.server)
+        if cap is None:  # pragma: no cover - it was written and scanned just now
+            raise NotFoundError(f"{app.server} did not reach the registry")
+        cap = self.approve(cap.id, note=f"connected with devflow connect {app.id}")
+        if policy is not None or known is None:
+            cap = self.set_tool_policy(cap.id, policy or app.policy)
+        result = self.test(cap.id) if test else None
+        return Connection(
+            app,
+            self.get(cap.id),
+            change,
+            str(root / ".mcp.json"),
+            prepared.notes,
+            result,
+        )
+
+    def test(self, capability_id: str, *, timeout: float = DEFAULT_TIMEOUT) -> ProbeResult:
+        """Really connect to an approved server and record what it offers.
+
+        This starts the server's program, so it needs the same approval as a task does.
+        """
+        cap = self.get(capability_id)
+        if cap.kind == SKILL:
+            raise InvalidTransitionError("a skill is a set of instructions, not a server")
+        with self.db.read() as conn:
+            project = projects_repo.get(conn, cap.project_id)
+        root = _root(project)
+        server = next((s for s in read_servers(root)[0] if s.name == cap.name), None)
+        if server is None:
+            raise NotFoundError(f"{cap.name} is no longer in {root / '.mcp.json'}")
+        if not cap.enabled or server.fingerprint != cap.approved_fingerprint:
+            raise InvalidTransitionError(
+                f"{cap.name} is not approved as it is defined now; approve it before testing it"
+            )
+        definition, missing = self._launchable(server.definition, cap, task_id=None)
+        if missing:
+            return ProbeResult(ok=False, error=_missing_secret(cap.name, missing))
+        app = BY_SERVER.get(cap.name)
+        result = probe(
+            definition,
+            timeout=timeout,
+            health_tool=app.health_tool if app else None,
+            cwd=str(root),
+        )
+        with self.db.transaction() as conn:
+            # A server that is off now keeps the tool list it had: the read policy needs it.
+            stored = result.as_dict()
+            if not result.ok and cap.probe:
+                stored["tools"] = cap.probe.get("tools") or []
+            capabilities_repo.set_probe(conn, cap.id, stored)
+            events_repo.append(
+                conn,
+                "capability.tested",
+                {**_payload(cap), "ok": result.ok, "tools": len(result.tools)},
+            )
+        return result
+
+    def _launchable(
+        self, definition: dict[str, Any], cap: Capability, *, task_id: str | None
+    ) -> tuple[dict[str, Any], list[str]]:
+        """The definition with stored secrets filled in and DevFlow's own server resolved."""
+        ready, missing = self.secrets.fill(definition)
+        if cap.name == MAYA_SCRIPTS.server and ready.get("command") == SELF_COMMAND:
+            env = {
+                "DEVFLOW_HOME": str(self.home),
+                "DEVFLOW_MAYA_ASK": "0" if cap.tool_policy == "all" else "1",
+                **({"DEVFLOW_TASK_ID": task_id} if task_id else {}),
+            }
+            ready = {
+                **ready,
+                "command": sys.executable,
+                "args": ["-m", "devflow", *ready.get("args", [])],
+                "env": {**(ready.get("env") or {}), **env},
+            }
+        return ready, missing
+
+    def for_launch(
+        self, enabled: EnabledServers, *, project_id: str, task_id: str
+    ) -> LaunchServers:
+        out = LaunchServers(notes=list(enabled.notes))
+        with self.db.read() as conn:
+            caps = {
+                name: capabilities_repo.find(conn, project_id, MCP, name)
+                for name in enabled.servers
+            }
+        for name, definition in enabled.servers.items():
+            cap = caps[name]
+            if cap is None:  # pragma: no cover - enabled servers come from the registry
+                continue
+            ready, missing = self._launchable(definition, cap, task_id=task_id)
+            if missing:
+                out.notes.append(_missing_secret(name, missing))
+                continue
+            out.servers[name] = ready
+            app = BY_SERVER.get(name)
+            allowed, denied = tool_rules(cap, app)
+            out.allowed += allowed
+            out.denied += denied
+            if app and app.guidance:
+                out.guidance.append(app.guidance)
+        return out
+
     # --- runs ------------------------------------------------------------------------
 
     def enabled_servers(self, project_id: str) -> EnabledServers:
@@ -332,6 +526,53 @@ class CapabilityService:
         if left:
             notes.append(f"left out: {', '.join(left)} ({why})")
         return EnabledServers(servers=keep, notes=notes)
+
+
+def tool_rules(cap: Capability, app: App | None) -> tuple[list[str], list[str]]:
+    """Claude Code permission rules (allow, deny) for a server's tool policy.
+
+    https://code.claude.com/docs/en/permissions: ``mcp__<server>__*`` matches every
+    tool of a server, and characters such as ``.`` in its name become ``_``.
+    """
+    prefix = f"mcp__{re.sub(r'[^A-Za-z0-9_-]', '_', cap.name)}__"
+    denied = [prefix + t for t in (app.never if app else ())]
+    # DevFlow's Maya server asks the user itself, showing each script.
+    if cap.tool_policy == "all" or app is MAYA_SCRIPTS:
+        return [prefix + "*"], denied
+    if cap.tool_policy == "ask":
+        return [], denied
+    tools = (cap.probe or {}).get("tools") or []
+    hinted = {
+        t["name"]: t.get("read_only")
+        for t in tools
+        if isinstance(t, dict) and isinstance(t.get("name"), str)
+    }
+    known = app.read_tools if app else ()
+    # The server's own hint wins over DevFlow's list.
+    readable = {n for n, hint in hinted.items() if hint is True}
+    readable |= {n for n in known if hinted.get(n) is not False}
+    return sorted(prefix + n for n in readable), denied
+
+
+def _missing_secret(name: str, missing: list[str]) -> str:
+    what = f"devflow connect {BY_SERVER[name].id}" if name in BY_SERVER else "devflow secret set"
+    return f"{name}: left out, no stored value for {', '.join(missing)} (run {what})"
+
+
+def _made_by_devflow(app: App, current: dict[str, Any] | None) -> bool:
+    """Whether the project's entry is an earlier connection of this same application."""
+    if current is None:
+        return False
+    if app is MAYA_SCRIPTS:
+        return current.get("command") == SELF_COMMAND
+    if app is MAYA:
+        headers = current.get("headers")
+        url = str(current.get("url") or "")
+        return any(url.startswith(f"http://{h}:") for h in LOOPBACK) and any(
+            PLACEHOLDER.search(str(v))
+            for v in (headers if isinstance(headers, dict) else {}).values()
+        )
+    return False
 
 
 def _label(kind: CapabilityKind, name: str) -> str:

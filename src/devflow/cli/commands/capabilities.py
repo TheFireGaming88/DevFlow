@@ -8,9 +8,11 @@ from typing import Any
 from devflow.app_context import open_app
 from devflow.capabilities.skills import executable_parts
 from devflow.capabilities.usage import MAX_TASKS, capability_map
+from devflow.cli.commands.connect import POLICY_TEXT, print_probe, print_tools
 from devflow.cli.output import emit_json, kv, table
 from devflow.domain.enums import CapabilityKind, CapabilityStatus
 from devflow.domain.models import Capability
+from devflow.mcp.client import DEFAULT_TIMEOUT
 from devflow.storage.repositories import projects as projects_repo
 
 
@@ -52,6 +54,17 @@ def register(sub: Any) -> None:
     rj.add_argument("capability_id")
     rj.add_argument("--reason", required=True)
     rj.set_defaults(handler=cmd_reject)
+
+    te = csub.add_parser("test", help="connect to an approved server and list its tools")
+    te.add_argument("capability_id")
+    te.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT)
+    te.add_argument("--json", action="store_true")
+    te.set_defaults(handler=cmd_test)
+
+    po = csub.add_parser("policy", help="what tasks may do with its tools without asking")
+    po.add_argument("capability_id")
+    po.add_argument("policy", choices=sorted(POLICY_TEXT))
+    po.set_defaults(handler=cmd_policy)
 
     mp = csub.add_parser(
         "map", help="which MCP servers tasks had and used, and how those tasks ended"
@@ -160,6 +173,10 @@ def cmd_show(args: argparse.Namespace) -> int:
             rows.append((label, ", ".join(s[key]) + " (values not shown)"))
     if s.get("other_keys"):
         rows.append(("other settings", ", ".join(s["other_keys"])))
+    rows.append(("tool policy", f"{cap.tool_policy} ({POLICY_TEXT[cap.tool_policy]})"))
+    if cap.probe:
+        outcome = "connected" if cap.probe.get("ok") else f"failed: {cap.probe.get('error')}"
+        rows.append(("last test", f"{cap.probed_at}: {outcome}"))
     rows.append(("fingerprint", cap.fingerprint))
     kv(rows)
     return 0
@@ -171,6 +188,25 @@ def cmd_approve(args: argparse.Namespace) -> int:
     print(f"{cap.name} approved for project {cap.project_id} (fingerprint {cap.fingerprint[:12]})")
     if cap.summary.get("executable"):
         print("it runs a local program on this machine when a task in this project starts")
+    return 0
+
+
+def cmd_test(args: argparse.Namespace) -> int:
+    ctx = open_app(args.home)
+    result = ctx.capabilities.test(args.capability_id, timeout=args.timeout)
+    if args.json:
+        emit_json(result.as_dict())
+    else:
+        print_probe(result)
+        if result.ok:
+            print_tools(ctx.capabilities.get(args.capability_id))
+    return 0 if result.ready else 1
+
+
+def cmd_policy(args: argparse.Namespace) -> int:
+    ctx = open_app(args.home)
+    cap = ctx.capabilities.set_tool_policy(args.capability_id, args.policy)
+    print(f"{cap.name}: {cap.tool_policy} ({POLICY_TEXT[cap.tool_policy]})")
     return 0
 
 
