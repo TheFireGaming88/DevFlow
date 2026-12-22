@@ -140,7 +140,8 @@ WORKER_NOTE = (
     "memory; work only on the request you were given. The user may write while you work: take "
     "such a message into account and answer it in your final answer. {approvals} {shell} "
     "Read only what the work needs: search first, then the part of a file that matters, and "
-    "never the same thing twice. Run independent tool calls together."
+    "never the same thing twice. Run independent tool calls together. Stop servers and "
+    "watchers you started before you finish."
 )
 SHELL_ASKS = (
     "Change files with Write and Edit, not through the shell: the user sees every shell "
@@ -1092,7 +1093,8 @@ class ExecutionRunner:
         """What every run of a task's own work gets: the approved MCP servers with their
         tool rules, how approvals work, the helpers, and what DevFlow knows about the
         applications."""
-        caps = adapter.capabilities()
+        # Asked of the installed version, not assumed: it decides on helpers and live messages.
+        caps = adapter.describe().capabilities
         mode = self.mode_of(task)
         auto = mode == AUTO
         launch = self._mcp_servers(task, adapter, auto=auto)

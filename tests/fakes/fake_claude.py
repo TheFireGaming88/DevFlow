@@ -258,13 +258,20 @@ def main() -> int:
         sys.stderr.write("fatal: something broke token=sk-ant-oat01-abcdefghijklmnopqrstuv\n")
         return 3
     gate = os.environ.get("FAKE_CLAUDE_GATE")
-    if gate:
+    late = os.environ.get("FAKE_CLAUDE_GATE_AT") == "result"  # hold only the last answer
+
+    def hold() -> None:
         # Hold the run until the test creates the gate file (deterministic overlap).
+        if not gate:
+            return
         deadline = time.time() + 30
         while not os.path.exists(gate) and time.time() < deadline:
             time.sleep(0.02)
             if listener:
                 listener.replay()
+
+    if not late:
+        hold()
     writes = os.environ.get("FAKE_CLAUDE_WRITES")
     if writes and record:
         with open(record, encoding="utf-8") as fh:
@@ -283,6 +290,8 @@ def main() -> int:
     if fixture:
         with open(fixture, encoding="utf-8") as fh:
             for line in fh:
+                if late and '"type": "result"' in line:
+                    hold()
                 sys.stdout.write(_with_mode(line, args))
                 sys.stdout.flush()
     if listener:

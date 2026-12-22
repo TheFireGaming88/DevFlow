@@ -158,6 +158,10 @@ NO_AUTO = (
     "Auto mode is not available with this plan or model: DevFlow goes on in acceptEdits, so "
     "Claude edits files by itself and asks before other actions."
 )
+STILL_RUNNING = (
+    "Claude has answered, and waits for a command it left running in the background; stop the "
+    "task to end it: "
+)
 PLAN_LIMIT = (
     "The usage limit of your Claude plan is reached. Send the request again after it resets."
 )
@@ -734,6 +738,11 @@ class ClaudeCliAdapter:
                     done.wait(0.1)
             except (OSError, ValueError):
                 log.warning("claude stopped listening")
+            if state.commands and not cancel.cancelled:
+                left = ", ".join(state.commands.values())
+                on_event(
+                    RuntimeEvent(kind=EventKind.WARNING, data={"message": STILL_RUNNING + left})
+                )
             with contextlib.suppress(OSError, ValueError):
                 proc.stdin.close()
 

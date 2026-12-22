@@ -79,6 +79,7 @@ class StreamState:
     in_turn: bool = True
     announced: bool = False  # a helper reported back, so another turn is about to start
     helpers: set[str] = field(default_factory=set)  # subagents at work now
+    commands: dict[str, str] = field(default_factory=dict)  # left running in the background
     context_tokens: int | None = None  # what the last request of the main conversation held
     api_error: dict[str, Any] | None = None
     rate_limit: dict[str, Any] | None = None
@@ -128,7 +129,8 @@ _TOKEN_KEYS = {
 
 def token_usage(result: dict[str, Any] | None) -> dict[str, dict[str, int]]:
     """Token counts per model from a result's ``modelUsage`` (MOD-005); costs are left
-    out: on a subscription they are estimates, not charges."""
+    out: on a subscription they are estimates, not charges. The counts are those of the
+    whole session so far, also when it was resumed (seen with Claude Code 2.1.355)."""
     usage = (result or {}).get("modelUsage")
     out: dict[str, dict[str, int]] = {}
     if not isinstance(usage, dict):
@@ -245,10 +247,14 @@ def _translate(msg: dict[str, Any], state: StreamState) -> list[RuntimeEvent]:
     if mtype == "system" and subtype == "task_started":
         if msg.get("task_type") != "local_bash":
             state.helpers.add(str(msg.get("task_id")))
+        elif msg.get("is_backgrounded"):
+            state.commands[str(msg.get("task_id"))] = str(msg.get("description") or "a command")
         return []
     if mtype == "system" and subtype in ("task_notification", "task_updated"):
         patch = msg.get("patch")
         status = patch.get("status") if isinstance(patch, dict) else msg.get("status")
+        if status in _TASK_ENDED:
+            state.commands.pop(str(msg.get("task_id")), None)
         if status in _TASK_ENDED and str(msg.get("task_id")) in state.helpers:
             state.helpers.discard(str(msg.get("task_id")))
             state.announced = not state.in_turn
@@ -270,6 +276,7 @@ def _translate(msg: dict[str, Any], state: StreamState) -> list[RuntimeEvent]:
                     "duration_ms": msg.get("duration_ms"),
                     "models": state.effective_models,
                     "tokens": token_usage(msg),
+                    "external_session_id": msg.get("session_id"),
                     "permission_denials": len(msg.get("permission_denials") or []),
                     "api_error_status": msg.get("api_error_status"),
                 },
@@ -344,6 +351,7 @@ def _user(msg: dict[str, Any], state: StreamState) -> list[RuntimeEvent]:
     if msg.get("isSynthetic"):
         return []
     if msg.get("isReplay"):
+        state.in_turn = True
         return [RuntimeEvent(kind=EventKind.MESSAGE_READ, data={"uuid": str(msg.get("uuid"))})]
     content = (msg.get("message") or {}).get("content") or []
     events: list[RuntimeEvent] = []

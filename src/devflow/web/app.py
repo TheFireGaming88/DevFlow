@@ -344,6 +344,7 @@ def create_app(
                 "source": model_catalog.CATALOG_SOURCE,
                 "date": model_catalog.CATALOG_DATE,
             },
+            "permission_mode": ctx.settings.claude_cli.permission_mode,
             "active_tasks": runs.active(),
             "planning": ctx.settings.planning.model_dump(mode="json"),
             "plan_usage": await call(_usage),
@@ -590,6 +591,16 @@ def create_app(
                         read = events_repo.latest_payload(conn, m["task_id"], INTAKE_EVENT)
                         if read:
                             m["metadata"]["areas"] = read.get("areas", [])
+            shown = {
+                task_id: [i.id for i in ctx.images.for_task(task_id)]
+                for task_id in {m["task_id"] for m in messages if m["role"] == "assistant"}
+                if task_id
+            }
+            answered: set[str] = set()
+            for m in reversed(messages):  # under the last answer of their task
+                if m["role"] == "assistant" and m["task_id"] not in answered:
+                    answered.add(m["task_id"])
+                    m["images"] = shown.get(m["task_id"], [])
             attached: dict[str, list[dict[str, Any]]] = {}
             for a in ctx.attachments.for_conversation(conv.id):
                 if a.message_id:

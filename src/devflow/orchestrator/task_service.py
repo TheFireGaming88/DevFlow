@@ -267,21 +267,33 @@ class TaskService:
 
     def token_totals(self, task_id: str) -> dict[str, dict[str, int]]:
         """Token counts per model over every runtime call of the task, as the runtime
-        reported them (MOD-005); empty when none were reported."""
+        reported them (MOD-005); empty when none were reported. A session reports its own
+        running total, so each report counts for what it adds to the one before."""
         totals: dict[str, dict[str, int]] = {}
+        before: dict[str, dict[str, Any]] = {}
         for event in self.events(task_id):
             if event.kind != "runtime.result":
                 continue
             tokens = event.payload.get("tokens")
             if not isinstance(tokens, dict):
                 continue
+            session = event.payload.get("external_session_id")
+            known: dict[str, Any] = {}
+            if isinstance(session, str):
+                if session not in before:
+                    with self.db.read() as conn:
+                        before[session] = events_repo.session_tokens_before(conn, session, event.id)
+                known, before[session] = before[session], tokens
             for model, counts in tokens.items():
                 if not isinstance(counts, dict):
                     continue
                 into = totals.setdefault(str(model), {})
+                had = known.get(model)
                 for key, value in counts.items():
                     if isinstance(value, int) and not isinstance(value, bool):
-                        into[key] = into.get(key, 0) + value
+                        old = had.get(key, 0) if isinstance(had, dict) else 0
+                        added = value - old if value >= old else value  # it counts anew
+                        into[key] = into.get(key, 0) + added
         return totals
 
     def record_outcome(self, outcome: TaskOutcome) -> TaskOutcome:

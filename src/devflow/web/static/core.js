@@ -9,6 +9,8 @@ const state = {
   thread: null,  // a task id: show only that task's messages (CHAT-009)
   areas: [],  // the areas of work the server knows
   intake: {},  // task id -> what DevFlow understood of the request
+  mode: null,  // the permission mode chosen for a conversation that does not exist yet
+  shots: [],  // pictures the running task has taken so far, as image ids
   log: [],  // the running task's events, kept to draw them again in another language
 };
 const $ = (id) => document.getElementById(id);
@@ -146,6 +148,60 @@ function openDialog({ title, body, actions = [], wide = false, onclose }) {
   document.body.append(dialog);
   dialog.showModal();
   return { close, content, foot, dialog };
+}
+
+// Pictures on the whole window: arrows and the strip below move, a click shows it full size.
+function openViewer(pictures, at = 0) {
+  let index = at;
+  const picture = el("img", { alt: "" });
+  const stage = el("div", { class: "viewer-stage" }, picture);
+  const counter = el("strong", { role: "status" });
+  const original = link(t("viewer.original"), "", { class: "button small" });
+  const strip = el("div", { class: "viewer-strip" }, pictures.length < 2 ? null : pictures.map((p, i) =>
+    el("button", { type: "button", "aria-label": t("viewer.picture", { n: i + 1 }), onclick: () => go(i) }, el("img", { src: p.url, alt: "", loading: "lazy" }))));
+  const close = () => dialog.close();
+  const step = (by, name) => pictures.length < 2 ? null
+    : el("button", { type: "button", class: `icon-btn viewer-${name}`, "aria-label": t(`viewer.${name}`), title: t(`viewer.${name}`), onclick: () => go(index + by) }, icon("chevron"));
+  const dialog = el("dialog", { class: "viewer", "aria-label": t("viewer.title") },
+    el("div", { class: "viewer-head" }, counter, el("span", { class: "spacer" }), original,
+      button("", close, { kind: "icon-btn", icon: "close", small: false, attrs: { "aria-label": t("common.close"), autofocus: true } })),
+    el("div", { class: "viewer-body" }, step(-1, "previous"), stage, step(1, "next")), strip);
+  function go(to) {
+    index = (to + pictures.length) % pictures.length;
+    const { url, name } = pictures[index];
+    stage.classList.remove("full");
+    picture.src = url;
+    picture.alt = name || t("viewer.picture", { n: index + 1 });
+    original.href = url;
+    counter.textContent = [`${index + 1} / ${pictures.length}`, name].filter(Boolean).join("  ·  ");
+    [...strip.children].forEach((b, i) => {
+      if (i === index) { b.setAttribute("aria-current", "true"); b.scrollIntoView({ block: "nearest", inline: "center" }); }
+      else b.removeAttribute("aria-current");
+    });
+  }
+  picture.addEventListener("click", () => stage.classList.toggle("full"));
+  picture.addEventListener("error", () => { picture.alt = t("viewer.gone"); });
+  dialog.addEventListener("click", (e) => { if (e.target === dialog || e.target === stage) close(); });
+  dialog.addEventListener("keydown", (e) => {
+    const to = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: pictures.length - 1 }[e.key];
+    if (to === undefined || stage.classList.contains("full")) return;
+    e.preventDefault();
+    go(to);
+  });
+  dialog.addEventListener("close", () => dialog.remove());
+  document.body.append(dialog);
+  dialog.showModal();
+  go(index);
+}
+
+// Small pictures in a row that open the viewer on the one pressed.
+function pictureStrip(ids) {
+  const pictures = ids.map((id) => ({ url: `/api/images/${encodeURIComponent(id)}` }));
+  return pictures.map((p, i) => {
+    const node = el("button", { type: "button", class: "shot", "aria-label": t("viewer.open", { n: i + 1, total: ids.length }), onclick: () => openViewer(pictures, i) });
+    node.append(el("img", { src: p.url, alt: "", loading: "lazy", onerror: () => node.remove() }));
+    return node;
+  });
 }
 
 function askConfirm({ title, text, ok, no = t("common.cancel"), danger = false }) {

@@ -117,6 +117,7 @@
             </div>
             <div id="activity-areas" class="chips" hidden></div>
             <div id="activity-now"></div>
+            <div id="activity-shots" class="shots" hidden></div>
             <div id="activity-notices" hidden></div>
             <ol id="activity-log" hidden></ol>
           </div>
@@ -189,9 +190,11 @@
                 <input type="file" id="attach-input" multiple hidden>
                 <button type="button" id="options-toggle" class="quiet" aria-expanded="false" aria-controls="options"><svg class="icon" aria-hidden="true"><use href="#i-options"></use></svg><span data-i18n="composer.options">Options</span><span id="options-count" class="count" hidden></span></button>
                 <select id="model" class="quiet" data-i18n-label="composer.model" data-i18n-title="composer.model"></select>
+                <select id="mode" class="quiet" data-i18n-label="composer.mode"></select>
                 <span class="spacer"></span>
                 <span id="send-hint" class="hint"></span>
-                <button type="submit" class="primary" id="send"><span data-i18n="composer.send">Send</span><svg class="icon" aria-hidden="true"><use href="#i-send"></use></svg></button>
+                <button type="button" id="send-queue" data-i18n-title="composer.to_queue_hint" hidden><svg class="icon" aria-hidden="true"><use href="#i-clock"></use></svg><span data-i18n="composer.to_queue">Queue</span></button>
+                <button type="submit" class="primary" id="send"><span id="send-label">Send</span><svg class="icon" aria-hidden="true"><use href="#i-send"></use></svg></button>
               </div>
             </div>
           </form>

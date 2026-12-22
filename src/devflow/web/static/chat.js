@@ -42,6 +42,7 @@ async function openConversation(id, thread = null) {
   loadMcpChoices().catch(report);
   state.queued = data.queued_task_ids || [];
   if (other) state.drawn = null;
+  updateMode();
   setActivity(data.active_task, data.active_task_interrupted, data.active_task_awaiting_input);
   renderMessages(data.messages);
   show("chat");
@@ -55,6 +56,7 @@ async function openConversation(id, thread = null) {
 
 function newConversation() {
   state.conversation = null;
+  state.mode = null;
   state.thread = null;
   state.queued = [];
   state.guided = null;
@@ -162,6 +164,7 @@ function messageNode(m, context) {
     el("strong", {}, mine ? t("msg.you") : m.role === "assistant" ? "DevFlow" : t("msg.system")),
     el("time", { datetime: m.created_at, title: m.created_at }, when(m.created_at)),
     queued ? chip(t("msg.queued", { n: context.queuedAt + 1 }), "warn", "clock") : null,
+    meta.live === "sent" ? chip(t("msg.live_sent"), "accent", "send") : meta.live === "read" ? chip(t("msg.live_read"), "good", "check") : null,
     meta.task_state && (failed || m.role !== "system")
       ? chip(capital(label("task", meta.task_state)), failed ? "bad" : meta.task_state === "completed" ? "good" : "") : null,
     meta.awaiting_input ? chip(meta.review ? t("msg.plan") : t("msg.question"), "accent") : null,
@@ -176,11 +179,13 @@ function messageNode(m, context) {
   if (typeof meta.workflow === "string") facts.push(t("msg.workflow", { name: meta.workflow }));
   else if (meta.workflow?.id) facts.push(t("msg.workflow", { name: `${meta.workflow.id} v${meta.workflow.version}` }));
 
-  const areas = mine ? (context.intake?.areas || meta.areas || []) : [];
+  const areas = mine && !meta.live ? (context.intake?.areas || meta.areas || []) : [];
   const content = mine ? m.content : serverMessage(m.content);
   const text = el("div", { class: "content md" }, window.renderMarkdown ? window.renderMarkdown(content) : content);
+  const shots = m.images || [];
   const node = el("article", { class: `msg ${m.role}${meta.awaiting_input ? " question" : ""}${queued ? " queued" : ""}` },
     head, el("div", { class: "bubble" }, text, m.attachments?.length ? renderAttachments(m.attachments) : null),
+    shots.length ? el("div", { class: "shots-box" }, el("p", { class: "fine" }, tn("msg.shots", shots.length)), el("div", { class: "shots" }, pictureStrip(shots))) : null,
     areas.length && !meta.answer ? el("div", { class: "chips" }, areas.map((a) => chip(areaTitle(a), "area"))) : null,
     (meta.warnings || []).map((w) => el("div", { class: "remark warn" }, icon("warn"), el("span", {}, serverText(w)))),
     meta.folder ? el("div", { class: "remark" }, icon("folder"), el("span", { title: meta.folder }, t("msg.folder")),
@@ -204,7 +209,7 @@ function messageNode(m, context) {
     actions.push(button(t("changes.show"), () => showChanges(m.task_id, changes), { icon: "file", kind: "quiet" }));
   }
   if (m.role === "assistant") actions.push(button(t("common.copy"), () => copyText(m.content), { icon: "copy", kind: "quiet" }));
-  if (mine && m.task_id && context.thread) {
+  if (mine && m.task_id && context.thread && !meta.live) {
     actions.push(button(t("thread.show"), () => showThread(m.task_id), { icon: "thread", kind: "quiet", title: t("thread.title") }));
   }
   if (actions.length || facts.length) {
@@ -220,10 +225,11 @@ function showThread(taskId) {
 }
 
 function renderAttachments(items) {
+  const pictures = items.filter((a) => a.image && !a.removed_at).map((a) => ({ url: a.url, name: a.filename }));
   return el("div", { class: "attachments" }, items.map((a) => a.removed_at
     ? chip(t("attach.removed", { name: a.filename, day: day(a.removed_at) }), "muted", "file")
     : a.image
-      ? el("a", { href: a.url, target: "_blank", rel: "noopener", title: a.filename },
+      ? el("button", { type: "button", class: "thumb-btn", title: a.filename, onclick: () => openViewer(pictures, pictures.findIndex((p) => p.url === a.url)) },
         el("img", { class: "thumb", src: a.url, alt: a.filename }))
       : el("a", { class: "chip", href: a.url, download: a.filename }, icon("file"), `${a.filename} (${humanSize(a.size_bytes)})`)));
 }
@@ -282,6 +288,9 @@ function setActivity(task, interrupted = false, awaiting = false) {
   if (task?.id !== state.activeTask?.id) {
     // The first events can arrive before the answer to the message does.
     state.log = task ? state.log.filter((e) => e.task_id === task.id) : [];
+    state.shots = [];
+    state.log.forEach(takeShots);
+    renderShots();
     redrawLog();
   }
   state.activeTask = task || null;
@@ -296,8 +305,8 @@ function setActivity(task, interrupted = false, awaiting = false) {
   $("activity-label").textContent = running ? activityTitle() : "";
   $("activity-task").textContent = running ? task.id : "";
   $("activity-task").title = running ? t("activity.task_id") : "";
-  $("prompt").placeholder = awaiting ? t("composer.answer") : task ? t("composer.queue") : t("composer.placeholder");
-  if (!running) { state.log = []; redrawLog(); }
+  if (!running) { state.log = []; state.shots = []; renderShots(); redrawLog(); }
+  updateSend();
   renderIntake();
   renderChatApprovals().catch(() => {});
 }
@@ -311,13 +320,28 @@ function renderIntake() {
   notices.replaceChildren(...(intake?.notices || []).map((n) => el("div", { class: "remark" }, icon("info"), el("span", {}, n))));
 }
 
+// Pictures of the running task, as they arrive.
+function takeShots(event) {
+  const fresh = (event.kind === "runtime.tool_result" && event.payload?.images || []).filter((id) => !state.shots.includes(id));
+  state.shots.push(...fresh);
+  return fresh.length > 0;
+}
+
+function renderShots() {
+  const box = $("activity-shots");
+  box.hidden = !state.shots.length;
+  box.replaceChildren(...pictureStrip(state.shots));
+  box.scrollLeft = box.scrollWidth;
+}
+
 function toolLine(p) {
   const input = p.input || {};
-  const detail = input.command || input.file_path || input.pattern || input.url || input.query || input.skill || input.description || "";
+  const detail = ["Agent", "Task"].includes(p.name) && input.description ? `${input.subagent_type || ""} · ${input.description}`.replace(/^ · /, "") : input.command || input.file_path || input.pattern || input.url || input.query || input.skill || input.description || "";
   const known = has(`tool.${p.name}`);
   const mcp = /^mcp__(.+?)__(.+)$/.exec(p.name || "");
   const name = known ? t(`tool.${p.name}`) : mcp ? `${mcp[1].replaceAll("_", " ")}: ${mcp[2]}` : p.name;
-  return detail ? `${name}: ${detail}` : name;
+  const line = detail ? `${name}: ${detail}` : name;
+  return p.subagent ? t("event.helper", { text: line }) : line;
 }
 
 function describeEvent(event) {
@@ -332,7 +356,10 @@ function describeEvent(event) {
     case "runtime.tool_use": return p.name === "StructuredOutput" ? null : ["tool", toolLine(p)];
     case "runtime.text": return ["say", (p.text || "").slice(0, 300)];
     case "runtime.permission_denied": return bad(t("event.denied", { name: p.tool_name }));
-    case "runtime.warning": return bad(t("event.warning", { text: p.message || p.code }));
+    case "runtime.warning": return bad(t("event.warning", { text: serverText(p.message || p.code) }));
+    case "runtime.message_read": return t("event.message_read");
+    case "runtime.tool_result": return p.images?.length ? tn("event.shots", p.images.length) : null;
+    case "task.continues_session": return t("event.continues");
     case "runtime.error": return bad(t("event.error", { text: p.message || p.error }));
     case "runtime.api_retry": return t("event.retry", { n: p.attempt });
     case "runtime.dispatched": return t("event.dispatched", { where: p.url || p.external_session_id });
@@ -405,6 +432,7 @@ function takeEvent(event) {
   state.log.push(event);
   if (state.log.length > 1000) state.log.splice(0, 300);
   logEvent(event);
+  if (event.task_id === state.activeTask?.id && takeShots(event)) renderShots();
 }
 
 // A page opened while a task runs catches up with what it did so far.
@@ -444,7 +472,7 @@ function setConnection(kind) {
 
 const REFRESH_ON = ["task.state_changed", "approval.requested", "task.response", "workflow.paused", "task.interrupted",
   "task.resume", "task.queued", "task.dequeued", "task.brief", "task.awaiting_input", "task.input_received",
-  "research.bundle", "research.failed", "plan.revised", "chat.reply"];
+  "research.bundle", "research.failed", "plan.revised", "chat.reply", "runtime.message_read"];
 
 function closeStream() {
   if (state.source) state.source.close();
@@ -506,8 +534,10 @@ function refreshConversation() {
       setActivity(data.active_task, data.active_task_interrupted, data.active_task_awaiting_input);
       renderMessages(data.messages);
       updateApprovalCount().catch(() => {});
-      if (state.conversation.title !== data.conversation.title) {
-        state.conversation = data.conversation;
+      const { title } = state.conversation;
+      state.conversation = data.conversation;
+      updateMode();
+      if (title !== data.conversation.title) {
         updateTitle();
         loadConversations().catch(() => {});
       }
@@ -594,10 +624,25 @@ async function uploadPending(conversationId, files) {
   return files.map((p) => p.uploaded.id);
 }
 
-async function send(event) {
+// Whether what is written now can reach the work that is running.
+function canSendLive() {
+  const task = state.activeTask, a = state.activity || {};
+  return Boolean(task && RUNNING.includes(task.state) && !a.awaiting && !a.interrupted && selectedRuntime()?.capabilities.live_messages);
+}
+
+function updateSend() {
+  const live = canSendLive(), a = state.activity || {};
+  $("send-label").textContent = t(live ? "composer.live" : "composer.send");
+  $("send").title = live ? `${t("composer.live_hint")} (${t(sendsOnEnter() ? "composer.enter" : "composer.ctrl_enter")})` : "";
+  $("send-queue").hidden = !live;
+  $("prompt").placeholder = a.awaiting ? t("composer.answer") : live ? t("composer.live_placeholder") : state.activeTask ? t("composer.queue") : t("composer.placeholder");
+  updateSendHint();
+}
+
+async function send(event, { queue = false } = {}) {
   event.preventDefault();
   const typed = $("prompt").value;
-  if (!(await sendRequest(typed.trim()))) return;
+  if (!(await sendRequest(typed.trim(), { live: canSendLive() && !queue }))) return;
   // What was typed while the request was on its way stays.
   const now = $("prompt").value;
   $("prompt").value = now.startsWith(typed) ? now.slice(typed.length).trimStart() : now;
@@ -605,10 +650,10 @@ async function send(event) {
 }
 
 // Sends a request, or the answer to one that waits (answerTo); true once it is accepted.
-async function sendRequest(text, { answerTo = null } = {}) {
+async function sendRequest(text, { answerTo = null, live = false } = {}) {
   if (!text || state.sending) return false;
   state.sending = true;
-  $("send").disabled = true;
+  $("send").disabled = $("send-queue").disabled = true;
   try {
     // Claude Code may have been installed since the page was opened: look once more.
     if (!selectedRuntime()?.available) await checkClaude();
@@ -633,16 +678,18 @@ async function sendRequest(text, { answerTo = null } = {}) {
         attachments, mcp_servers: mcpChoice(), after: parseAfter($("after").value),
         areas: $("area").value ? [$("area").value] : null,
         skills: $("suggest-skills").checked ? null : false,
-        answer_to: answerTo,
+        answer_to: answerTo, live, permission_mode: state.mode,
       },
     });
     state.thread = null; // the new message belongs to the whole conversation
+    if (state.mode) { state.conversation.permission_mode = state.mode; state.mode = null; }
     if (!answerTo) $("after").value = "";
     state.pending = state.pending.filter((p) => !files.includes(p));
     renderPending();
     setOptionsOpen(false);
     updateOptionCount();
-    if (res.queued) toast(t("send.queued", { n: res.position }));
+    if (res.live) toast(t("send.live"));
+    else if (res.queued) toast(t("send.queued", { n: res.position }));
     else if (res.answer) toast(t("send.answered"));
     else setActivity(res.task);
     refreshConversation();
@@ -654,7 +701,7 @@ async function sendRequest(text, { answerTo = null } = {}) {
     return false;
   } finally {
     state.sending = false;
-    $("send").disabled = false;
+    $("send").disabled = $("send-queue").disabled = false;
   }
 }
 
@@ -683,7 +730,36 @@ function fitPrompt() {
 
 const sendsOnEnter = () => local.get("enter", "0") === "1";
 function updateSendHint() {
-  $("send-hint").textContent = sendsOnEnter() ? t("composer.enter_hint") : t("composer.ctrl_hint");
+  const enter = sendsOnEnter();
+  $("send-hint").textContent = canSendLive() ? "" : t(enter ? "composer.enter_hint" : "composer.ctrl_hint");
+}
+
+// --- how far Claude goes by itself: a choice of the conversation -----------------------
+
+function updateMode() {
+  const select = $("mode");
+  const now = state.mode || state.conversation?.permission_mode || state.status?.permission_mode || "auto";
+  const modes = ["auto", "acceptEdits"];
+  if (!modes.includes(now)) modes.push(now); // set by hand in the configuration file
+  select.replaceChildren(...modes.map((m) => el("option", { value: m, title: has(`mode.${m}_hint`) ? t(`mode.${m}_hint`) : "" }, has(`mode.${m}`) ? t(`mode.${m}`) : m)));
+  select.value = now;
+  select.title = has(`mode.${now}_hint`) ? t(`mode.${now}_hint`) : now;
+  select.classList.toggle("careful", now !== "auto");
+  const rt = selectedRuntime();
+  select.hidden = Boolean(rt) && !rt.capabilities.runs_on_host;
+}
+
+async function changeMode() {
+  const mode = $("mode").value;
+  if (state.conversation) {
+    const { id } = state.conversation;
+    try {
+      const changed = await api(`/api/conversations/${id}`, { method: "PATCH", body: { permission_mode: mode } });
+      if (state.conversation?.id === id) state.conversation = changed;
+    } finally { updateMode(); }
+  } else { state.mode = mode; updateMode(); }
+  const running = state.activeTask && RUNNING.includes(state.activeTask.state);
+  toast(`${t(`mode.${mode}_hint`)}${running ? ` ${t("mode.next_run")}` : ""}`);
 }
 
 // --- options for a message -----------------------------------------------------------
@@ -722,6 +798,8 @@ function fillOptions() {
   keepOptions($("area"), [el("option", { value: "" }, t("options.area_auto")),
     ...state.areas.map((a) => el("option", { value: a.id }, areaTitle(a.id)))], $("area").value);
   $("area").closest(".field").hidden = !state.areas.length;
+  updateMode();
+  updateSend();
 }
 
 function updatePlanOptions() {
@@ -742,6 +820,8 @@ async function updateOptionNote() {
   updateOptionCount();
   if (!rt) { note.textContent = t("options.no_runtime"); return; }
   const caps = rt.capabilities;
+  updateMode();
+  updateSend();
   const fixed = caps.model_selection !== "per_run";
   $("model").disabled = fixed;
   $("effort").disabled = caps.effort_selection !== "per_run";

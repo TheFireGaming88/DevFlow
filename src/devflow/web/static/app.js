@@ -173,8 +173,11 @@ function wireComposer() {
   $("composer").addEventListener("submit", send);
   $("prompt").addEventListener("keydown", (e) => {
     if (e.key !== "Enter" || e.isComposing) return;
+    if (e.altKey && canSendLive()) { send(e, { queue: true }); return; }
     if (e.ctrlKey || e.metaKey || (sendsOnEnter() && !e.shiftKey)) { e.preventDefault(); $("composer").requestSubmit(); }
   });
+  $("send-queue").addEventListener("click", (e) => { if ($("composer").reportValidity()) send(e, { queue: true }); });
+  $("mode").addEventListener("change", () => changeMode().catch(report));
   $("prompt").addEventListener("input", fitPrompt);
   $("prompt").addEventListener("paste", (e) => {
     const files = [...(e.clipboardData?.files || [])];

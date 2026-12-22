@@ -41,6 +41,21 @@ def latest_payload(conn: sqlite3.Connection, task_id: str, kind: str) -> dict[st
     return dict(loads(row["payload_json"])) if row else None
 
 
+def session_tokens_before(
+    conn: sqlite3.Connection, external_session_id: str, event_id: int
+) -> dict[str, Any]:
+    """What a runtime session had reported before this event, by whichever task used it."""
+    row = conn.execute(
+        "SELECT e.payload_json FROM execution_sessions s JOIN events e ON e.task_id = s.task_id "
+        "WHERE s.external_handle = ? AND e.kind = 'runtime.result' AND e.id < ? "
+        "AND json_extract(e.payload_json, '$.external_session_id') = ? "
+        "ORDER BY e.id DESC LIMIT 1",
+        (external_session_id, event_id, external_session_id),
+    ).fetchone()
+    tokens = loads(row[0]).get("tokens") if row is not None else None
+    return tokens if isinstance(tokens, dict) else {}
+
+
 def list_for_task(
     conn: sqlite3.Connection, task_id: str, *, after_id: int = 0, limit: int = 1000
 ) -> list[ExecutionEvent]:
