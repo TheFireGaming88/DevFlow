@@ -28,7 +28,7 @@ function Show-Logs {
     Write-Host "--- processes"
     Get-CimInstance Win32_Process -Filter "Name like '%devflow%' or Name = 'msedge.exe'" |
         Format-Table ProcessId, ParentProcessId, Name, CommandLine -Wrap | Out-String -Width 220 | Write-Host
-    foreach ($log in Get-ChildItem $work, $testHome, $userData -Recurse -Include *.log -ErrorAction SilentlyContinue) {
+    foreach ($log in Get-ChildItem $work, $userData -Recurse -Include *.log -ErrorAction SilentlyContinue) {
         if ($log.FullName -match "\\window\\") { continue }
         Write-Host "--- $($log.FullName)"
         Get-Content $log.FullName -Tail 60 -Encoding UTF8 | Write-Host
@@ -133,7 +133,7 @@ $replies = @(Get-Content $answers -Encoding UTF8)
 Write-Host ("MCP answers: " + (($replies | ForEach-Object { $_.Substring(0, [Math]::Min(300, $_.Length)) }) -join "`n"))
 Assert (($replies.Count -eq 2) -and ($replies[0] -match "protocolVersion") -and ($replies[1] -match '"tools"')) "an MCP server answers over standard input and output"
 
-$picker = Start-Process $cli -ArgumentList "pick-folder" -PassThru -RedirectStandardOutput (Join-Path $work "picker.txt") -WindowStyle Hidden
+$picker = Start-Process $cli -ArgumentList "pick-folder" -PassThru -NoNewWindow -RedirectStandardOutput (Join-Path $work "picker.txt")
 Start-Sleep -Seconds 8
 if ($picker.HasExited) { Write-Host (Get-Content (Join-Path $work "picker.txt") -Raw) }
 Save-Screen "folder dialog"

@@ -31,7 +31,10 @@ SetupIconFile=devflow.ico
 UninstallDisplayIcon={app}\DevFlow.exe
 UninstallDisplayName=DevFlow
 WizardStyle=modern
+; Earlier versions of Inno Setup read only .bmp files here.
+#if Ver >= EncodeVer(6, 6, 0)
 WizardSmallImageFile=wizard.png
+#endif
 Compression=lzma2/max
 SolidCompression=yes
 ShowLanguageDialog=auto
