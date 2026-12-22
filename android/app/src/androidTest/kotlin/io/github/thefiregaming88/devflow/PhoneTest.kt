@@ -195,8 +195,8 @@ class PhoneTest {
         assertEquals(listOf(RestartReceiver::class.java.name), receivers)
         onMain { app.stopService(Intent(app, LinkService::class.java)) }
         await { !serviceRuns() }
-        // Only the system may send this broadcast, so the receiver is called as the system would.
-        onMain { RestartReceiver().onReceive(app, boot) }
+        // Only the system may send this broadcast; on the emulator's images root may too.
+        device.executeShellCommand("su 0 am broadcast -a ${Intent.ACTION_BOOT_COMPLETED} -p ${app.packageName}")
         await { serviceRuns() }
         pc.send("notify", approval("a1"))
         await { shown("a1") != null }

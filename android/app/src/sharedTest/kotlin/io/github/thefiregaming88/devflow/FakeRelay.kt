@@ -10,7 +10,7 @@ import kotlin.concurrent.thread
 import org.json.JSONObject
 
 /** The part of ntfy that DevFlow uses, in memory, on this machine only. */
-class FakeRelay(private val patience: Long = 30) {
+class FakeRelay(val patience: Long = 30) {
     private class Stored(val id: String, val topic: String, val body: String)
 
     private val lock = Object()
@@ -162,7 +162,7 @@ class FakePc(private val relay: FakeRelay) {
     }
 
     /** The next message of this type from the phone. */
-    fun next(type: String, seconds: Long = 30): JSONObject {
+    fun next(type: String, seconds: Long = relay.patience): JSONObject {
         var found: JSONObject? = null
         relay.await(seconds) {
             relay.bodies(topics.up.name).drop(read).forEach {
