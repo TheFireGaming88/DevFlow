@@ -1,90 +1,119 @@
-# Mobile companion: threat model (M9, draft)
+# The phone link: threat model (M9)
 
-Status: design only. Nothing in this document is implemented unless the
-"Today" column says so. It is the first step of roadmap item M9 and has to be
-agreed before any code lets a phone reach DevFlow (spec 4.4, MOB-001..008).
+Status: the PC side is implemented (`src/devflow/mobile/`, `web/phone.py`, the Phone page).
+This page says what each threat's control is, whether it is met, and which test proves it.
+The messages are in [mobile-protocol.md](mobile-protocol.md). What the Android app has to do
+itself (keep its key, hide texts on the lock screen) is marked "app": it is not proven by
+the tests of this side.
 
-## What the companion must do
+## What the link does
 
-From the spec: submit prompts and follow-ups (MOB-001, MOB-005), see task
-status in near real time (MOB-002), get notified on finish, failure, pause and
-approval requests (MOB-003), approve or deny with the action, target and
-consequences shown (MOB-004), see whether the host is reachable (MOB-006), all
-behind device pairing, strong authentication, encrypted transport, revocable
-sessions and least privilege (MOB-007). Execution stays on the user's
-computer; the phone never runs Claude Code, Maya or Roblox Studio. Phone
-prompts follow the same approval and safety policy as desktop prompts.
+A paired phone can send prompts and follow-ups (MOB-001, MOB-005), see what runs (MOB-002),
+hear when everything is done, something failed, or an approval or an answer is needed
+(MOB-003), allow or refuse with the action, target and consequences in view (MOB-004), and
+tell that the PC cannot be reached (MOB-006), after pairing, over an encrypted link that can
+be cut per device (MOB-007). Execution stays on the user's computer. Prompts from the phone
+follow the same approval and safety rules as those of the page.
 
 ## Assets
 
 | Asset | Why it matters |
 |---|---|
 | Project work trees | a submitted task runs Claude Code with write tools in them |
-| Pending approvals | approving one lets the runtime do a sensitive action (spec 9.1 categories) |
+| Pending approvals | allowing one lets the runtime do a sensitive action (spec 9.1 categories) |
 | The user's Claude plan usage | every task spends it |
 | Conversations, task summaries, attachments, research bundles | private project content |
-| Secret references in config and the values they resolve to | never leave the host today |
-| Device credentials (future) | whoever holds one acts as the user |
+| Secret references in config and the values they resolve to | never leave the host |
+| Device keys (`mobile/devices.json`, and the phone's copy) | whoever holds one acts as that phone |
 
 ## Actors
 
 1. The user on a paired phone (trusted, but the phone can be lost).
 2. Someone holding a lost or stolen phone that is still paired.
 3. Someone on the same Wi-Fi or local network as the host.
-4. Anyone on the internet, if a port were ever exposed.
-5. A malicious web page open in the phone's or host's browser (CSRF, DNS
-   rebinding).
-6. The operator of any relay or push service in the path.
-7. Content produced during a task (model output, fetched pages, repository
-   files) that tries to steer the user, for example through the text of an
-   approval request.
+4. Anyone on the internet.
+5. A malicious web page open in the phone's or host's browser (CSRF, DNS rebinding).
+6. The operator of the relay, and whoever can watch or change its traffic.
+7. Content produced during a task (model output, fetched pages, repository files) that tries
+   to steer the user, for example through the text of an approval request.
+8. Another program running as the same Windows user on the host.
 
 ## Entry points
 
-The local FastAPI app is the only one today: REST under `/api`, the event
-streams (`/api/stream`, `/api/notices/stream`), attachment upload, and
-the static UI. A companion adds a pairing endpoint and whatever transport
-carries phone traffic to the host.
+The web server still listens on loopback only and knows nothing of phones except the Phone
+page. A phone's messages arrive over a connection that DevFlow itself opened to the relay,
+and only `MobileService` reads them. Eight message types exist; anything else is ignored.
 
-## Threats and required controls
+## Decisions taken
 
-| # | Threat | Control | Today |
+1. **Transport: a relay with end-to-end encryption**, not a tunnel. The relay is an ntfy
+   server (`https://ntfy.sh` unless `[mobile] relay` says otherwise). No port is opened, and
+   the user needs no account, no VPN and no router settings. The price: the relay sees that
+   DevFlow is used (the name of the client), random topic names, sizes, times and the IP
+   addresses of both sides, and it can delay or drop messages. It cannot read, change, invent or repeat one.
+2. **No certificate on the host.** HTTPS protects the way to the relay, with the system's
+   certificates; the content does not depend on it, because each message is encrypted with
+   AES-256-GCM under keys that never travel on the link after pairing.
+3. **The pairing code protects the device key once.** The phone makes the key and sends it
+   encrypted under a key derived from the code (100 random bits), which is only on the PC's
+   screen. Whoever photographs the code within its 5 minutes and is faster than the user can
+   pair in the user's place; the page then shows a connected phone that is not theirs.
+4. **The device key is stored readable**, in `mobile/devices.json` in the DevFlow home. The
+   earlier draft wanted a hash. A hash is enough to check a password that arrives; here
+   DevFlow must encrypt and decrypt with the key, so it needs the key itself. What it means:
+   a program that runs as the user can read it and then act as that phone. Such a program can
+   already read the projects, call the local API and use Claude Code, so it gains no new
+   right on this computer, but it could go on reading the phone's messages from elsewhere
+   until the device is removed. The file is created for its owner only (mode 600 on Linux and
+   macOS; on Windows the user profile's own permissions apply, which also let administrators
+   in). Whoever backs up or copies the DevFlow home copies the keys.
+5. **No category is kept to the host only.** A phone with `approve` can answer every approval
+   it can show in full. One that is too long for the phone can only be refused there. The
+   user can switch `approve` off for each phone.
+6. **Nothing is held for later.** When the PC cannot be reached the phone says so. See T11 for
+   what remains.
+
+## Threats and controls
+
+| # | Threat | Control | State |
 |---|---|---|---|
-| T1 | The API is reachable without authentication from another machine | `devflow serve` refuses non-loopback addresses; remote access only through a transport that authenticates before traffic reaches DevFlow, and DevFlow authenticates the device as well (two layers) | loopback only, enforced in `cli/commands/serve.py` |
-| T2 | A web page drives the local API (CSRF) or rebinds a DNS name to it | Host allow-list; state-changing requests need the `X-DevFlow-Client` header, which needs a CORS preflight the server never approves | done (`web/app.py` `_Guard`) |
-| T3 | Pairing is hijacked or guessed | One-time pairing code shown only on the host (CLI or loopback UI), single use, expires in minutes, attempts rate-limited and locked after a few failures; the phone receives a long random device credential in exchange | not started |
-| T4 | A stolen credential is replayed | The host stores only a hash of each device credential; credentials travel only over encrypted transport, never in URLs or logs; idle expiry; per-device revocation from the host; the redaction filter covers them | not started (redaction exists for registered secrets) |
-| T5 | The event stream needs a credential but browser `EventSource` cannot send custom headers | Use an `HttpOnly`, `Secure`, `SameSite=Strict` cookie for the stream plus the client header on mutating requests, or read the stream with `fetch`; never put the credential in the query string | not started |
-| T6 | A paired phone does more than it needs | Scopes per device: `read` (status, notices, summaries), `submit` (messages, queue), `approve` (decide approvals); each request checked against them; settings, MCP registration, capability approval and retention stay host-only | not started |
-| T7 | A phone approval is broader than what the user saw | The phone shows the approval's stored fields (category, target, consequences) apart from any model-written description; deciding names the approval id, works once (a decided approval answers with a conflict), and records `channel` and `decided_by` | single-use decisions and the `channel`/`decided_by` fields exist; no phone channel yet |
-| T8 | Task content steers the user through notification or approval text | Notifications carry a category and an id, not task text; the phone fetches details over the authenticated channel and renders them as text, never as markup it executes (the web UI already builds chat Markdown from DOM nodes, never parsing HTML) | notices exist on the host; no phone delivery |
-| T9 | A relay or push provider reads task content | Push payloads hold no prompt, output or file names; if a relay is used, it forwards encrypted traffic it cannot read, or it is not used | not decided |
-| T10 | A phone prompt bypasses desktop policy | Phone requests enter the same `ChatService` and `TaskService` paths as desktop ones, so routing, approvals, budgets and file scope apply unchanged; no phone-only flags | holds by construction for any client of the API |
-| T11 | The host is asleep or offline and a request is silently lost or silently queued | The phone reports "host unreachable, not started"; queuing while offline needs somewhere to hold the request, which means a relay that stores prompts (T9); until that is decided, nothing is queued off-host | not started |
-| T12 | Flooding the host from a paired device | Per-device request limits; the existing attachment size and count limits and `max_parallel` slots apply | attachment limits and slots exist |
+| T1 | The API is reachable without authentication from another machine | `devflow serve` refuses other addresses than loopback; the phone link opens no port | met; `cli/commands/serve.py` unchanged |
+| T2 | A web page drives the local API (CSRF) or rebinds a DNS name to it | Host allow-list and the `X-DevFlow-Client` header, also for `/api/mobile` | met |
+| T3 | Pairing is hijacked or guessed | A code of 100 random bits, shown on the loopback page only; works once; dead after 5 minutes, after a new one, or after 5 envelopes that are not a valid pairing | met; decision 3 says what remains |
+| T4 | A stolen key or a recorded message is used again | Counters that only rise, stored across restarts; messages more than 10 minutes off are refused; removing a device deletes its key at once; keys, codes and topics are registered with the redaction filter and are in no API answer except the open code for the page | met in part: the key is stored readable (decision 4), and there is no expiry for a phone that is not used; its last contact is shown |
+| T5 | The event stream needs a credential that browsers cannot send | There is no stream to the phone: it reads encrypted messages from the relay | no longer applies |
+| T6 | A paired phone does more than it needs | `submit` and `approve` can be switched off per device and are checked for every request; settings, connections, skills, projects and deletion have no message type; only text, model, permission mode and delivery are taken from a request | met; reading cannot be switched off, short of removing the phone |
+| T7 | A phone approval is broader than what the user saw | The snapshot and the notification carry category, target and the whole description; a longer one is marked `cut` and DevFlow itself refuses to allow it from the phone; one decision only (`conflict` after that), recorded with channel `phone` and the device's name | met on the PC; showing them apart from model text: app |
+| T8 | Task content steers the user through notification or approval text | Texts travel as data and are never HTML; the lock screen shows only the kind | app. The PC sends the texts inside the encrypted envelope, unlike the earlier draft, which wanted an id only |
+| T9 | The relay reads task content | End-to-end encryption; no title or tag on the message; `Firebase: no`, so that nothing goes on to Google | met; sizes, times and IP addresses stay visible |
+| T10 | A phone prompt bypasses desktop policy | Phone requests go through `Turns`, like those of the page | met |
+| T11 | The host is offline and a request is silently lost or runs unnoticed | The phone says after 20 seconds that nothing was started. What was sent before DevFlow started is not read. | met in part: when only the connection was interrupted, DevFlow still accepts a message for 10 minutes, so a request that the phone has called "not started" can start when the connection returns |
+| T12 | Flooding the host from a paired device | 100 requests a minute per device, more are ignored; at most 4 MB per message, 3 MB per attachment, 100 waiting answers; `max_parallel` applies to tasks | met |
+| T13 | The relay's daily limit is used up and an approval is not heard | What goes out is counted per day; the last 60 of 250 messages are for notifications, approvals and answers; HTTP 429 is shown on the Phone page | met for what DevFlow sends; ntfy.sh counts per IP address, so others on the same connection count too |
 
-## Open decisions
+## Acceptance tests
 
-1. Transport: a private network or tunnel the user already runs between phone
-   and host, versus a DevFlow relay. A user-run tunnel keeps content off third
-   parties and needs no service from DevFlow; a relay could queue requests
-   while the host is offline (T11) but holds or forwards private content (T9).
-   Current preference: user-run tunnel first, relay only with end-to-end
-   encryption.
-2. TLS on the host side: who issues the certificate the phone trusts when the
-   tunnel does not provide one.
-3. Push (MOB-008): which platform provider, and whether a PWA's web push is
-   enough before a native wrapper.
-4. Whether some approval categories stay host-only regardless of scope (for
-   example deleting files or anything touching secrets).
+In `tests/integration/test_mobile_link.py` unless another file is named. The phone in them is
+written from the protocol page and shares no code with DevFlow (`tests/fakes/fake_phone.py`);
+the relay is a small ntfy server on loopback (`tests/fakes/fake_ntfy.py`).
 
-## Acceptance tests before any non-loopback bind is allowed
+| What must hold | Test |
+|---|---|
+| The page's phone API keeps the web guard; other addresses than loopback are refused | `test_the_page_needs_its_header_like_everything_else`; `test_serve_refuses_non_loopback` in `test_web.py` |
+| A pairing code works once, expires, and locks after wrong tries | `test_pairing_with_the_qr_code_works_once`, `test_a_code_dies_after_five_minutes_or_with_the_next_one`, `test_five_bad_envelopes_end_a_pairing` |
+| Replays and old messages are refused, also after a restart | `test_replays_and_old_messages_are_refused`, `test_replays_are_refused_after_a_restart` |
+| A changed envelope, another key or another direction does not open | `test_what_is_not_a_message_of_this_key_is_refused` in `tests/unit/test_mobile_crypto.py` |
+| A removed phone is not heard any more | `test_permissions_and_removal` |
+| Without `submit` nothing starts or stops, without `approve` nothing is decided | `test_permissions_and_removal` |
+| Only the four allowed fields of a request count | `test_only_four_things_of_a_request_reach_devflow` |
+| Keys, codes and topics are not in the database, logs or API answers | `test_no_secret_in_logs_answers_or_the_database`; `test_only_the_owner_reads_the_file_and_nobody_the_log` in `tests/unit/test_mobile_devices.py` |
+| The relay sees no content and no title | `test_no_secret_in_logs_answers_or_the_database`; `test_messages_leave_in_order_without_a_title` in `tests/unit/test_mobile_relay.py` |
+| An answer from the phone reaches the waiting run; the second one is a conflict | `test_an_approval_answered_on_the_phone_reaches_the_waiting_task`, `test_a_paused_task_goes_on_after_the_answer` |
+| What the phone cannot show in full it cannot allow | `test_what_the_phone_cannot_show_in_full_it_cannot_allow` |
+| A phone that floods is ignored, others are not | `test_too_many_requests_are_ignored` |
+| The last messages of the day are kept; the limit is shown | `test_updates_come_while_the_phone_watches`, `test_the_limit_of_the_relay_is_shown` |
+| One of two DevFlows answers | `test_two_devflows_on_one_home_do_not_both_answer` |
+| Both sides read the same test vectors | `test_the_vectors_shared_with_the_android_app` in `tests/unit/test_mobile_crypto.py` |
 
-- An unpaired request to every `/api` route is refused.
-- A pairing code works once, expires, and locks after repeated wrong tries.
-- A revoked device is refused on its next request and its open stream closes.
-- A `read` device cannot submit, a `submit` device cannot decide approvals.
-- A credential never appears in the database in clear, in logs, or in URLs.
-- A phone-submitted task produces the same approvals and checks as the same
-  prompt from the desktop.
-- A notification payload contains no task text.
+Not proven by a test: how a real Android phone behaves, a real sleep of a Windows PC, and
+that the page's reader notices a phone that is not theirs (decision 3).

@@ -18,6 +18,7 @@ import tomllib
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
@@ -99,6 +100,24 @@ class RoutineProfile(_Strict):
 class WebSettings(_Strict):
     host: str = "127.0.0.1"
     port: int = Field(default=8765, ge=1, le=65535)
+
+
+class MobileSettings(_Strict):
+    """The phone link (docs/mobile-protocol.md). ``relay``: an ntfy server; it carries
+    encrypted messages only."""
+
+    enabled: bool = True
+    relay: str = "https://ntfy.sh"
+
+    @field_validator("relay")
+    @classmethod
+    def _check_relay(cls, value: str) -> str:
+        parts = urlsplit(value)
+        if parts.scheme not in ("http", "https") or not parts.hostname:
+            raise ValueError("relay must be the address of an ntfy server, like https://ntfy.sh")
+        if parts.username or re.search(r"[\s?#]", value):
+            raise ValueError("relay must be an address without a user name, spaces, '?' or '#'")
+        return value.rstrip("/")
 
 
 class RetentionSettings(_Strict):
@@ -265,6 +284,7 @@ class Settings(_Strict):
     claude_cli: ClaudeCliSettings = Field(default_factory=ClaudeCliSettings)
     routines: list[RoutineProfile] = Field(default_factory=list)
     web: WebSettings = Field(default_factory=WebSettings)
+    mobile: MobileSettings = Field(default_factory=MobileSettings)
     retention: RetentionSettings = Field(default_factory=RetentionSettings)
     context: ContextSettings = Field(default_factory=ContextSettings)
     interpretation: InterpretationSettings = Field(default_factory=InterpretationSettings)
@@ -381,6 +401,12 @@ mcp = "approved"
 [web]
 host = "127.0.0.1"
 port = 8765
+
+[mobile]
+# The Android app: paired on the Phone page. The PC and the phone meet on an ntfy server,
+# which sees encrypted messages only; your own server works too (https://docs.ntfy.sh).
+enabled = true
+relay = "https://ntfy.sh"
 
 [retention]
 # `devflow retention prune` (also run when `devflow serve` starts) removes raw

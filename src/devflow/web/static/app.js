@@ -4,7 +4,7 @@
 
 const VIEWS = {
   chat: null, skills: renderSkills, approvals: renderApprovals, experience: renderExperience,
-  projects: renderProjects, runtimes: renderRuntimes, settings: renderSettings,
+  projects: renderProjects, runtimes: renderRuntimes, settings: renderSettings, phone: renderPhone,
 };
 
 function show(view) {

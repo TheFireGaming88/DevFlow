@@ -52,6 +52,8 @@ src/devflow/
   inspection/    project inspection: Roblox/Luau detector, tool lookup, profile text
   research/      research calls, bundle checks (fetch evidence), context section
   vcs/           read and fetch only git access (result collection)
+  mobile/        the phone link: encryption, relay connection, paired phones, requests and
+                 notifications (docs/mobile-protocol.md, docs/mobile-threat-model.md)
   web/           FastAPI app, background runs, static UI (no build step)
   cli/           argparse entry point and commands
   desktop.py     DevFlow.exe: the server and its own window; frozen.py, desktop_help.py
@@ -84,7 +86,7 @@ chat message / devflow run
 
 The event log (`events` table) is the single source for the CLI printer, the web
 UI's server-sent events (`/api/stream`, replayable with `after` or
-`Last-Event-ID`), and future mobile clients.
+`Last-Event-ID`), and the phone link (`mobile/service.py`).
 
 ## Conventions
 

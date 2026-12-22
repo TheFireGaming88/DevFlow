@@ -5,8 +5,8 @@ has no user authentication. Two checks protect it from other websites the user
 visits: requests must carry an allowed Host header (defeats DNS rebinding), and
 every state-changing request must carry the ``X-DevFlow-Client`` header, which a
 cross-site form or simple request cannot set without a CORS preflight that this
-server never approves. Remote and mobile access need pairing and authentication
-first (spec MOB-007) and are not offered yet.
+server never approves. A phone never reaches this server: it is paired and talks to
+:mod:`devflow.mobile` over a relay, in encrypted messages (docs/mobile-protocol.md).
 """
 
 from __future__ import annotations
@@ -47,6 +47,7 @@ from devflow.errors import (
     ValidationError,
 )
 from devflow.inspection.service import refresh_profile
+from devflow.mobile.service import MobileService
 from devflow.orchestrator.changes import revert_task, store_dir, task_changes, task_patch
 from devflow.orchestrator.collector import result_branch
 from devflow.orchestrator.intake import EVENT as INTAKE_EVENT
@@ -69,7 +70,7 @@ from devflow.storage.repositories import projects as projects_repo
 from devflow.storage.repositories import sessions as sessions_repo
 from devflow.storage.repositories import workflows as workflows_repo
 from devflow.vcs.folder import clean_up as clean_up_snapshots
-from devflow.web import extras
+from devflow.web import extras, phone
 from devflow.web.runs import RunManager
 from devflow.web.turns import Turns
 
@@ -291,9 +292,11 @@ def create_app(
         if recovered:
             log.warning("marked %d interrupted tasks on startup", len(recovered))
         watch = asyncio.create_task(look_after())
+        await asyncio.to_thread(mobile.start)
         yield
         watch.cancel()
         await asyncio.to_thread(runs.shutdown)
+        await asyncio.to_thread(mobile.stop)
 
     app = FastAPI(
         title="DevFlow", version=__version__, lifespan=lifespan, docs_url=None, redoc_url=None
@@ -307,6 +310,8 @@ def create_app(
     app.state.runs = runs
     turns = Turns(ctx, runs)
     app.state.turns = turns
+    mobile = MobileService(ctx, turns)
+    app.state.mobile = mobile
 
     @app.exception_handler(DevFlowError)
     async def _devflow_error(_: Request, exc: DevFlowError) -> JSONResponse:
@@ -534,6 +539,7 @@ def create_app(
         return [c.as_dict() for c in checks]
 
     extras.register(app, ctx)
+    phone.register(app, mobile)
 
     # --- conversations ----------------------------------------------------------------
 

@@ -2,8 +2,8 @@
 
 A notice is made from an event when a task finishes (completed, failed, cancelled)
 or stops for the person (an approval, a question, a paused workflow). Nothing extra
-is stored: the event log is the source, so any client (the web UI now, a paired
-phone later) can catch up from the last event id it saw.
+is stored: the event log is the source, so any client (the web UI, the phone link) can
+catch up from the last event id it saw.
 """
 
 from __future__ import annotations
@@ -45,12 +45,14 @@ def notices_after(
         notice = _notice(row["kind"], json.loads(row["payload_json"]))
         if notice is None:
             continue
-        kind, text = notice
+        kind, lead, detail = notice
+        text = f"{lead}: {detail}" if detail else lead
         out.append(
             {
                 "id": row["id"],
                 "kind": kind,
                 "text": text[:300],
+                "detail": detail[:300],
                 "task_id": row["task_id"],
                 "title": row["title"],
                 "conversation_id": row["conversation_id"],
@@ -62,22 +64,22 @@ def notices_after(
     return out, max(last, after)
 
 
-def _notice(kind: str, p: dict[str, Any]) -> tuple[str, str] | None:
+def _notice(kind: str, p: dict[str, Any]) -> tuple[str, str, str] | None:
+    """The kind of notice, what happened, and the details if there are any."""
     if kind == "task.state_changed":
         to = p.get("to")
         if to not in FINISHED:
             return None  # waiting states come with their own, clearer event
         if to == "completed":
-            return "completed", "finished"
+            return "completed", "finished", ""
         reason = str((p.get("error") or {}).get("message") or p.get("reason") or "")
-        return str(to), (f"{to}: {reason}" if reason else str(to))
+        return str(to), str(to), reason
     if kind == "approval.requested":
         what = p.get("description") or p.get("target") or p.get("category") or "an action"
-        return "approval", f"needs your approval: {what}"
+        return "approval", "needs your approval", str(what)
     if kind == "task.awaiting_input":
         questions = p.get("questions") or []
-        first = f": {questions[0]}" if questions else ""
-        return "question", f"waiting for your answer{first}"
+        return "question", "waiting for your answer", str(questions[0]) if questions else ""
     if kind == "workflow.paused":
-        return "paused", f"paused at {p.get('step')}: {p.get('detail') or ''}".strip()
+        return "paused", f"paused at {p.get('step')}", str(p.get("detail") or "")
     return None
