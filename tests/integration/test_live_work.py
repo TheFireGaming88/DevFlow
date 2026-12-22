@@ -374,7 +374,7 @@ def test_requests_leave_out_what_is_never_used(ctx: AppContext, fake_claude: Fak
         "helper": "haiku",
         "Explore": "haiku",
     }
-    assert "You lead this work" in argv[argv.index("--append-system-prompt") + 1]
+    assert "You are the architect of this work" in argv[argv.index("--append-system-prompt") + 1]
     ctx.runner.workers = False
     ctx.chat.send(ctx.chat.create_conversation().id, "x", runtime="claude-cli", model="opus")
     assert "--agents" not in _argv(fake_claude)

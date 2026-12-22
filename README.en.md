@@ -3,8 +3,8 @@
 # DevFlow
 
 **Write what you need, in any language. DevFlow works out what kind of work it is, finds the
-right skills, prepares the context, lets Claude work in your project and asks you before every
-sensitive action.**
+right skills, prepares the context and lets Claude work in your project. You follow the work,
+write to it while it runs, and decide how much it may do by itself.**
 
 A program for Windows 11 (it also runs on macOS and Linux) for making games, first of all on
 **Roblox** and with **Maya 2027**, and for any programming project. It uses your Claude
@@ -13,9 +13,9 @@ subscription through Claude Code, without API credits.
 [Versione italiana](README.md) · [Installing and connecting](docs/install.md) ·
 [Known limitations](KNOWN_LIMITATIONS.md) · [Changelog](CHANGELOG.md)
 
-> **Release candidate.** Everything below is covered by automatic tests, on Windows too, and
-> tried with the real Claude. The Roblox Studio and Maya connections follow the official
-> documentation but have only met stand-ins so far.
+> Everything below is covered by automatic tests, on Windows too, and tried with the real
+> Claude. The Roblox Studio and Maya connections follow the official documentation; during
+> development they were tried with stand-ins, not with the real applications.
 
 ## Install
 
@@ -39,14 +39,30 @@ to update; your data stays. On macOS and Linux use the ZIP and `sh install.sh`.
    the reason. They are installed only if you say yes.
 3. **Context is prepared**: project instructions and conventions, matching files, lessons you
    approved, the conversation so far.
-4. **Claude works** in the project's folder and, if connected, in Roblox Studio and Maya, while
-   you watch each step.
-5. **You are asked** about commands, scripts and changes in applications; the work goes on from
-   there. Files in the project's folder are changed without asking: under the answer you find
-   the list, the differences and the button to undo, which keeps what it removes for 30 days.
+4. **Claude works** in the project's folder and, if connected, in Roblox Studio and Maya, for as
+   long as it takes. The model you chose is the architect: it decides, keeps the hard parts and
+   gives the others to Sonnet and Haiku helpers, several at once. You see each step and picture.
+5. **It works by itself or asks you**, as you prefer (see below). Files in the project's folder
+   are changed without asking in either case: under the answer you find the list, the differences
+   and the button to undo, which keeps what it removes for 30 days.
 6. **DevFlow checks the result** with the project's own commands and has failures corrected,
    within a limit.
 7. **You get an answer in your language**: what was done, what was verified and what was not.
+
+## While Claude works
+
+- **Send live** (Ctrl + Enter): Claude reads the message when it finishes the step it is on, without
+  stopping. The message shows when it was read.
+- **Queue** (Alt + Enter): a new request that starts when the current work is done. A live message
+  nobody read before the work ended goes into the queue.
+- **Pictures**: captures from Studio or Maya and images Claude opens appear while it works and stay
+  under the answer. A click opens them full screen.
+
+The menu next to the model sets how far the conversation goes by itself. **Auto** (the default)
+works without asking, while a safety check in Claude Code stops what looks dangerous. **Accept
+edits** changes the project's files and asks before commands, scripts and actions in connected
+programs. Where auto mode is not available DevFlow goes on with Accept edits and says so. What
+happens inside Studio or Maya can be undone only there: keep a copy before large work.
 
 ## Areas
 

@@ -50,7 +50,7 @@ def test_run_outcome_and_task_show_list_tokens(
     assert "tokens:     claude-haiku-5-5: 6 input, 57 output, 20078 cache read" in out
 
 
-def test_workflow_tokens_are_summed_over_its_calls(
+def test_workflow_calls_in_one_session_count_once(
     home: Path, fake_claude: FakeClaude, tmp_path: Path
 ) -> None:
     env = Env(home, fake_claude, tmp_path)
@@ -59,6 +59,5 @@ def test_workflow_tokens_are_summed_over_its_calls(
     summary = env.start()
     assert summary.task.state == TaskState.COMPLETED and len(env.fake.calls()) == 2
     assert summary.outcome is not None
-    assert summary.outcome.metrics["tokens"] == {
-        "claude-haiku-5-5": {k: 2 * v for k, v in ONE_CALL.items()}
-    }
+    # Both recorded calls name the same session and the same running total.
+    assert summary.outcome.metrics["tokens"] == {"claude-haiku-5-5": ONE_CALL}

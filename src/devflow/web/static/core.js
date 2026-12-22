@@ -160,12 +160,12 @@ function openViewer(pictures, at = 0) {
   const strip = el("div", { class: "viewer-strip" }, pictures.length < 2 ? null : pictures.map((p, i) =>
     el("button", { type: "button", "aria-label": t("viewer.picture", { n: i + 1 }), onclick: () => go(i) }, el("img", { src: p.url, alt: "", loading: "lazy" }))));
   const close = () => dialog.close();
-  const step = (by, name) => pictures.length < 2 ? null
-    : el("button", { type: "button", class: `icon-btn viewer-${name}`, "aria-label": t(`viewer.${name}`), title: t(`viewer.${name}`), onclick: () => go(index + by) }, icon("chevron"));
+  const step = (by, text) => pictures.length < 2 ? null
+    : el("button", { type: "button", class: `icon-btn ${by < 0 ? "viewer-previous" : "viewer-next"}`, "aria-label": text, title: text, onclick: () => go(index + by) }, icon("chevron"));
   const dialog = el("dialog", { class: "viewer", "aria-label": t("viewer.title") },
     el("div", { class: "viewer-head" }, counter, el("span", { class: "spacer" }), original,
       button("", close, { kind: "icon-btn", icon: "close", small: false, attrs: { "aria-label": t("common.close"), autofocus: true } })),
-    el("div", { class: "viewer-body" }, step(-1, "previous"), stage, step(1, "next")), strip);
+    el("div", { class: "viewer-body" }, step(-1, t("viewer.previous")), stage, step(1, t("viewer.next"))), strip);
   function go(to) {
     index = (to + pictures.length) % pictures.length;
     const { url, name } = pictures[index];

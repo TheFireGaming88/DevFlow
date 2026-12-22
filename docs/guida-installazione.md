@@ -52,9 +52,10 @@ file `.mcp.json` del progetto, lo approva e prova il collegamento. Se va bene le
 
 Da riga di comando: `devflow connect roblox-studio --project NOME`.
 
-Gli strumenti che leggono soltanto partono da soli; quelli che modificano (script, Luau,
-playtest) chiedono la tua approvazione. Puoi cambiare questa scelta nel menu accanto al
-server.
+Nelle conversazioni in **Accetta modifiche** gli strumenti che leggono soltanto partono da soli e
+quelli che modificano (script, Luau, playtest) chiedono la tua approvazione. Puoi cambiare questa
+scelta nel menu accanto al server. In **Automatico** decide il controllo di sicurezza di Claude
+Code.
 
 Prima prova consigliata: *"Elenca gli script del place aperto e dimmi cosa fa ciascuno"*.
 
@@ -62,8 +63,9 @@ Prima prova consigliata: *"Elenca gli script del place aperto e dimmi cosa fa ci
 
 Sono due collegamenti distinti, e puoi usarli insieme.
 
-**A. Modificare la scena (Maya scripting).** Ogni script viene mostrato nella chat e parte solo
-dopo il tuo sì; un solo Annulla in Maya toglie tutto quello che ha fatto nella scena.
+**A. Modificare la scena (Maya scripting).** In **Accetta modifiche** ogni script viene mostrato
+nella chat e parte solo dopo il tuo sì; in **Automatico** lo valuta il controllo di sicurezza di
+Claude Code. Un solo Annulla in Maya toglie tutto quello che uno script ha fatto nella scena.
 
 1. In DevFlow: **Progetti > Maya scripting > Collega**.
 2. Attiva **Apri la connessione quando Maya si avvia** e riavvia Maya. DevFlow aggiunge poche
@@ -116,6 +118,8 @@ Prima prova consigliata: *"Dimmi cosa c'è nella scena, poi crea una sfera chiam
 | Maya non risponde | riavvia Maya con l'opzione attiva, o esegui il comando della porta |
 | Maya ha rifiutato il token | copia l'entry aggiornata e collega di nuovo |
 | Nessuna skill da skills.sh | installa Node.js e riavvia DevFlow |
+| Chiede il permesso anche in **Automatico** | dopo più azioni fermate di seguito Claude Code torna a chiedere; se all'inizio compare l'avviso che la modalità automatica non è disponibile, il tuo piano o il modello non la prevedono |
+| Un'attività resta "al lavoro" dopo la risposta | Claude ha lasciato attivo un comando (per esempio un server): l'attività dice quale, **Ferma** lo chiude |
 | Un'attività ha rovinato dei file | sotto la risposta premi **File modificati**, poi **Annulla le modifiche**. Ciò che viene tolto resta per 30 giorni nella cartella che puoi aprire da lì |
 
 Se segnali un problema, allega l'uscita di `devflow doctor` e il file di log più recente in
@@ -126,8 +130,7 @@ Se segnali un problema, allega l'uscita di `devflow doctor` e il file di log pi�
 I test automatici girano su Windows, macOS e Linux, e l'installazione viene provata su
 Windows. I collegamenti a Roblox Studio e Maya seguono la documentazione ufficiale e sono
 provati contro programmi sostitutivi, **mai con le applicazioni vere**, che non esistono
-nell'ambiente di sviluppo. La tua è la prima prova reale: per questo la versione è una
-*release candidate*.
+nell'ambiente di sviluppo.
 
 ## Disinstallare
 

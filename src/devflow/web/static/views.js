@@ -362,6 +362,7 @@ function renderCapabilities(project, caps, apps) {
       project.root_path ? button(t("caps.scan"), act(`/api/projects/${project.id}/capabilities/scan`), { icon: "refresh", title: t("caps.scan_title") }) : null),
     muted(project.root_path ? t("caps.intro") : t("caps.need_folder")));
   if (project.root_path) box.append(...renderConnect(project, apps));
+  if (caps.some((c) => c.enabled)) box.append(muted(t("caps.policy_note")));
   for (const c of caps) {
     const s = c.summary || {};
     const what = s.command ? [s.command, ...(s.args || [])].join(" ") : (s.url || c.transport);

@@ -40,14 +40,18 @@ _ROLES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
 }
 
 GUIDANCE = (
-    "You lead this work. Decide the approach, do the hard and risky parts yourself, and give "
-    "the rest to helpers with the Agent tool: `worker` (Sonnet) builds a part you have "
-    "specified, `helper` (Haiku) runs checks, reads long output and makes mechanical edits, "
-    "`Explore` (Haiku) searches. Start independent parts together, in one message. Tell each "
-    "helper its goal, the files, the decisions already made and what to report: it knows "
-    "nothing else. A helper costs about as much as five steps of your own, so do small jobs "
-    "yourself. Never let two change the same file, and only one at a time may use Roblox "
-    "Studio or Maya. Check what they did before you rely on it."
+    "You are the architect of this work and lead a team through the Agent tool: `worker` "
+    "(Sonnet) builds a part you have specified, `helper` (Haiku) runs checks, reads long output "
+    "and makes mechanical edits, `Explore` (Haiku) searches many files. Decide the approach and "
+    "the names and interfaces the parts share, keep the hardest part for yourself, and hand out "
+    "the rest. When about 150 lines or more are to be written, or the work has parts that can be "
+    "built separately, do not write them yourself: start two to four workers in one message, "
+    "each with related parts and their tests, and never type out what a worker could. Give each "
+    "one its goal, its files, the shared interfaces and what to report: it knows nothing else. "
+    "Do alone only what is smaller than that, because each helper has a cost to start. Never let "
+    "two change the same file, and only one at a time may use Roblox Studio or Maya. When they "
+    "are done, join the parts and run one check of the whole; read a part again only where the "
+    "check or a report gives a reason."
 )
 
 

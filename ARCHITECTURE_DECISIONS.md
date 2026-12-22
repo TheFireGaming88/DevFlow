@@ -977,3 +977,80 @@ Status: accepted, at the user's request.
 - DevFlow's rules come first: the user's language, every field of the result, and what failed or
   was not checked. The calls that only classify a request do not get the styles.
 - Cloud routines do not get them: their instructions are fixed in the routine.
+
+## ADR-050: Work has no time limit
+
+Status: accepted, at the user's request.
+
+- `timeout_seconds` and `[execution] wait_seconds` are 0 by default: no deadline. A number still
+  sets one. Reading a new request keeps its own short limit, because it must not hold up the work.
+- Claude Code's own limits that end waiting work are lifted in the runs DevFlow starts
+  (`CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0`, `CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT=0`).
+- A long session is condensed at 150,000 tokens (`compact_at_tokens`), so that it can go on.
+- The 1.0 configuration file wrote the old limits out as if the user had chosen them. The first
+  start of 1.1 replaces exactly those lines and keeps the old file as `backups/config-1.0.toml`;
+  a line that says anything else is left alone.
+
+## ADR-051: Auto mode by default, chosen per conversation
+
+Status: accepted, at the user's request.
+
+- A run gets `--permission-mode auto`: Claude Code reviews each action with its own classifier and
+  stops what looks dangerous. `acceptEdits` is the other choice. It belongs to the conversation;
+  conversations from 1.0 follow the setting, so they are in auto mode too.
+- DevFlow does not approve anything itself. What Claude Code still asks arrives as an approval.
+- Allow rules skip the classifier. In auto mode DevFlow therefore does not allow Maya's script
+  tool beforehand, although Maya's own question is off: each script is reviewed.
+- Where auto mode is not available the CLI starts in another mode. DevFlow sees it in the first
+  event, stops that run before it does anything, and starts it again in `acceptEdits` with a
+  notice.
+- `bypassPermissions` is not offered in the page.
+
+## ADR-052: Claude listens while it works
+
+Status: accepted.
+
+- Runs read `--input-format stream-json` and keep standard input open. A message sent live is
+  written there with an id of its own; `--replay-user-messages` sends it back when Claude takes it
+  up, which is at the next step of the running turn. Only then is it shown as read.
+- Each task has one inbox. A message that nobody read becomes the next request in the queue: when
+  the work ends, is stopped or fails, nothing the user wrote is lost, and nothing is sent twice.
+- Queueing stays a separate choice. A Claude Code without these flags only queues.
+
+## ADR-053: The chosen model leads, Sonnet and Haiku help
+
+Status: accepted, at the user's request.
+
+- `--agents` defines `worker` (Sonnet), `helper` (Haiku) and replaces `Explore` (Haiku instead of
+  the lead's model). The instructions tell the lead to decide, to do the hard parts, to hand out
+  independent parts together, and to check them.
+- A helper starts with about 12,500 tokens of its own, so the lead does small jobs itself. How
+  much is handed out is the model's decision; DevFlow does not split the work in code.
+- Helpers start none of their own, and only one at a time may use Studio or Maya. The permission
+  mode covers them too. `[claude_cli] workers = false` turns them off.
+
+## ADR-054: Fewer tokens for the same work
+
+Status: accepted.
+
+- Tools that a run cannot use are denied, which removes their descriptions; Claude Code's own
+  memory and git instructions are off, because DevFlow supplies the project's context. The first
+  request of an empty run went from 19,911 to 13,332 tokens (Haiku, Claude Code 2.1.355).
+- A follow-up goes on in the conversation's last session (`--resume`) for 55 minutes and up to
+  100,000 tokens, with the same model and tools: what is in the prompt cache costs a tenth.
+  Otherwise a new session starts with DevFlow's summary. A session that is gone is started anew.
+- The answer is plain text with a short report block at its end, instead of a schema that made the
+  model write the answer twice. DevFlow takes the block out of what it shows. The files changed
+  come from its own snapshots, not from the report.
+- The call that reads a request has a system prompt of its own: about 1,800 tokens instead of
+  5,500. An answer of up to three words in a conversation makes no such call.
+
+## ADR-055: Pictures of a task are kept as files
+
+Status: accepted.
+
+- Images in tool results (captures of Studio or Maya, screenshots, image files Claude opened) are
+  stored under `images/<task>` in DevFlow's home, once per content, and named by the event. The
+  event log stays small.
+- Only PNG, JPEG, GIF and WebP, recognised by their first bytes, up to 20 MB, served with a
+  sandboxing policy. They go with the conversation, and with `attachments_days` of `[retention]`.

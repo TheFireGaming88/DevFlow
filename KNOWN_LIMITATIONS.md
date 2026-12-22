@@ -82,9 +82,18 @@
   Only `.mcp.json` servers are registered; skills, plugins and hooks that Claude Code
   loads from the project are not controlled by DevFlow. Tool calls of an approved
   server follow the tool policy you chose for it.
+- **Auto mode is Claude Code's judgement, not DevFlow's.** Its classifier lets through what it
+  takes for safe and can be wrong in both directions. DevFlow adds no check of its own; undo
+  covers the project's files, not commands or what happened inside Studio or Maya. After several
+  blocked actions Claude Code asks, and the question comes to you. Where the plan or model has no
+  auto mode, the run goes on in `acceptEdits` and says so.
 - **`acceptEdits` lets Claude edit files inside the project folder without asking.**
   That is Claude Code's own permission mode; anything else that would prompt is
-  blocked and becomes an approval request.
+  blocked and becomes an approval request. The menu of each connected program counts in this mode.
+- **No time limit means no end by itself.** A command that never finishes (a server Claude left
+  running) keeps the task at work until you stop it; the activity says what it waits for.
+- **How much is handed to helpers is the model's decision.** On small tasks it works alone, which
+  is cheaper: each helper starts with about 12,500 tokens of its own.
 - **Claude Code transcripts are retained.** DevFlow does not delete the CLI's local
   session files; the cleanup report says so.
 - If DevFlow is killed while a run is active, the `claude` child (started in its own
@@ -121,7 +130,9 @@
   on a subscription they are not charges.
 
 - One active task per conversation. Follow-ups queue behind it and run in order;
-  they are not sent into the running Claude turn. Queued requests continue
+  a message sent live goes into the running turn instead, and is read when Claude finishes the
+  step it is on: a long command or a helper's work is not cut short. It is one more message to the
+  same model, not a second task. Queued requests continue
   automatically only in the process that ran the previous task (the web server, or
   the `devflow chat send` that is waiting), and only after it completes; otherwise
   use **Run queued** or `devflow chat run-queued`.

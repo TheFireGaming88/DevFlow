@@ -52,11 +52,14 @@ What DevFlow does on each run:
    It never passes `--bare` (bare mode authenticates only with an API key).
 4. Runs `claude --print --output-format stream-json --verbose --strict-mcp-config
    [--mcp-config <private file>] --model ... [--fallback-model a,b] --effort ...
-   [--add-dir <folder>...] --permission-mode acceptEdits
+   [--add-dir <folder>...] --permission-mode auto|acceptEdits
    (--permission-prompts host --permission-prompt-tool <DevFlow's tool> |
-   --permission-prompts none) [--resume ID] --json-schema <DevFlow outcome schema>
-   --append-system-prompt <worker note> [--allowedTools ...]` in the project folder,
-   with the prompt on stdin. `--add-dir` is passed for the folders of files
+   --permission-prompts none) [--resume ID] [--agents <helpers>] [--autocompact N]
+   --append-system-prompt <worker note> --settings <no memory, no git notes>
+   [--allowedTools ...] --disallowedTools <unused tools>` in the project folder. The request
+   goes to stdin as a stream-json message (`--input-format stream-json
+   --replay-user-messages`), and stdin stays open for what the user writes meanwhile
+   (ADR-052). A flag the installed version does not list in `--help` is left out. `--add-dir` is passed for the folders of files
    attached to the task's chat message and for the task's copy of the installed skills: verified with 2.1.353, a Read of a file
    outside the working directory was denied without it ("outside the allowed working
    directories") and an image in the added folder was read and described with it.
@@ -90,6 +93,12 @@ Observed facts used by the parser (fixtures in `tests/fixtures/claude_cli/`):
 
 - A failed run can report `subtype: "success"` with `is_error: true`; DevFlow uses
   `is_error`.
+- A message written to stdin while two subagents worked was read at the next tool boundary
+  and carried out in the same turn; the CLI repeated it with `isReplay: true` and the id it
+  was sent with (2.1.355). The first request and the subagents' reports are repeated too.
+- `modelUsage` counts the whole session so far, also after `--resume` and over several
+  `result` lines. DevFlow counts what each report adds.
+- `--permission-mode auto` works in print mode; `init` names the mode that is in force.
 - With `--json-schema` the CLI adds a synthetic reminder message and a
   `StructuredOutput` tool call; the result carries `structured_output`.
 - `--permission-prompts none` denies anything that would prompt and emits a

@@ -3,8 +3,8 @@
 # DevFlow
 
 **Scrivi cosa ti serve, in italiano o in inglese. DevFlow capisce di che lavoro si tratta,
-trova le competenze giuste, prepara il contesto, fa lavorare Claude nel tuo progetto e ti
-chiede il permesso prima di ogni azione delicata.**
+trova le competenze giuste, prepara il contesto e fa lavorare Claude nel tuo progetto. Tu
+segui il lavoro, gli scrivi mentre lavora e decidi quanto può fare da solo.**
 
 È un programma per Windows 11 (funziona anche su macOS e Linux) pensato per lo sviluppo di
 giochi, prima di tutto su **Roblox** e con **Maya 2027**, ma va bene per qualunque progetto
@@ -15,10 +15,9 @@ di programmazione. Usa il tuo abbonamento Claude attraverso Claude Code: niente 
 
 ![La chat di DevFlow: una richiesta in italiano, le skill installate per quel lavoro e la risposta](docs/images/chat.png)
 
-> **Versione candidata.** Tutto quello che segue è provato con test automatici, anche su
-> Windows, e con Claude vero. I collegamenti a Roblox Studio e a Maya seguono la
-> documentazione ufficiale ma finora hanno incontrato solo programmi sostitutivi: la prima
-> prova con le applicazioni vere è la tua.
+> Tutto quello che segue è provato con test automatici, anche su Windows, e con Claude vero.
+> I collegamenti a Roblox Studio e a Maya seguono la documentazione ufficiale; durante lo
+> sviluppo sono stati provati con programmi sostitutivi, non con le applicazioni vere.
 
 ## Installazione
 
@@ -52,16 +51,51 @@ elimini la cartella.
    più utili spiegando perché. Le installa solo se dici di sì.
 3. **Prepara il contesto**: istruzioni del progetto, convenzioni trovate nei file, file
    pertinenti, lezioni che hai approvato, cosa vi siete detti prima.
-4. **Fa lavorare Claude** nella cartella del progetto e, se collegati, in Roblox Studio e Maya.
-   Vedi ogni passo mentre accade.
-5. **Ti chiede il permesso** per comandi, script e modifiche nelle applicazioni. Rispondi nella
-   chat e il lavoro riprende da lì. I file nella cartella del progetto li modifica invece senza
-   chiedere: sotto la risposta trovi l'elenco, le differenze e il pulsante per annullare, che
-   conserva per 30 giorni ciò che toglie.
+4. **Fa lavorare Claude** nella cartella del progetto e, se collegati, in Roblox Studio e Maya,
+   per tutto il tempo che serve. Il modello che hai scelto fa da architetto: decide, tiene per sé
+   le parti difficili e affida le altre ad aiutanti Sonnet e Haiku, anche più insieme. Vedi ogni
+   passo e ogni immagine mentre arrivano.
+5. **Lavora da solo o ti chiede il permesso**, come preferisci: vedi
+   [Quanto può fare da solo](#quanto-può-fare-da-solo). I file nella cartella del progetto li
+   modifica in ogni caso senza chiedere: sotto la risposta trovi l'elenco, le differenze e il
+   pulsante per annullare, che conserva per 30 giorni ciò che toglie.
 6. **Controlla il risultato** con i comandi del progetto (test, StyLua, selene, build Rojo) e, se
    qualcosa fallisce, fa correggere entro un limite.
 7. **Ti risponde nella tua lingua** dicendo cosa ha fatto, cosa ha verificato e cosa no. Le
    lezioni utili diventano memoria solo se le approvi.
+
+## Scrivere mentre Claude lavora
+
+Durante un'attività i pulsanti di invio sono due:
+
+- **Invia in diretta** (Ctrl + Invio): Claude legge il messaggio appena finisce il passo in corso,
+  senza fermarsi. Serve per correggere la rotta: "usa il blu", "lascia stare quel file". Accanto
+  al messaggio compare quando è stato letto.
+- **Metti in coda** (Alt + Invio): è una richiesta nuova, che parte quando il lavoro in corso è
+  finito.
+
+Se il lavoro finisce prima che un messaggio in diretta sia letto, il messaggio passa in coda:
+non si perde.
+
+## Quanto può fare da solo
+
+Il menu accanto al modello vale per la conversazione:
+
+- **Automatico** (predefinito): Claude lavora senza chiedere. A ogni azione un controllo di
+  sicurezza di Claude Code ferma quelle che sembrano pericolose. Ciò che accade dentro Roblox
+  Studio o Maya si annulla solo lì: salva una copia prima dei lavori grandi.
+- **Accetta modifiche**: Claude modifica da solo i file del progetto e chiede prima di comandi,
+  script e azioni nei programmi collegati. Per ogni programma puoi scegliere cosa chiede, dalla
+  pagina **Progetti**.
+
+Se il tuo piano o il modello non hanno la modalità automatica, DevFlow continua con **Accetta
+modifiche** e te lo dice.
+
+## Le immagini del lavoro
+
+Le catture che Claude fa in Roblox Studio o in Maya, e le immagini che apre, compaiono mentre
+lavora e restano sotto la risposta. Un clic le apre a tutto schermo: frecce per scorrerle, un altro
+clic per la grandezza reale.
 
 ## Le aree di lavoro
 
@@ -118,8 +152,8 @@ Per toglierle in una chat scrivi "stop caveman" o "stop ponytail". Per toglierle
 2. In DevFlow apri **Progetti**, scegli il progetto e premi **Collega Roblox Studio**. DevFlow prova subito
    il collegamento e ti dice se funziona.
 
-Le letture partono da sole; modifiche agli script, codice Luau e prove in gioco chiedono il tuo
-permesso. Puoi cambiare questa regola in ogni momento.
+In **Accetta modifiche** le letture partono da sole, mentre modifiche agli script, codice Luau e
+prove in gioco chiedono il tuo permesso; il menu accanto al collegamento cambia questa regola.
 
 *Prima prova consigliata:* "Elenca gli script del place aperto e dimmi cosa fa ciascuno".
 
@@ -129,8 +163,9 @@ permesso. Puoi cambiare questa regola in ogni momento.
    **Apri la connessione quando Maya si avvia**.
 2. Riavvia Maya.
 
-Ogni script ti viene mostrato e parte solo dopo il tuo sì; un solo Annulla in Maya toglie tutto
-ciò che ha fatto nella scena. Finché Maya è aperto con questa opzione, anche altri programmi del
+In **Accetta modifiche** ogni script ti viene mostrato e parte solo dopo il tuo sì; in
+**Automatico** lo valuta il controllo di sicurezza di Claude Code. Un solo Annulla in Maya toglie
+tutto ciò che uno script ha fatto nella scena. Finché Maya è aperto con questa opzione, anche altri programmi del
 tuo computer possono usare la connessione, perché Maya non prevede una password.
 
 Il server ufficiale di Autodesk (Maya 2027.3 o successivo) si può aggiungere per leggere la
@@ -142,14 +177,18 @@ scena: vedi la [guida](docs/guida-installazione.md).
 
 **Chat e attività**
 - conversazioni per progetto, con ricerca, allegati e immagini;
-- scelta di modello ed effort, coda dei messaggi, più attività in parallelo su progetti diversi;
+- scelta di modello ed effort, messaggi in diretta o in coda, più attività in parallelo su
+  progetti diversi;
+- aiutanti Sonnet e Haiku guidati dal modello scelto, nessun limite di tempo;
+- catture e immagini del lavoro nella conversazione, a tutto schermo;
 - "Prima il piano": un riassunto di requisiti e dubbi prima di iniziare, con la possibilità di
   correggerlo e di procedere passo per passo;
 - ricerca sul web con le fonti citate;
 - ripresa dopo un'interruzione, notifiche quando un'attività finisce o ha bisogno di te.
 
 **Controllo**
-- permessi una volta sola o per tutta l'attività; quali strumenti possono partire da soli;
+- modalità automatica o con conferme, per ogni conversazione; permessi una volta sola o per tutta
+  l'attività; quali strumenti possono partire da soli;
 - elenco dei file cambiati da ogni attività, con le differenze e il pulsante per annullare, in
   qualsiasi cartella;
 - controlli del progetto eseguiti da DevFlow, non dichiarati dal modello.

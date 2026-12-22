@@ -495,6 +495,7 @@ const TEXTS = {
   "enum.cap.enabled": ["On", "Attivo"],
   "enum.cap.disabled": ["Off", "Disattivato"],
   "enum.cap.rejected": ["Rejected", "Rifiutato"],
+  "caps.policy_note": ["The menu of each connection counts in conversations set to Accept edits. In Auto, Claude Code's safety check decides about what the menu would ask you.", "Il menu di ogni collegamento vale nelle conversazioni impostate su Accetta modifiche. In Automatico, su ciò che il menu ti chiederebbe decide il controllo di sicurezza di Claude Code."],
   "enum.policy.ask": ["Ask before every action", "Chiedi prima di ogni azione"],
   "enum.policy.read": ["Reading is free, ask for the rest", "Lettura libera, chiedi per il resto"],
   "enum.policy.all": ["Do everything without asking", "Fai tutto senza chiedere"],

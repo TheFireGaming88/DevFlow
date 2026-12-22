@@ -22,6 +22,7 @@ NODE_TIMEOUT = 240  # starting Node.js took more than a minute on a busy Windows
 SCRIPTS = sorted(p.name for p in STATIC_DIR.glob("*.js"))
 # Keys put together from a fixed start and a value of the server or a small list.
 BUILT = (
+    "mode.",
     *("enum.", "tool.", "check.", "app.", "example.", "usage.", "nav.", "view.", "connection."),
     *("setup.", "theme.to_", "system."),
 )
