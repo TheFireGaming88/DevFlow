@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.0.0rc2 (2026-12-22)
+
+Corrections from two independent reviews of the first candidate.
+
+- The first screen shows the outcome of connecting Roblox Studio or Maya, with the reason
+  when it fails and a button to test again. Studio without an open place is not called
+  connected; Maya's dialog and token settings are part of the steps.
+- An old Claude Code is reported as too old, with a button to update it, and no longer hides
+  a current one. A failed installation leaves its window open. When the sign-in has ended or
+  the plan's limit is reached, the chat says so and what to do.
+- Skill searches name the applications the project uses, look for every part of the work,
+  prefer the original of a copied skill, and run for more kinds of requests.
+- Runs change files with the editing tools instead of the shell, so there is less to approve,
+  and a finished plan ends with the answer, not with internal step names.
+
 ## 1.0.0rc1 (2026-12-22)
 
 First downloadable release. It is a candidate because the Roblox Studio and Maya
