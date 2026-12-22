@@ -150,7 +150,7 @@ $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
 $plain = Invoke-Cli @("skill", "show", "anthropics/skills@skills/skill-creator")
 $env:Path = $fullPath
 # GitHub limits requests without an account, and other machines share this address.
-Assert ($plain -match "about |403|429|limit") "a skill is read without Git, or the reason is clear"
+Assert (($plain -notmatch "Traceback") -and ($plain -match "(?m)^source |403|429|limit")) "a skill is read without Git, or the reason is clear"
 Invoke-Cli @("skill", "remove", "skill-creator") | Out-Null
 Assert ((Invoke-Cli @("skill", "list", "--json")) -notmatch '"skill-creator"') "a skill is removed"
 

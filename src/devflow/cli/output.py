@@ -15,7 +15,9 @@ def emit_json(value: Any) -> None:
         value = value.model_dump(mode="json")
     elif isinstance(value, list):
         value = [v.model_dump(mode="json") if isinstance(v, BaseModel) else v for v in value]
-    json.dump(value, sys.stdout, indent=2, ensure_ascii=False, default=str)
+    # Escaped where the output cannot hold every character, so that nothing is lost.
+    plain = (getattr(sys.stdout, "encoding", None) or "").lower().replace("-", "") != "utf8"
+    json.dump(value, sys.stdout, indent=2, ensure_ascii=plain, default=str)
     sys.stdout.write("\n")
 
 

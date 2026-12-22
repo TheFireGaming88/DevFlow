@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import io
 import sys
 from collections.abc import Sequence
 
@@ -74,7 +75,16 @@ def parse_arguments(
     return parser.parse_args(given)
 
 
+def _never_stop_at_a_character() -> None:
+    """On Windows, output to a file or another program uses the old code page (cp1252). A
+    character it lacks becomes "?" instead of ending the command."""
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper) and stream.errors == "strict":
+            stream.reconfigure(errors="replace")
+
+
 def main(argv: Sequence[str] | None = None) -> int:
+    _never_stop_at_a_character()
     parser = build_parser()
     args = parse_arguments(parser, argv)
     handler = getattr(args, "handler", None)
