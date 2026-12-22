@@ -19,7 +19,9 @@ subscription through Claude Code, without API credits.
 
 ## Install
 
-1. Download **`DevFlow-Setup-<version>.exe`** from [Releases](../../releases) and open it. No
+1. Get **`DevFlow-Setup-<version>.exe`** from [Releases](../../releases), if this version is
+   published there. Otherwise open [Actions](../../actions), choose the latest run with a green
+   mark and download **DevFlow-Setup** under **Artifacts**, a zip with the setup in it. Open it. No
    administrator rights are needed. The program is not signed: if SmartScreen warns, choose
    **More info**, then **Run anyway**.
 2. Open **DevFlow**. The first screen helps you install and sign in to Claude Code (Pro plan or

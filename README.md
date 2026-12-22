@@ -22,8 +22,11 @@ di programmazione. Usa il tuo abbonamento Claude attraverso Claude Code: niente 
 
 ## Installazione
 
-1. Scarica **`DevFlow-Setup-<versione>.exe`** dalla pagina
-   [Releases](../../releases) e aprilo. Non servono diritti di amministratore.
+1. Procurati **`DevFlow-Setup-<versione>.exe`** e aprilo. Non servono diritti di
+   amministratore. Lo trovi nella pagina [Releases](../../releases), se la versione è già stata
+   pubblicata lì. Altrimenti apri [Actions](../../actions), scegli l'ultima esecuzione con il
+   segno verde e, in fondo, sotto **Artifacts**, scarica **DevFlow-Setup**: è uno zip che
+   contiene il setup.
 2. Se Windows mostra "PC protetto da Windows", scegli **Ulteriori informazioni**, poi
    **Esegui comunque**: il programma non ha una firma digitale a pagamento.
 3. Apri **DevFlow** dal desktop o dal menu Start. La prima schermata ti accompagna:
