@@ -189,7 +189,7 @@
   changed or its event log. Tasks without a result (still running, never finished)
   are not in the task results.
 - Loopback only, no user authentication, single user. Not suitable for exposing on
-  a network; remote and phone access are not implemented.
+  a network. A phone is connected in another way: see "Phone".
 - **A Markdown subset.** Messages show fenced code, headings, bullet and numbered
   lists, block quotes, pipe tables, inline code, bold and http(s) links; nested
   lists are flattened, and italics, images and raw HTML stay as written text. The
@@ -197,9 +197,25 @@
 - **Notifications only while a DevFlow page is open.** The Notify button shows
   browser notifications for every conversation (finished, failed, cancelled,
   approval, question, paused) while a DevFlow tab is open, even in the background;
-  with every tab closed nothing arrives (no service worker or push), and nothing
-  reaches a phone until pairing exists. Notices start from the moment Notify is on;
-  earlier events are not replayed.
+  with every tab closed nothing arrives (no service worker or push). Notices start
+  from the moment Notify is on; earlier events are not replayed. A connected phone gets
+  its own notifications.
+
+## Phone
+
+- **Not tried on the user's phone.** The app was tested on an Android emulator and the PC side
+  with a stand-in for the phone, both following the same protocol page. A Galaxy S24 Ultra has not
+  been tried; Samsung's battery settings can delay notifications (docs/telefono.md).
+- **The PC must be on, with DevFlow open.** A request sent while it is off is not kept.
+- **Messages depend on ntfy.sh**, a free public service with 250 messages a day per IP address and
+  no promise of availability. It cannot read them, but sees times, sizes and IP addresses.
+  `[mobile] relay` names another ntfy server.
+- **The app is not from the Play Store.** Android asks to allow the installation, and updates are
+  installed by hand. Google plans to ask developers to verify themselves for such apps from 2027.
+- **A long request for permission can only be refused on the phone**, because it cannot be shown in
+  full there. Pictures over 1 MB are not sent.
+- **The key of a phone is readable for programs that run as the same user on the PC**
+  (docs/mobile-threat-model.md, decision 4).
 
 ## Workflows
 

@@ -123,16 +123,17 @@ Dependency-ordered. Each milestone ends with passing tests and updated status do
   each request (ADR-045), the skill manager (ADR-046), the desktop program and Windows
   setup (ADR-047), the interface in Italian and English with a dark theme.
 
+- **1.1 release**: work without a time limit (ADR-050), auto mode with a switch (ADR-051), live and
+  queued messages (ADR-052), a lead with Sonnet and Haiku helpers (ADR-053), fewer tokens
+  (ADR-054), pictures in the conversation (ADR-055), the Android app (ADR-056, M9), Claude Code
+  updates from the page, and a setup that updates an installed DevFlow.
+
 ## Next
 
-1. **First real use with Roblox Studio and Maya 2027.** The connections have only met
-   stand-ins. Correct what the real applications show, then drop "candidate" from the
-   version.
-2. **Measure skills and areas.** Run the same requests with and without a skill, so that a
+1. **Correct what real use shows**: the app on a Galaxy S24 Ultra, and long work with Roblox Studio
+   and Maya 2027 on the user's computer.
+2. **Measure skills, styles and helpers.** Run the same requests with and without them, so that a
    proposal can rest on results (needs the user's go-ahead: every run costs plan usage).
-3. **M9 Mobile companion**: threat model, device pairing, authenticated remote API,
-   notifications, approvals from the phone that obey desktop policy (MOB-001..007).
-   The open decisions in `docs/mobile-threat-model.md` come before any code.
 
 ## Later
 

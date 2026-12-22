@@ -236,5 +236,5 @@ the event log can be replayed by any client.
 | Unsupported model/effort rejected clearly | done | `test_chat_service.py::test_unsupported_options_write_nothing`, `test_web.py::test_bad_options_and_busy_conversation` |
 | Conversation remains after session cleanup | done | `test_chat_service.py::test_send_runs_task_learns_and_keeps_history` |
 | Learning keeps only evidence-backed records, no secrets or raw transcripts | done | `test_experience.py` |
-| Paired mobile client | not started | groundwork only: notices (finished, failed, cancelled, approval, question, paused) come from the event log after any event id (`GET /api/notices`, `/api/notices/stream`), so a later paired client can catch up; the web UI's Notify button shows them as browser notifications on this computer (MOB-003 local part, `test_notices.py`) |
-| Phone approvals cannot bypass desktop policy | not started | |
+| Paired mobile client | done, not tried on a real phone | Android app (`android/`) and PC side (`src/devflow/mobile/`), end-to-end encrypted over an ntfy relay: prompts, live and queued messages, running work, notifications, approvals, pictures (ADR-056, `test_mobile_link.py`, emulator tests in `.github/workflows/android.yml`) |
+| Phone approvals cannot bypass desktop policy | done | phone requests go through the same `Turns` as those of the page; each phone's rights can be cut; an approval the phone cannot show in full can only be refused (`test_mobile_link.py`, docs/mobile-threat-model.md) |

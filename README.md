@@ -38,7 +38,8 @@ Consigliato, non obbligatorio: [Node.js](https://nodejs.org), per cercare skill 
 oltre che su GitHub. Se il progetto usa [Git](https://git-scm.com/downloads/win), DevFlow lo usa
 per vedere e annullare ciò che ogni attività ha cambiato; altrimenti tiene copie sue per 30 giorni.
 
-Per aggiornare, apri il setup nuovo: chat, progetti e impostazioni restano. Per disinstallare
+Per aggiornare, apri il setup nuovo: riconosce la versione installata e la aggiorna. Chat,
+progetti, skill e impostazioni restano, e del database viene tenuta una copia di prima. Per disinstallare
 usa le impostazioni di Windows; i tuoi dati restano in `%LOCALAPPDATA%\DevFlow` finché non
 elimini la cartella.
 
@@ -96,6 +97,18 @@ modifiche** e te lo dice.
 Le catture che Claude fa in Roblox Studio o in Maya, e le immagini che apre, compaiono mentre
 lavora e restano sotto la risposta. Un clic le apre a tutto schermo: frecce per scorrerle, un altro
 clic per la grandezza reale.
+
+## Dal telefono
+
+L'app per Android ti avvisa quando DevFlow ha finito tutto, quando qualcosa non riesce e quando
+serve il tuo permesso. Da lì puoi rispondere, scrivere richieste e seguire il lavoro, anche fuori
+casa. Il lavoro resta sul PC, che deve essere acceso con DevFlow aperto.
+
+1. In DevFlow apri **Telefono** e inquadra il primo codice per scaricare l'app.
+2. Premi **Collega un telefono** e inquadra il secondo codice con l'app.
+
+I messaggi passano dal servizio [ntfy.sh](https://ntfy.sh), cifrati con una chiave che hanno solo il
+tuo PC e il tuo telefono. Guida completa, Samsung compresi: [docs/telefono.md](docs/telefono.md).
 
 ## Le aree di lavoro
 
@@ -184,7 +197,9 @@ scena: vedi la [guida](docs/guida-installazione.md).
 - "Prima il piano": un riassunto di requisiti e dubbi prima di iniziare, con la possibilità di
   correggerlo e di procedere passo per passo;
 - ricerca sul web con le fonti citate;
-- ripresa dopo un'interruzione, notifiche quando un'attività finisce o ha bisogno di te.
+- ripresa dopo un'interruzione, notifiche quando un'attività finisce o ha bisogno di te, sul PC
+  e sul telefono;
+- avviso e pulsante quando esce una versione nuova di Claude Code.
 
 **Controllo**
 - modalità automatica o con conferme, per ogni conversazione; permessi una volta sola o per tutta
@@ -206,7 +221,8 @@ Tutto è disponibile anche da terminale con il comando `devflow`: vedi [docs/cli
 ## I tuoi dati
 
 Chat, progetti e impostazioni restano sul tuo computer, in `%LOCALAPPDATA%\DevFlow`. Il server
-del programma risponde solo a questo computer. Le richieste e i file che Claude legge vanno ad
+del programma risponde solo a questo computer. Se colleghi un telefono, i messaggi tra i due
+passano cifrati da ntfy.sh, che ne vede solo orari, dimensioni e indirizzi IP. Le richieste e i file che Claude legge vanno ad
 Anthropic attraverso Claude Code, come se lo usassi da solo; le ricerche di skill mandano a
 GitHub e skills.sh solo poche parole in inglese sull'argomento. DevFlow non vede la tua password
 e non raccoglie statistiche.

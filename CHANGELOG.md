@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.1.0 (2026-12-22)
+
+- **No time limit.** A task works for as long as it needs. A configuration file from 1.0 is brought
+  up to date once; the old one is kept beside it.
+- **Auto mode is the default** in every conversation, old ones included. The menu next to the model
+  switches to Accept edits. Where auto mode is not available DevFlow goes on with Accept edits.
+- **Send live or into the queue.** A live message is read at the next step of the work that is
+  running; a queued one starts after it.
+- **Pictures.** What Claude captures in Roblox Studio or Maya, and the images it opens, show in the
+  conversation, with a viewer.
+- **An architect and helpers.** The chosen model decides and does the hardest part; Sonnet and Haiku
+  helpers build the others, several at once.
+- **Fewer tokens.** A shorter first request (13,300 instead of 19,900 tokens), sessions that go on
+  instead of starting anew, no answer written twice, a cheaper reading of each request.
+- **Android app**: notifications when everything is done, when something fails and when permission is
+  needed; answers, requests and pictures from the phone, end-to-end encrypted.
+- **Claude Code updates**: DevFlow looks for them at its start and offers a button.
+- **The setup updates an installed DevFlow** and keeps conversations, projects, skills and settings.
+  A copy of the database is made before it changes.
+- Token counts of a continued session are no longer counted twice.
+
+Not tried yet: the app on a real phone. See KNOWN_LIMITATIONS.md.
+
 ## 1.0.0 (2026-12-22)
 
 The first release. It installs over a release candidate and keeps its data. New since

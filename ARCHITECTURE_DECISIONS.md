@@ -1059,3 +1059,17 @@ Status: accepted.
   event log stays small.
 - Only PNG, JPEG, GIF and WebP, recognised by their first bytes, up to 20 MB, served with a
   sandboxing policy. They go with the conversation, and with `attachments_days` of `[retention]`.
+
+## ADR-056: The phone talks to the PC through an encrypted relay
+
+Status: accepted.
+
+- PC and phone each keep a connection to an ntfy server (`https://ntfy.sh` by default) and exchange
+  messages there, encrypted end to end with keys made at pairing. No port is opened, and neither
+  an account, a VPN nor a server of ours is needed. A private network such as Tailscale was the
+  other candidate: no third party, but one more program to install and sign in to on both devices.
+- The app is native Android without Google services: a foreground service keeps the connection, so
+  notifications arrive without Firebase, which would need a Google project and a key in the app.
+- The phone has no powers of its own: it calls what the page calls. Two rights per phone, sending
+  and approving, can be taken away on the PC, and removing a phone ends it at once.
+- Protocol: docs/mobile-protocol.md. Threats: docs/mobile-threat-model.md.

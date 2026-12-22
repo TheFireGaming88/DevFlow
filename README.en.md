@@ -64,6 +64,15 @@ edits** changes the project's files and asks before commands, scripts and action
 programs. Where auto mode is not available DevFlow goes on with Accept edits and says so. What
 happens inside Studio or Maya can be undone only there: keep a copy before large work.
 
+## From the phone
+
+The Android app tells you when DevFlow has finished everything, when something fails and when your
+permission is needed. You can answer, write requests and follow the work from there, away from home
+too. The work stays on the PC, which must be on with DevFlow open. Open **Phone** in DevFlow, scan
+the first code to get the app and the second to connect it. Messages pass through
+[ntfy.sh](https://ntfy.sh), encrypted with a key that only your PC and your phone have. Guide (in
+Italian): [docs/telefono.md](docs/telefono.md).
+
 ## Areas
 
 | Area | What to expect | Needs |
@@ -101,7 +110,7 @@ set `styles = []` under `[skills]` in `config.toml` in the data folder and resta
 
 Chats, projects and settings stay on your computer (`%LOCALAPPDATA%\DevFlow`,
 `~/Library/Application Support/DevFlow`, `~/.local/share/devflow`). The program's server answers
-this computer only. Requests and the files Claude reads go to Anthropic through Claude Code;
+this computer only; with a connected phone, encrypted messages pass through ntfy.sh. Requests and the files Claude reads go to Anthropic through Claude Code;
 skill searches send a few English words about the topic to GitHub and skills.sh. DevFlow never
 sees your password and collects no statistics. An `ANTHROPIC_API_KEY` on the computer is kept
 out of runs, so nothing is billed to an API account.
