@@ -16,6 +16,7 @@ function show(view) {
   }
   setSidebar(false);
   updateTitle();
+  updateSetupNote();
   if (VIEWS[view]) Promise.resolve(VIEWS[view]()).catch(report);
 }
 

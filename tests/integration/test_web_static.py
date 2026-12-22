@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
+import subprocess
 
 import pytest
 
@@ -66,8 +68,52 @@ def test_scripts_build_dom_nodes_only(name: str) -> None:
     assert not [u for u in UNSAFE if u in source]
 
 
+# Just enough of a page for markdown.js, writing its nodes back as readable tags.
+RENDER = """
+const node = (tag) => ({ tag, kids: [], append(...k) { this.kids.push(...k); } });
+globalThis.window = {};
+globalThis.document = { createElement: node, createTextNode: (text) => ({ text }) };
+require(process.argv[1]);
+const show = (n) => (n.text !== undefined ? n.text
+  : `<${n.tag}${n.href ? ` ${n.href}` : ""}>${n.kids.map(show).join("")}</${n.tag}>`);
+const cases = JSON.parse(require("fs").readFileSync(0, "utf8"));
+console.log(JSON.stringify(cases.map((c) => window.renderMarkdown(c).map(show).join(""))));
+"""
+MARKDOWN = {
+    "**bold** and `code`": "<p><strong>bold</strong> and <code>code</code></p>",
+    "[docs](https://a.b/c)": "<p><a https://a.b/c>docs</a></p>",
+    "[no](javascript:alert(1)) <b>": "<p>[no](javascript:alert(1)) <b></p>",
+    "Turn on *Enable Studio Access to API Services*.": (
+        "<p>Turn on <em>Enable Studio Access to API Services</em>.</p>"
+    ),
+    "*uno*, (*due*) e *è così*": "<p><em>uno</em>, (<em>due</em>) e <em>è così</em></p>",
+    "*use `a*b` here*": "<p><em>use <code>a*b</code> here</em></p>",
+    "**bold** then *soft*": "<p><strong>bold</strong> then <em>soft</em></p>",
+    "2 * 3 * 4": "<p>2 * 3 * 4</p>",
+    "a*b*c and 2*3*4": "<p>a*b*c and 2*3*4</p>",
+    "*.lua,*.txt and src/*/x/*": "<p>*.lua,*.txt and src/*/x/*</p>",
+    "`*code*`": "<p><code>*code*</code></p>",
+    "* one\n* *two*": "<ul><li>one</li><li><em>two</em></li></ul>",
+    "a lone * star\nand *another": "<p>a lone * star<br></br>and *another</p>",
+}
+
+
 def test_message_links_are_made_only_for_web_addresses() -> None:
     assert "https?:\\/\\/" in _source("markdown.js")
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs Node.js to run the script")
+def test_markdown_becomes_the_expected_elements() -> None:
+    run = subprocess.run(
+        [str(shutil.which("node")), "-e", RENDER, str(STATIC_DIR / "markdown.js")],
+        input=json.dumps(list(MARKDOWN)),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=60,
+        check=True,
+    )
+    assert dict(zip(MARKDOWN, json.loads(run.stdout), strict=True)) == MARKDOWN
 
 
 def test_every_text_exists_in_both_languages() -> None:

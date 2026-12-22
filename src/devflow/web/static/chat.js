@@ -162,7 +162,7 @@ function messageNode(m, context) {
     el("time", { datetime: m.created_at, title: m.created_at }, when(m.created_at)),
     queued ? chip(t("msg.queued", { n: context.queuedAt + 1 }), "warn", "clock") : null,
     meta.task_state && (failed || m.role !== "system")
-      ? chip(label("task", meta.task_state), failed ? "bad" : meta.task_state === "completed" ? "good" : "") : null,
+      ? chip(capital(label("task", meta.task_state)), failed ? "bad" : meta.task_state === "completed" ? "good" : "") : null,
     meta.awaiting_input ? chip(meta.review ? t("msg.plan") : t("msg.question"), "accent") : null,
     meta.answer ? chip(t("msg.answer")) : null);
 
@@ -370,6 +370,8 @@ function logEvent(event) {
   list.append(el("li", { class: cls }, el("time", {}, when(event.created_at)), el("span", {}, text)));
   while (list.children.length > 400) list.firstChild.remove();
   if (follow) list.scrollTop = list.scrollHeight;
+  // A queued message reports too; the line above the composer is about the running one.
+  if (event.task_id && state.activeTask && event.task_id !== state.activeTask.id) return;
   $("activity-now").textContent = text;
   $("activity-now").title = text;
 }
@@ -566,6 +568,9 @@ async function send(event) {
   state.sending = true;
   $("send").disabled = true;
   try {
+    // Claude Code may have been installed since the page was opened: look once more.
+    if (!selectedRuntime()?.available) await checkClaude();
+    if (!selectedRuntime()?.available) throw new Error(t("setup.note"));
     if (!state.conversation) {
       state.conversation = await api("/api/conversations", { method: "POST", body: { project: state.project || null } });
       state.drawn = null;
