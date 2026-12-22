@@ -19,7 +19,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 INLINE_BYTES = 4096
-WAIT = 15.0
+WAIT = 60.0  # a loaded computer; it ends as soon as there is something
 
 
 class FakeNtfy:

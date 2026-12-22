@@ -104,6 +104,12 @@ jobs:
             adb shell settings put global $scale 0
           done
       - run: ./gradlew --no-daemon connectedDebugAndroidTest
+      # Gradle does not say how many ran: none would look like success.
+      - run: |
+          results=$(find app/build/outputs/androidTest-results -name 'TEST-*.xml')
+          grep -ho '<testsuite [^>]*' $results
+          grep -ho 'testcase name="[^"]*"' $results
+          [ "$(grep -ho '<testcase ' $results | wc -l)" -ge 6 ]
       - if: failure()
         run: |
           tail -40 emulator.log || true

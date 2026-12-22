@@ -203,9 +203,10 @@
 
 ## Phone
 
-- **Not tried on the user's phone.** The app was tested on an Android emulator and the PC side
-  with a stand-in for the phone, both following the same protocol page. A Galaxy S24 Ultra has not
-  been tried; Samsung's battery settings can delay notifications (docs/telefono.md).
+- **Not tried on the user's phone.** The app passes its tests on emulators of Android 14 and 16;
+  its screens were driven in a browser against the real PC side. A Galaxy S24 Ultra, the camera,
+  hours in the background and the app over the real ntfy.sh have not been tried. Samsung's battery
+  settings can delay notifications (docs/telefono.md).
 - **The PC must be on, with DevFlow open.** A request sent while it is off is not kept.
 - **Messages depend on ntfy.sh**, a free public service with 250 messages a day per IP address and
   no promise of availability. It cannot read them, but sees times, sizes and IP addresses.
