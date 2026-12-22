@@ -82,7 +82,8 @@ def stop(*_):
     sys.exit(7)
 signal.signal(getattr(signal, "SIGBREAK", signal.SIGINT), stop)
 print("ready", flush=True)
-time.sleep(30)
+for _ in range(300):  # Ctrl+Break does not cut a sleep short
+    time.sleep(0.1)
 """
 
 PARENT = """
