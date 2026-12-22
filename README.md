@@ -92,7 +92,7 @@ buon esempio: come salvare i dati dei giocatori su Roblox senza perderli.
 
 1. In Studio apri **Assistant**, poi **... > Manage MCP Servers**, attiva **Enable Studio as MCP
    server** e apri il tuo place.
-2. In DevFlow apri **Progetti** e premi **Collega** accanto a Roblox Studio. DevFlow prova subito
+2. In DevFlow apri **Progetti**, scegli il progetto e premi **Collega Roblox Studio**. DevFlow prova subito
    il collegamento e ti dice se funziona.
 
 Le letture partono da sole; modifiche agli script, codice Luau e prove in gioco chiedono il tuo
@@ -102,8 +102,8 @@ permesso. Puoi cambiare questa regola in ogni momento.
 
 ## Collegare Maya 2027
 
-1. In DevFlow apri **Progetti**, premi **Collega** accanto a **Maya scripting** e attiva **Apri la
-   connessione quando Maya si avvia**.
+1. In DevFlow apri **Progetti**, scegli il progetto, premi **Collega Maya scripting** e attiva
+   **Apri la connessione quando Maya si avvia**.
 2. Riavvia Maya.
 
 Ogni script ti viene mostrato e parte solo dopo il tuo sì; un solo Annulla in Maya toglie tutto
