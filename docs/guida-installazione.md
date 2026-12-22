@@ -1,46 +1,40 @@
-# DevFlow: installazione e primo uso
+# DevFlow: installazione, collegamenti e problemi
 
-Guida per Windows 10/11. Per macOS vedi in fondo.
+Guida di riferimento per Windows 10/11. Il quadro generale è nel README; per macOS e Linux
+vedi in fondo.
 
-## 1. Cosa serve
+## 1. Installare
 
-- **Python 3.11 o più recente, 64 bit.** Se manca, l'installatore propone di
-  installarlo con winget; altrimenti scaricalo da <https://www.python.org/downloads/>.
-- **Claude Code**, collegato al tuo account Claude (piano Pro o superiore). In PowerShell:
+1. Apri **DevFlow-Setup-<versione>.exe**. Non servono diritti di amministratore.
+2. Se Windows avvisa che il programma è sconosciuto: **Ulteriori informazioni > Esegui
+   comunque**. Il programma non ha una firma digitale a pagamento.
+3. Alla fine lascia la spunta su **Avvia DevFlow**.
 
-  ```powershell
-  irm https://claude.ai/install.ps1 | iex
-  ```
+I programmi vanno in `%LOCALAPPDATA%\Programs\DevFlow`, i tuoi dati in
+`%LOCALAPPDATA%\DevFlow`. Per aggiornare apri il setup nuovo: i dati restano.
 
-  Poi apri un **nuovo** terminale ed esegui `claude auth login`.
-- **Git** (consigliato): serve per vedere e annullare le modifiche fatte da un task.
-  <https://git-scm.com/downloads/win>
+## 2. Claude Code
 
-DevFlow usa il tuo accesso a Claude Code. Non chiede e non salva credenziali di Claude, e
-non usa crediti API: se nel sistema c'è `ANTHROPIC_API_KEY`, la toglie dalle esecuzioni.
+DevFlow lavora attraverso Claude Code e il tuo account Claude (piano Pro o superiore). Nella
+prima schermata, o in **Impostazioni**:
 
-## 2. Installare DevFlow
+1. **Installa Claude Code** apre una finestra con l'installatore ufficiale di Anthropic.
+2. **Accedi** apre l'accesso nel browser.
+3. **Controlla di nuovo** conferma che è tutto pronto.
 
-1. Estrai **tutto** lo ZIP in una cartella (non avviarlo da dentro lo ZIP).
-2. Doppio clic su **Install DevFlow.cmd**. Se Windows mostra un avviso perché il file viene
-   da internet: *Ulteriori informazioni > Esegui comunque*.
-3. Alla fine l'installatore esegue `devflow doctor`, che dice cosa manca e come rimediare.
+DevFlow non chiede e non salva credenziali di Claude, e non usa crediti API: se nel sistema c'è
+`ANTHROPIC_API_KEY`, la toglie dalle esecuzioni.
 
-Non servono diritti di amministratore. I programmi vanno in
-`%LOCALAPPDATA%\Programs\DevFlow`, i tuoi dati in `%LOCALAPPDATA%\DevFlow`.
-Per aggiornare, ripeti gli stessi passi con lo ZIP nuovo: i dati restano.
+Consigliati: [Git](https://git-scm.com/downloads/win), per vedere e annullare le modifiche di
+un'attività, e [Node.js](https://nodejs.org), per cercare skill anche su skills.sh.
 
-## 3. Avviare
+## 3. Il primo progetto
 
-Apri **DevFlow** dal menu Start o dal desktop: si apre una finestra nera (il server, da
-lasciare aperta) e il browser su <http://127.0.0.1:8765/>. Per fermarlo: `Ctrl+C` nella
-finestra.
-
-1. Vai su **Projects** e aggiungi un progetto con la cartella del gioco o della scena.
-   Conviene che la cartella sia un repository git (`git init`).
-2. Torna alla chat, scegli il progetto, scrivi una richiesta e scegli modello ed effort.
-3. Se Claude chiede un permesso, la richiesta compare in **Approvals**: approvi o rifiuti,
-   poi premi **Resume task**.
+1. Apri **Progetti**, dai un nome al progetto e scegli la cartella. Conviene che sia un
+   repository Git.
+2. Torna alla chat, scegli il progetto e scrivi la richiesta.
+3. Quando Claude ha bisogno di un permesso, o DevFlow ti propone una skill, la domanda compare
+   nella chat: rispondi e il lavoro riprende.
 
 ## 4. Collegare Roblox Studio
 
@@ -49,7 +43,7 @@ In Roblox Studio (versione aggiornata, con l'accesso fatto):
 1. Apri **Assistant**, poi **... > Manage MCP Servers**.
 2. Attiva **Enable Studio as MCP server** e apri il tuo place.
 
-In DevFlow: **Projects > Connect Roblox Studio > Connect**. DevFlow scrive il server nel
+In DevFlow: **Progetti > Roblox Studio > Collega**. DevFlow scrive il server nel
 file `.mcp.json` del progetto, lo approva e prova il collegamento. Se va bene leggi
 "connected" con l'elenco degli strumenti.
 
@@ -65,19 +59,22 @@ Prima prova consigliata: *"Elenca gli script del place aperto e dimmi cosa fa ci
 
 Sono due collegamenti distinti, e puoi usarli insieme.
 
-**A. Modificare la scena (DevFlow).** Ogni script viene mostrato in **Approvals** e parte
-solo dopo il tuo sì; un solo Annulla in Maya toglie tutto quello che ha fatto lo script.
+**A. Modificare la scena (Maya scripting).** Ogni script viene mostrato nella chat e parte solo
+dopo il tuo sì; un solo Annulla in Maya toglie tutto quello che ha fatto nella scena.
 
-1. In Maya apri lo **Script Editor**, scheda **Python**, ed esegui:
+1. In DevFlow: **Progetti > Maya scripting > Collega**.
+2. Attiva **Apri la connessione quando Maya si avvia** e riavvia Maya. DevFlow aggiunge poche
+   righe segnate al file `userSetup.py` di Maya e toglie solo quelle se spegni l'opzione.
 
-   ```python
-   import maya.cmds as cmds; cmds.commandPort(name="127.0.0.1:7002", sourceType="python")
-   ```
+Finché la connessione è aperta, qualunque programma sul tuo computer può eseguire codice in
+Maya: la porta non ha password. Se preferisci aprirla solo quando serve, lascia l'opzione spenta
+ed esegui questo nello **Script Editor**, scheda **Python**:
 
-2. In DevFlow: **Projects > Connect Maya scripting (DevFlow) > Connect**.
+```python
+import maya.cmds as cmds; cmds.commandPort(name="127.0.0.1:7002", sourceType="python")
+```
 
-La porta va riaperta a ogni avvio di Maya. Finché è aperta, qualunque programma sul tuo
-computer può eseguire codice in Maya: la porta non ha password. Per chiuderla:
+Per chiuderla:
 
 ```python
 import maya.cmds as cmds; cmds.commandPort(name="127.0.0.1:7002", close=True)
@@ -88,7 +85,7 @@ import maya.cmds as cmds; cmds.commandPort(name="127.0.0.1:7002", close=True)
 1. **Windows > Settings/Preferences > Preferences > MCP**: attiva **Maya MCP Server**,
    lascia **Read-only**, premi **Save**.
 2. Premi **Copy** accanto a **mcp.json entry**.
-3. In DevFlow: **Projects > Connect Maya 2027**, incolla e premi **Connect**.
+3. In DevFlow: **Progetti > Maya 2027 > Collega**, incolla e conferma.
 4. Maya chiede se accettare il collegamento: conferma. Lo chiede a ogni collegamento.
 
 Secondo la documentazione Autodesk, la parte che esegue script di questo server non
@@ -101,13 +98,14 @@ Prima prova consigliata: *"Dimmi cosa c'è nella scena, poi crea una sfera chiam
 
 | Problema | Cosa fare |
 |---|---|
-| Non sai da dove partire | `devflow doctor --connect` controlla tutto, compresi Studio e Maya |
-| "not signed in" | `claude auth login` in un nuovo terminale |
-| "port 8765 is already in use" | DevFlow è già aperto, oppure `devflow serve --port 8766` |
-| Studio: "not connected" | Studio aperto, opzione MCP attiva, poi **Test** |
-| Maya: "nothing listens" | esegui di nuovo il comando della porta nello Script Editor |
+| Non sai da dove partire | **Impostazioni > Controllo dell'installazione**, oppure `devflow doctor --connect` |
+| Claude Code non trovato o non collegato | i pulsanti nella prima schermata, poi **Controlla di nuovo** |
+| DevFlow non si apre | leggi il messaggio che compare: dice dove sono i log |
+| Studio: "not connected" | Studio aperto, opzione MCP attiva, poi **Prova** |
+| Maya: "nothing listens" | riavvia Maya con l'opzione attiva, o esegui il comando della porta |
 | Maya: "refused the token" | copia l'entry aggiornata e collega di nuovo |
-| Un task ha rovinato dei file | `devflow task changes ID`, poi `devflow task revert ID` |
+| Nessuna skill da skills.sh | installa Node.js e riavvia DevFlow |
+| Un'attività ha rovinato dei file | apri le sue **modifiche** e premi **Annulla modifiche** |
 
 Se segnali un problema, allega l'uscita di `devflow doctor` e il file di log più recente in
 `%LOCALAPPDATA%\DevFlow\logs`.
@@ -122,14 +120,10 @@ nell'ambiente di sviluppo. La tua è la prima prova reale: per questo la version
 
 ## Disinstallare
 
-```powershell
-powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Programs\DevFlow\uninstall.ps1"
-```
+**Impostazioni di Windows > App > DevFlow > Disinstalla**. I dati in `%LOCALAPPDATA%\DevFlow`
+restano finché non elimini la cartella.
 
-I dati in `%LOCALAPPDATA%\DevFlow` restano finché non elimini la cartella.
-
-## macOS
+## macOS e Linux
 
 Installa Claude Code (`curl -fsSL https://claude.ai/install.sh | bash`) ed esegui
-`claude auth login`. Poi, nella cartella estratta: `sh install.sh`, e infine
-`devflow serve --open`.
+`claude auth login`. Estrai lo ZIP, esegui `sh install.sh` nella cartella e poi `devflow app`.
