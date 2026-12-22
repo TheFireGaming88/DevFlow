@@ -193,7 +193,7 @@ def test_a_dangerous_skill_needs_an_explicit_yes(ctx: AppContext) -> None:
 
 
 def _answer_when_asked(client: TestClient, approve: bool) -> dict[str, object]:
-    end = time.time() + 20
+    end = time.time() + 90
     while time.time() < end:
         waiting = client.get("/api/approvals").json()
         if waiting:
@@ -238,7 +238,7 @@ def test_a_task_waits_for_the_answer_and_uses_the_skill(
     assert hint["skill"]["ref"].startswith(REPO)  # type: ignore[index]
     assert hint["skill"]["reason"] == "Aiuta a non perdere dati."  # type: ignore[index]
     assert "https://github.com/acme/skills/blob/" in str(approval["description"])
-    runs.wait(task_id, timeout=20)
+    runs.wait(task_id, timeout=90)
     assert ctx.tasks.get(task_id).state == TaskState.COMPLETED
 
     (call,) = fake_claude.calls()
@@ -266,7 +266,7 @@ def test_a_task_waits_for_the_answer_and_uses_the_skill(
 
     # What is installed is not proposed again.
     second = _send(client, conv)
-    runs.wait(second, timeout=20)
+    runs.wait(second, timeout=90)
     assert client.get("/api/approvals").json() == []
 
 
@@ -274,19 +274,19 @@ def test_no_means_no_for_this_project(ctx: AppContext, web, fake_claude: FakeCla
     client, runs, conv, _ = web
     task_id = _send(client, conv)
     _answer_when_asked(client, False)
-    runs.wait(task_id, timeout=20)
+    runs.wait(task_id, timeout=90)
     assert ctx.tasks.get(task_id).state == TaskState.COMPLETED
     assert "--add-dir" not in fake_claude.calls()[-1]["argv"]
     assert not ctx.skills.installed()
     second = _send(client, conv)
-    runs.wait(second, timeout=20)
+    runs.wait(second, timeout=90)
     assert client.get("/api/approvals").json() == []
 
 
 def test_the_user_can_choose_the_area_and_skip_skills(ctx: AppContext, web, fake_claude) -> None:  # type: ignore[no-untyped-def]
     client, runs, conv, _ = web
     task_id = _send(client, conv, areas=["modeling_3d"], skills=False)
-    runs.wait(task_id, timeout=20)
+    runs.wait(task_id, timeout=90)
     shelf = ctx.skills.catalog
     assert isinstance(shelf, Shelf) and shelf.searches == []
     assert "## 3D modelling" in fake_claude.calls()[-1]["stdin"]
@@ -303,11 +303,11 @@ def test_the_user_can_choose_the_area_and_skip_skills(ctx: AppContext, web, fake
 def test_cancel_while_the_question_is_open(ctx: AppContext, web, fake_claude) -> None:  # type: ignore[no-untyped-def]
     client, runs, conv, _ = web
     task_id = _send(client, conv)
-    end = time.time() + 20
+    end = time.time() + 90
     while not client.get("/api/approvals").json() and time.time() < end:
         time.sleep(0.05)
     client.post(f"/api/tasks/{task_id}/cancel")
-    runs.wait(task_id, timeout=20)
+    runs.wait(task_id, timeout=90)
     assert ctx.tasks.get(task_id).state == TaskState.CANCELLED
     assert fake_claude.calls() == []
     assert ctx.approvals.list_approvals(state=ApprovalState.PENDING) == []
@@ -321,7 +321,7 @@ def test_cancel_while_the_question_is_open(ctx: AppContext, web, fake_claude) ->
 def test_an_answer_on_the_skills_page_reaches_the_waiting_task(ctx: AppContext, web) -> None:  # type: ignore[no-untyped-def]
     client, runs, conv, _ = web
     task_id = _send(client, conv)
-    end = time.time() + 20
+    end = time.time() + 90
     while not client.get("/api/approvals").json() and time.time() < end:
         time.sleep(0.05)
     (proposal,) = client.get("/api/skills").json()["proposals"]
@@ -330,7 +330,7 @@ def test_an_answer_on_the_skills_page_reaches_the_waiting_task(ctx: AppContext, 
         json={"accept": True, "every_project": True},
     )
     assert r.status_code == 200, r.text
-    runs.wait(task_id, timeout=20)
+    runs.wait(task_id, timeout=90)
     assert ctx.tasks.get(task_id).state == TaskState.COMPLETED
     (skill,) = ctx.skills.installed()
     assert skill.project_id is None

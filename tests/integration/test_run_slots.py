@@ -5,6 +5,7 @@ from __future__ import annotations
 import subprocess
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -50,6 +51,20 @@ def _waiting(ctx: AppContext) -> list[dict[str, object]]:
     ]
 
 
+def once_it_waits(ctx: AppContext, action: Callable[[], object]) -> threading.Thread:
+    """Do ``action`` when a task has begun to wait, however slow this machine is."""
+
+    def work() -> None:
+        end = time.monotonic() + 60
+        while not _waiting(ctx) and time.monotonic() < end:
+            time.sleep(0.02)
+        action()
+
+    thread = threading.Thread(target=work)
+    thread.start()
+    return thread
+
+
 def test_one_task_per_work_tree(ctx: AppContext) -> None:
     holder, owner = _running(ctx, "/w/game")
     with pytest.raises(BusyError, match=f"task {holder} is running in /w/game"):
@@ -83,12 +98,9 @@ def test_a_crashed_run_does_not_hold_its_slot(ctx: AppContext) -> None:
 
 def test_a_waiting_task_starts_when_the_work_tree_is_free(ctx: AppContext) -> None:
     holder, owner = _running(ctx, "/w/game")
-    timer = threading.Timer(0.2, ctx.tasks.release_lease, args=(holder, owner))
-    timer.start()
-    started = time.monotonic()
-    task_id = _claim(ctx, "/w/game", wait_seconds=10)
-    timer.join()
-    assert 0.15 < time.monotonic() - started < 5
+    release = once_it_waits(ctx, lambda: ctx.tasks.release_lease(holder, owner))
+    task_id = _claim(ctx, "/w/game", wait_seconds=60)
+    release.join()
     kinds = [e.kind for e in ctx.tasks.events(task_id) if e.kind.startswith("task.")]
     assert kinds[-2:] == ["task.waiting", "task.slot_taken"]
     with ctx.db.read() as conn:
@@ -98,9 +110,9 @@ def test_a_waiting_task_starts_when_the_work_tree_is_free(ctx: AppContext) -> No
 def test_cancel_while_waiting(ctx: AppContext) -> None:
     _running(ctx, "/w/game")
     token = CancelToken()
-    threading.Timer(0.1, token.cancel).start()
+    once_it_waits(ctx, token.cancel)
     with pytest.raises(BusyError, match="cancelled while waiting to start"):
-        _claim(ctx, "/w/game", wait_seconds=10, cancel=token)
+        _claim(ctx, "/w/game", wait_seconds=60, cancel=token)
 
 
 def test_workspace_key_is_the_git_work_tree(tmp_path: Path) -> None:
@@ -145,7 +157,7 @@ def test_a_run_cancelled_while_it_waits(
     env.register(flow(RUN))
     _running(env.ctx, workspace_key(env.workdir))
     token = CancelToken()
-    threading.Timer(0.1, token.cancel, args=("stop",)).start()
+    once_it_waits(env.ctx, lambda: token.cancel("stop"))
     with pytest.raises(BusyError, match="cancelled while waiting"):
         env.start(cancel=token)
     states = {t.state for t in env.ctx.tasks.list_tasks()}

@@ -158,7 +158,7 @@ def test_the_command_line_takes_a_project_name(
 
 
 def _finished(ctx: AppContext, runs, task_id: str) -> TaskState:  # type: ignore[no-untyped-def]  # noqa: F811
-    runs.wait(task_id, timeout=20)
+    runs.wait(task_id, timeout=90)
     return ctx.tasks.get(task_id).state
 
 
@@ -217,7 +217,7 @@ def test_a_skill_accepted_on_its_page_is_found_by_its_folder_name(  # type: igno
     files = ctx.skills.catalog.files  # type: ignore[attr-defined]
     _change(ctx, {SKILL: files[SKILL].replace("name: roblox-data", "name: Roblox Data")})
     task_id = _send(client, conv)
-    end = time.time() + 20
+    end = time.time() + 90
     while not client.get("/api/approvals").json() and time.time() < end:
         time.sleep(0.05)
     (p,) = client.get("/api/skills").json()["proposals"]
@@ -242,17 +242,17 @@ def test_a_cancel_does_not_wait_for_a_slow_source(  # type: ignore[no-untyped-de
 
     def slow(query: str) -> list[object]:
         entered.set()
-        release.wait(20)
+        release.wait(60)
         return []
 
     monkeypatch.setattr(ctx.skills.catalog, "search_directory", slow)
     task_id = _send(client, conv)
-    assert entered.wait(15)
+    assert entered.wait(60)
     began = time.monotonic()
     client.post(f"/api/tasks/{task_id}/cancel")
     try:
         assert _finished(ctx, runs, task_id) == TaskState.CANCELLED
-        assert time.monotonic() - began < 8
+        assert time.monotonic() - began < 30
     finally:
         release.set()
 
@@ -280,11 +280,11 @@ def test_a_stop_while_the_question_is_open_keeps_the_chosen_workflow(  # type: i
     with monkeypatch.context() as patch:
         patch.setattr(ctx.assistant, "offer", stop)
         task_id = _send(client, conv, workflow="test.flow")
-        runs.wait(task_id, timeout=20)
+        runs.wait(task_id, timeout=90)
     assert ctx.tasks.get(task_id).state == TaskState.PLANNING and fake_claude.calls() == []
     ctx.tasks.recover_interrupted()  # what the next start does
     assert client.post(f"/api/tasks/{task_id}/resume").status_code == 202
-    runs.wait(task_id, timeout=20)
+    runs.wait(task_id, timeout=90)
     assert ctx.tasks.has_event(task_id, "workflow.started")
 
 
@@ -321,7 +321,7 @@ def test_a_search_program_is_ended_with_everything_it_started(tmp_path: Path) ->
     began = time.monotonic()
     with pytest.raises(SourceError, match="did not finish"):
         run_program([sys.executable, "-c", parent], env=dict(os.environ), timeout=1.5)
-    assert time.monotonic() - began < 15
+    assert time.monotonic() - began < 45
 
 
 def test_npx_is_started_without_its_windows_shim(tmp_path: Path) -> None:

@@ -17,6 +17,7 @@ from devflow.web.app import STATIC_DIR
 from tests.integration.test_web import client_factory  # noqa: F401
 
 UNSAFE = ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "new Function")
+NODE_TIMEOUT = 240  # starting Node.js took more than a minute on a busy Windows machine
 SCRIPTS = sorted(p.name for p in STATIC_DIR.glob("*.js"))
 # Keys put together from a fixed start and a value of the server or a small list.
 BUILT = (
@@ -113,7 +114,7 @@ def test_markdown_becomes_the_expected_elements() -> None:
         capture_output=True,
         text=True,
         encoding="utf-8",
-        timeout=60,
+        timeout=NODE_TIMEOUT,
         check=True,
     )
     assert dict(zip(MARKDOWN, json.loads(run.stdout), strict=True)) == MARKDOWN
@@ -201,7 +202,7 @@ def test_devflows_own_lines_are_translated_and_claudes_are_not() -> None:
             capture_output=True,
             text=True,
             encoding="utf-8",
-            timeout=60,
+            timeout=NODE_TIMEOUT,
             check=True,
         ).stdout
 

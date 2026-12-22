@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import threading
-import time
 from pathlib import Path
 
 import pytest
@@ -14,6 +12,7 @@ from devflow.errors import BusyError, NotFoundError, ValidationError
 from devflow.runtimes.base import CancelToken
 from tests.conftest import FakeClaude
 from tests.integration.test_cli_runtimes import run
+from tests.integration.test_run_slots import once_it_waits
 from tests.integration.test_web import H, client_factory  # noqa: F401
 from tests.integration.test_workflow_runner import RUN, Env, flow
 
@@ -42,10 +41,8 @@ def test_a_task_waits_for_the_task_it_runs_after(ctx: AppContext) -> None:
     received = [e for e in ctx.tasks.events(second.id) if e.kind == "task.received"]
     assert received[0].payload["after"] == [first.id]
 
-    threading.Timer(0.2, _set_state, args=(ctx, first.id, TaskState.COMPLETED)).start()
-    started = time.monotonic()
+    once_it_waits(ctx, lambda: _set_state(ctx, first.id, TaskState.COMPLETED))
     _claim(ctx, second.id)  # wait_seconds=0 bounds slot waits, not dependency waits
-    assert time.monotonic() - started > 0.15
     waits = [e.payload for e in ctx.tasks.events(second.id) if e.kind == "task.waiting"]
     assert waits == [{"reason": "after", "task": first.id, "state": "received"}]
     assert ctx.tasks.events(second.id)[-1].kind == "task.slot_taken"
