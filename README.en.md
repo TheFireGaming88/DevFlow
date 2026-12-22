@@ -42,7 +42,8 @@ to update; your data stays. On macOS and Linux use the ZIP and `sh install.sh`.
 4. **Claude works** in the project's folder and, if connected, in Roblox Studio and Maya, while
    you watch each step.
 5. **You are asked** about commands, scripts and changes in applications; the work goes on from
-   there.
+   there. Files in the project's folder are changed without asking: under the answer you find
+   the list, the differences and the button to undo.
 6. **DevFlow checks the result** with the project's own commands and has failures corrected,
    within a limit.
 7. **You get an answer in your language**: what was done, what was verified and what was not.
