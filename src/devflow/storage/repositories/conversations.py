@@ -108,6 +108,17 @@ def add_message(
     return message
 
 
+def by_request(messages: list[Message]) -> list[Message]:
+    """The same messages with each task's together, in the order of the requests: requests
+    sent while another one runs are answered later, below newer requests."""
+    first: dict[str, int] = {}
+    for n, message in enumerate(messages):
+        if message.task_id:
+            first.setdefault(message.task_id, n)
+    place = {m.id: (first.get(m.task_id or "", n), n) for n, m in enumerate(messages)}
+    return sorted(messages, key=lambda m: place[m.id])
+
+
 def list_messages(
     conn: sqlite3.Connection,
     conversation_id: str,

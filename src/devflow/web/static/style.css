@@ -102,6 +102,7 @@ input[type=checkbox]:not(.switch), input[type=radio] { width: 16px; height: 16px
 .switch:disabled { opacity: .45; cursor: default; }
 .field { display: flex; flex-direction: column; gap: 5px; font-weight: 550; min-width: 0; }
 .field > small { font-weight: 400; }
+.dialog-form { display: grid; gap: 14px; }
 .field.narrow { max-width: 260px; }
 .field-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
 .input-row { display: flex; gap: 8px; }
@@ -132,6 +133,7 @@ button.chip.pick { min-height: 26px; }
 .connect-result { display: grid; gap: 8px; }
 .remark.good .icon { color: var(--good); }
 .remark span { min-width: 0; overflow-wrap: anywhere; }
+.remark button { flex: none; margin: -3px 0; } .remark button .icon { margin-top: 0; }
 .loading { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 13px; }
 .spinner { width: 16px; height: 16px; flex: none; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--accent-ink); animation: turn .8s linear infinite; }
 @keyframes turn { to { transform: rotate(1turn); } }
@@ -329,6 +331,7 @@ details.fold { display: block; }
 .start-page .logo { width: 48px; height: 48px; margin-bottom: 6px; }
 .start-page h2 { font-size: 26px; text-wrap: balance; }
 .start-page > .muted { max-width: 58ch; font-size: 14px; }
+.start-projects { display: grid; justify-items: center; gap: 8px; } .start-projects p { max-width: 58ch; color: var(--soft); font-size: 14px; } .start-projects .actions { justify-content: center; }
 .examples { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; margin-top: 14px; }
 .example { display: grid; grid-template-columns: auto 1fr; justify-content: start; align-content: start; align-items: center; gap: 5px 10px; padding: 13px 15px; border-radius: var(--radius); text-align: left; font-weight: 450; line-height: 1.45; box-shadow: var(--shadow); }
 .example .icon { color: var(--accent-ink); }

@@ -124,10 +124,13 @@ class ContextBuilder:
                 )
             messages: list[Message] = []
             if conversation_id:
-                messages = conversations_repo.list_messages(conn, conversation_id)
-                if exclude_task_id:
-                    # The request itself goes in separately; do not repeat its messages.
-                    messages = [m for m in messages if m.task_id != exclude_task_id]
+                messages = conversations_repo.by_request(
+                    conversations_repo.list_messages(conn, conversation_id)
+                )
+                # The request itself goes in separately. One that waits in the queue, or was
+                # removed from it, is not part of what happened so far.
+                left_out = tasks_repo.never_ran(conn, conversation_id) | {exclude_task_id}
+                messages = [m for m in messages if m.task_id is None or m.task_id not in left_out]
             recent = messages[-s.recent_messages :] if s.recent_messages else []
             older = messages[: len(messages) - len(recent)]
             older_task_ids = list(dict.fromkeys(m.task_id for m in older if m.task_id))

@@ -346,7 +346,7 @@ def plan_steps_message(definition: dict[str, object] | WorkflowDefinition) -> st
     )
     order = execution_order(wf)
     titles = {s.id: s.description for s in wf.steps}
-    lines = [f"Plan {wf.id} v{wf.version}:"]
+    lines = ["Steps:"]  # its id is a made-up name that says nothing to the user
     lines += [f"{n}. {titles[i]}" for n, i in enumerate(order, start=1)]
     return "\n".join(lines)
 

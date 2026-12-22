@@ -80,6 +80,33 @@ def list_all(conn: sqlite3.Connection) -> list[Project]:
     return [_row(r) for r in conn.execute("SELECT * FROM projects ORDER BY name")]
 
 
+def update(
+    conn: sqlite3.Connection,
+    project_id: str,
+    *,
+    name: str | None = None,
+    root_path: str | None = None,
+    instructions: str | None = None,
+) -> Project:
+    """Change what the user wrote about the project; None leaves a value as it is."""
+    current = get(conn, project_id)
+    try:
+        conn.execute(
+            "UPDATE projects SET name = ?, root_path = ?, instructions = ?, updated_at = ?"
+            " WHERE id = ?",
+            (
+                current.name if name is None else name,
+                current.root_path if root_path is None else root_path,
+                current.instructions if instructions is None else instructions,
+                utcnow_iso(),
+                project_id,
+            ),
+        )
+    except sqlite3.IntegrityError as exc:
+        raise ValidationError(f"a project named {name!r} already exists") from exc
+    return get(conn, project_id)
+
+
 def update_instructions(conn: sqlite3.Connection, project_id: str, instructions: str) -> Project:
     get(conn, project_id)
     conn.execute(

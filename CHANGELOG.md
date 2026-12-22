@@ -12,6 +12,17 @@ Corrections from two independent reviews of the first candidate.
   the plan's limit is reached, the chat says so and what to do.
 - Skill searches name the applications the project uses, look for every part of the work,
   prefer the original of a copied skill, and run for more kinds of requests.
+- The chosen project is remembered. A request without a project works in a folder of its
+  own, which the reply can open, never in the program's folder.
+- Conversations can be renamed and deleted; projects can be edited (also when their folder
+  moved), opened and removed from DevFlow without touching their files.
+- A task that cannot start ends and says why; a crash is noticed while the page is open; a
+  program left running by Claude no longer keeps a task "at work".
+- Requests in line stay out of each other's context and show their answers under them. A
+  removed request says so. "Go ahead" pressed in a second window starts nothing.
+- Allowing a blocked action goes on with the task from any page. Any number of windows can
+  be open. "Checks passed" appears only when a check of the project ran.
+- Plans, their review and the reasons of refused actions are in Italian too.
 - Runs change files with the editing tools instead of the shell, so there is less to approve,
   and a finished plan ends with the answer, not with internal step names.
 

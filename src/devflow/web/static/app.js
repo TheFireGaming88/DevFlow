@@ -28,6 +28,26 @@ function updateTitle() {
   const project = chat ? projectName(currentProject()) : "";
   $("view-project").hidden = !project;
   $("view-project").textContent = project;
+  for (const id of ["rename-chat", "delete-chat"]) $(id).hidden = !(chat && state.conversation);
+}
+
+async function renameConversation() {
+  const { id, title } = state.conversation;
+  const wanted = await askText({ title: t("nav.rename"), label: t("nav.rename_label"), ok: t("common.save"), value: title });
+  if (!wanted || wanted === title) return;
+  const changed = await api(`/api/conversations/${id}`, { method: "PATCH", body: { title: wanted } });
+  if (state.conversation?.id === id) state.conversation = changed;
+  updateTitle();
+  await loadConversations();
+}
+
+async function deleteConversation() {
+  const { id, title } = state.conversation;
+  if (!(await askConfirm({ title: t("nav.delete"), text: t("nav.delete_text", { title }), ok: t("nav.delete_ok"), danger: true }))) return;
+  await api(`/api/conversations/${id}`, { method: "DELETE" });
+  if (state.conversation?.id === id) newConversation();
+  await loadConversations();
+  toast(t("nav.deleted"));
 }
 
 function setSidebar(open) {
@@ -102,12 +122,22 @@ function redraw() {
 
 function setNotify(on) {
   $("notify").setAttribute("aria-pressed", on ? "true" : "false");
-  if (state.notices) { state.notices.close(); state.notices = null; }
+  if (state.notices) { state.notices.stop(); state.notices = null; }
   if (!on) return;
-  // Start from now: notices for events before this page opened are not shown.
-  const source = new EventSource("/api/notices/stream");
-  state.notices = source;
-  source.onmessage = (msg) => showNotice(JSON.parse(msg.data));
+  let open = true;
+  let source = null;
+  let release = () => {};
+  const listen = () => {
+    if (!open) return null;
+    // Start from now: notices for events before this page opened are not shown.
+    source = new EventSource("/api/notices/stream");
+    source.onmessage = (msg) => showNotice(JSON.parse(msg.data));
+    return new Promise((done) => { release = done; });
+  };
+  state.notices = { stop() { open = false; source?.close(); release(); } };
+  // One window listens for all of them; the next one takes over when it closes.
+  if (navigator.locks) navigator.locks.request("devflow.notices", listen).catch(() => {});
+  else listen();
 }
 
 function showNotice(notice) {
@@ -185,9 +215,11 @@ function wireSidebar() {
   $("search-form").addEventListener("submit", (e) => runSearch(e).catch(report));
   $("search").addEventListener("input", (e) => { if (!e.target.value) $("search-results").hidden = true; });
   $("new-chat").addEventListener("click", newConversation);
+  $("rename-chat").addEventListener("click", () => renameConversation().catch(report));
+  $("delete-chat").addEventListener("click", () => deleteConversation().catch(report));
   $("add-project").addEventListener("click", () => { state.addingProject = true; show("projects"); });
   $("project-filter").addEventListener("change", (e) => {
-    state.project = e.target.value;
+    chooseProject(e.target.value);
     loadConversations().then(() => { if (!state.conversation) renderMessages([]); }).catch(report);
     if (!state.conversation) loadMcpChoices().catch(report);
     updateTitle();
@@ -222,9 +254,11 @@ function init() {
   $("notify").addEventListener("click", () => toggleNotify().catch(report));
   if (local.get("notify") === "1" && "Notification" in window && Notification.permission === "granted") setNotify(true);
   setActivity(null);
+  watchVisibility();
   syncPreferences();
   Promise.all([loadStatus(), loadProjects(), loadAreas()]).then(async () => {
     await loadWorkflows().catch(report);
+    restoreProject();
     await loadConversations();
     state.ready = true;
     updateApprovalCount().catch(() => {});

@@ -124,7 +124,7 @@ class ResearchService:
 
         request = RunRequest(
             prompt=research_prompt(task, question),
-            cwd=cwd or self.runner._project_root(task),
+            cwd=cwd or self.runner.work_folder(task),
             model=self.settings.model,
             effort=self.settings.effort,
             output_schema=RESEARCH_SCHEMA,

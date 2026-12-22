@@ -1,6 +1,6 @@
 # Implementation status
 
-Updated 2026-12-21 (after budget notes in workflow proposals), version 0.1.0, branch `claude/festive-bohr-5x42ss`.
+Updated 2026-12-22 (release candidate 2), version 1.0.0rc2, branch `claude/festive-bohr-5x42ss`.
 Status values: **done** (implemented and tested), **partial** (the named part is
 implemented and tested, the rest is not), **not started**. Nothing listed as done
 relies on simulated behaviour; where a test uses a double (the fake `claude`
@@ -10,10 +10,10 @@ executable, a local HTTP server) that is stated.
 
 | Check | Result |
 |---|---|
-| `pytest -q` | 700 passed, 9 skipped (4 live tests, opt-in; two that need Windows; the real StyLua/selene, Rojo and Lune tests when those tools are not on PATH; with them on PATH all three pass) |
+| `pytest -q` | 738 passed, 10 skipped (4 live tests, opt-in; three that need Windows; the real StyLua/selene, Rojo and Lune tests when those tools are not on PATH; with them on PATH all three pass) |
 | `DEVFLOW_LIVE_CLAUDE=1 pytest tests/live` | 2 passed against Claude Code 2.1.353 (real CLI, `haiku`, effort `low`); the workflow test (3rd) passed in a separate run: one real runtime step wrote `ok.txt`, DevFlow's own check verified its content, task completed; the research test (4th) passed in its own run: one real call used WebSearch and WebFetch, DevFlow recorded the fetched python.org page as fetched (HTTP 200) and kept the cited bundle |
 | `ruff check src tests`, `ruff format` | clean |
-| `mypy src` (strict) | no issues in 138 source files, also with `--platform win32` |
+| `mypy src` (strict) | no issues in 139 source files, also with `--platform win32` |
 | Windows setup program | CI job `windows-setup` on Windows Server 2025: installs without administrator rights, shortcuts, PATH, `doctor`, an MCP handshake through `devflow-cli.exe`, the folder dialog, the window in Edge, a second start, the end after closing, an update, an install in a folder with a space and an accent, removal that keeps the data |
 | Live skill manager | real CLI: an Italian request for a DataStore script was recognized as programming and searched in English; two skills were proposed with reasons in Italian, installed after a yes and loaded by the run. Proposals also checked for modelling, VFX, UI and game systems |
 | Live MCP tool call | one direct `claude -p` (`haiku`, `low`) with `--strict-mcp-config --mcp-config` naming a minimal stdio server `studio-probe` written for the test (one tool) and `--allowedTools mcp__studio-probe__echo_word`: init reported the server `connected` and the tool as `mcp__studio-probe__echo_word`; the model loaded it with ToolSearch and called it once. Recorded as `mcp_tool_call.jsonl` |

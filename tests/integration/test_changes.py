@@ -101,7 +101,7 @@ def test_revert_refuses_to_overwrite_later_edits(
     task_id = _run_task(capsys, work)
     (work / "ok.txt").write_text("edited by me afterwards\n")
     code, _, err = run(capsys, "task", "revert", task_id)
-    assert code != 0 and "changed after task" in err and "ok.txt" in err
+    assert code != 0 and "changed again after the task" in err and "ok.txt" in err
     assert (work / "ok.txt").read_text() == "edited by me afterwards\n"
     code, _, err = run(capsys, "task", "revert", task_id, "--force")
     assert code == 0, err

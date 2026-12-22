@@ -217,6 +217,9 @@ class ExecutionRunner:
         # or an interactive terminal. ``on_question`` is told about each open question.
         self.inline_approvals = False
         self.on_question: Callable[[Approval], None] | None = None
+        # Where tasks without a project folder work, one folder per conversation. None: in
+        # the folder this process runs in, which is what a terminal user expects.
+        self.own_folders: Path | None = None
 
     # --- option checks ---------------------------------------------------------
 
@@ -282,7 +285,7 @@ class ExecutionRunner:
                 f"task {task_id} is {task.state.value}; only new tasks can be started"
             )
         adapter = self.registry.get(runtime)
-        workdir = cwd or self._project_root(task)
+        workdir = cwd or self.work_folder(task)
         prompt = self._prompt(task, context_text, adapter)
         if adapter.capabilities().result_retrieval == "external":
             # The result comes back through the repository: the task id and delivery
@@ -383,7 +386,7 @@ class ExecutionRunner:
         prompt = resume_prompt(latest)
         request = RunRequest(
             prompt=prompt,
-            cwd=self._session_cwd(previous) or self._project_root(task),
+            cwd=self._session_cwd(previous) or self.work_folder(task),
             model=task.requested_model,
             effort=task.requested_effort,
             output_schema=OUTCOME_SCHEMA if adapter.capabilities().structured_output else None,
@@ -464,10 +467,10 @@ class ExecutionRunner:
         if continue_session:
             assert previous is not None
             prompt = INTERRUPTED_RESUME_PROMPT
-            cwd = self._session_cwd(previous) or self._project_root(task)
+            cwd = self._session_cwd(previous) or self.work_folder(task)
         else:
             prompt = f"{INTERRUPTED_RESTART_NOTE}\n\n{self._prompt(task, context_text, adapter)}"
-            cwd = self._project_root(task)
+            cwd = self.work_folder(task)
         request = RunRequest(
             prompt=prompt,
             cwd=cwd,
@@ -603,7 +606,7 @@ class ExecutionRunner:
             prompt = f"{prompt}\n\n{attached}"
         request = RunRequest(
             prompt=prompt,
-            cwd=cwd or self._project_root(task),  # where the work will run
+            cwd=cwd or self.work_folder(task),  # where the work will run
             model=model,
             effort=effort,
             output_schema=BRIEF_SCHEMA,
@@ -1391,6 +1394,15 @@ class ExecutionRunner:
         with self.db.read() as conn:
             project = projects_repo.get(conn, task.project_id)
         return Path(project.root_path) if project.root_path else None
+
+    def work_folder(self, task: Task) -> Path | None:
+        """Where a run of the task works: the project's folder, else one of its own."""
+        root = self._project_root(task)
+        if root is not None or self.own_folders is None:
+            return root
+        folder = self.own_folders / (task.conversation_id or task.id)
+        folder.mkdir(parents=True, exist_ok=True)
+        return folder
 
     @staticmethod
     def _session_cwd(session: ExecutionSession) -> Path | None:

@@ -21,7 +21,7 @@ from devflow.cli.live import (
 from devflow.cli.output import emit_json, kv, table
 from devflow.cli.plan import review_answer, run_plan
 from devflow.domain.enums import TaskState
-from devflow.errors import ValidationError
+from devflow.errors import PolicyError, ValidationError
 from devflow.orchestrator.changes import revert_task, task_changes, task_patch
 from devflow.orchestrator.collector import result_branch
 from devflow.orchestrator.planner import wants_plan
@@ -388,7 +388,10 @@ def cmd_changes(args: argparse.Namespace) -> int:
 
 def cmd_revert(args: argparse.Namespace) -> int:
     ctx = open_app(args.home)
-    restored = revert_task(ctx.tasks, args.task_id, force=args.force)
+    try:
+        restored = revert_task(ctx.tasks, args.task_id, force=args.force)
+    except PolicyError as exc:
+        raise PolicyError(f"{exc} (--force undoes it anyway)") from exc
     if not restored:
         print(f"task {args.task_id} changed no files; nothing to revert")
         return 0

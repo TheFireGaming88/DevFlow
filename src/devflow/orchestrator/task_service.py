@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, Any
 
 from devflow.core.clock import utcnow, utcnow_iso
 from devflow.core.logging_setup import get_logger
+from devflow.core.processes import process_running
 from devflow.core.redaction import redact_text
 from devflow.domain.enums import ApprovalState, SessionState, TaskState
 from devflow.domain.lifecycle import check_task_transition, is_terminal
@@ -51,6 +52,18 @@ LEASE_SECONDS = 60
 
 def default_lease_owner() -> str:
     return f"{socket.gethostname()}:{os.getpid()}"
+
+
+def _runner_gone(owner: str) -> bool:
+    """Whether the process that held a lease ran on this computer and has ended."""
+    host, _, pid = owner.rpartition(":")
+    if host != socket.gethostname() or not pid.isdigit() or int(pid) == os.getpid():
+        return False
+    return process_running(int(pid)) is False
+
+
+def _a_moment_ago() -> str:
+    return (utcnow() - timedelta(seconds=1)).isoformat(timespec="milliseconds")
 
 
 def make_title(request_text: str, limit: int = 80) -> str:
@@ -322,6 +335,12 @@ class TaskService:
         """Ids of unfinished tasks that run after this task."""
         return [t for t, st in self.dependents(task_id) if not is_terminal(TaskState(st))]
 
+    def running_in(self, workspace: str) -> list[str]:
+        """Ids of the tasks that run in this work tree now."""
+        with self.db.read() as conn:
+            slots = tasks_repo.running_slots(conn, utcnow_iso())
+        return [task_id for task_id, folder in slots if folder == workspace]
+
     def run_slots(self, max_parallel: int) -> dict[str, Any]:
         """What runs now across processes, and what waits for a slot (ORC-007)."""
         running: list[dict[str, Any]] = []
@@ -460,21 +479,29 @@ class TaskService:
             ).fetchone()
         return row is not None and row["kind"] == "task.interrupted"
 
-    def recover_interrupted(self) -> list[Task]:
+    def recover_interrupted(self, *, crashed_only: bool = False) -> list[Task]:
         """Find active tasks whose runner is gone and mark their sessions interrupted.
 
         Tasks keep their state so they can be resumed from their last checkpoint;
-        nothing is retried automatically.
+        nothing is retried automatically. ``crashed_only`` is for a look while other
+        tasks run: it leaves a task alone that is merely between two calls, and returns
+        only the tasks it marked now.
         """
         recovered: list[Task] = []
         with self.db.transaction() as conn:
-            for task in tasks_repo.list_unleased_active(conn, ACTIVE_STATES):
+            for task_id, owner in tasks_repo.leased(conn):
+                if _runner_gone(owner):  # no need to wait for its lease to run out
+                    tasks_repo.expire_lease(conn, task_id, owner, _a_moment_ago())
+            for task in tasks_repo.list_unleased_active(
+                conn, ACTIVE_STATES, crashed_only=crashed_only
+            ):
                 last = conn.execute(
                     "SELECT kind FROM events WHERE task_id = ? ORDER BY id DESC LIMIT 1",
                     (task.id,),
                 ).fetchone()
                 if last is not None and last["kind"] == "task.interrupted":
-                    recovered.append(task)
+                    if not crashed_only:
+                        recovered.append(task)
                     continue
                 if awaiting_input(conn, task.id):
                     continue  # paused for the user's answers, nothing was running

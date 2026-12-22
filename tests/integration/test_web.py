@@ -411,7 +411,7 @@ def test_an_oversized_upload_is_refused(client_factory, monkeypatch) -> None:  #
     r = client.post(
         f"/api/conversations/{conv['id']}/attachments?filename=a.bin", content=b"12345", headers=H
     )
-    assert r.status_code == 422 and "over 4 bytes" in r.json()["error"]
+    assert r.status_code == 422 and "too big: at most 20 MB" in r.json()["error"]
 
 
 def test_a_removed_attachment_is_listed_but_not_served(client_factory, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]

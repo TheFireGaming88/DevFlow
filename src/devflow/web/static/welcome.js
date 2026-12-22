@@ -27,7 +27,21 @@ function renderStart() {
     logo(),
     el("h2", {}, project ? t("start.title_project", { name: project }) : t("start.title")),
     muted(t("start.text")),
+    !project && state.projects.length ? projectChoice() : null,
     exampleButtons());
+}
+
+// Nothing is chosen above the conversations: say where the work would go, and offer to choose.
+function projectChoice() {
+  return el("div", { class: "start-projects" }, el("p", {}, t("start.which_project")),
+    el("div", { class: "actions" }, state.projects.slice(0, 6).map((p) => button(p.name, () => {
+      chooseProject(p.id);
+      loadConversations().catch(report);
+      loadMcpChoices().catch(report);
+      loadSkillCount().catch(() => {});
+      updateTitle();
+      renderMessages([]);
+    }, { icon: "folder" }))));
 }
 
 // --- Claude Code: installed and signed in? --------------------------------------------
@@ -120,8 +134,7 @@ function renderWelcome() {
     ? step(2, t("welcome.project"), true, muted(t("welcome.project_done", { name: project.name })))
     : step(2, t("welcome.project"), false, muted(t("welcome.project_text")), projectForm(async (added) => {
       state.guided = added.id;
-      state.project = added.id;
-      fillProjects();
+      chooseProject(added.id);
       updateTitle();
       renderMessages([]);
     }, { full: false })));

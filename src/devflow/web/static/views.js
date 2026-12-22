@@ -8,7 +8,10 @@ async function renderApprovals() {
   const pending = await updateApprovalCount();
   const waiting = await api("/api/approvals?state=approved");
   const denied = await api("/api/approvals?state=denied");
-  const cards = pending.map((a) => approvalCard(a, renderApprovals));
+  const cards = pending.map((a) => approvalCard(a, async (resumed) => {
+    if (resumed) toast(t("task.resumed"));
+    await renderApprovals();
+  }));
   const resumable = new Set([...waiting, ...denied].map((a) => a.task_id).filter(Boolean));
   const pendingTasks = new Set(pending.map((a) => a.task_id));
   const resumeCards = [];
@@ -91,6 +94,21 @@ function fillProjects() {
   select.value = state.project;
 }
 
+// The project new conversations belong to, kept for the next time the page opens.
+function chooseProject(id) {
+  state.project = id;
+  local.set("project", id);
+  fillProjects();
+}
+
+function restoreProject() {
+  const saved = local.get("project", null);
+  const known = state.projects.some((p) => p.id === saved);
+  if (known || saved === "") state.project = saved;
+  else state.project = state.projects.length === 1 ? state.projects[0].id : "";
+  fillProjects();
+}
+
 // Windows copies paths with quotes around them.
 const cleanPath = (text) => text.trim().replace(/^["'\u201c\u201d]+|["'\u201c\u201d]+$/g, "").trim();
 const folderName = (path) => path.split(/[\\/]/).filter(Boolean).pop() || "";
@@ -159,16 +177,52 @@ function projectCard(p, caps, apps) {
   const card = el("details", { class: "card fold project", open: openProjects.has(p.id) },
     el("summary", {}, icon("folder"), el("div", {}, el("h3", {}, p.name), el("p", { class: "muted path" }, p.root_path || t("projects.no_folder")))),
     el("div", { class: "actions" }, button(t("projects.work_here"), () => {
-      state.project = p.id;
-      fillProjects();
+      chooseProject(p.id);
       loadConversations().catch(report);
       newConversation();
-    }, { kind: "primary", icon: "thread" })),
+    }, { kind: "primary", icon: "thread" }),
+    p.root_path ? button(t("projects.open_folder"), () => post("/api/folders/open", { project_id: p.id }), { icon: "folder" }) : null,
+    button(t("projects.edit"), () => editProject(p), { icon: "edit" }),
+    button(t("projects.remove"), () => removeProject(p), { icon: "trash", kind: "quiet danger" })),
     p.instructions ? el("section", {}, el("h4", {}, t("projects.instructions")), el("pre", {}, p.instructions)) : null,
     renderCapabilities(p, caps, apps),
     renderProfile(p));
   card.addEventListener("toggle", () => { if (card.open) openProjects.add(p.id); else openProjects.delete(p.id); });
   return card;
+}
+
+function editProject(p) {
+  const name = el("input", { type: "text", maxlength: 100, autocomplete: "off", value: p.name });
+  const path = el("input", { type: "text", autocomplete: "off", spellcheck: "false", value: p.root_path || "", placeholder: t("projects.path_placeholder") });
+  const instructions = el("textarea", { rows: 4, placeholder: t("projects.instructions_placeholder") });
+  instructions.value = p.instructions || "";
+  const field = (label, input) => el("label", { class: "field" }, el("span", {}, label), input);
+  const box = openDialog({
+    title: t("projects.edit_title", { name: p.name }),
+    body: el("div", { class: "dialog-form" }, field(t("projects.name"), name), field(t("projects.folder"), path), field(t("projects.instructions"), instructions)),
+    actions: [
+      button(t("common.cancel"), () => box.close(), { small: false }),
+      button(t("common.save"), async () => {
+        await api(`/api/projects/${p.id}`, { method: "PATCH", body: {
+          name: name.value.trim() || null, path: cleanPath(path.value) || null, instructions: instructions.value.trim() } });
+        box.close();
+        await loadProjects();
+        updateTitle();
+        await renderProjects();
+      }, { small: false, kind: "primary" }),
+    ],
+  });
+  name.focus();
+}
+
+async function removeProject(p) {
+  if (!(await askConfirm({ title: t("projects.remove"), text: t("projects.remove_text", { name: p.name }), ok: t("projects.remove_ok"), danger: true }))) return;
+  await api(`/api/projects/${p.id}`, { method: "DELETE" });
+  if (state.project === p.id) chooseProject("");
+  if (state.conversation?.project_id === p.id) state.conversation.project_id = null;
+  await loadProjects();
+  await loadConversations();
+  await renderProjects();
 }
 
 // The steps of the known applications in the page's language; anything else is the server's text.

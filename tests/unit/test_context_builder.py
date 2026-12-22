@@ -3,7 +3,7 @@ from __future__ import annotations
 from devflow.config.settings import ContextSettings
 from devflow.context.builder import HEADER, ContextBuilder
 from devflow.core.clock import utcnow_iso
-from devflow.domain.enums import KnowledgeStatus, MessageRole, Scope, ValidationStatus
+from devflow.domain.enums import KnowledgeStatus, MessageRole, Scope, TaskState, ValidationStatus
 from devflow.domain.models import TaskOutcome, ValidationRecord
 from devflow.orchestrator.task_service import TaskService
 from devflow.storage.db import Database
@@ -42,6 +42,7 @@ def _setup(db: Database, turns: int) -> tuple[str, str]:
     service = TaskService(db)
     for i in range(turns):
         task = service.submit(f"request number {i}", project="game", conversation_id=conv.id)
+        service.transition(task.id, TaskState.PLANNING)
         with db.transaction() as conn:
             conv_repo.add_message(
                 conn,

@@ -28,9 +28,9 @@ from devflow.context.builder import ContextBuilder, ContextPack
 from devflow.core.logging_setup import get_logger
 from devflow.domain.enums import MessageRole, StepState, TaskState
 from devflow.domain.lifecycle import is_terminal
-from devflow.domain.models import Conversation, Message, Task, TaskBrief
+from devflow.domain.models import Conversation, Message, Task, TaskBrief, TaskOutcome
 from devflow.domain.workflow import StepType
-from devflow.errors import DevFlowError, ValidationError
+from devflow.errors import BusyError, DevFlowError, InvalidTransitionError, ValidationError
 from devflow.orchestrator.areas import BY_ID as AREAS_BY_ID
 from devflow.orchestrator.assistant import Assistant, offer_message
 from devflow.orchestrator.intake import Intake
@@ -235,6 +235,7 @@ class ChatService:
         after: list[str] | None = None,
         areas: list[str] | None = None,
         skills: bool | None = None,
+        answer_to: str | None = None,
     ) -> PreparedTurn | QueuedTurn:
         """Record a user message and either prepare it to run now or queue it (CHAT-008).
 
@@ -269,6 +270,9 @@ class ChatService:
         ``areas``: the areas of work, when the user names them instead of leaving it to
         DevFlow. ``skills``: whether to look for published skills that fit the task
         (None: the ``[skills]`` setting decides).
+
+        ``answer_to``: the text answers this task and is refused when the task no longer
+        waits for an answer (another window gave it), instead of becoming a request.
         """
         unknown = [a for a in areas or [] if a not in AREAS_BY_ID]
         if unknown:
@@ -292,7 +296,10 @@ class ChatService:
         position, behind = 0, ""
         with self.db.transaction() as conn:
             busy = _busy_task(conn, conversation.id)
-            if busy is not None and awaiting_input(conn, busy.id):
+            waits = busy is not None and awaiting_input(conn, busy.id)
+            if answer_to is not None and not (waits and busy and busy.id == answer_to):
+                raise ValidationError("this question has already been answered")
+            if busy is not None and waits:
                 task = record_input(conn, busy.id, text)
                 user_message = conversations_repo.add_message(
                     conn,
@@ -622,7 +629,7 @@ class ChatService:
                 timeout_seconds=timeout_seconds,
             )
         except DevFlowError as exc:
-            task = self.tasks.get(prepared.task.id)
+            task = self._ended(prepared.task.id, exc)
             message = self._add_reply(
                 prepared.conversation.id,
                 task.id,
@@ -774,6 +781,7 @@ class ChatService:
                     role=MessageRole.SYSTEM,
                 )
                 return None, None
+            task = self._ended(task_id, exc)
             message = self._add_reply(
                 conversation_id,
                 task_id,
@@ -907,6 +915,7 @@ class ChatService:
                 return self._ask_review(
                     prepared, intro=f"Could not revise the plan: {exc}. It is unchanged."
                 ), None
+            task = self._ended(task_id, exc)
             message = self._add_reply(
                 conversation_id,
                 task_id,
@@ -1245,7 +1254,7 @@ class ChatService:
                 cancel=cancel,
             )
         except DevFlowError as exc:
-            task = self.tasks.get(prepared.task.id)
+            task = self._ended(prepared.task.id, exc)
             message = self._add_reply(
                 prepared.conversation.id,
                 task.id,
@@ -1262,6 +1271,46 @@ class ChatService:
         )
         return ChatTurn(ws.task, prepared.user_message, message, None, interpretation, workflow=ws)
 
+    def cancel(self, task_id: str, reason: str = "cancelled by user") -> Task:
+        """Cancel a task nothing runs now, and say so under its request."""
+        task = self.tasks.cancel(task_id, reason)
+        if task.conversation_id is not None:
+            self._add_reply(
+                task.conversation_id, task_id, "Cancelled.", {"task_state": task.state.value}
+            )
+        return task
+
+    def _ended(self, task_id: str, exc: Exception) -> Task:
+        """The task after an error that kept it from running: failed, so that it does not
+        hold the conversation, unless it is waiting or someone else is running it."""
+        task = self.tasks.get(task_id)
+        if (
+            is_terminal(task.state)
+            or task.state == TaskState.AWAITING_APPROVAL
+            or isinstance(exc, (BusyError, InvalidTransitionError))
+            or self.tasks.is_awaiting_input(task_id)
+        ):
+            return task
+        return self.tasks.fail(task_id, str(exc))
+
+    def could_not_run(self, task_id: str, exc: Exception) -> None:
+        """Say in the conversation why a background run ended with an error.
+
+        An error DevFlow did not expect also ends the task, which nothing runs any more;
+        a refused resume leaves it as it was, to be resumed later."""
+        known = isinstance(exc, DevFlowError)
+        reason = str(exc) if known else f"DevFlow stopped on an internal error ({exc!r})"
+        task = self.tasks.get(task_id) if known else self._ended(task_id, RuntimeError(reason))
+        if task.conversation_id is None:
+            return
+        self._add_reply(
+            task.conversation_id,
+            task_id,
+            f"The task could not run: {reason}",
+            {"task_state": task.state.value, "error": reason},
+            role=MessageRole.SYSTEM,
+        )
+
     def _add_reply(
         self,
         conversation_id: str,
@@ -1271,6 +1320,9 @@ class ChatService:
         *,
         role: MessageRole = MessageRole.ASSISTANT,
     ) -> Message:
+        folder = self._own_folder(task_id) if metadata.get("task_state") == "completed" else None
+        if folder is not None:
+            metadata = {**metadata, "folder": str(folder)}
         with self.db.transaction() as conn:
             return conversations_repo.add_message(
                 conn,
@@ -1280,6 +1332,15 @@ class ChatService:
                 task_id=task_id,
                 metadata=metadata,
             )
+
+    def _own_folder(self, task_id: str) -> Path | None:
+        """The folder with the files of work without a project, if there are any: nobody
+        chose it, so the reply says where it is."""
+        task = self.tasks.get(task_id)
+        folder = self.runner.work_folder(task)
+        if folder is None or folder.parent != self.runner.own_folders:
+            return None
+        return folder if any(folder.iterdir()) else None
 
 
 def _busy_task(conn: sqlite3.Connection, conversation_id: str) -> Task | None:
@@ -1321,6 +1382,16 @@ def render_reply(summary: RunSummary) -> str:
     return response or "(the run finished without a reply)"
 
 
+def _checks(outcome: TaskOutcome | None) -> str | None:
+    """How the project's own checks went; None when DevFlow ran none of them."""
+    if outcome is None:
+        return None
+    if any(c.startswith("DevFlow check") for c in outcome.validation.checks_failed):
+        return "failed"
+    passed = any(c.startswith("DevFlow check") for c in outcome.validation.checks_passed)
+    return "passed" if passed else None
+
+
 def reply_metadata(summary: RunSummary) -> dict[str, Any]:
     result = summary.result
     return {
@@ -1331,6 +1402,7 @@ def reply_metadata(summary: RunSummary) -> dict[str, Any]:
         "effective_models": result.effective_models,
         "requested_effort": result.requested_effort,
         "validation": summary.outcome.validation.status.value if summary.outcome else None,
+        "checks": _checks(summary.outcome),
         "approvals": [a.id for a in summary.approvals],
         "external_url": result.external_url,
         "warnings": result.warnings,
@@ -1400,6 +1472,7 @@ def workflow_metadata(ws: WorkflowSummary) -> dict[str, Any]:
             {"id": s.id, "type": s.type, "status": s.status, "detail": s.detail} for s in ws.steps
         ],
         "validation": ws.outcome.validation.status.value if ws.outcome else None,
+        "checks": _checks(ws.outcome),
         "approvals": [a.id for a in ws.approvals],
         "runtime": ws.task.runtime,
         "requested_model": ws.task.requested_model,

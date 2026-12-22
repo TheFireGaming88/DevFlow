@@ -265,13 +265,42 @@ def take_slot(
     return cursor.rowcount == 1
 
 
-def list_unleased_active(conn: sqlite3.Connection, active: list[TaskState]) -> list[Task]:
+def list_unleased_active(
+    conn: sqlite3.Connection, active: list[TaskState], *, crashed_only: bool = False
+) -> list[Task]:
+    """Active tasks nobody runs. ``crashed_only``: only those whose lease ran out, which is
+    how a runner that died leaves them; one that is between two calls has none."""
+    none = "" if crashed_only else "lease_expires_at IS NULL OR "
     rows = conn.execute(
         f"SELECT * FROM tasks WHERE state IN ({','.join('?' for _ in active)})"
-        " AND (lease_expires_at IS NULL OR lease_expires_at < ?) ORDER BY created_at",
+        f" AND ({none}lease_expires_at < ?) ORDER BY created_at",
         [*(s.value for s in active), utcnow_iso()],
     )
     return [_task(r) for r in rows]
+
+
+def never_ran(conn: sqlite3.Connection, conversation_id: str) -> set[str]:
+    """Tasks of the conversation that wait to start, or were removed before they did."""
+    rows = conn.execute(
+        "SELECT id FROM tasks WHERE conversation_id = ? AND (state = ? OR (state = ? AND NOT"
+        " EXISTS (SELECT 1 FROM execution_sessions s WHERE s.task_id = tasks.id)))",
+        (conversation_id, TaskState.RECEIVED.value, TaskState.CANCELLED.value),
+    )
+    return {r["id"] for r in rows}
+
+
+def leased(conn: sqlite3.Connection) -> list[tuple[str, str]]:
+    """(task id, lease owner) of every task with a lease, live or not."""
+    rows = conn.execute("SELECT id, lease_owner FROM tasks WHERE lease_owner IS NOT NULL")
+    return [(r["id"], r["lease_owner"]) for r in rows]
+
+
+def expire_lease(conn: sqlite3.Connection, task_id: str, owner: str, now: str) -> None:
+    conn.execute(
+        "UPDATE tasks SET lease_expires_at = ? WHERE id = ? AND lease_owner = ?"
+        " AND lease_expires_at > ?",
+        (now, task_id, owner, now),
+    )
 
 
 def add_dependencies(conn: sqlite3.Connection, task_id: str, depends_on: list[str]) -> None:

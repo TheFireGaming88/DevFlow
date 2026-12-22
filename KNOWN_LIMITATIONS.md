@@ -443,6 +443,6 @@
 
 ## Platform
 
-- Tests use a POSIX shell wrapper for the fake CLI, so the adapter integration tests
-  skip on Windows. Windows-specific code paths (CTRL_BREAK cancel, process groups)
-  are written against documented Python APIs but not exercised in CI.
+- The test suite runs on Windows, macOS and Linux in CI. On Windows it uses a stand-in for
+  Claude Code: the real program is installed and asked for its state there, but no request
+  has run with a signed-in account on Windows.

@@ -160,10 +160,11 @@ function askConfirm({ title, text, ok, danger = false }) {
   });
 }
 
-function askText({ title, label, ok, danger = false }) {
+function askText({ title, label, ok, value = "", danger = false }) {
   return new Promise((resolve) => {
     let answer = null;
     const input = el("textarea", { rows: 3, "aria-label": label, placeholder: label });
+    input.value = value;
     const box = openDialog({
       title, body: el("label", { class: "field" }, el("span", {}, label), input), onclose: () => resolve(answer),
       actions: [

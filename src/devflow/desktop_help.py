@@ -35,6 +35,19 @@ def _quoted(text: str) -> str:
     return "'" + text.replace("'", "''") + "'"
 
 
+def open_folder(
+    folder: Path, *, platform: str = sys.platform, start: Start = subprocess.Popen
+) -> None:
+    """Show a folder in the computer's own file window."""
+    if not folder.is_dir():
+        raise RuntimeUnavailableError(f"this folder does not exist: {folder}")
+    program = {"win32": "explorer.exe", "darwin": "open"}.get(platform, "xdg-open")
+    try:
+        start([program, str(folder)], stdin=subprocess.DEVNULL)
+    except OSError as exc:
+        raise RuntimeUnavailableError(f"could not open the folder {folder}: {exc}") from exc
+
+
 def claude_setup(
     action: Action,
     *,

@@ -62,6 +62,7 @@ function newConversation() {
   if (state.source) state.source.close();
   setConnection("");
   setActivity(null);
+  $("queue-bar").hidden = true;
   renderMessages([]);
   show("chat");
   renderConversations();
@@ -114,10 +115,10 @@ function renderMessages(messages) {
   const before = state.drawn || new Map();
   const first = !state.drawn;
   const drawn = new Map();
-  const last = messages[messages.length - 1].id;
+  const last = new Map(messages.map((m) => [m.task_id, m.id])); // of each task
   const nodes = shown.map((m) => {
     const context = {
-      queuedAt: state.queued.indexOf(m.task_id), thread: tasks.size > 1 && !state.thread, last: m.id === last,
+      queuedAt: state.queued.indexOf(m.task_id), thread: tasks.size > 1 && !state.thread, last: last.get(m.task_id) === m.id,
       active: state.activeTask?.id === m.task_id && m.task_id ? state.activeTask.state : "",
       intake: state.intake[m.task_id] || null, lang: Prefs.language(), areas: state.areas.length,
     };
@@ -169,7 +170,9 @@ function messageNode(m, context) {
   const facts = [];
   if (meta.effective_models?.length) facts.push(t("msg.model", { name: meta.effective_models.join(", ") }));
   if (meta.requested_effort) facts.push(t("msg.effort", { level: label("effort", meta.requested_effort) }));
-  if (meta.validation) facts.push(label("validation", meta.validation));
+  // Said only when something was checked: a run that merely ended has passed no check.
+  if (["failed", "unverified"].includes(meta.validation)) facts.push(label("validation", meta.validation));
+  else if (meta.checks) facts.push(label("validation", meta.checks));
   if (typeof meta.workflow === "string") facts.push(t("msg.workflow", { name: meta.workflow }));
   else if (meta.workflow?.id) facts.push(t("msg.workflow", { name: `${meta.workflow.id} v${meta.workflow.version}` }));
 
@@ -179,13 +182,15 @@ function messageNode(m, context) {
   const node = el("article", { class: `msg ${m.role}${meta.awaiting_input ? " question" : ""}${queued ? " queued" : ""}` },
     head, el("div", { class: "bubble" }, text, m.attachments?.length ? renderAttachments(m.attachments) : null),
     areas.length && !meta.answer ? el("div", { class: "chips" }, areas.map((a) => chip(areaTitle(a), "area"))) : null,
-    (meta.warnings || []).map((w) => el("div", { class: "remark warn" }, icon("warn"), el("span", {}, serverText(w)))));
+    (meta.warnings || []).map((w) => el("div", { class: "remark warn" }, icon("warn"), el("span", {}, serverText(w)))),
+    meta.folder ? el("div", { class: "remark" }, icon("folder"), el("span", { title: meta.folder }, t("msg.folder")),
+      button(t("projects.open_folder"), () => post("/api/folders/open", { conversation_id: m.conversation_id }), { kind: "quiet" })) : null);
 
   const changes = el("div", { class: "changes" });
   const actions = [];
   if (queued) actions.push(button(t("msg.remove"), () => removeQueued(m.task_id), { icon: "close" }));
   if (meta.review && context.last && context.active) {
-    actions.push(button(t("msg.go_ahead"), () => sendText("ok"), { kind: "primary", icon: "play" }),
+    actions.push(button(t("msg.go_ahead"), () => sendRequest("ok", { answerTo: m.task_id }), { kind: "primary", icon: "play" }),
       button(t("msg.change_plan"), () => $("prompt").focus()));
   }
   if (meta.approvals?.length && m.role !== "user" && context.active) {
@@ -356,7 +361,7 @@ function describeEvent(event) {
     case "task.interrupted": return bad(t("event.interrupted"));
     case "task.resume": return t(p.after === "interrupted" ? "event.resumed_after" : "event.resumed");
     case "task.state_changed": return t("event.state", { state: label("task", p.to) });
-    case "learning.done": return tn("event.lessons", (p.created || []).length);
+    case "learning.done": return p.created?.length ? tn("event.lessons", p.created.length) : null;
     default: return null;
   }
 }
@@ -433,6 +438,7 @@ function connectStream(after) {
   if (state.source) state.source.close();
   if (!state.conversation) return;
   state.lastEventId = after || 0;
+  if (document.hidden) return; // opened when someone looks at the page again
   const url = `/api/stream?conversation_id=${encodeURIComponent(state.conversation.id)}&after=${state.lastEventId}`;
   const source = new EventSource(url);
   state.source = source;
@@ -454,6 +460,21 @@ function connectStream(after) {
     if (["approval.requested", "approval.decided"].includes(event.kind)) renderChatApprovals().catch(() => {});
     if (REFRESH_ON.includes(event.kind)) refreshConversation();
   };
+}
+
+// A browser allows six connections to one server: windows nobody looks at keep none, so
+// that any number of them can be open. What happened meanwhile arrives when they are back.
+function watchVisibility() {
+  document.addEventListener("visibilitychange", () => {
+    if (!state.conversation) return;
+    if (document.hidden) {
+      if (state.source) state.source.close();
+      state.source = null;
+    } else if (!state.source) {
+      connectStream(state.lastEventId);
+      refreshConversation();
+    }
+  });
 }
 
 let refreshTimer = null;
@@ -541,8 +562,8 @@ async function removePending(index) {
   if (item?.uploaded) await api(`/api/attachments/${item.uploaded.id}`, { method: "DELETE" }).catch(() => {});
 }
 
-async function uploadPending(conversationId) {
-  for (const p of state.pending) {
+async function uploadPending(conversationId, files) {
+  for (const p of files) {
     if (p.uploaded && p.uploadedTo === conversationId) continue;
     const name = p.file.name || `pasted-${Date.now()}.png`;
     const res = await fetch(
@@ -550,22 +571,26 @@ async function uploadPending(conversationId) {
       { method: "POST", body: p.file,
         headers: { "X-DevFlow-Client": "web", "Content-Type": p.file.type || "application/octet-stream" } });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(`${name}: ${data.error || data.detail?.[0]?.msg || `HTTP ${res.status}`}`);
+    if (!res.ok) throw new Error(`${name}: ${serverText(data.error || data.detail?.[0]?.msg || `HTTP ${res.status}`)}`);
     p.uploaded = data;
     p.uploadedTo = conversationId;
   }
-  return state.pending.map((p) => p.uploaded.id);
-}
-
-function sendText(text) {
-  $("prompt").value = text;
-  $("composer").requestSubmit();
+  return files.map((p) => p.uploaded.id);
 }
 
 async function send(event) {
   event.preventDefault();
-  const text = $("prompt").value.trim();
-  if (!text || state.sending) return;
+  const typed = $("prompt").value;
+  if (!(await sendRequest(typed.trim()))) return;
+  // What was typed while the request was on its way stays.
+  const now = $("prompt").value;
+  $("prompt").value = now.startsWith(typed) ? now.slice(typed.length).trimStart() : now;
+  fitPrompt();
+}
+
+// Sends a request, or the answer to one that waits (answerTo); true once it is accepted.
+async function sendRequest(text, { answerTo = null } = {}) {
+  if (!text || state.sending) return false;
   state.sending = true;
   $("send").disabled = true;
   try {
@@ -576,9 +601,11 @@ async function send(event) {
       state.conversation = await api("/api/conversations", { method: "POST", body: { project: state.project || null } });
       state.drawn = null;
       connectStream(0);
+      history.replaceState(null, "", `#${state.conversation.id}`);
       updateTitle();
     }
-    const attachments = await uploadPending(state.conversation.id);
+    const files = answerTo ? [] : [...state.pending];
+    const attachments = await uploadPending(state.conversation.id, files);
     const res = await api(`/api/conversations/${state.conversation.id}/messages`, {
       method: "POST",
       body: {
@@ -590,12 +617,12 @@ async function send(event) {
         attachments, mcp_servers: mcpChoice(), after: parseAfter($("after").value),
         areas: $("area").value ? [$("area").value] : null,
         skills: $("suggest-skills").checked ? null : false,
+        answer_to: answerTo,
       },
     });
-    $("prompt").value = "";
-    fitPrompt();
-    $("after").value = "";
-    state.pending = [];
+    state.thread = null; // the new message belongs to the whole conversation
+    if (!answerTo) $("after").value = "";
+    state.pending = state.pending.filter((p) => !files.includes(p));
     renderPending();
     setOptionsOpen(false);
     updateOptionCount();
@@ -604,8 +631,11 @@ async function send(event) {
     else setActivity(res.task);
     refreshConversation();
     loadConversations().catch(() => {});
+    return true;
   } catch (err) {
     report(err);
+    if (answerTo) refreshConversation();
+    return false;
   } finally {
     state.sending = false;
     $("send").disabled = false;
@@ -815,10 +845,12 @@ function approvalCard(a, done) {
   const hint = a.resolution_hint || {};
   const note = el("input", { type: "text", placeholder: t("approval.note"), "aria-label": t("approval.note") });
   const decide = (approve, forTask) => async () => {
+    let answer = null;
     try {
-      await post(`/api/approvals/${a.id}/decision`, { approve, for_task: Boolean(forTask), note: note.value || null });
+      // A run that ended to ask goes on once its last question is answered.
+      answer = await post(`/api/approvals/${a.id}/decision`, { approve, for_task: Boolean(forTask), note: note.value || null, resume: true });
     } catch (err) { report(err); }
-    await done();
+    await done(Boolean(answer?.resumed));
   };
   if (hint.skill) return skillProposalCard(hint.skill, { onAccept: decide(true), onDecline: decide(false), projectId: currentProject() });
   return el("div", { class: "card approval" },
@@ -846,13 +878,10 @@ async function renderChatApprovals() {
   let added = false;
   for (const a of items.reverse()) {
     if (known.has(a.id)) continue; // keep a note the user is typing
-    const card = approvalCard(a, async () => {
+    const card = approvalCard(a, async (resumed) => {
       updateApprovalCount().catch(() => {});
       await renderChatApprovals();
-      // A run that ended to ask goes on once its last question is answered.
-      if (!a.resolution_hint?.inline && box.hidden && state.activeTask?.id === taskId) {
-        post(`/api/tasks/${taskId}/resume`).then(refreshConversation).catch(report);
-      }
+      if (resumed) refreshConversation();
     });
     card.dataset.id = a.id;
     card.dataset.lang = lang;

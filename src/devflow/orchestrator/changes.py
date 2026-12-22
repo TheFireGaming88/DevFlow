@@ -114,6 +114,9 @@ def revert_task(tasks: TaskService, task_id: str, *, force: bool = False) -> lis
         raise PolicyError(f"task {task_id} was already reverted")
     if not changes.files:
         return []
+    busy = [t for t in tasks.running_in(changes.repo_root) if t != task_id]
+    if busy and not force:
+        raise PolicyError(f"task {busy[0]} is working in this folder; undo when it is done")
     repo = GitRepo(Path(changes.repo_root))
     now = repo.snapshot_tree()
     paths = [f.path for f in changes.files]
@@ -121,8 +124,7 @@ def revert_task(tasks: TaskService, task_id: str, *, force: bool = False) -> lis
     if drift and not force:
         listed = ", ".join(f.path for f in drift[:10])
         raise PolicyError(
-            f"these files changed after task {task_id} ended: {listed}; reverting would "
-            "lose that work (use --force to revert anyway)"
+            f"these files changed again after the task: {listed}. Undoing would lose that work"
         )
     try:
         restored = repo.restore(changes.before, changes.files)

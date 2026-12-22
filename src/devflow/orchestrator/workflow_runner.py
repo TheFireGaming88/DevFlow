@@ -980,7 +980,7 @@ class _Run:
     def _cwd(self) -> Path | None:
         if self.info.get("cwd"):
             return Path(str(self.info["cwd"]))
-        return self.x.runner._project_root(self.x.tasks.get(self.task_id))
+        return self.x.runner.work_folder(self.x.tasks.get(self.task_id))
 
     def _call(
         self,

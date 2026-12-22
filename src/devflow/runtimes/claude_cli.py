@@ -18,6 +18,7 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import queue
 import re
 import shutil
 import subprocess
@@ -26,7 +27,7 @@ import tempfile
 import threading
 import time
 from collections import deque
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
 from typing import Any, Literal
 
@@ -94,6 +95,7 @@ API_BILLING_VARS = (
 # Overrides --effort when set (model-config docs, effort precedence).
 EFFORT_ENV_VAR = "CLAUDE_CODE_EFFORT_LEVEL"
 
+LEFTOVER_SECONDS = 3.0  # how long to read on once claude itself has ended
 INTERRUPT_GRACE_SECONDS = 15.0
 PROBE_TIMEOUT_SECONDS = 20.0
 STDERR_TAIL_LINES = 200
@@ -119,6 +121,37 @@ PLAN_LIMIT = (
 )
 
 Runner = Callable[..., subprocess.CompletedProcess[str]]
+
+
+def _lines_while_running(proc: subprocess.Popen[str]) -> Iterator[str]:
+    """The lines ``proc`` prints, until its output ends or it has been gone for a while.
+
+    A program Claude started (a development server, say) can outlive it and hold the same
+    output open; reading to the end would then wait for that program instead."""
+    lines: queue.Queue[str | None] = queue.Queue()
+
+    def read() -> None:
+        assert proc.stdout is not None
+        with contextlib.suppress(OSError, ValueError):
+            for line in proc.stdout:
+                lines.put(line)
+        lines.put(None)
+
+    threading.Thread(target=read, name="devflow-claude-stdout", daemon=True).start()
+    gone_at: float | None = None
+    while True:
+        if gone_at is None and proc.poll() is not None:
+            gone_at = time.monotonic()
+        try:
+            line = lines.get(timeout=0.5)
+        except queue.Empty:
+            if gone_at is not None and time.monotonic() - gone_at > LEFTOVER_SECONDS:
+                log.warning("claude ended, but a program it started keeps its output open")
+                return
+            continue
+        if line is None:
+            return
+        yield line
 
 
 class ClaudeCliAdapter:
@@ -580,7 +613,7 @@ class ClaudeCliAdapter:
                 log.warning("claude closed stdin early")
                 with contextlib.suppress(OSError):
                     proc.stdin.close()  # or the finalizer flushes into the closed pipe
-            for line in proc.stdout:
+            for line in _lines_while_running(proc):
                 for event in parse_line(line, state):
                     if (
                         event.kind == EventKind.STARTED
@@ -604,7 +637,7 @@ class ClaudeCliAdapter:
         finally:
             done.set()
             for t in threads:
-                t.join(timeout=5)
+                t.join(timeout=2)
         return self._result(
             run,
             state,

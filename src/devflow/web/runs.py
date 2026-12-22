@@ -17,6 +17,8 @@ class RunManager:
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._runs: dict[str, tuple[threading.Thread, CancelToken]] = {}
+        # Told about a run that ended with an error, so that the user hears about it.
+        self.on_error: Callable[[str, Exception], None] | None = None
 
     def start(self, task_id: str, work: Callable[[CancelToken], object]) -> None:
         token = CancelToken()
@@ -24,8 +26,13 @@ class RunManager:
         def target() -> None:
             try:
                 work(token)
-            except Exception:
+            except Exception as exc:
                 log.exception("background run for task %s failed", task_id)
+                if self.on_error is not None:
+                    try:
+                        self.on_error(task_id, exc)
+                    except Exception:
+                        log.exception("could not report the failed run of task %s", task_id)
             finally:
                 with self._lock:
                     self._runs.pop(task_id, None)

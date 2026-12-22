@@ -31,6 +31,7 @@ from devflow.chat.attachments import MAX_BYTES as MAX_ATTACHMENT_BYTES
 from devflow.chat.attachments import MAX_PER_MESSAGE
 from devflow.chat.service import PreparedTurn, QueuedTurn
 from devflow.core.logging_setup import get_logger
+from devflow.desktop_help import open_folder
 from devflow.doctor import run_checks
 from devflow.domain.enums import ApprovalState, KnowledgeStatus, Scope, TaskState
 from devflow.domain.lifecycle import is_terminal
@@ -63,6 +64,8 @@ from devflow.runtimes import model_catalog
 from devflow.runtimes.base import CancelToken
 from devflow.runtimes.claude_cli import NAME as CLAUDE_CLI
 from devflow.runtimes.usage import last_reading
+from devflow.storage.deletion import delete_conversation, remove_project
+from devflow.storage.repositories import conversations as conversations_repo
 from devflow.storage.repositories import events as events_repo
 from devflow.storage.repositories import projects as projects_repo
 from devflow.storage.repositories import sessions as sessions_repo
@@ -76,6 +79,8 @@ STATIC_DIR = Path(__file__).resolve().parent / "static"
 CLIENT_HEADER = "x-devflow-client"
 SSE_POLL_SECONDS = 0.4
 SSE_HEARTBEAT_SECONDS = 15.0
+RECOVERY_SECONDS = 10.0  # how often to look for tasks whose runner died
+ATTACHMENT_TOO_BIG = f"the file is too big: at most {MAX_ATTACHMENT_BYTES // 1024**2} MB"
 
 P = ParamSpec("P")
 T = TypeVar("T")
@@ -159,9 +164,24 @@ class ProjectIn(BaseModel):
     instructions: str = ""
 
 
+class ProjectChange(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    path: str | None = None
+    instructions: str | None = None
+
+
 class ConversationIn(BaseModel):
     title: str | None = None
     project: str | None = None
+
+
+class ConversationChange(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+
+
+class FolderIn(BaseModel):
+    project_id: str | None = None
+    conversation_id: str | None = None
 
 
 class MessageIn(BaseModel):
@@ -186,6 +206,7 @@ class MessageIn(BaseModel):
     after: list[str] | None = Field(default=None, max_length=20)  # task ids (ORC-007)
     areas: list[str] | None = Field(default=None, max_length=3)  # None: DevFlow decides
     skills: bool | None = None  # look for skills that fit; None: the [skills] setting
+    answer_to: str | None = Field(default=None, max_length=128)  # the task this answers
 
 
 class CollectIn(BaseModel):
@@ -197,6 +218,7 @@ class DecisionIn(BaseModel):
     approve: bool
     for_task: bool = False  # also the same kind of call for the rest of the task
     note: str | None = None
+    resume: bool = False  # go on with the task when this was its last open question
 
 
 class PromoteIn(BaseModel):
@@ -236,6 +258,20 @@ def create_app(
     runs: RunManager | None = None,
 ) -> FastAPI:
     runs = runs or RunManager()
+    runs.on_error = ctx.chat.could_not_run
+
+    async def notice_crashes() -> None:
+        """A runner that died is noticed while the page is open, not at the next start."""
+        while True:
+            await asyncio.sleep(RECOVERY_SECONDS)
+            try:
+                for task in await asyncio.to_thread(
+                    ctx.tasks.recover_interrupted, crashed_only=True
+                ):
+                    log.warning("task %s was interrupted: nothing runs it any more", task.id)
+                    await asyncio.to_thread(ctx.approvals.expire_inline, task.id)
+            except Exception:
+                log.exception("could not look for interrupted tasks")
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -244,7 +280,9 @@ def create_app(
             await asyncio.to_thread(ctx.approvals.expire_inline, task.id)
         if recovered:
             log.warning("marked %d interrupted tasks on startup", len(recovered))
+        watch = asyncio.create_task(notice_crashes())
         yield
+        watch.cancel()
         await asyncio.to_thread(runs.shutdown)
 
     app = FastAPI(
@@ -254,6 +292,8 @@ def create_app(
     app.state.ctx = ctx
     # Someone is at the web chat, so a run may wait there for an answer.
     ctx.runner.inline_approvals = True
+    # The program's own folder is no place for a request without a project.
+    ctx.runner.own_folders = ctx.settings.home / "work"
     app.state.runs = runs
 
     @app.exception_handler(DevFlowError)
@@ -322,12 +362,7 @@ def create_app(
     @app.post("/api/projects", status_code=201)
     async def create_project(body: ProjectIn) -> dict[str, Any]:
         def create() -> dict[str, Any]:
-            path = None
-            if body.path:
-                resolved = Path(body.path).expanduser().resolve()
-                if not resolved.is_dir():
-                    raise ValidationError(f"{resolved} is not a directory")
-                path = str(resolved)
+            path = existing_folder(body.path)
             with ctx.db.transaction() as conn:
                 project = projects_repo.create(
                     conn,
@@ -341,6 +376,58 @@ def create_app(
             return project.model_dump(mode="json")
 
         return await call(create)
+
+    def existing_folder(text: str | None) -> str | None:
+        if not text:
+            return None
+        resolved = Path(text).expanduser().resolve()
+        if not resolved.is_dir():
+            raise ValidationError(f"this folder does not exist: {resolved}")
+        return str(resolved)
+
+    @app.patch("/api/projects/{project_id}")
+    async def change_project(project_id: str, body: ProjectChange) -> dict[str, Any]:
+        def change() -> dict[str, Any]:
+            path = existing_folder(body.path)
+            with ctx.db.transaction() as conn:
+                before = projects_repo.get(conn, project_id)
+                project = projects_repo.update(
+                    conn,
+                    project_id,
+                    name=body.name,
+                    root_path=path,
+                    instructions=body.instructions,
+                )
+            if path and path != before.root_path:
+                project = refresh_profile(ctx.db, project.id)
+            return project.model_dump(mode="json")
+
+        return await call(change)
+
+    @app.delete("/api/projects/{project_id}", status_code=204)
+    async def forget_project(project_id: str) -> None:
+        """Remove the project from DevFlow; the files in its folder stay."""
+        await call(remove_project, ctx.db, project_id)
+
+    @app.post("/api/folders/open")
+    async def show_folder(body: FolderIn) -> dict[str, Any]:
+        """Open a project's folder, or the one a conversation without a project works in."""
+
+        def find() -> Path:
+            project_id = body.project_id
+            if body.conversation_id:
+                project_id = ctx.chat.get_conversation(body.conversation_id).project_id
+            with ctx.db.read() as conn:
+                root = projects_repo.get(conn, project_id).root_path if project_id else None
+            if root:
+                return Path(root)
+            if body.conversation_id and ctx.runner.own_folders:
+                return ctx.runner.own_folders / body.conversation_id
+            raise ValidationError("this project has no folder")
+
+        folder = await call(find)
+        await call(open_folder, folder)
+        return {"opened": str(folder)}
 
     @app.post("/api/projects/{project}/inspect")
     async def inspect(project: str) -> dict[str, Any]:
@@ -442,12 +529,31 @@ def create_app(
         conv = await call(ctx.chat.create_conversation, title=body.title, project=body.project)
         return dict(conv.model_dump(mode="json"))
 
+    @app.patch("/api/conversations/{conversation_id}")
+    async def rename_conversation(conversation_id: str, body: ConversationChange) -> dict[str, Any]:
+        def rename() -> dict[str, Any]:
+            title = " ".join(body.title.split())
+            if not title:
+                raise ValidationError("the title is empty")
+            with ctx.db.transaction() as conn:
+                conversations_repo.get(conn, conversation_id)
+                conversations_repo.rename(conn, conversation_id, title)
+                return conversations_repo.get(conn, conversation_id).model_dump(mode="json")
+
+        return await call(rename)
+
+    @app.delete("/api/conversations/{conversation_id}", status_code=204)
+    async def remove_conversation(conversation_id: str) -> None:
+        """Delete the conversation with its messages and tasks; files and lessons stay."""
+        await call(delete_conversation, ctx.db, conversation_id)
+
     @app.get("/api/conversations/{conversation_id}")
     async def get_conversation(conversation_id: str) -> dict[str, Any]:
         def q() -> dict[str, Any]:
             conv = ctx.chat.get_conversation(conversation_id)
             active = ctx.chat.active_task(conversation_id)
-            messages = [m.model_dump(mode="json") for m in ctx.chat.messages(conv.id)]
+            ordered = conversations_repo.by_request(ctx.chat.messages(conv.id))
+            messages = [m.model_dump(mode="json") for m in ordered]
             with ctx.db.read() as conn:
                 last_event = events_repo.latest_id(conn)
                 for m in messages:
@@ -472,6 +578,11 @@ def create_app(
             }
 
         return await call(q)
+
+    def start_run(task_id: str, job: Callable[[CancelToken], object]) -> None:
+        if task_id in runs.active():
+            raise InvalidTransitionError(f"task {task_id} is running already")
+        runs.start(task_id, job)
 
     def start_turn(prepared: PreparedTurn) -> None:
         conversation_id = prepared.conversation.id
@@ -512,6 +623,7 @@ def create_app(
             after=body.after,
             areas=body.areas,
             skills=body.skills,
+            answer_to=body.answer_to,
         )
         out: dict[str, Any] = {
             "task": turn.task.model_dump(mode="json"),
@@ -536,12 +648,12 @@ def create_app(
         """The request body is the file itself; send its id with the message (CHAT-010)."""
         declared = request.headers.get("content-length")
         if declared and declared.isdigit() and int(declared) > MAX_ATTACHMENT_BYTES:
-            raise ValidationError(f"the attachment is over {MAX_ATTACHMENT_BYTES} bytes")
+            raise ValidationError(ATTACHMENT_TOO_BIG)
         data = bytearray()
         async for chunk in request.stream():
             data.extend(chunk)
             if len(data) > MAX_ATTACHMENT_BYTES:
-                raise ValidationError(f"the attachment is over {MAX_ATTACHMENT_BYTES} bytes")
+                raise ValidationError(ATTACHMENT_TOO_BIG)
         attachment = await call(
             ctx.attachments.add_bytes,
             conversation_id,
@@ -733,12 +845,16 @@ def create_app(
         if runs.cancel(task_id):
             waiting = await call(ctx.tasks.waiting_on, task_id)
             return {"task_id": task_id, "cancel": "requested", "waiting": waiting}
-        task = await call(ctx.tasks.cancel, task_id, "cancelled from the web UI")
+        task = await call(ctx.chat.cancel, task_id, "cancelled from the web UI")
         waiting = await call(ctx.tasks.waiting_on, task_id)
         return {"task_id": task_id, "cancel": "done", "state": task.state.value, "waiting": waiting}
 
     @app.post("/api/tasks/{task_id}/resume", status_code=202)
     async def resume_task(task_id: str) -> dict[str, Any]:
+        await start_again(task_id)
+        return {"task_id": task_id, "resume": "started"}
+
+    async def start_again(task_id: str) -> None:
         task = await call(ctx.tasks.get, task_id)
         if task.state != TaskState.AWAITING_APPROVAL:
             await call(ctx.tasks.recover_interrupted)
@@ -755,12 +871,11 @@ def create_app(
                 if turn.task.state == TaskState.COMPLETED:
                     start_next(conversation_id)
 
-            runs.start(task_id, job)
+            start_run(task_id, job)
         elif await call(ctx.tasks.has_event, task_id, WORKFLOW_STARTED):
-            runs.start(task_id, lambda token: ctx.workflows.resume(task_id, cancel=token))
+            start_run(task_id, lambda token: ctx.workflows.resume(task_id, cancel=token))
         else:
-            runs.start(task_id, lambda token: ctx.runner.resume_task(task_id, cancel=token))
-        return {"task_id": task_id, "resume": "started"}
+            start_run(task_id, lambda token: ctx.runner.resume_task(task_id, cancel=token))
 
     @app.post("/api/tasks/{task_id}/collect")
     async def collect_task(task_id: str, body: CollectIn | None = None) -> dict[str, Any]:
@@ -808,7 +923,16 @@ def create_app(
             note=body.note,
             for_task=body.for_task,
         )
-        return dict(approval.model_dump(mode="json"))
+        resumed = False
+        if body.resume and approval.task_id and not approval.resolution_hint.get("inline"):
+            task = await call(ctx.tasks.get, approval.task_id)
+            open_questions = await call(
+                ctx.approvals.list_approvals, state=ApprovalState.PENDING, task_id=task.id
+            )
+            if task.state == TaskState.AWAITING_APPROVAL and not open_questions:
+                await start_again(task.id)
+                resumed = True
+        return {**approval.model_dump(mode="json"), "resumed": resumed}
 
     # --- experience ----------------------------------------------------------------------
 
