@@ -59,6 +59,8 @@ STATUS_SECONDS = 10.0
 BROWSER_START_SECONDS = 15.0
 HIDDEN_SECONDS = 3.0
 NEARBY_PORTS = 20
+FIRST_SIZE = (1280, 860)
+SCREEN_MARGIN = 40  # the browser does not put a new window right in the corner
 MAX_LOG_BYTES = 1_000_000
 
 TEXTS = {
@@ -177,9 +179,36 @@ def window_command(browser: Path, url: str, profile: Path) -> list[str]:
         "--no-default-browser-check",
         "--hide-crash-restore-bubble",
     ]
-    if not profile.exists():
-        command.append("--window-size=1280,860")  # later the browser remembers the size
+    if not profile.exists():  # later the browser remembers the size
+        width, height = first_size(_work_area())
+        command.append(f"--window-size={width},{height}")
     return command
+
+
+def first_size(screen: tuple[int, int] | None) -> tuple[int, int]:
+    """The first window: comfortable, and never larger than the screen without its taskbar,
+    where the box to write in would lie below the edge."""
+    if screen is None:
+        return FIRST_SIZE
+    width, height = screen[0] - SCREEN_MARGIN, screen[1] - SCREEN_MARGIN
+    return min(FIRST_SIZE[0], width), min(FIRST_SIZE[1], height)
+
+
+def _work_area() -> tuple[int, int] | None:
+    """The main screen without the taskbar, in the browser's units (scaling taken out)."""
+    if sys.platform != "win32":
+        return None
+    import ctypes
+    from ctypes import wintypes
+
+    area = wintypes.RECT()
+    user32 = ctypes.WinDLL("user32")
+    spi_getworkarea = 0x30
+    if not user32.SystemParametersInfoW(spi_getworkarea, 0, ctypes.byref(area), 0):
+        return None
+    # Both answers follow this process's own view of scaling, so their ratio is right.
+    scale = (user32.GetDpiForSystem() or 96) / 96
+    return int((area.right - area.left) / scale), int((area.bottom - area.top) / scale)
 
 
 class Window(Protocol):

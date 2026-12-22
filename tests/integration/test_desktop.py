@@ -178,6 +178,15 @@ def test_window_command(tmp_path: Path) -> None:
     assert not any(a.startswith("--window-size=") for a in command)
 
 
+def test_the_first_window_fits_the_screen() -> None:
+    assert desktop.first_size(None) == desktop.FIRST_SIZE
+    assert desktop.first_size((2560, 1392)) == desktop.FIRST_SIZE
+    assert desktop.first_size((1024, 720)) == (984, 680)
+    if sys.platform == "win32":
+        area = desktop._work_area()
+        assert area is not None and 600 < area[0] < 20000 and 400 < area[1] < 20000
+
+
 def test_edge_comes_before_chrome(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(desktop, "_registered", lambda exe: None)
     env = {"ProgramFiles(x86)": str(tmp_path / "x86"), "ProgramFiles": str(tmp_path / "64")}
