@@ -1,6 +1,6 @@
 # Implementation status
 
-Updated 2026-12-22 (first release), version 1.0.0, branch `main`.
+Updated 2026-12-22 (first release), version 1.1.0, branch `main`.
 Status values: **done** (implemented and tested), **partial** (the named part is
 implemented and tested, the rest is not), **not started**. Nothing listed as done
 relies on simulated behaviour; where a test uses a double (the fake `claude`
@@ -10,10 +10,10 @@ executable, a local HTTP server) that is stated.
 
 | Check | Result |
 |---|---|
-| `pytest -q` | 810 passed, 11 skipped (4 live tests, opt-in; four that need Windows; the real StyLua/selene, Rojo and Lune tests when those tools are not on PATH; with them on PATH all three pass) |
+| `pytest -q` | 900 passed, 13 skipped (4 live tests, opt-in; those that need Windows; the real StyLua/selene, Rojo and Lune tests when those tools are not on PATH; one needs a case-insensitive disk) |
 | `DEVFLOW_LIVE_CLAUDE=1 pytest tests/live` | 2 passed against Claude Code 2.1.353 (real CLI, `haiku`, effort `low`); the workflow test (3rd) passed in a separate run: one real runtime step wrote `ok.txt`, DevFlow's own check verified its content, task completed; the research test (4th) passed in its own run: one real call used WebSearch and WebFetch, DevFlow recorded the fetched python.org page as fetched (HTTP 200) and kept the cited bundle |
 | `ruff check src tests`, `ruff format` | clean |
-| `mypy src` (strict) | no issues in 140 source files, also with `--platform win32` |
+| `mypy src` (strict) | no issues in 155 source files, also with `--platform win32` |
 | Windows setup program | CI job `windows-setup` on Windows Server 2025: installs without administrator rights, shortcuts, PATH, `doctor`, an MCP handshake through `devflow-cli.exe`, Claude Code from its official installer, the sign-in button (nobody signs in), the folder dialog, the window in Edge, a second start, the end after closing, an update, an install in a folder with a space and an accent, removal that keeps the data |
 | Live skill manager | real CLI: an Italian request for a DataStore script was recognized as programming and searched in English; two skills were proposed with reasons in Italian, installed after a yes and loaded by the run. Proposals also checked for modelling, VFX, UI and game systems. In an empty folder, a request for a main menu that works on phones: two Roblox skills proposed, installed and used, one script written (not run in Roblox). In that run a script answered yes to every question, so it shows the flow and not a person's judgement |
 | Live MCP tool call | one direct `claude -p` (`haiku`, `low`) with `--strict-mcp-config --mcp-config` naming a minimal stdio server `studio-probe` written for the test (one tool) and `--allowedTools mcp__studio-probe__echo_word`: init reported the server `connected` and the tool as `mcp__studio-probe__echo_word`; the model loaded it with ToolSearch and called it once. Recorded as `mcp_tool_call.jsonl` |
@@ -86,6 +86,8 @@ a clone that pushes the result branch), not against a real cloud session.
 | CHAT-010 | partial | files attached to a message (`chat send --attach`, the composer's Attach button or a pasted image) are copied into the DevFlow home (migration 0011, outside the project folder), bound to the message and its task, named with their absolute paths in the prompt, and their folders passed with `--add-dir` to every call of that task (start, approval resume, interrupted resume, interpretation, workflow steps and fix rounds); the cloud routine refuses them; the web view shows images inline and other files as downloads (`test_attachments.py`, `test_attachment_names.py`, `test_web.py`). Live: see the attachments row above. Later tasks do not get earlier attachments; no audio or video |
 | 1.1: permission mode | done | `auto` (default) or `acceptEdits` per conversation, for old conversations too; without auto mode the run goes on in `acceptEdits` with a notice (ADR-051, `test_live_work.py`) |
 | 1.1: architect and helpers | done | the chosen model leads, `worker` (Sonnet), `helper` and `Explore` (Haiku) do the parts it hands out (ADR-053, `test_live_work.py`; tried with Opus on the real CLI: three workers at once) |
+| 1.1: setup updates an installed DevFlow | done | `windows-setup` in CI installs the published 1.0.0, makes data with it, and updates it (ADR-058) |
+| 1.1: Claude Code updates | done | looked for at the start and every 6 hours, a button above the navigation, waits until no task runs (ADR-057, `test_claude_update.py`; the real `claude update` was run once on Linux, WinGet and npm never) |
 | 1.1: pictures | done | images in tool results are kept per task, shown while it works and under its answer, with a viewer (ADR-055, `test_live_work.py`; the page with Playwright at 1280 px and 412 px, light and dark) |
 | 1.1: no time limit | done | runs and waiting for a slot have no deadline unless one is set; a 1.0 configuration file follows once, with a copy (ADR-050, `test_live_work.py`) |
 

@@ -7,6 +7,8 @@ must never contain secrets; callers pass already-redacted text.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 
 class DevFlowError(Exception):
     """Base class for expected, user-presentable DevFlow failures."""
@@ -24,6 +26,18 @@ class StorageError(DevFlowError):
     """The persistent store cannot be opened, migrated, or written."""
 
     exit_code = 3
+
+
+class MigrationError(StorageError):
+    """The data could not be updated to this version; ``backup`` is the copy from before."""
+
+    def __init__(self, reason: str, backup: Path) -> None:
+        super().__init__(
+            f"DevFlow could not update its data to this version ({reason}). Nothing is lost: "
+            f"a copy of the data from before the update is in {backup}"
+        )
+        self.reason = reason
+        self.backup = backup
 
 
 class NotFoundError(DevFlowError):

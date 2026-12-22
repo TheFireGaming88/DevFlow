@@ -218,6 +218,7 @@ class ClaudeCliAdapter:
         self._help: str | None = None  # `claude --help`, known after describe()
         self._no_auto: set[str | None] = set()  # models that refused auto mode
         self._chosen: str | None = None  # the copy describe() found fit for use
+        self.updating = threading.Event()  # set while claude_update replaces the program
 
     # --- discovery -------------------------------------------------------------
 
@@ -586,12 +587,14 @@ class ClaudeCliAdapter:
     def execute(
         self, run: ValidatedRun, on_event: EventSink, cancel: CancelToken | None = None
     ) -> RunResult:
+        cancel = cancel or CancelToken()
+        while self.updating.is_set() and not cancel.wait(0.5):
+            pass
         exe = self.resolve_executable()
         if exe is None:
             raise RuntimeUnavailableError(self.describe().detail)
         if self._help is None:
             self.describe()
-        cancel = cancel or CancelToken()
         req = run.request
         timeout = req.timeout_seconds  # 0: no limit
         if timeout is None:

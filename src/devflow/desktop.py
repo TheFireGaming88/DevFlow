@@ -6,7 +6,8 @@ browser gets a profile folder of its own in the data folder, so it is a separate
 process that ends with its window. When the window closes DevFlow stops, after the
 tasks that are still running.
 
-One DevFlow serves a data folder. Starting it again asks the running one for a window.
+One DevFlow serves a data folder. Starting it again asks the running one for a window, and
+``--close`` asks it to end: the setup program does that before it replaces the program.
 
 On Windows this is ``DevFlow.exe``, which has no console: what the user must know
 appears in a message box. Elsewhere, and for whoever prefers a terminal, it is
@@ -38,7 +39,7 @@ from devflow.config.settings import load_settings
 from devflow.core.logging_setup import get_logger
 from devflow.core.processes import no_window
 from devflow.desktop_help import load_preferences
-from devflow.errors import ConfigError, DevFlowError
+from devflow.errors import ConfigError, DevFlowError, MigrationError
 
 if TYPE_CHECKING:
     import uvicorn
@@ -51,6 +52,9 @@ HOST = "127.0.0.1"
 NO_WINDOW_VARIABLE = "DEVFLOW_NO_WINDOW"
 CLIENT = {"X-DevFlow-Client": "desktop"}
 WINDOW_ROUTE = "/api/desktop/window"
+CLOSE_ROUTE = "/api/desktop/close"
+# What ``--close`` ends with while a task runs (packaging/devflow.iss knows this number).
+BUSY = 20
 
 POLL = 0.5
 JOIN_SECONDS = 60.0  # how long a second start waits for the first one to answer
@@ -58,6 +62,7 @@ START_SECONDS = 60.0
 STATUS_SECONDS = 10.0
 BROWSER_START_SECONDS = 15.0
 HIDDEN_SECONDS = 3.0
+CLOSE_SECONDS = 15.0  # how long a window that was asked to close may take
 NEARBY_PORTS = 20
 FIRST_SIZE = (1280, 860)
 SCREEN_MARGIN = 40  # the browser does not put a new window right in the corner
@@ -84,6 +89,16 @@ TEXTS = {
         "Task Manager), then start it again.",
         "DevFlow è già aperto ma non risponde. Chiudilo da Gestione attività (cerca DevFlow), "
         "poi aprilo di nuovo.",
+    ),
+    "migration": (
+        "DevFlow could not update your data to this version.\n\n"
+        "Nothing is lost: a copy of your chats, projects and skills from before the update is "
+        "here:\n{backup}\n\nOpen DevFlow again to try once more. If it happens again, keep "
+        "that file and send this message to whoever helps you:\n{reason}",
+        "DevFlow non è riuscito ad aggiornare i tuoi dati a questa versione.\n\n"
+        "Non hai perso niente: una copia di chat, progetti e skill com'erano prima "
+        "dell'aggiornamento è qui:\n{backup}\n\nApri di nuovo DevFlow per riprovare. Se "
+        "succede ancora, conserva quel file e manda questo messaggio a chi ti aiuta:\n{reason}",
     ),
     "in_browser": (
         "DevFlow is open in your browser:\n{url}\n\nPress OK here to stop DevFlow.",
@@ -271,7 +286,7 @@ class BrowserWindow:
                 return True
             self.failed = not self.seen
             return False
-        if _has_window(pid):
+        if _windows(pid):
             if not self.seen:
                 log.info("the window is open in process %d", pid)
             self.seen = True
@@ -286,6 +301,25 @@ class BrowserWindow:
         with contextlib.suppress(OSError):
             os.kill(pid, 15)
         return False
+
+    def ask_to_close(self) -> None:
+        """Close the window the way the user does, so that the browser saves what it keeps."""
+        if sys.platform != "win32":
+            self.close()
+            return
+        import ctypes
+        from ctypes import wintypes
+
+        user32 = ctypes.WinDLL("user32")
+        user32.PostMessageW.argtypes = [
+            wintypes.HWND,
+            wintypes.UINT,
+            wintypes.WPARAM,
+            wintypes.LPARAM,
+        ]
+        wm_close = 0x10
+        for window in _windows(_profile_owner(self.profile) or 0):
+            user32.PostMessageW(window, wm_close, 0, 0)
 
     def close(self) -> None:
         for process in self.processes:
@@ -330,10 +364,10 @@ def _window_process(window: int) -> int:
     return pid.value
 
 
-def _has_window(pid: int) -> bool:
-    """Whether the process shows a window, minimized ones included."""
+def _windows(pid: int) -> list[int]:
+    """The windows the process shows, minimized ones included."""
     if sys.platform != "win32":
-        return False
+        return []
     import ctypes
     from ctypes import wintypes
 
@@ -343,12 +377,11 @@ def _has_window(pid: int) -> bool:
     def visit(window: int, _: int) -> bool:
         if _window_process(window) == pid and user32.IsWindowVisible(wintypes.HWND(window)):
             found.append(window)
-            return False
         return True
 
     callback = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
     user32.EnumWindows(callback(visit), 0)
-    return bool(found)
+    return found
 
 
 class DefaultBrowser:
@@ -469,7 +502,9 @@ class Server:
             time.sleep(0.05)
 
     def running_tasks(self) -> int:
-        return len(self.app.state.runs.active())
+        # An update of Claude Code is not cut short either.
+        runs: list[str] = self.app.state.runs.active()
+        return len(runs) + bool(self.app.state.claude_update.working())
 
     def stop(self) -> None:
         self.server.should_exit = True
@@ -557,11 +592,13 @@ class Desk:
         self.windowed = windowed
         self.lock = threading.Lock()
         self.closing = False
+        self.leave_by: float | None = None  # set once ``--close`` was accepted
         server.app.add_api_route(WINDOW_ROUTE, self.second_start, methods=["POST"])
+        server.app.add_api_route(CLOSE_ROUTE, self.close, methods=["POST"])
 
     def second_start(self) -> dict[str, bool]:
         with self.lock:
-            if self.closing:
+            if self.closing or self.leave_by is not None:
                 # The other process waits for this one to end and then starts itself.
                 raise ConfigError("DevFlow is closing")
             if isinstance(self.window, NoWindow):
@@ -569,17 +606,22 @@ class Desk:
             self.window.open()
             return {"window": True}
 
+    def close(self) -> dict[str, Any]:
+        """End the program, unless it works on something: that is never cut short."""
+        with self.lock:
+            tasks = self.server.running_tasks()
+            if tasks:
+                return {"closing": False, "tasks": tasks}
+            if self.leave_by is None:
+                self.leave_by = time.monotonic() + CLOSE_SECONDS
+            return {"closing": True, "tasks": 0}
+
     def wait(self) -> None:
         """Return when the window is closed and no task is running."""
         told = False
         while True:
             with self.lock:
-                is_open = self.window.is_open()
-                if isinstance(self.window, BrowserWindow) and self.window.failed:
-                    log.warning("%s opened no window", self.window.browser)
-                    self.window = DefaultBrowser(self.server.url, self.home, windowed=self.windowed)
-                    self.window.open()
-                    is_open = True
+                is_open = self._is_open()
                 tasks = self.server.running_tasks()
                 if not is_open and not tasks:
                     self.closing = True
@@ -592,6 +634,22 @@ class Desk:
             if not self.server.thread.is_alive():
                 raise ConfigError(f"the local server stopped: {self.server.error}")
             time.sleep(POLL)
+
+    def _is_open(self) -> bool:
+        window = self.window
+        if self.leave_by is not None:
+            if not isinstance(window, BrowserWindow) or time.monotonic() > self.leave_by:
+                return False
+            # Each time again: a window that was still starting is closed as well.
+            window.ask_to_close()
+            return window.is_open()
+        is_open = window.is_open()
+        if isinstance(window, BrowserWindow) and window.failed:
+            log.warning("%s opened no window", window.browser)
+            self.window = DefaultBrowser(self.server.url, self.home, windowed=self.windowed)
+            self.window.open()
+            return True
+        return is_open
 
     def _tell(self, text: str) -> None:
         if self.windowed:
@@ -632,6 +690,38 @@ def run(
         return _serve(settings.home, port, state, window=window, windowed=windowed)
     finally:
         lock.release()
+
+
+def close(home: str | Path | None = None) -> int:
+    """Ask the DevFlow of this data folder to end, and wait until it has."""
+    folder = resolve_home(home)
+    lock = Lock(folder / "desktop.lock")
+    if not lock.path.exists() or _free(lock):
+        print("DevFlow is not running")
+        return 0
+    port = _saved_port(folder / "desktop.json")
+    answer = _request("POST", port, CLOSE_ROUTE, timeout=10) if port else None
+    if answer is None:
+        print("DevFlow is running but did not answer")
+        return 1
+    if not answer.get("closing"):
+        print(f"DevFlow is working on {answer.get('tasks')} task(s) and stays open")
+        return BUSY
+    deadline = time.monotonic() + JOIN_SECONDS
+    while not _free(lock):
+        if time.monotonic() > deadline:
+            print("DevFlow is still closing")
+            return 1
+        time.sleep(0.2)
+    print("DevFlow is closed")
+    return 0
+
+
+def _free(lock: Lock) -> bool:
+    if not lock.take():
+        return False
+    lock.release()
+    return True
 
 
 def _join(state: Path, home: Path, *, window: bool, windowed: bool) -> bool:
@@ -712,6 +802,11 @@ def guarded(start: Callable[[], int], home: Path) -> int:
     logs = home / "logs"
     try:
         return start()
+    except MigrationError as exc:
+        log.error("could not start: %s", exc)
+        text = _text("migration", home, backup=exc.backup, reason=exc.reason)
+        message_box(text, error=True)
+        return exc.exit_code
     except DevFlowError as exc:
         log.error("could not start: %s", exc)
         message_box(_text("failed", home, detail=exc, logs=logs), error=True)
@@ -737,6 +832,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     _redirect_output(home / "logs")
     if unknown:
         print(f"ignored: {unknown}", file=sys.stderr)
+    if args.close:
+        return close(home)
     window = not (args.no_window or _env_no_window())
     return guarded(lambda: run(home, port=args.port, window=window, windowed=True), home)
 
@@ -747,6 +844,11 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
         "--no-window",
         action="store_true",
         help=f"only the server, without opening a window (also {NO_WINDOW_VARIABLE}=1)",
+    )
+    parser.add_argument(
+        "--close",
+        action="store_true",
+        help=f"end the DevFlow that is running; exit code {BUSY} while it works on a task",
     )
 
 

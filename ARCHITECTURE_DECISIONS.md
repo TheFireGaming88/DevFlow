@@ -1073,3 +1073,28 @@ Status: accepted.
 - The phone has no powers of its own: it calls what the page calls. Two rights per phone, sending
   and approving, can be taken away on the PC, and removing a phone ends it at once.
 - Protocol: docs/mobile-protocol.md. Threats: docs/mobile-threat-model.md.
+
+## ADR-057: Claude Code is updated by its own command, when the user presses the button
+
+Status: accepted.
+
+- DevFlow reads the newest version from the public address that kind of installation updates from
+  (native, npm), three seconds after its start and every six hours: a plain GET without any detail
+  of the user. `[claude_cli] check_updates = false`, `DISABLE_UPDATES` and
+  `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` turn it off; channel and version limits in Claude
+  Code's settings are respected.
+- Installing is `claude update` (WinGet: `winget upgrade`). It waits until no task runs, new tasks
+  wait for it, and the version afterwards decides whether it worked, not the exit code.
+- Homebrew and apt have ways of their own: no button there.
+
+## ADR-058: The setup updates in place, DevFlow brings its data up to date
+
+Status: accepted.
+
+- One setup for both cases. It reads the installed version from its own uninstall entry and shows
+  update, repair or a warning about a newer version. It replaces only the program folder; the data
+  folder is not its business.
+- The first start copies the database to `backups/devflow-before-<version>.db`, then migrates. If
+  that fails, the message names the copy. The two newest copies are kept.
+- An open DevFlow is asked to end with `devflow app --close`, which refuses while a task runs. 1.0.0
+  cannot be asked: there the setup tells the user to close it.

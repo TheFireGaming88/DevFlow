@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from devflow.core.redaction import clear_registered_secrets
+from devflow.runtimes import claude_update
 from devflow.storage.db import Database
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -18,6 +19,10 @@ def _isolate_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[No
     monkeypatch.setenv("DEVFLOW_HOME", str(tmp_path / "devflow-home"))
     for var in ("DEVFLOW_LOG_LEVEL", "DEVFLOW_CLAUDE_EXECUTABLE", "DEVFLOW_WEB_PORT"):
         monkeypatch.delenv(var, raising=False)
+    # No test asks the real servers for the newest Claude Code.
+    monkeypatch.setattr(claude_update, "RELEASES", "http://127.0.0.1:9/{channel}")
+    monkeypatch.setattr(claude_update, "NPM_TAGS", "http://127.0.0.1:9/npm")
+    monkeypatch.setattr(claude_update, "FIRST_SECONDS", 3600.0)
     clear_registered_secrets()
     yield
     clear_registered_secrets()

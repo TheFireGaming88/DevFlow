@@ -17,6 +17,7 @@ from devflow.config.settings import (
 )
 from devflow.context.builder import ContextBuilder
 from devflow.core.logging_setup import configure_logging
+from devflow.errors import MigrationError, StorageError
 from devflow.experience.service import ExperienceService
 from devflow.orchestrator.assistant import Assistant
 from devflow.orchestrator.images import ImageService
@@ -59,8 +60,13 @@ def initialize(home: str | Path | None = None) -> tuple[AppContext, list[int], b
     settings = load_settings(settings.home)
     configure_logging(settings.log_level, settings.log_dir)
     db = Database(settings.db_path)
-    db.backup_before_migrating(settings.home / "backups")
-    applied = db.migrate()
+    backup = db.backup_before_migrating(settings.home / "backups")
+    try:
+        applied = db.migrate()
+    except StorageError as exc:
+        if backup is None:
+            raise
+        raise MigrationError(str(exc), backup) from exc
     # Comes from 1.0: the settings follow once, together with the schema.
     old_config = settings.home / "backups" / "config-1.0.toml"
     if 18 in applied and not wrote_config and upgrade_config(settings.config_path, old_config):

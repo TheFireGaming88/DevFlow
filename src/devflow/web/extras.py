@@ -17,6 +17,7 @@ from devflow.mcp import maya_startup
 from devflow.orchestrator.areas import AREAS
 from devflow.runtimes.claude_cli import NAME as CLAUDE_CLI
 from devflow.runtimes.claude_cli import ClaudeCliAdapter
+from devflow.runtimes.claude_update import ClaudeUpdate
 from devflow.skills.service import flag_lines
 from devflow.storage.repositories import projects as projects_repo
 
@@ -70,6 +71,7 @@ class SetupIn(BaseModel):
 
 def register(app: FastAPI, ctx: AppContext) -> None:
     skills = ctx.skills
+    updater: ClaudeUpdate = app.state.claude_update
     call = asyncio.to_thread
 
     # --- areas, preferences, setup -----------------------------------------------------
@@ -102,6 +104,15 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         adapter = ctx.runtimes.get(CLAUDE_CLI)
         exe = adapter.resolve_executable() if isinstance(adapter, ClaudeCliAdapter) else None
         return await call(desktop_help.claude_setup, body.action, executable=exe)
+
+    @app.get("/api/claude/update")
+    async def claude_update() -> dict[str, Any]:
+        return await call(updater.state)
+
+    @app.post("/api/claude/update")
+    async def start_claude_update() -> dict[str, Any]:
+        await call(updater.start)
+        return await call(updater.state)
 
     @app.get("/api/setup/maya")
     async def maya_startup_state() -> dict[str, Any]:

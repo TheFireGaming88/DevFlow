@@ -13,10 +13,11 @@ from __future__ import annotations
 
 import asyncio
 import json
+import threading
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any, ParamSpec, TypeVar
+from typing import Any, ParamSpec, TypeVar, cast
 
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
@@ -63,6 +64,8 @@ from devflow.orchestrator.workflow_history import (
 from devflow.orchestrator.workflow_proposals import MIN_RUNS, propose
 from devflow.runtimes import model_catalog
 from devflow.runtimes.claude_cli import NAME as CLAUDE_CLI
+from devflow.runtimes.claude_cli import ClaudeCliAdapter
+from devflow.runtimes.claude_update import ClaudeUpdate
 from devflow.runtimes.usage import last_reading
 from devflow.storage.deletion import delete_conversation, remove_project
 from devflow.storage.repositories import conversations as conversations_repo
@@ -297,8 +300,11 @@ def create_app(
             log.warning("marked %d interrupted tasks on startup", len(recovered))
         watch = asyncio.create_task(look_after())
         await asyncio.to_thread(mobile.start)
+        # Not asyncio.to_thread, which would hold up the end until the network answers.
+        threading.Thread(target=update.watch, name="devflow-updates", daemon=True).start()
         yield
         watch.cancel()
+        update.stop()
         await asyncio.to_thread(runs.shutdown)
         await asyncio.to_thread(mobile.stop)
 
@@ -312,6 +318,12 @@ def create_app(
     # The program's own folder is no place for a request without a project.
     ctx.runner.own_folders = ctx.settings.home / "work"
     app.state.runs = runs
+    update = ClaudeUpdate(
+        cast(ClaudeCliAdapter, ctx.runtimes.get(CLAUDE_CLI)),
+        # Runs of this page, and those of a `devflow` in a terminal.
+        busy=lambda: bool(runs.active() or ctx.tasks.run_slots(0)["running"]),
+    )
+    app.state.claude_update = update
     turns = Turns(ctx, runs)
     app.state.turns = turns
     mobile = MobileService(ctx, turns)

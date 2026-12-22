@@ -520,6 +520,17 @@ const TEXTS = {
   "system.approvals": ["Approvals", "Approvazioni"],
   "system.results": ["Results", "Risultati"],
   "system.models": ["Model list from {source}, {day}.", "Elenco dei modelli da {source}, {day}."],
+
+  "claude_update.button": ["Update Claude Code", "Aggiorna Claude Code"],
+  "claude_update.waiting": ["The update waits", "L'aggiornamento aspetta"],
+  "claude_update.waiting_text": ["It starts by itself when the running task is done.", "Parte da solo quando finisce l'attività in corso."],
+  "claude_update.running": ["Updating...", "Aggiornamento in corso..."],
+  "claude_update.done": ["Claude Code updated to {v}", "Claude Code aggiornato alla {v}"],
+  "claude_update.failed": ["The update did not work", "Aggiornamento non riuscito"],
+  "claude_update.failed_text": ["Close other windows with Claude Code and try again. If it still fails, run this in a terminal:", "Chiudi le altre finestre con Claude Code e riprova. Se non basta, esegui questo in un terminale:"],
+  "claude_update.said": ["Claude Code said: {text}", "Claude Code ha risposto: {text}"],
+  "claude_update.again": ["Try again", "Riprova"],
+
   "enum.cap_approvals.deny_and_resume": ["asks you", "te le chiede"],
   "enum.cap_approvals.none": ["not available", "non disponibili"],
   "enum.cap_results.inline": ["in the conversation", "nella conversazione"],

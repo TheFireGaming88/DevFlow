@@ -41,6 +41,9 @@ class ClaudeCliSettings(_Strict):
 
     enabled: bool = True
     executable: str = "claude"
+    # Look for a newer Claude Code at the start and every 6 hours: a plain request for the
+    # version number. Nothing is installed before you press the button.
+    check_updates: bool = True
     default_model: str | None = None
     default_effort: str | None = None
     # For conversations that chose none. auto: Claude Code reviews each action itself and
@@ -387,6 +390,7 @@ log_level = "INFO"
 # DevFlow never reads or stores Claude credentials.
 enabled = true
 executable = "claude"
+check_updates = true           # offer a button when there is a newer Claude Code
 # default_model = "sonnet"     # alias or full model name; validated before each run
 # default_effort = "medium"    # low | medium | high | xhigh | max (model dependent)
 # fallback_models = ["sonnet"] # used in order when the selected model is busy or unavailable

@@ -8,6 +8,12 @@
    DevFlow uses that sign-in and stores no Claude credentials.
 3. Programs go to `%LOCALAPPDATA%\Programs\DevFlow`, data to `%LOCALAPPDATA%\DevFlow`. Run a
    newer setup program to update. Remove it in Windows' settings; the data stays.
+   An update asks nothing. From 1.1.0 on it also offers to close an open DevFlow, which it
+   never does while a task runs; with 1.0.0 open, close its window yourself. Before a new
+   version changes the database it keeps a copy, `backups\devflow-before-<version>.db` in
+   the data folder.
+   When there is a newer Claude Code, a button above the navigation installs it
+   (`check_updates` under `[claude_cli]` turns the check off).
 4. Closing the window stops DevFlow, after any task still running. Open it again to answer a
    question that is waiting.
 

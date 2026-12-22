@@ -5,6 +5,9 @@
 ; %LOCALAPPDATA%\Programs\DevFlow, the `devflow` command on the user's PATH, shortcuts in
 ; the Start menu and on the desktop. The user's data is in %LOCALAPPDATA%\DevFlow and is
 ; never touched, not even by the uninstaller.
+;
+; Where DevFlow is installed already it says so, asks nothing and updates it. An open
+; DevFlow is asked to end first. DevFlow itself copies its database before it changes it.
 
 #define Dist "..\dist\DevFlow"
 #define Version GetStringFileInfo(Dist + "\DevFlow.exe", PRODUCT_VERSION)
@@ -45,7 +48,42 @@ OutputBaseFilename=DevFlow-Setup-{#Version}
 Name: "en"; MessagesFile: "compiler:Default.isl"
 Name: "it"; MessagesFile: "compiler:Languages\Italian.isl"
 
+[Messages]
+; Shown for a DevFlow this setup cannot close by itself: 1.0.0, or programs it still runs.
+en.SetupAppRunningError=DevFlow is open.%n%nClose its window, then click OK. If it is working on a task, it finishes that first and then closes by itself: wait for it, or click Cancel and update later.%n%nIf this message comes back with no DevFlow window open, end "DevFlow" and "devflow-cli" in the Task Manager.
+it.SetupAppRunningError=DevFlow è aperto.%n%nChiudi la sua finestra, poi premi OK. Se sta lavorando a un'attività, prima la finisce e poi si chiude da solo: aspetta, oppure premi Annulla e aggiorna più tardi.%n%nSe questo messaggio torna senza finestre di DevFlow aperte, chiudi "DevFlow" e "devflow-cli" da Gestione attività.
+en.UninstallAppRunningError=DevFlow is open.%n%nClose its window, then click OK. If it is working on a task, it finishes that first and then closes by itself.
+it.UninstallAppRunningError=DevFlow è aperto.%n%nChiudi la sua finestra, poi premi OK. Se sta lavorando a un'attività, prima la finisce e poi si chiude da solo.
+
 [CustomMessages]
+en.Installed=DevFlow is already installed
+it.Installed=DevFlow è già installato
+en.UpdateText=DevFlow %1 is installed. Setup updates it to %2.%n%nChats, projects, skills and settings stay.
+it.UpdateText=DevFlow %1 è installato. Il setup lo aggiorna alla %2.%n%nChat, progetti, skill e impostazioni restano.
+en.RepairText=DevFlow %1 is installed, the same version as this setup. Setup installs it again, which repairs missing or damaged program files.%n%nChats, projects, skills and settings stay.
+it.RepairText=DevFlow %1 è installato, la stessa versione di questo setup. Il setup lo reinstalla: così ripara i file del programma mancanti o danneggiati.%n%nChat, progetti, skill e impostazioni restano.
+en.OlderText=DevFlow %1 is installed. Setup puts the older version %2 in its place.%n%nChats, projects, skills and settings stay, but the older version may be unable to open them.
+it.OlderText=DevFlow %1 è installato. Il setup mette al suo posto la versione %2, più vecchia.%n%nChat, progetti, skill e impostazioni restano, ma la versione più vecchia potrebbe non riuscire ad aprirli.
+en.OlderQuestion=DevFlow %1 is installed. It is newer than this setup, which has version %2.%n%nAn older version may be unable to open your chats and projects.%n%nGo back to %2 anyway?
+it.OlderQuestion=DevFlow %1 è installato. È più recente di questo setup, che ha la versione %2.%n%nUna versione più vecchia potrebbe non riuscire ad aprire le tue chat e i progetti.%n%nTornare comunque alla %2?
+en.UpdateButton=&Update
+it.UpdateButton=&Aggiorna
+en.RepairButton=&Repair
+it.RepairButton=&Ripara
+en.OpenTitle=DevFlow is open
+it.OpenTitle=DevFlow è aperto
+en.OpenText=It has to be closed for the update. Setup can do that: it takes a few seconds and nothing is lost.
+it.OpenText=Per l'aggiornamento va chiuso. Può farlo il setup: bastano pochi secondi e non perdi niente.
+en.CloseButton=Close DevFlow
+it.CloseButton=Chiudi DevFlow
+en.BusyTitle=DevFlow is working on a task
+it.BusyTitle=DevFlow sta lavorando a un'attività
+en.BusyText=The update would cut it short. Wait until the task is done and then click Try again, or cancel and update later.
+it.BusyText=L'aggiornamento la interromperebbe. Aspetta che finisca e poi premi Riprova, oppure annulla e aggiorna più tardi.
+en.RetryButton=Try again
+it.RetryButton=Riprova
+en.StillOpen=DevFlow is open again. Close its window, then click Back and try again.
+it.StillOpen=DevFlow è di nuovo aperto. Chiudi la sua finestra, poi premi Indietro e riprova.
 en.StartDevFlow=Start DevFlow
 it.StartDevFlow=Avvia DevFlow
 en.DataKept=DevFlow was removed. Your chats, projects and settings are still in this folder:%n%n%1%n%nDelete it yourself if you no longer want them.
@@ -76,6 +114,148 @@ Filename: "{app}\DevFlow.exe"; Description: "{cm:StartDevFlow}"; WorkingDir: "{%
 [Code]
 const
   EnvironmentKey = 'Environment';
+  Mutex = 'DevFlowRunning';
+  Busy = 20;  { what devflow-cli app --close ends with while a task runs: desktop.py }
+
+var
+  Installed, InstalledFolder: String;  { both empty: there is no DevFlow yet }
+
+{ The version that is installed, from Windows' list of programs or from the files of the
+  ZIP installation. }
+procedure FindInstalled;
+var
+  Key: String;
+  Found: TFindRec;
+begin
+  Key := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\'
+    + ExpandConstant('{#emit SetupSetting("AppId")}_is1');
+  if RegQueryStringValue(HKCU, Key, 'DisplayVersion', Installed)
+    and RegQueryStringValue(HKCU, Key, 'Inno Setup: App Path', InstalledFolder)
+    and FileExists(AddBackslash(InstalledFolder) + 'DevFlow.exe') then
+    exit;
+  Installed := '';
+  InstalledFolder := '';
+  if FindFirst(ExpandConstant('{autopf}\DevFlow\venv\Lib\site-packages\devflow-*.dist-info'), Found) then
+  begin
+    Installed := Copy(Found.Name, 9, Length(Found.Name) - 18);
+    InstalledFolder := ExpandConstant('{autopf}\DevFlow');
+    FindClose(Found);
+  end;
+end;
+
+{ False also for a version that is not all numbers: 1.0.0rc3 came before every release. }
+function InstalledIsAtLeast(const Version: String): Boolean;
+var
+  Present, Wanted: Int64;
+begin
+  Result := StrToVersion(Installed, Present) and StrToVersion(Version, Wanted)
+    and (ComparePackedVersion(Present, Wanted) >= 0);
+end;
+
+function InstalledIsNewer: Boolean;
+begin
+  Result := (Installed <> '{#Version}') and InstalledIsAtLeast('{#Version}');
+end;
+
+function OnCommandLine(const Switch: String): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 1 to ParamCount do
+    Result := Result or (CompareText(ParamStr(I), Switch) = 0);
+end;
+
+{ Asks an open DevFlow to end, the way closing its window does. False: the user would
+  rather not. A silent setup does it only with /CLOSEAPPLICATIONS. }
+function CloseDevFlow: Boolean;
+var
+  Code, Waited: Integer;
+begin
+  Result := True;
+  { 1.0.0 cannot be asked. For it, and when DevFlow does not answer, the message about
+    AppMutex tells the user what to do. }
+  if not CheckForMutexes(Mutex) or not InstalledIsAtLeast('1.1.0') then
+    exit;
+  if not OnCommandLine('/CLOSEAPPLICATIONS')
+    and (SuppressibleTaskDialogMsgBox(CustomMessage('OpenTitle'), CustomMessage('OpenText'),
+      mbInformation, MB_OKCANCEL, [CustomMessage('CloseButton'), SetupMessage(msgButtonCancel)],
+      0, IDCANCEL) <> IDOK) then
+  begin
+    Result := False;
+    exit;
+  end;
+  repeat
+    if not Exec(AddBackslash(InstalledFolder) + 'devflow-cli.exe', 'app --close', '', SW_HIDE,
+      ewWaitUntilTerminated, Code) then
+      exit;
+    Log(Format('DevFlow was asked to end: %d', [Code]));
+    if Code = Busy then
+      Result := SuppressibleTaskDialogMsgBox(CustomMessage('BusyTitle'), CustomMessage('BusyText'),
+        mbInformation, MB_RETRYCANCEL, [CustomMessage('RetryButton'), SetupMessage(msgButtonCancel)],
+        0, IDCANCEL) = IDRETRY;
+  until (Code <> Busy) or not Result;
+  { The program ends a moment after it has let go of its data. }
+  Waited := 0;
+  while Result and (Code = 0) and CheckForMutexes(Mutex) and (Waited < 50) do
+  begin
+    Sleep(100);
+    Waited := Waited + 1;
+  end;
+end;
+
+function InitializeSetup: Boolean;
+begin
+  FindInstalled;
+  Log('Installed: ' + Installed + ' in ' + InstalledFolder);
+  Result := not InstalledIsNewer
+    or (SuppressibleMsgBox(FmtMessage(CustomMessage('OlderQuestion'), [Installed, '{#Version}']),
+      mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES);
+  if Result then
+    Result := CloseDevFlow;
+end;
+
+{ An update asks nothing: the desktop icon stays as the user has it now. }
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := (PageID = wpSelectTasks) and (Installed <> '');
+  if not Result then
+    exit;
+  if FileExists(ExpandConstant('{autodesktop}\DevFlow.lnk')) then
+    WizardSelectTasks('desktopicon')
+  else
+    WizardSelectTasks('!desktopicon');
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+var
+  Kind: String;
+begin
+  if (CurPageID <> wpReady) or (Installed = '') then
+    exit;
+  if Installed = '{#Version}' then
+    Kind := 'Repair'
+  else if InstalledIsNewer then
+    Kind := 'Older'
+  else
+    Kind := 'Update';
+  WizardForm.PageNameLabel.Caption := CustomMessage('Installed');
+  WizardForm.PageDescriptionLabel.Caption := '';
+  WizardForm.ReadyMemo.Visible := False;
+  WizardForm.ReadyLabel.Caption :=
+    FmtMessage(CustomMessage(Kind + 'Text'), [Installed, '{#Version}']);
+  WizardForm.AdjustLabelHeight(WizardForm.ReadyLabel);
+  if Kind <> 'Older' then
+    WizardForm.NextButton.Caption := CustomMessage(Kind + 'Button');
+end;
+
+{ DevFlow may have been opened again while the setup waited. }
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  Result := '';
+  if not CloseDevFlow or CheckForMutexes(Mutex) then
+    Result := CustomMessage('StillOpen');
+end;
 
 { The position of Folder in Path, where entries are separated by semicolons; 0: absent. }
 function FindEntry(const Path, Folder: String): Integer;

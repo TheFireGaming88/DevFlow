@@ -44,6 +44,8 @@ def _open_when_ready(host: str, port: int, url: str) -> None:
 
 
 def cmd_app(args: argparse.Namespace) -> int:
+    if args.close:
+        return desktop.close(args.home)
     return desktop.run(args.home, port=args.port, window=not args.no_window)
 
 
