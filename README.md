@@ -13,6 +13,8 @@ di programmazione. Usa il tuo abbonamento Claude attraverso Claude Code: niente 
 [English version](README.en.md) · [Problemi e soluzioni](docs/guida-installazione.md) ·
 [Limiti noti](KNOWN_LIMITATIONS.md) · [Novità](CHANGELOG.md)
 
+![La chat di DevFlow: una richiesta in italiano, le skill installate per quel lavoro e la risposta](docs/images/chat.png)
+
 > **Versione candidata.** Tutto quello che segue è provato con test automatici, anche su
 > Windows, e con Claude vero. I collegamenti a Roblox Studio e a Maya seguono la
 > documentazione ufficiale ma finora hanno incontrato solo programmi sostitutivi: la prima
@@ -87,6 +89,8 @@ buon esempio: come salvare i dati dei giocatori su Roblox senza perderli.
   Resta comunque testo scritto da sconosciuti: leggilo prima di accettare.
 - **Gestione**: interruttore, versione, numero di usi, aggiornamento con le differenze in vista,
   ritorno alla versione precedente, rimozione. Se dici no, per quel progetto non la ripropone.
+
+![La pagina Skill: ricerca, provenienza, licenza e installazione](docs/images/skill.png)
 
 ## Collegare Roblox Studio
 

@@ -8,6 +8,8 @@
    DevFlow uses that sign-in and stores no Claude credentials.
 3. Programs go to `%LOCALAPPDATA%\Programs\DevFlow`, data to `%LOCALAPPDATA%\DevFlow`. Run a
    newer setup program to update. Remove it in Windows' settings; the data stays.
+4. Closing the window stops DevFlow, after any task still running. Open it again to answer a
+   question that is waiting.
 
 Recommended: Git (reviewing and undoing a task's changes) and Node.js (searching skills.sh).
 

@@ -36,6 +36,9 @@ un'attività, e [Node.js](https://nodejs.org), per cercare skill anche su skills
 3. Quando Claude ha bisogno di un permesso, o DevFlow ti propone una skill, la domanda compare
    nella chat: rispondi e il lavoro riprende.
 
+Chiudendo la finestra DevFlow si spegne. Se un'attività è ancora in corso ti avvisa, la porta a
+termine e poi si chiude; riaprilo per rispondere a una domanda rimasta in sospeso.
+
 ## 4. Collegare Roblox Studio
 
 In Roblox Studio (versione aggiornata, con l'accesso fatto):

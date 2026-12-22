@@ -339,14 +339,18 @@ class Assistant:
         return skill
 
 
-def offer_message(offer: Offer) -> str:
-    """What happened with the proposals, for the conversation."""
+def offer_message(offer: Offer, *, italian: bool = False) -> str:
+    """What happened with the proposals, for the conversation, in the request's language."""
     lines: list[str] = []
     if offer.installed:
-        names = ", ".join(f"{s.name} (from {s.repo})" for s in offer.installed)
-        lines.append(f"Installed for this work: {names}.")
+        origin = "da" if italian else "from"
+        names = ", ".join(f"{s.name} ({origin} {s.repo})" for s in offer.installed)
+        start = "Installate per questo lavoro" if italian else "Installed for this work"
+        lines.append(f"{start}: {names}.")
     if offer.failed:
-        lines.append("Could not install " + "; ".join(offer.failed) + ".")
+        start = "Non è stato possibile installare " if italian else "Could not install "
+        lines.append(start + "; ".join(offer.failed) + ".")
     if offer.open:
-        lines.append(f"Still open in Skills: {', '.join(offer.open)}.")
+        start = "Ancora da decidere nella pagina Skill" if italian else "Still open in Skills"
+        lines.append(f"{start}: {', '.join(offer.open)}.")
     return " ".join(lines)

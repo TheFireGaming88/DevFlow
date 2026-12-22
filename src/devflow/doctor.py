@@ -126,7 +126,7 @@ def _web() -> Check:
             f"{' and '.join(missing)} not installed",
             f'{sys.executable} -m pip install "devflow[web]"',
         )
-    return Check("web chat", "ok", "installed; start it with `devflow serve --open`")
+    return Check("web chat", "ok", "installed; DevFlow's icon or `devflow app` opens it")
 
 
 def _storage(db: Database, home: Path) -> Check:

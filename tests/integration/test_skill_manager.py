@@ -255,7 +255,7 @@ def test_a_task_waits_for_the_answer_and_uses_the_skill(
     assert [s["name"] for s in listed["installed"]] == ["roblox-data"]
     assert listed["proposals"] == [] and listed["directory_ready"] is True
     texts = [m["content"] for m in client.get(f"/api/conversations/{conv}").json()["messages"]]
-    assert any("Installed for this work: roblox-data" in t for t in texts)
+    assert any("Installate per questo lavoro: roblox-data (da " in t for t in texts)
 
     # The helper calls see no project and have no tools.
     helpers = [json.loads(x) for x in (tmp_path / "helpers.jsonl").read_text().splitlines()]

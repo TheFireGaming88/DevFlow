@@ -707,6 +707,7 @@ class ChatService:
         assert self.assistant is not None
         if not intake.builds or not intake.searches:
             return ""
+        italian = intake.language == "it"
         _notice(on_event, "looking for skills: " + ", ".join(s.query for s in intake.searches))
         task = self.tasks.get(task_id)
         try:
@@ -718,6 +719,12 @@ class ChatService:
             return ""
         if not self.runner.inline_approvals:
             names = ", ".join(p.candidate.name for p in proposals)
+            if italian:
+                return (
+                    f"Queste skill potrebbero aiutare in questo tipo di lavoro: {names}. Non è "
+                    "stato installato nulla: decidi nella pagina Skill o con "
+                    "`devflow skill proposals`."
+                )
             return (
                 f"These skills could help with this kind of work: {names}. Nothing was "
                 "installed; decide with `devflow skill proposals` or on the Skills page."
@@ -726,7 +733,7 @@ class ChatService:
         offer = self.assistant.offer(
             task, proposals, cancel=cancel, on_question=self.runner.on_question
         )
-        return offer_message(offer)
+        return offer_message(offer, italian=italian)
 
     def _interpret(
         self,
