@@ -781,14 +781,14 @@ function renderConnect(project, apps) {
         renderProjects();
       } catch (err) { result.textContent = err.message; go.disabled = false; }
     } }, "Connect");
-    body.replaceChildren(
+    body.replaceChildren(...[
       el("strong", {}, app.title), el("div", { class: "muted" }, app.summary),
       el("ol", { class: "facts" }, ...app.steps.map((s) => el("li", {}, s))),
       app.needs_entry ? entry : null,
       app.id === "maya-scripts" ? port : null,
       el("label", { class: "muted" }, replace, ` replace an entry named ${app.server} that I wrote myself`),
       el("div", { class: "actions" }, go, el("a", { href: app.docs, target: "_blank", rel: "noreferrer noopener" }, "documentation")),
-      result);
+      result].filter(Boolean));
   };
   return [el("div", { class: "actions" }, ...apps.map((a) => el("button", {
     class: "small", type: "button", onclick: () => show(a),

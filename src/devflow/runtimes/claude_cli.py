@@ -151,7 +151,19 @@ class ClaudeCliAdapter:
         path_env = self._base_env.get("PATH")
         if os.path.sep in exe or (os.altsep and os.altsep in exe):
             return exe if Path(exe).is_file() else None
-        return shutil.which(exe, path=path_env)
+        return shutil.which(exe, path=path_env) or self._native_install(exe)
+
+    def _native_install(self, exe: str) -> str | None:
+        """Where Claude Code's own installer puts it, when that folder is not on PATH yet.
+
+        https://code.claude.com/docs/en/setup names ``~/.local/bin`` for every system.
+        """
+        user = self._base_env.get("USERPROFILE" if sys.platform == "win32" else "HOME")
+        if not user or exe != "claude":
+            return None
+        name = "claude.exe" if sys.platform == "win32" else "claude"
+        path = Path(user) / ".local" / "bin" / name
+        return str(path) if path.is_file() and os.access(path, os.X_OK) else None
 
     def _probe(self, exe: str, *args: str) -> subprocess.CompletedProcess[str]:
         return self._run_probe(

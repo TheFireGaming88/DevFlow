@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "devflow"
-version = "0.1.0"
+version = "1.0.0rc1"
 description = "DevFlow: a local-first, provider-neutral AI development orchestration engine."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -23,6 +23,8 @@ dependencies = [
 
 [project.optional-dependencies]
 keyring = ["keyring>=24"]
+# Builds the downloadable release (packaging/build_release.py).
+release = ["build>=1", "markdown>=3"]
 # Local web UI and API (`devflow serve`).
 web = [
     "fastapi>=0.110",

@@ -37,3 +37,39 @@ jobs:
       - run: python -m ruff format --check src tests
       - run: python -m mypy src
       - run: python -m pytest -q -n auto --durations=5
+
+  # The release a user downloads: built once, then installed and started on Windows.
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m pip install -e ".[release]"
+      - run: python packaging/build_release.py --output dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DevFlow-release
+          path: |
+            dist/DevFlow-*.zip
+            dist/DevFlow-*.zip.sha256
+          if-no-files-found: error
+
+  install-windows:
+    needs: package
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@v4
+        with:
+          name: DevFlow-release
+          path: download
+      - name: Install, start, update and remove the release
+        shell: powershell
+        run: packaging/test_install.ps1 -Zip (Get-ChildItem download -Filter *.zip).FullName

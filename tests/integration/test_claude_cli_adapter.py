@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import threading
 import time
 from pathlib import Path
@@ -304,3 +305,18 @@ def test_cleanup_report_is_honest(fake_claude: FakeClaude) -> None:
     report = adapter.cleanup(result)
     assert report.removed == ["CLI process (exited)"]
     assert "retain" in report.retained[0]
+
+
+@pytest.mark.skipif(os.name == "nt", reason="the test double is an .exe there")
+def test_claude_is_found_where_its_installer_puts_it(
+    fake_claude: FakeClaude, tmp_path: Path
+) -> None:
+    """Right after installing Claude Code, its folder may not be on PATH yet."""
+    bin_dir = tmp_path / "user" / ".local" / "bin"
+    bin_dir.mkdir(parents=True)
+    (bin_dir / "claude").symlink_to(fake_claude.path)
+    env = {"HOME": str(tmp_path / "user"), "PATH": str(tmp_path)}
+    adapter = ClaudeCliAdapter(ClaudeCliSettings(), base_env=env)
+    assert adapter.resolve_executable() == str(bin_dir / "claude")
+    other = ClaudeCliAdapter(ClaudeCliSettings(executable="other"), base_env=env)
+    assert other.resolve_executable() is None
