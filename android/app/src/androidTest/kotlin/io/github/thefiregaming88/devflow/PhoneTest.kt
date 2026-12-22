@@ -9,9 +9,11 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.service.notification.StatusBarNotification
+import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import java.io.File
@@ -28,7 +30,9 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
-private const val SLOW = 60_000L
+/** How long to wait: an emulator without hardware help needs more (-e seconds 400). */
+private val SECONDS = InstrumentationRegistry.getArguments().getString("seconds", "60").toInt()
+private val SLOW = SECONDS * 1000L
 
 /** The app on a phone, with a relay and a PC of the test's own that run on the same phone. */
 @RunWith(AndroidJUnit4::class)
@@ -42,7 +46,7 @@ class PhoneTest {
     private val code = PairingCode("7K3M9QX2ABCDEFGH0123", relay.url)
 
     private fun onMain(work: () -> Unit) = instrumentation.runOnMainSync(work)
-    private fun await(what: () -> Boolean) = relay.await(60, what)
+    private fun await(what: () -> Boolean) = relay.await(SECONDS, what)
 
     @Before fun begin() {
         if (Build.VERSION.SDK_INT >= 33) {
@@ -123,14 +127,19 @@ class PhoneTest {
         pc.send("notify", approval("a1"))
         await { shown("a1") != null }
         device.openNotification()
-        assertNotNull("no notification", device.wait(Until.findObject(By.text("Your approval is needed")), SLOW))
-        val refuse = Pattern.compile("refuse", Pattern.CASE_INSENSITIVE)
-        val button = device.wait(Until.findObject(By.text(refuse)), 5_000) ?: run {
-            device.findObject(By.text("Your approval is needed")).swipe(androidx.test.uiautomator.Direction.DOWN, 1f) // unfold it
-            device.wait(Until.findObject(By.text(refuse)), SLOW)
+        if (device.wait(Until.hasObject(By.pkg("com.android.systemui")), 20_000)) {
+            assertNotNull("no notification", device.wait(Until.findObject(By.text("Your approval is needed")), SLOW))
+            val refuse = Pattern.compile("refuse", Pattern.CASE_INSENSITIVE)
+            val button = device.wait(Until.findObject(By.text(refuse)), 5_000) ?: run {
+                device.findObject(By.text("Your approval is needed")).swipe(Direction.DOWN, 1f) // unfold it
+                device.wait(Until.findObject(By.text(refuse)), SLOW)
+            }
+            assertNotNull(device.findObject(By.text(Pattern.compile("allow", Pattern.CASE_INSENSITIVE))))
+            button.click()
+        } else {
+            Log.w("PhoneTest", "this system image has no notification shade: the button's intent is sent instead")
+            shown("a1")!!.notification.actions.first { it.title == "Refuse" }.actionIntent.send()
         }
-        assertNotNull(device.findObject(By.text(Pattern.compile("allow", Pattern.CASE_INSENSITIVE))))
-        button.click()
         val decision = pc.next("decide")
         assertEquals("a1", decision.getString("approval_id"))
         assertFalse(decision.getBoolean("approve"))
