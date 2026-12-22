@@ -118,27 +118,27 @@ Dependency-ordered. Each milestone ends with passing tests and updated status do
 - **Retention** (CONV-008): opt-in removal of raw runtime output and attachment
   files after a number of days, keeping every DevFlow record.
 
+- **1.0 release**: connections for Roblox Studio and Maya with a tool policy (ADR-042,
+  043), approvals answered while the run waits (ADR-044), areas and English processing of
+  each request (ADR-045), the skill manager (ADR-046), the desktop program and Windows
+  setup (ADR-047), the interface in Italian and English with a dark theme.
+
 ## Next
 
-1. **M8d Roblox build and tests**
-   - Roblox Studio MCP integration when it is available on the host. (Done: fix
-     rounds limited to the task's files unless the user allows more, ADR-036;
-     `*.spec.luau` tests through the project's own Lune script, ADR-037.)
-2. **M9 Mobile companion**
-   - Threat model, device pairing, authenticated remote API, notifications,
-     approvals from the phone that obey desktop policy (MOB-001..007).
-     (Threat model drafted in `docs/mobile-threat-model.md`; its open
-     decisions and acceptance tests come before any code.)
+1. **First real use with Roblox Studio and Maya 2027.** The connections have only met
+   stand-ins. Correct what the real applications show, then drop "candidate" from the
+   version.
+2. **Measure skills and areas.** Run the same requests with and without a skill, so that a
+   proposal can rest on results (needs the user's go-ahead: every run costs plan usage).
+3. **M9 Mobile companion**: threat model, device pairing, authenticated remote API,
+   notifications, approvals from the phone that obey desktop policy (MOB-001..007).
+   The open decisions in `docs/mobile-threat-model.md` come before any code.
 
 ## Later
 
-Capabilities beyond MCP servers and project skills (personal skills, plugins and CLI
-tools in the registry, choosing which skills load, rollback to an earlier server
-definition (SKL-008; approvals are already pinned, and SKL-009 maps servers to tasks);
-capability needs from the brief are checked since SKL-002/003, and a task can be
-given a subset of the approved MCP servers since SKL-006, from the CLI, the chat
-and the web composer);
-DevFlow as an MCP server for other clients.
+Finding and proposing MCP servers the way skills are proposed; plugins and CLI tools in the
+registry; rollback to an earlier server definition (SKL-008); DevFlow as an MCP server for
+other clients; a signed setup program; audio through an external generator the user chooses.
 
 Research refresh and
 ranking (RES-007/008/010), quality engine and multimodal evaluation,
