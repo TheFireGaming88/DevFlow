@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import ast
 import json
 import re
 import shutil
 import subprocess
+from pathlib import Path
 
 import pytest
 
+import devflow
 from devflow.domain import enums
 from devflow.web.app import STATIC_DIR
 from tests.integration.test_web import client_factory  # noqa: F401
@@ -158,3 +161,52 @@ def test_every_text_the_page_uses_exists_and_none_is_left_over() -> None:
 def test_server_values_have_a_label(group: str, values: list[str]) -> None:
     texts = _texts()
     assert not [v for v in values if f"enum.{group}.{v}" not in texts]
+
+
+def _server_texts() -> dict[str, str]:
+    table = re.search(r"^const SERVER_TEXTS_IT = (\{.*?^\});", _source("i18n.js"), re.S | re.M)
+    assert table
+    found: dict[str, str] = json.loads(table[1])
+    return found
+
+
+def test_translated_server_texts_are_still_what_the_server_says() -> None:
+    said: set[str] = set()
+    for file in Path(devflow.__file__).parent.rglob("*.py"):
+        for node in ast.walk(ast.parse(file.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Constant) and isinstance(node.value, str):
+                said.add(node.value)
+    for text in _server_texts():
+        # A value in the middle ("claude-cli", "this exact command") splits the sentence.
+        parts = [p for p in re.split(r"claude-cli|this exact command", text) if p.strip()]
+        for part in parts:
+            assert any(part in s for s in said), text
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs Node.js to run the script")
+def test_devflows_own_lines_are_translated_and_claudes_are_not() -> None:
+    script = (
+        "const fs = require('fs'), vm = require('vm');"
+        "const box = { Prefs: { language: () => 'it' }, document: {}, out: '' };"
+        "vm.runInNewContext(fs.readFileSync(process.argv[1], 'utf8')"
+        " + ';out = serverMessage(text);',"
+        " Object.assign(box, { text: fs.readFileSync(0, 'utf8') }));"
+        "process.stdout.write(box.out);"
+    )
+
+    def shown(text: str) -> str:
+        return subprocess.run(
+            [str(shutil.which("node")), "-e", script, str(STATIC_DIR / "i18n.js")],
+            input=text,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=60,
+            check=True,
+        ).stdout
+
+    assert shown("Cancelled.") == "Annullata."
+    assert shown("The task failed: run exceeded its timeout") == (
+        "L'attività non è riuscita: ha superato il tempo massimo"
+    )
+    assert shown("Done: I wrote `a.lua`.\n\nNext step?") == "Done: I wrote `a.lua`.\n\nNext step?"

@@ -174,11 +174,12 @@ function messageNode(m, context) {
   else if (meta.workflow?.id) facts.push(t("msg.workflow", { name: `${meta.workflow.id} v${meta.workflow.version}` }));
 
   const areas = mine ? (context.intake?.areas || meta.areas || []) : [];
-  const text = el("div", { class: "content md" }, window.renderMarkdown ? window.renderMarkdown(m.content) : m.content);
+  const content = mine ? m.content : serverMessage(m.content);
+  const text = el("div", { class: "content md" }, window.renderMarkdown ? window.renderMarkdown(content) : content);
   const node = el("article", { class: `msg ${m.role}${meta.awaiting_input ? " question" : ""}${queued ? " queued" : ""}` },
     head, el("div", { class: "bubble" }, text, m.attachments?.length ? renderAttachments(m.attachments) : null),
     areas.length && !meta.answer ? el("div", { class: "chips" }, areas.map((a) => chip(areaTitle(a), "area"))) : null,
-    (meta.warnings || []).map((w) => el("div", { class: "remark warn" }, icon("warn"), el("span", {}, w))));
+    (meta.warnings || []).map((w) => el("div", { class: "remark warn" }, icon("warn"), el("span", {}, serverText(w)))));
 
   const changes = el("div", { class: "changes" });
   const actions = [];

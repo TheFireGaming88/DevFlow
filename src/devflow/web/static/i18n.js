@@ -653,16 +653,26 @@ const SERVER_TEXTS_IT = {
   "it gave itself permissions": "si dava dei permessi da sola: ora chiede a te come tutto il resto",
   "it set its own model or effort; yours apply": "impostava un suo modello o impegno: valgono i tuoi",
   "it was meant to be started by hand; Claude can now use it when it fits": "era pensata per essere avviata a mano: ora Claude può usarla quando serve",
-  "commands it ran while loading are now only text": "i comandi che eseguiva al caricamento ora sono solo testo",
+  "commands it could run while loading are now only text": "i comandi che eseguiva al caricamento ora sono solo testo",
   "it has no frontmatter": "non ha un'intestazione",
   "its frontmatter is not closed": "la sua intestazione non è chiusa",
   "its frontmatter is not valid YAML; DevFlow writes it anew": "la sua intestazione non è valida: DevFlow la riscrive",
   "skills.sh was not searched": "skills.sh non è stato consultato: serve Node.js (https://nodejs.org) su questo computer",
   "stars and licenses are missing": "mancano stelle e licenze",
   "the repository changed since you looked at it": "Il repository è cambiato da quando l'hai guardato: questo è il testo di adesso.",
+  "Approving lets the resumed claude-cli session run": "Se consenti, Claude riprende e può eseguire",
+  "an output schema was requested but no structured output arrived": "la risposta è arrivata senza il riepilogo strutturato, quindi DevFlow non ha potuto controllarla del tutto",
+  "Cancelled.": "Annullata.",
+  "The task failed:": "L'attività non è riuscita:",
+  "The task could not run:": "L'attività non è potuta partire:",
+  "(the run finished without a reply)": "(l'attività è finita senza una risposta)",
+  "These actions were blocked and need your approval before I continue:": "Queste azioni sono state bloccate e servono i tuoi permessi per continuare:",
+  "The workflow is paused and needs your approval to continue:": "Il lavoro è in pausa e serve la tua approvazione per continuare:",
+  "run exceeded its timeout": "ha superato il tempo massimo",
+  "stopped: the CLI reported apiKeySource=": "fermata: questa esecuzione sarebbe stata pagata con una chiave API e non con il tuo piano Claude. Togli la chiave dalle impostazioni di Claude Code.",
   "confirm the risk first": "C'è qualcosa di pericoloso: leggilo prima di decidere se installarla."
 };
-const WHOLE_IT = ["it gave itself permissions", "skills.sh was not searched", "the repository changed", "confirm the risk first"];
+const WHOLE_IT = ["stopped: the CLI", "it gave itself permissions", "skills.sh was not searched", "the repository changed", "confirm the risk first"];
 
 function t(key, values = {}) {
   const pair = TEXTS[key];
@@ -686,6 +696,12 @@ function serverText(text) {
   }
   return source;
 }
+
+// A message of DevFlow: its own lines are translated, what Claude wrote stays as it is.
+const serverMessage = (text) => String(text ?? "").split("\n").map((line) => {
+  const [, start, rest] = /^(The task (?:failed|could not run): )?([\s\S]*)$/.exec(line);
+  return start ? `${serverText(start.trim())} ${serverText(rest)}` : serverText(line);
+}).join("\n");
 
 // The texts written in index.html.
 function translatePage(root = document) {
