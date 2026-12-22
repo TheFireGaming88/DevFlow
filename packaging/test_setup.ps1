@@ -154,6 +154,24 @@ Assert (($plain -notmatch "Traceback") -and ($plain -match "(?m)^source |403|429
 Invoke-Cli @("skill", "remove", "skill-creator") | Out-Null
 Assert ((Invoke-Cli @("skill", "list", "--json")) -notmatch '"skill-creator"') "a skill is removed"
 
+# --- Claude Code, from its official installer, as DevFlow's first screen runs it --------
+function Get-ClaudeCheck {
+    $checks = Invoke-Cli @("doctor", "--json") | ConvertFrom-Json
+    return @($checks | Where-Object { $_.name -eq "Claude Code" })[0]
+}
+$claude = Get-ClaudeCheck
+Assert ($claude.detail -match "not found") "doctor says that Claude Code is missing"
+$ErrorActionPreference = "Continue"
+& powershell.exe -NoProfile -NoLogo -Command "irm https://claude.ai/install.ps1 | iex" 2>&1 | ForEach-Object { "$_" } | Write-Host
+$ErrorActionPreference = "Stop"
+# This process still has its old PATH, like a DevFlow that was open meanwhile.
+$claude = Get-ClaudeCheck
+Assert ($claude.detail -match "^\d+\.\d+\.\d+: ") "DevFlow finds the installed Claude Code at once"
+Assert ($claude.detail -match "log|sign") "and says that nobody has signed in"
+Assert ($claude.detail -notmatch "flag") "this Claude Code has everything DevFlow uses"
+$asked = Invoke-Cli @("run", "hello")
+Assert (($asked -match "sign|log ?in") -and ($asked -notmatch "Traceback")) "a request without a sign-in ends with a clear reason"
+
 $picker = Start-Process $cli -ArgumentList "pick-folder" -PassThru -NoNewWindow -RedirectStandardOutput (Join-Path $work "picker.txt")
 Start-Sleep -Seconds 8
 if ($picker.HasExited) { Write-Host (Get-Content (Join-Path $work "picker.txt") -Raw) }
