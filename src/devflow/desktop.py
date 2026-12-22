@@ -37,6 +37,7 @@ from devflow.config.paths import resolve_home
 from devflow.config.settings import load_settings
 from devflow.core.logging_setup import get_logger
 from devflow.core.processes import no_window
+from devflow.desktop_help import load_preferences
 from devflow.errors import ConfigError, DevFlowError
 
 if TYPE_CHECKING:
@@ -54,6 +55,7 @@ WINDOW_ROUTE = "/api/desktop/window"
 POLL = 0.5
 JOIN_SECONDS = 60.0  # how long a second start waits for the first one to answer
 START_SECONDS = 60.0
+STATUS_SECONDS = 10.0
 BROWSER_START_SECONDS = 15.0
 HIDDEN_SECONDS = 3.0
 NEARBY_PORTS = 20
@@ -85,7 +87,11 @@ TEXTS = {
 # --- messages ---------------------------------------------------------------------
 
 
-def _italian() -> bool:
+def _italian(home: Path) -> bool:
+    """The language chosen in DevFlow's settings, or else the one Windows itself uses."""
+    chosen = load_preferences(home).language
+    if chosen != "system":
+        return chosen == "it"
     if sys.platform == "win32":
         import ctypes
 
@@ -94,8 +100,8 @@ def _italian() -> bool:
     return False
 
 
-def _text(key: str, **values: object) -> str:
-    return TEXTS[key][_italian()].format(**values)
+def _text(key: str, home: Path, **values: object) -> str:
+    return TEXTS[key][_italian(home)].format(**values)
 
 
 def message_box(text: str, *, error: bool = False) -> None:
@@ -313,8 +319,9 @@ def _has_window(pid: int) -> bool:
 class DefaultBrowser:
     """Without Edge and Chrome: a tab in the default browser, which cannot be watched."""
 
-    def __init__(self, url: str, *, windowed: bool) -> None:
+    def __init__(self, url: str, home: Path, *, windowed: bool) -> None:
         self.url = url
+        self.home = home
         self.windowed = windowed
         self.stopped = threading.Event()
         self.asking = False
@@ -328,7 +335,7 @@ class DefaultBrowser:
             print(f"DevFlow chat on {self.url} (Ctrl+C stops)")
 
     def _ask(self) -> None:
-        message_box(_text("in_browser", url=self.url))
+        message_box(_text("in_browser", self.home, url=self.url))
         self.stopped.set()
 
     def is_open(self) -> bool:
@@ -348,7 +355,7 @@ class NoWindow:
 def make_window(url: str, home: Path, *, windowed: bool) -> Window:
     browser = next(find_browsers(), None)
     if browser is None:
-        return DefaultBrowser(url, windowed=windowed)
+        return DefaultBrowser(url, home, windowed=windowed)
     return BrowserWindow(browser, url, home / "window")
 
 
@@ -494,7 +501,7 @@ def _served_already(port: int, home: Path) -> bool:
     if not port_in_use(HOST, port, timeout=0.3):
         return False
     # The first status after a start asks the claude program, which takes seconds.
-    status = _request("GET", port, "/api/status", timeout=30)
+    status = _request("GET", port, "/api/status", timeout=STATUS_SECONDS)
     return status is not None and "runtimes" in status and status.get("home") == str(home)
 
 
@@ -508,8 +515,9 @@ def _saved_port(state: Path) -> int | None:
 class Desk:
     """The running program: its server, its window and what a second start asks of it."""
 
-    def __init__(self, server: Server, window: Window, *, windowed: bool) -> None:
+    def __init__(self, server: Server, window: Window, home: Path, *, windowed: bool) -> None:
         self.server = server
+        self.home = home
         self.window = window
         self.windowed = windowed
         self.lock = threading.Lock()
@@ -534,7 +542,7 @@ class Desk:
                 is_open = self.window.is_open()
                 if isinstance(self.window, BrowserWindow) and self.window.failed:
                     log.warning("%s opened no window", self.window.browser)
-                    self.window = DefaultBrowser(self.server.url, windowed=self.windowed)
+                    self.window = DefaultBrowser(self.server.url, self.home, windowed=self.windowed)
                     self.window.open()
                     is_open = True
                 tasks = self.server.running_tasks()
@@ -545,7 +553,7 @@ class Desk:
                 told = False
             elif not told:
                 told = True
-                self._tell(_text("finishing", count=tasks))
+                self._tell(_text("finishing", self.home, count=tasks))
             if not self.server.thread.is_alive():
                 raise ConfigError(f"the local server stopped: {self.server.error}")
             time.sleep(POLL)
@@ -604,7 +612,7 @@ def _join(state: Path, home: Path, *, window: bool, windowed: bool) -> bool:
         # Windows only lets the program the user just started put a window in front.
         ctypes.windll.user32.AllowSetForegroundWindow(-1)
     if not window:
-        return _request("GET", port, "/api/status", timeout=30) is not None
+        return _request("GET", port, "/api/status", timeout=STATUS_SECONDS) is not None
     answer = _request("POST", port, WINDOW_ROUTE, timeout=10)
     if answer is None:
         return False
@@ -628,7 +636,7 @@ def _serve(home: Path, port: int, state: Path, *, window: bool, windowed: bool) 
         prune(ctx.db, policy)
     server = Server(ctx, listen(port))
     chat = make_window(server.url, home, windowed=windowed) if window else NoWindow()
-    desk = Desk(server, chat, windowed=windowed)
+    desk = Desk(server, chat, home, windowed=windowed)
     server.start()
     try:
         state.write_text(json.dumps({"port": server.port, "pid": os.getpid()}), encoding="utf-8")
@@ -667,21 +675,22 @@ def _redirect_output(logs: Path) -> None:
     sys.stderr = sys.stderr or stream
 
 
-def guarded(start: Callable[[], int], logs: Path) -> int:
+def guarded(start: Callable[[], int], home: Path) -> int:
     """Run ``start``; whatever stops it is shown to the user, never a silent end."""
+    logs = home / "logs"
     try:
         return start()
     except DevFlowError as exc:
         log.error("could not start: %s", exc)
-        message_box(_text("failed", detail=exc, logs=logs), error=True)
+        message_box(_text("failed", home, detail=exc, logs=logs), error=True)
         return exc.exit_code
     except Exception as exc:
         log.exception("could not start")
         import traceback
 
         traceback.print_exc()
-        detail = _text("unexpected", detail=f"{type(exc).__name__}: {exc}")
-        message_box(_text("failed", detail=detail, logs=logs), error=True)
+        detail = _text("unexpected", home, detail=f"{type(exc).__name__}: {exc}")
+        message_box(_text("failed", home, detail=detail, logs=logs), error=True)
         return 1
 
 
@@ -692,12 +701,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--home", help="DevFlow data directory")
     given = list(sys.argv[1:] if argv is None else argv)
     args, unknown = parser.parse_known_args(given)
-    logs = resolve_home(args.home) / "logs"
-    _redirect_output(logs)
+    home = resolve_home(args.home)
+    _redirect_output(home / "logs")
     if unknown:
         print(f"ignored: {unknown}", file=sys.stderr)
     window = not (args.no_window or _env_no_window())
-    return guarded(lambda: run(args.home, port=args.port, window=window, windowed=True), logs)
+    return guarded(lambda: run(home, port=args.port, window=window, windowed=True), home)
 
 
 def add_arguments(parser: argparse.ArgumentParser) -> None:
