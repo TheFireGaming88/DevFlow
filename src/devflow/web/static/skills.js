@@ -76,8 +76,15 @@ function acceptDanger(item) {
 
 async function installSkill(candidate, project) {
   if (!(await acceptDanger(candidate))) return false;
-  const skill = await post("/api/skills/install", {
-    ref: candidate.ref, commit: candidate.commit, project: project || null, accept_danger: HAS_DANGER(candidate) });
+  let skill;
+  try {
+    skill = await post("/api/skills/install", {
+      ref: candidate.ref, commit: candidate.commit, project: project || null, accept_danger: HAS_DANGER(candidate) });
+  } catch (err) {
+    // The search reads only the first page: the whole skill can bring more to look at.
+    if (!candidate.whole) readSkill(candidate);
+    throw err;
+  }
   toast(t("skills.installed_toast", { name: skill.name }));
   if (state.view === "skills") await renderSkills();
   return true;
@@ -95,7 +102,7 @@ async function readSkill(candidate, actions) {
   const reader = openDialog({ title: candidate.name, wide: true, body: loading(t("skills.reading")), actions: [] });
   try {
     const data = await post("/api/skills/inspect", { ref: candidate.ref });
-    const full = { ...candidate, ...data.candidate };
+    const full = { ...candidate, ...data.candidate, whole: true };
     reader.content.replaceChildren(el("p", {}, full.description), skillFacts(full),
       ...[skillFlags(full.flags), skillChanges(full.changes), skillFiles(full.files)].filter(Boolean), skillText(data.text));
     reader.foot.replaceChildren(...(actions ? actions(reader) : installButtons(full, reader.close)));

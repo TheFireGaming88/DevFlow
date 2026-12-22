@@ -182,6 +182,22 @@ function appTexts(app) {
   };
 }
 
+// One switch per installed Maya: its connection opens by itself, with nothing to paste.
+function mayaStartup() {
+  const box = el("div", { class: "maya-auto" });
+  const draw = (data) => box.replaceChildren(...(data.versions.length ? [
+    ...data.versions.map((v) => el("label", { class: "switch-field" },
+      switchBox(v.enabled, `${t("connect.maya_auto")} (Maya ${v.version})`, async (enabled, input) => {
+        try {
+          draw(await post("/api/setup/maya", { version: v.version, enabled }));
+          toast(t(enabled ? "connect.maya_on" : "connect.maya_off"));
+        } catch (err) { input.checked = !enabled; report(err); }
+      }), el("span", { title: v.file }, `${t("connect.maya_auto")} (Maya ${v.version})`))),
+    el("div", { class: "remark warn" }, icon("warn"), el("span", {}, t("connect.maya_auto_text")))] : []));
+  api("/api/setup/maya").then(draw).catch(() => {}); // an older server: the steps by hand remain
+  return box;
+}
+
 // Roblox Studio and Maya: what to do in the application, then one button that writes the
 // project's .mcp.json, approves the server and tries the connection.
 function renderConnect(project, apps, ondone = renderProjects) {
@@ -207,6 +223,7 @@ function renderConnect(project, apps, ondone = renderProjects) {
       el("div", { class: "card-head" }, el("strong", {}, app.title), el("span", { class: "spacer" }),
         button("", () => { body.hidden = true; }, { kind: "icon-btn", icon: "close", attrs: { "aria-label": t("common.close") } })),
       muted(texts.summary),
+      app.id === "maya-scripts" ? mayaStartup() : null,
       el("ol", { class: "steps" }, texts.steps.map((s) => el("li", {}, s))),
       texts.command ? el("div", { class: "command" }, el("code", {}, texts.command),
         button(t("common.copy"), () => copyText(texts.command), { icon: "copy" })) : null,
