@@ -212,6 +212,63 @@ def test_the_window_is_open_as_long_as_its_browser(tmp_path: Path) -> None:
     assert not closed_at_once.is_open() and not closed_at_once.failed
 
 
+# A stand-in for Edge on Windows: the message window browsers find each other by, and a
+# visible window that closes after a while, with the process going on in the background.
+FAKE_EDGE = """
+import ctypes, sys, time
+from ctypes import wintypes
+user32 = ctypes.WinDLL("user32")
+user32.DefWindowProcW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+user32.DefWindowProcW.restype = ctypes.c_ssize_t
+PROC = ctypes.WINFUNCTYPE(
+    ctypes.c_ssize_t, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
+class WNDCLASS(ctypes.Structure):
+    _fields_ = [("style", wintypes.UINT), ("proc", PROC), ("a", ctypes.c_int),
+        ("b", ctypes.c_int), ("instance", wintypes.HINSTANCE), ("icon", wintypes.HANDLE),
+        ("cursor", wintypes.HANDLE), ("brush", wintypes.HANDLE), ("menu", wintypes.LPCWSTR),
+        ("name", wintypes.LPCWSTR)]
+proc = PROC(lambda *a: user32.DefWindowProcW(*a))
+made = WNDCLASS(proc=proc, name="Chrome_MessageWindow")
+user32.RegisterClassW(ctypes.byref(made))
+user32.CreateWindowExW.restype = wintypes.HWND
+user32.CreateWindowExW.argtypes = [wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR,
+    wintypes.DWORD] + [ctypes.c_int] * 4 + [wintypes.HWND, wintypes.HMENU, wintypes.HINSTANCE,
+    wintypes.LPVOID]
+profile, seconds = sys.argv[1], float(sys.argv[2])
+user32.CreateWindowExW(0, "Chrome_MessageWindow", profile, 0, 0, 0, 0, 0, -3, None, None, None)
+shown = user32.CreateWindowExW(
+    0, "STATIC", "DevFlow", 0x10CF0000, 10, 10, 200, 100, None, None, None, None)
+time.sleep(seconds)
+user32.DestroyWindow(wintypes.HWND(shown))
+time.sleep(60)
+"""
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows windows")
+def test_a_browser_left_in_the_background_is_ended(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(desktop, "HIDDEN_SECONDS", 0.5)
+    profile = tmp_path / "window"
+    command = [sys.executable, "-c", FAKE_EDGE, str(profile), "3"]
+    monkeypatch.setattr(desktop, "window_command", lambda *a: command)
+    window = desktop.BrowserWindow(Path("msedge.exe"), "http://127.0.0.1:1/", profile)
+    window.open()
+    browser = window.processes[0]
+    deadline = time.monotonic() + 20
+    while not window.seen and time.monotonic() < deadline:
+        assert window.is_open()
+        time.sleep(0.05)
+    assert window.seen and desktop._profile_owner(profile) == browser.pid
+    # Found by its profile, even when the process started first is not the one that stays.
+    window.processes = []
+    assert window.is_open()
+    while window.is_open() and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert time.monotonic() < deadline and not window.failed
+    browser.wait(10)  # nothing was left behind
+
+
 def test_a_failed_start_is_shown(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     shown: list[str] = []
     monkeypatch.setattr(desktop, "message_box", lambda text, error=False: shown.append(text))
