@@ -4,10 +4,14 @@
 // document.createElement, so nothing in a message is ever parsed as HTML. Links are
 // kept only for http(s) URLs. Supported: fenced code blocks, headings, bullet and
 // numbered lists, block quotes, simple pipe tables, paragraphs (line breaks kept),
-// inline code, bold and links. Anything else stays as written.
+// inline code, bold, single-asterisk emphasis and links. Anything else stays as written.
 
 (function () {
-  const INLINE = /(`[^`\n]+`)|(\*\*[^*\n]+\*\*)|(\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\))/g;
+  const CODE_BOLD_LINK = /(`[^`\n]+`)|(\*\*[^*\n]+\*\*)|(\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\))/;
+  // The asterisks touch the text and stand apart from words and paths, so sums, file
+  // patterns and list bullets stay as they are.
+  const EMPHASIS = /(?<![\p{L}\p{N}_*\\/])\*(?![\s*.,/)])((?:`[^`\n]+`|[^*`\n])+)(?<!\s)\*(?![\p{L}\p{N}_*])/;
+  const INLINE = new RegExp(`${CODE_BOLD_LINK.source}|${EMPHASIS.source}`, "gu");
 
   function make(tag, cls, children) {
     const node = document.createElement(tag);
@@ -23,6 +27,7 @@
       if (m.index > last) out.push(document.createTextNode(text.slice(last, m.index)));
       if (m[1]) out.push(make("code", null, [document.createTextNode(m[1].slice(1, -1))]));
       else if (m[2]) out.push(make("strong", null, [document.createTextNode(m[2].slice(2, -2))]));
+      else if (m[6]) out.push(make("em", null, inline(m[6])));
       else {
         const a = make("a", null, [document.createTextNode(m[4])]);
         a.href = m[5];

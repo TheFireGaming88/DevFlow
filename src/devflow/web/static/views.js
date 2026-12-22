@@ -234,9 +234,13 @@ function renderConnect(project, apps, ondone = renderProjects) {
       result].filter(Boolean));
   };
   const icons = { "roblox-studio": "game" };
-  return [el("div", { class: "actions" }, apps.map((a) => button(t("connect.button", { name: a.title }), () => open(a), {
-    icon: icons[a.id] || "cube", disabled: !a.supported_here, title: a.supported_here ? null : t("connect.unsupported"),
-  }))), body];
+  return [el("div", { class: "actions" }, apps.map((a) => {
+    const choose = button(t("connect.button", { name: a.title }), () => open(a), {
+      icon: icons[a.id] || "cube", disabled: !a.supported_here, title: a.supported_here ? null : t("connect.unsupported"),
+    });
+    if (a.id === "maya-scripts") choose.append(chip(t("connect.recommended"), "good"));
+    return choose;
+  })), body];
 }
 
 function renderProbe(c) {
@@ -322,6 +326,20 @@ function renderCapabilities(project, caps, apps) {
 
 // --- system --------------------------------------------------------------------------
 
+const MCP_CHECK = "MCP server ";
+
+function checkName(name) {
+  if (name.startsWith(MCP_CHECK)) return t("check.mcp", { name: name.slice(MCP_CHECK.length) });
+  return has(`check.${name}`) ? t(`check.${name}`) : name;
+}
+
+// What works needs no details, except the version and the data folder; the rest does.
+function checkText(check) {
+  if (check.level !== "ok" || ["DevFlow", "data"].includes(check.name)) return check.detail;
+  if (check.name.startsWith(MCP_CHECK)) return t("check.mcp_ok");
+  return has(`check.${check.name}.ok`) ? t(`check.${check.name}.ok`) : t("check.ok");
+}
+
 async function renderRuntimes() {
   const view = $("view-runtimes");
   view.replaceChildren(pageHead(t("view.runtimes"), t("system.intro")), loading(t("system.checking")));
@@ -339,8 +357,8 @@ async function renderRuntimes() {
       el("ul", { class: "checks" }, checks.map((c) => {
         const [name, cls] = marks[c.level] || marks.warning;
         return el("li", { class: cls }, icon(name), el("div", {},
-          el("strong", {}, has(`check.${c.name}`) ? t(`check.${c.name}`) : c.name), el("span", { class: "sr" }, ` ${label("level", c.level)} `),
-          el("p", { class: "muted" }, c.detail), c.fix ? el("p", { class: "fix" }, `${t("system.fix")}: ${c.fix}`) : null));
+          el("strong", {}, checkName(c.name)), el("span", { class: "sr" }, ` ${label("level", c.level)} `),
+          el("p", { class: "muted" }, checkText(c)), c.fix ? el("p", { class: "fix" }, `${t("system.fix")}: ${c.fix}`) : null));
       }))),
     el("div", { class: "card" }, el("h3", {}, t("system.usage")), muted(usageText(status.plan_usage)), el("p", { class: "fine" }, t("usage.title"))),
     ...status.runtimes.map((r) => el("details", { class: "card fold" },

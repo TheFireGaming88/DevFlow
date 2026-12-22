@@ -95,6 +95,7 @@ function button(label, onclick, { kind = "", icon: name, title, small = true, di
 
 const link = (text, href, attrs = {}) =>
   el("a", { href, target: "_blank", rel: "noopener noreferrer", ...attrs }, text, icon("external", "tiny"));
+const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 const chip = (text, cls = "", name = null) => el("span", { class: `chip ${cls}`.trim() }, name ? icon(name) : null, text);
 const muted = (...children) => el("p", { class: "muted" }, ...children);
 const switchBox = (checked, label, onchange) => {

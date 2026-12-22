@@ -142,7 +142,8 @@ MAYA_SCRIPTS = App(
     health_tool="maya_status",
 )
 
-APPS: dict[str, App] = {a.id: a for a in (ROBLOX, MAYA, MAYA_SCRIPTS)}
+# In the order they are offered: of the two for Maya, only the first can change the scene.
+APPS: dict[str, App] = {a.id: a for a in (ROBLOX, MAYA_SCRIPTS, MAYA)}
 BY_SERVER: dict[str, App] = {a.server: a for a in APPS.values()}
 
 

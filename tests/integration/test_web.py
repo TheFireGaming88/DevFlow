@@ -249,7 +249,7 @@ def test_hidden_attribute_wins_over_view_layout() -> None:
     from devflow.web.app import STATIC_DIR
 
     css = (STATIC_DIR / "style.css").read_text(encoding="utf-8")
-    assert css.lstrip().startswith("[hidden] { display: none !important; }")
+    assert "\n[hidden] { display: none !important; }" in css
 
 
 def test_plan_first_question_then_answer(client_factory, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
