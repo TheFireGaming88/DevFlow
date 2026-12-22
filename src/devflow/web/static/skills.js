@@ -7,6 +7,7 @@ const HAS_DANGER = (item) => (item.flags || []).some((f) => f.level === "danger"
 
 async function loadSkillCount() {
   const data = await api(`/api/skills?project=${encodeURIComponent(state.project)}`);
+  state.skills = data.installed;
   const badge = $("skill-count");
   badge.textContent = data.proposals.length;
   badge.hidden = !data.proposals.length;
@@ -82,8 +83,9 @@ async function installSkill(candidate, project) {
       ref: candidate.ref, commit: candidate.commit, project: project || null, accept_danger: HAS_DANGER(candidate) });
   } catch (err) {
     // The search reads only the first page: the whole skill can bring more to look at.
-    if (!candidate.whole) readSkill(candidate);
-    throw err;
+    if (candidate.whole) throw err;
+    await readSkill(candidate, null, err.message);
+    return false;
   }
   toast(t("skills.installed_toast", { name: skill.name }));
   if (state.view === "skills") await renderSkills();
@@ -92,6 +94,8 @@ async function installSkill(candidate, project) {
 
 function installButtons(candidate, after) {
   const project = currentProject();
+  const same = (s) => s.repo === candidate.repo && s.path === candidate.path && (!s.project_id || s.project_id === project);
+  if (state.skills?.some(same)) return [chip(t("skills.already"), "good", "check")];
   const run = (target) => async () => { if (await installSkill(candidate, target)) after?.(); };
   const kind = HAS_DANGER(candidate) ? "danger" : "primary";
   if (!project) return [button(t("skills.install_all"), run(null), { kind, icon: "download" })];
@@ -99,13 +103,14 @@ function installButtons(candidate, after) {
     button(t("skills.install_also"), run(null))];
 }
 
-async function readSkill(candidate, actions) {
+async function readSkill(candidate, actions, why = "") {
   const reader = openDialog({ title: candidate.name, wide: true, body: loading(t("skills.reading")), actions: [] });
   try {
     const data = await post("/api/skills/inspect", { ref: candidate.ref });
     const full = { ...candidate, ...data.candidate, whole: true };
-    reader.content.replaceChildren(el("p", {}, full.description), skillFacts(full),
-      ...[skillFlags(full.flags), skillChanges(full.changes), skillFiles(full.files)].filter(Boolean), skillText(data.text));
+    reader.content.replaceChildren(
+      ...[why ? el("div", { class: "remark warn" }, icon("warn"), el("span", {}, why)) : null, el("p", {}, full.description), skillFacts(full),
+        skillFlags(full.flags), skillChanges(full.changes), skillFiles(full.files)].filter(Boolean), skillText(data.text));
     reader.foot.replaceChildren(...(actions ? actions(reader) : installButtons(full, reader.close)));
   } catch (err) {
     reader.content.replaceChildren(el("div", { class: "remark bad" }, icon("warn"), el("span", {}, err.message)));

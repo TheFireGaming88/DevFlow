@@ -193,7 +193,7 @@ function mayaStartup() {
           toast(t(enabled ? "connect.maya_on" : "connect.maya_off"));
         } catch (err) { input.checked = !enabled; report(err); }
       }), el("span", { title: v.file }, `${t("connect.maya_auto")} (Maya ${v.version})`))),
-    el("div", { class: "remark warn" }, icon("warn"), el("span", {}, t("connect.maya_auto_text")))] : []));
+    el("div", { class: "remark warn" }, icon("warn"), el("span", {}, t("connect.maya_auto_text")))] : [muted(t("connect.maya_none"))]));
   api("/api/setup/maya").then(draw).catch(() => {}); // an older server: the steps by hand remain
   return box;
 }

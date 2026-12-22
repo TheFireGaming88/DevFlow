@@ -116,8 +116,10 @@ function toast(text, kind = "") {
   box.textContent = text;
   box.className = kind;
   box.hidden = false;
+  // Shown again each time, so that it is also above a dialog opened meanwhile.
+  if (box.showPopover) { if (box.matches(":popover-open")) box.hidePopover(); box.showPopover(); }
   clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => { box.hidden = true; }, kind === "bad" ? 9000 : 5000);
+  toast.timer = setTimeout(() => { box.hidePopover?.(); box.hidden = true; }, kind === "bad" ? 9000 : 5000);
 }
 
 async function copyText(text) {
