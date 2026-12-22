@@ -13,6 +13,7 @@ from devflow import desktop_help
 from devflow.app_context import AppContext
 from devflow.capabilities.skills import read_skills
 from devflow.errors import ValidationError
+from devflow.mcp import maya_startup
 from devflow.orchestrator.areas import AREAS
 from devflow.runtimes.claude_cli import NAME as CLAUDE_CLI
 from devflow.runtimes.claude_cli import ClaudeCliAdapter
@@ -58,6 +59,11 @@ class PreferencesIn(BaseModel):
     language: Literal["system", "it", "en"] | None = None
 
 
+class MayaStartupIn(BaseModel):
+    version: str = Field(pattern=r"^20\d\d$")
+    enabled: bool
+
+
 class SetupIn(BaseModel):
     action: Literal["install", "login"]
 
@@ -96,6 +102,15 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         adapter = ctx.runtimes.get(CLAUDE_CLI)
         exe = adapter.resolve_executable() if isinstance(adapter, ClaudeCliAdapter) else None
         return await call(desktop_help.claude_setup, body.action, executable=exe)
+
+    @app.get("/api/setup/maya")
+    async def maya_startup_state() -> dict[str, Any]:
+        return {"versions": [v.as_dict() for v in await call(maya_startup.versions)]}
+
+    @app.post("/api/setup/maya")
+    async def maya_startup_set(body: MayaStartupIn) -> dict[str, Any]:
+        found = await call(maya_startup.set_startup, body.version, body.enabled)
+        return {"versions": [v.as_dict() for v in found]}
 
     @app.post("/api/pick-folder")
     async def pick_folder() -> dict[str, Any]:

@@ -134,7 +134,8 @@ MAYA_SCRIPTS = App(
     summary="Change the open Maya scene with scripts you approve one by one in DevFlow.",
     steps=(
         "Open Maya in a normal (interactive) session.",
-        f"In the Script Editor, on a Python tab, run: {open_command()}",
+        "Turn on 'Open the connection when Maya starts' in DevFlow and restart Maya, or run "
+        f"this in the Script Editor, on a Python tab: {open_command()}",
     ),
     docs="https://help.autodesk.com/cloudhelp/2027/ENU/Maya-Tech-Docs/CommandsPython/commandPort.html",
     policy="ask",

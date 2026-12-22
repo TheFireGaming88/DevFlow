@@ -1,0 +1,86 @@
+<p align="center"><img src="src/devflow/web/static/icon-192.png" width="96" alt="DevFlow"></p>
+
+# DevFlow
+
+**Write what you need, in any language. DevFlow works out what kind of work it is, finds the
+right skills, prepares the context, lets Claude work in your project and asks you before every
+sensitive action.**
+
+A program for Windows 11 (it also runs on macOS and Linux) for making games, first of all on
+**Roblox** and with **Maya 2027**, and for any programming project. It uses your Claude
+subscription through Claude Code, without API credits.
+
+[Versione italiana](README.md) · [Installing and connecting](docs/install.md) ·
+[Known limitations](KNOWN_LIMITATIONS.md) · [Changelog](CHANGELOG.md)
+
+> **Release candidate.** Everything below is covered by automatic tests, on Windows too, and
+> tried with the real Claude. The Roblox Studio and Maya connections follow the official
+> documentation but have only met stand-ins so far.
+
+## Install
+
+1. Download **`DevFlow-Setup-<version>.exe`** from [Releases](../../releases) and open it. No
+   administrator rights are needed. The program is not signed: if SmartScreen warns, choose
+   **More info**, then **Run anyway**.
+2. Open **DevFlow**. The first screen helps you install and sign in to Claude Code (Pro plan or
+   higher), choose your project's folder and connect Roblox Studio or Maya.
+
+Recommended: [Git](https://git-scm.com/downloads), to review and undo what a task changed, and
+[Node.js](https://nodejs.org), to search skills.sh as well as GitHub. Run a newer setup program
+to update; your data stays. On macOS and Linux use the ZIP and `sh install.sh`.
+
+## What happens to a request
+
+1. **It is read** (2 to 3 seconds): language, area of work, whether something is to be built. The
+   model gets an English version next to your own words, which take precedence.
+2. **Skills are searched** on skills.sh and GitHub and compared; at most two are proposed, with
+   the reason. They are installed only if you say yes.
+3. **Context is prepared**: project instructions and conventions, matching files, lessons you
+   approved, the conversation so far.
+4. **Claude works** in the project's folder and, if connected, in Roblox Studio and Maya, while
+   you watch each step.
+5. **You are asked** about commands, scripts and changes in applications; the work goes on from
+   there.
+6. **DevFlow checks the result** with the project's own commands and has failures corrected,
+   within a limit.
+7. **You get an answer in your language**: what was done, what was verified and what was not.
+
+## Areas
+
+| Area | What to expect | Needs |
+|---|---|---|
+| Programming | The strongest part: Luau and Roblox, other languages too, with tests and checks | nothing else |
+| UI design | Menus, HUDs, shops that fit small screens, looked at inside Studio | Roblox Studio |
+| 3D modelling | Low and mid poly objects built by scripts in your scene, checked with viewport pictures | Maya |
+| VFX | Particles, trails, explosions, timing | Roblox Studio |
+| Levels and worlds | Layout, lighting, basic dressing, playtest | Roblox Studio |
+| Rigging and animation | Skeletons, key poses, tweens, control from code | Maya or Studio |
+| Materials | Procedural materials and textures; no painted or generated images | Maya or Studio |
+| 3D sculpting | A base mesh with the main forms, not finished artistic detail | Maya |
+| Sound | Where and how sounds play and which are needed; **no audio is created** | your files |
+| Game design and writing | Economy, progression, documents, dialogue, translations | nothing else |
+
+## Also
+
+Conversations per project with search and attachments; model and effort choice; plan first, step
+by step, plan review; web research with sources; files changed per task with diff and undo (Git);
+lessons and workflows you approve; notifications; light and dark theme; Italian and English.
+Skills can be searched, read, installed per project or everywhere, updated with the difference in
+view, rolled back and removed.
+
+Everything is also a command: [docs/cli.md](docs/cli.md).
+
+## Your data
+
+Chats, projects and settings stay on your computer (`%LOCALAPPDATA%\DevFlow`,
+`~/Library/Application Support/DevFlow`, `~/.local/share/devflow`). The program's server answers
+this computer only. Requests and the files Claude reads go to Anthropic through Claude Code;
+skill searches send a few English words about the topic to GitHub and skills.sh. DevFlow never
+sees your password and collects no statistics. An `ANTHROPIC_API_KEY` on the computer is kept
+out of runs, so nothing is billed to an API account.
+
+## For developers
+
+[Code and tests](docs/development.md) · [Status of each requirement](IMPLEMENTATION_STATUS.md) ·
+[Architecture decisions](ARCHITECTURE_DECISIONS.md) · [Roadmap](ROADMAP.md) ·
+[Claude integration](docs/claude-integration.md) · [Specification](DEVFLOW_MASTER_SPEC.md)

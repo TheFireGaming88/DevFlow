@@ -1,185 +1,161 @@
+<p align="center"><img src="src/devflow/web/static/icon-192.png" width="96" alt="DevFlow"></p>
+
 # DevFlow
 
-DevFlow is a local-first, provider-neutral orchestration engine for AI-assisted
-development. You describe a task in plain language; DevFlow adds the right project
-context, runs it on an execution runtime (today: Claude Code), streams progress,
-asks you before sensitive actions, records a structured outcome, and keeps only
-the lessons you approve for future work.
+**Scrivi cosa ti serve, in italiano o in inglese. DevFlow capisce di che lavoro si tratta,
+trova le competenze giuste, prepara il contesto, fa lavorare Claude nel tuo progetto e ti
+chiede il permesso prima di ogni azione delicata.**
 
-The product specification is [`DEVFLOW_MASTER_SPEC.md`](DEVFLOW_MASTER_SPEC.md).
-What is built so far, and how it was verified, is in
-[`IMPLEMENTATION_STATUS.md`](IMPLEMENTATION_STATUS.md).
+È un programma per Windows 11 (funziona anche su macOS e Linux) pensato per lo sviluppo di
+giochi, prima di tutto su **Roblox** e con **Maya 2027**, ma va bene per qualunque progetto
+di programmazione. Usa il tuo abbonamento Claude attraverso Claude Code: niente crediti API.
 
-## Status
+[English version](README.en.md) · [Problemi e soluzioni](docs/guida-installazione.md) ·
+[Limiti noti](KNOWN_LIMITATIONS.md) · [Novità](CHANGELOG.md)
 
-Version 0.1.0, early. Working today:
+> **Versione candidata.** Tutto quello che segue è provato con test automatici, anche su
+> Windows, e con Claude vero. I collegamenti a Roblox Studio e a Maya seguono la
+> documentazione ufficiale ma finora hanno incontrato solo programmi sostitutivi: la prima
+> prova con le applicazioni vere è la tua.
 
-- Durable tasks with an explicit state machine, SQLite storage, crash recovery.
-- **Claude Code CLI runtime**: runs your own signed-in `claude` binary headless,
-  streams its events, validates model and effort choices, turns blocked tool calls
-  into approval requests, and resumes the same session after you decide.
-- **Claude Code cloud routine runtime** (experimental Anthropic interface): starts a
-  cloud session through a routine's API trigger, then collects its result from the
-  branch it pushes (`devflow task collect`).
-- **Unified Chat**: persistent conversations per project, context built from
-  project instructions, validated lessons and compacted history, a local web chat
-  with live activity, approvals and lesson review.
+## Installazione
 
-- **Workflows**: registered workflow definitions run step by step: runtime steps,
-  checks DevFlow runs itself (your test command), bounded fix-and-recheck loops,
-  approval gates, resume after a pause. Each version's runs are kept: DevFlow can
-  propose the next version from them, compare two versions, and roll back.
-- **Research**: a read-only call with web search and fetch returns cited findings;
-  DevFlow marks a source as fetched only when it saw the page come back in that run.
-  Used on its own, before a plan-first task runs, and as a workflow step.
-- **Reviewable, reversible changes**: in a git project DevFlow records what each
-  task changed (without touching your index or history), shows the files and diff,
-  and puts them back on request, refusing if you edited them since.
+1. Scarica **`DevFlow-Setup-<versione>.exe`** dalla pagina
+   [Releases](../../releases) e aprilo. Non servono diritti di amministratore.
+2. Se Windows mostra "PC protetto da Windows", scegli **Ulteriori informazioni**, poi
+   **Esegui comunque**: il programma non ha una firma digitale a pagamento.
+3. Apri **DevFlow** dal desktop o dal menu Start. La prima schermata ti accompagna:
+   - **Claude Code**: se manca, un pulsante apre il suo installatore ufficiale e un altro
+     l'accesso al tuo account (serve un piano Pro o superiore);
+   - **il progetto**: scegli la cartella del gioco con la finestra di Windows;
+   - **i collegamenti**: Roblox Studio e Maya, se li usi.
 
-Not built yet: Roblox and Maya integrations, DevFlow's own MCP
-server, phone access. See [`ROADMAP.md`](ROADMAP.md) and
-[`KNOWN_LIMITATIONS.md`](KNOWN_LIMITATIONS.md).
+Consigliati, non obbligatori: [Git](https://git-scm.com/downloads/win), per vedere e annullare
+ciò che ogni attività ha cambiato, e [Node.js](https://nodejs.org), per cercare skill anche su
+skills.sh oltre che su GitHub.
 
-## How Claude is used
+Per aggiornare, apri il setup nuovo: chat, progetti e impostazioni restano. Per disinstallare
+usa le impostazioni di Windows; i tuoi dati restano in `%LOCALAPPDATA%\DevFlow` finché non
+elimini la cartella.
 
-DevFlow never handles Claude credentials. You install Claude Code and sign in with
-`claude auth login` yourself; DevFlow starts that unmodified CLI as a subprocess.
-In the default `billing_mode = "subscription"` DevFlow removes `ANTHROPIC_API_KEY`
-and similar variables from the CLI's environment and stops any run whose CLI reports
-API-key authentication, so a run is never silently billed to an API account.
-Details and sources: [`docs/claude-integration.md`](docs/claude-integration.md).
+## Cosa succede quando scrivi una richiesta
 
-## Install
+1. **DevFlow la legge** (2 o 3 secondi): riconosce la lingua, l'area di lavoro e se c'è da
+   costruire qualcosa o solo da rispondere. Ne prepara una versione in inglese per il modello,
+   sempre accompagnata dalle tue parole, che hanno la precedenza.
+2. **Cerca le skill adatte** su skills.sh e GitHub, le confronta e ti propone al massimo le due
+   più utili spiegando perché. Le installa solo se dici di sì.
+3. **Prepara il contesto**: istruzioni del progetto, convenzioni trovate nei file, file
+   pertinenti, lezioni che hai approvato, cosa vi siete detti prima.
+4. **Fa lavorare Claude** nella cartella del progetto e, se collegati, in Roblox Studio e Maya.
+   Vedi ogni passo mentre accade.
+5. **Ti chiede il permesso** per comandi, script e modifiche nelle applicazioni. Rispondi nella
+   chat e il lavoro riprende da lì.
+6. **Controlla il risultato** con i comandi del progetto (test, StyLua, selene, build Rojo) e, se
+   qualcosa fallisce, fa correggere entro un limite.
+7. **Ti risponde nella tua lingua** dicendo cosa ha fatto, cosa ha verificato e cosa no. Le
+   lezioni utili diventano memoria solo se le approvi.
 
-Requires Python 3.11 or newer. For the Claude runtime, install
-[Claude Code](https://code.claude.com/docs) on the same machine and sign in.
+## Le aree di lavoro
 
-```bash
-python -m venv .venv
-. .venv/bin/activate            # Windows: .venv\Scripts\activate
-pip install -e ".[web]"          # add ",dev" for tests and linters
-```
+DevFlow riconosce l'area da solo; puoi anche sceglierla tu nelle opzioni del messaggio.
 
-## Quickstart
+| Area | Cosa puoi aspettarti | Cosa serve |
+|---|---|---|
+| Programmazione | Il punto più solido: Luau e Roblox, ma anche altri linguaggi, con test e controlli | niente altro |
+| Design UI | Menu, HUD, negozi, adattati allo schermo piccolo; controllo a occhio dentro Studio | Roblox Studio collegato |
+| Modellazione 3D | Oggetti low e mid poly costruiti con script nella tua scena, controllati con foto della vista | Maya collegato |
+| Effetti visivi | Particelle, scie, esplosioni, tempi ed effetti legati alle abilità | Roblox Studio collegato |
+| Mappe e mondi | Struttura, luci, arredo di base, prova in gioco | Roblox Studio collegato |
+| Rig e animazione | Scheletri, pose chiave, tween e controllo dal codice | Maya o Studio collegati |
+| Texture e materiali | Materiali e texture procedurali; nessuna immagine dipinta o generata | Maya o Studio collegati |
+| Sculpting 3D | Una mesh di base con le forme principali, non il dettaglio artistico finito | Maya collegato |
+| Suoni | Dove e come suonano, elenco dei suoni che servono; **nessun audio creato** | file audio tuoi |
+| Game design e testi | Economia, progressione, documenti, dialoghi, traduzioni | niente altro |
 
-```bash
-devflow init                                   # data dir, config, database
-devflow project add mygame --path ~/games/mygame   # reads Rojo, StyLua, selene, ... files
-devflow project inspect mygame                     # again, after the project changes
-devflow project files mygame --query "coin pickup"  # files a run's context would name
-devflow runtimes list                          # is the Claude CLI found and signed in?
-devflow runtimes models                        # model aliases and effort levels
+## Il gestore delle skill
 
-# One-off task in the project folder:
-devflow run "Add a coin pickup script" --project mygame --model sonnet --effort medium
+Una *skill* è una pagina di istruzioni esperte per un tipo di lavoro, pubblicata da altri. Un
+buon esempio: come salvare i dati dei giocatori su Roblox senza perderli.
 
-# Durable conversation (messages sent while a task runs are queued behind it):
-devflow chat new --project mygame
-devflow chat send <conversation-id> "Now make the coins spin"
-devflow chat send <conversation-id> "Why does this error show up?" --attach error.png
-devflow chat run-queued <conversation-id>      # run waiting follow-ups now
+- **Proposte**: per ogni nuova attività DevFlow cerca, scarta ciò che non c'entra e ti mostra
+  cosa fa la skill, da dove viene, licenza, stelle, file contenuti e il motivo della proposta.
+- **Ricerca**: nella pagina **Skill** puoi cercarle tu, leggerle per intero e installarle per un
+  progetto o per tutti.
+- **Sicurezza**: viene installata esattamente la versione che hai visto. DevFlow toglie permessi
+  automatici, hook e comandi che partirebbero da soli, e non propone skill con segni di pericolo.
+  Resta comunque testo scritto da sconosciuti: leggilo prima di accettare.
+- **Gestione**: interruttore, versione, numero di usi, aggiornamento con le differenze in vista,
+  ritorno alla versione precedente, rimozione. Se dici no, per quel progetto non la ripropone.
 
-# Plan first: DevFlow writes a brief (requirements vs assumptions, acceptance
-# criteria) with one read-only call and asks if something blocks the work.
-# Your next message in the conversation is the answer.
-devflow chat send <conversation-id> "Make a low-poly dog" --plan
-devflow run "Make a low-poly dog" --project mygame --plan   # then: devflow task answer <id> "..."
-# DevFlow runs your checks itself after every run in the project, and fixes (max 2):
-devflow project set-check mygame -- python -m pytest -q
-devflow project set-check mygame --name stylua -- stylua --check src   # more, by name
-# {tmp} is a folder made for that check run and removed after it:
-devflow project set-check mygame --name rojo_build -- rojo build default.project.json --output '{tmp}/build.rbxl'
-# Show the plan first, then run each subtask as its own checkpointed step:
-devflow run "Add a shop UI and its server script" --plan --review --stepwise
-devflow task answer <task-id> "put the shop button top right"   # revises the plan
-devflow task answer <task-id> "go ahead"                        # runs it
+## Collegare Roblox Studio
 
-# MCP servers from the project's .mcp.json run only after you approve them:
-devflow capability scan mygame
-devflow capability show <id>          # what it would run; env/header names only
-devflow capability approve <id>       # pinned to this definition
-# The scan also lists the project's Claude Code skills (.claude/skills) and what in them can run.
-devflow task needs <task-id>          # programs, MCP servers, apps, modalities it needs: found or not
-devflow run "..." --project mygame --mcp files   # only this approved server (--no-mcp: none); chat send takes the same
-devflow capability map --project mygame         # which servers tasks had and used, and how those tasks ended
+1. In Studio apri **Assistant**, poi **... > Manage MCP Servers**, attiva **Enable Studio as MCP
+   server** e apri il tuo place.
+2. In DevFlow apri **Progetti** e premi **Collega** accanto a Roblox Studio. DevFlow prova subito
+   il collegamento e ti dice se funziona.
 
-# Workflows: a change, your tests run by DevFlow, fixes until they pass (max 3):
-devflow workflow register examples/workflows/general.change_with_tests.yaml
-devflow workflow check general.change_with_tests      # can it run here?
-devflow workflow run general.change_with_tests "Add a slugify helper" --project mygame
-devflow workflow steps <task-id>
-devflow task resume <task-id>         # after an approval gate or an interruption
-devflow chat send <conversation-id> "Add a slugify helper" --workflow general.change_with_tests
+Le letture partono da sole; modifiche agli script, codice Luau e prove in gioco chiedono il tuo
+permesso. Puoi cambiare questa regola in ogni momento.
 
-# What the runs of a workflow say, and changing it on that evidence (never on its own):
-devflow workflow runs general.change_with_tests       # per version: outcomes, checks that failed first, fixes
-devflow workflow propose general.change_with_tests --output next.yaml   # then: devflow workflow register next.yaml
-devflow workflow compare general.change_with_tests    # the version runs use against the last validated one
-devflow workflow promote general.change_with_tests 2  # or: reject ... 2 --reason "..."
-devflow workflow rollback general.change_with_tests --reason "..."      # back to the newest validated version
+*Prima prova consigliata:* "Elenca gli script del place aperto e dimmi cosa fa ciascuno".
 
-# Order and parallelism: one task per work tree, at most [execution] max_parallel at once
-devflow run "Write the tests for it" --project mygame --after <task-id>
-devflow status                        # running tasks and what the waiting ones wait for
+## Collegare Maya 2027
 
-# Research with cited sources (read-only; web search and fetch):
-devflow research ask "Which SQLite version added STRICT tables?"
-devflow research show <task-id>
-devflow research sources --url sqlite.org
+1. In DevFlow apri **Progetti**, premi **Collega** accanto a **Maya scripting** e attiva **Apri la
+   connessione quando Maya si avvia**.
+2. Riavvia Maya.
 
-# Local web chat on http://127.0.0.1:8765/
-devflow serve --open
-```
+Ogni script ti viene mostrato e parte solo dopo il tuo sì; un solo Annulla in Maya toglie tutto
+ciò che ha fatto nella scena. Finché Maya è aperto con questa opzione, anche altri programmi del
+tuo computer possono usare la connessione, perché Maya non prevede una password.
 
-When Claude needs a permission DevFlow has not granted (for example a shell
-command), the run stops cleanly and you get an approval request:
+Il server ufficiale di Autodesk (Maya 2027.3 o successivo) si può aggiungere per leggere la
+scena: vedi la [guida](docs/guida-installazione.md).
 
-```bash
-devflow approvals list
-devflow approvals approve <approval-id>      # or: deny <approval-id> --note "..."
-devflow task resume <task-id>                # continues the same Claude session
-```
+*Prima prova consigliata:* "Dimmi cosa c'è nella scena, poi crea una sfera chiamata prova".
 
-`devflow task resume` also continues a task whose run was cut off because DevFlow
-stopped (it refuses while the old `claude` process is still alive). For the cloud
-routine runtime, `devflow task collect <task-id>` completes a dispatched task from the
-branch the cloud session pushed.
+## Tutte le funzioni
 
-What a task changed in a git project, and putting it back:
+**Chat e attività**
+- conversazioni per progetto, con ricerca, allegati e immagini;
+- scelta di modello ed effort, coda dei messaggi, più attività in parallelo su progetti diversi;
+- "Prima il piano": un riassunto di requisiti e dubbi prima di iniziare, con la possibilità di
+  correggerlo e di procedere passo per passo;
+- ricerca sul web con le fonti citate;
+- ripresa dopo un'interruzione, notifiche quando un'attività finisce o ha bisogno di te.
 
-```bash
-devflow task changes <task-id>              # files it added, modified, deleted
-devflow task changes <task-id> --patch      # with the diff
-devflow task revert <task-id>               # refuses if you edited those files since
-```
+**Controllo**
+- permessi una volta sola o per tutta l'attività; quali strumenti possono partire da soli;
+- elenco dei file cambiati da ogni attività, con le differenze e il pulsante per annullare (nei
+  progetti Git);
+- controlli del progetto eseguiti da DevFlow, non dichiarati dal modello.
 
-Lessons proposed by completed tasks wait for review and are used as context only
-after you validate them:
+**Memoria**
+- lezioni proposte dalle attività riuscite, usate solo dopo la tua approvazione;
+- workflow riutilizzabili con versioni, confronto e ritorno alla precedente.
 
-```bash
-devflow experience list
-devflow experience promote <record-id>       # or: reject <record-id> --reason "..."
-devflow experience usage                     # which tasks each validated lesson reached, and how they ended
-```
+**Interfaccia**
+- italiano e inglese, tema chiaro, scuro o come Windows. La lingua dell'interfaccia non
+  influenza le richieste: scrivi sempre come preferisci.
 
-`devflow --help` and `devflow <command> --help` list every option.
+Tutto è disponibile anche da terminale con il comando `devflow`: vedi [docs/cli.md](docs/cli.md).
 
-## Where data lives
+## I tuoi dati
 
-`$DEVFLOW_HOME`, or by default `~/.local/share/devflow` (Linux),
-`~/Library/Application Support/DevFlow` (macOS), `%LOCALAPPDATA%\DevFlow` (Windows).
-It holds `config.toml` (no secrets, only references such as `env:NAME`), the
-SQLite database, and logs. Nothing there belongs in version control.
+Chat, progetti e impostazioni restano sul tuo computer, in `%LOCALAPPDATA%\DevFlow`. Il server
+del programma risponde solo a questo computer. Le richieste e i file che Claude legge vanno ad
+Anthropic attraverso Claude Code, come se lo usassi da solo; le ricerche di skill mandano a
+GitHub e skills.sh solo poche parole in inglese sull'argomento. DevFlow non vede la tua password
+e non raccoglie statistiche.
 
-## Documentation
+Se sul computer c'è una chiave `ANTHROPIC_API_KEY`, DevFlow la toglie dalle esecuzioni e ferma
+quelle che risultassero a pagamento, così usi sempre e solo il tuo abbonamento.
 
-- [`docs/claude-integration.md`](docs/claude-integration.md): supported Claude Code
-  interfaces, what DevFlow uses, and what it deliberately does not.
-- [`docs/routine-setup.md`](docs/routine-setup.md): setting up a cloud routine for
-  the routine runtime.
-- [`docs/development.md`](docs/development.md): code layout, tests, conventions.
-- [`docs/mobile-threat-model.md`](docs/mobile-threat-model.md): draft threat model
-  for the future phone companion (design only).
-- [`ARCHITECTURE_DECISIONS.md`](ARCHITECTURE_DECISIONS.md),
-  [`IMPLEMENTATION_STATUS.md`](IMPLEMENTATION_STATUS.md),
-  [`KNOWN_LIMITATIONS.md`](KNOWN_LIMITATIONS.md), [`ROADMAP.md`](ROADMAP.md).
+## Per chi sviluppa
+
+[Struttura del codice e test](docs/development.md) ·
+[Stato di ogni requisito](IMPLEMENTATION_STATUS.md) ·
+[Decisioni di architettura](ARCHITECTURE_DECISIONS.md) · [Roadmap](ROADMAP.md) ·
+[Integrazione con Claude](docs/claude-integration.md) ·
+[Specifica del prodotto](DEVFLOW_MASTER_SPEC.md)

@@ -827,3 +827,100 @@ Status: accepted (SKL-009 in part).
 Rejected: asking the model which tools helped (a claim, not a record); keeping the
 raw tool events forever (retention exists to remove them).
 
+
+## ADR-042: Applications are connected through the project's `.mcp.json`, with a tool policy
+
+Status: accepted.
+
+- **One place, the project's own file.** `devflow connect` and the web chat write the
+  documented entry of Roblox Studio's or Maya's MCP server to `.mcp.json`, approve that
+  exact definition and test it with a real MCP handshake. Claude Code reads the same file.
+- **A policy per server.** `ask` (every tool), `read` (tools that the application's
+  documentation says only read run by themselves) or `all`. The read list is DevFlow's own,
+  not the server's claim about itself. A tool that sends data away without asking
+  (`submit_feedback`) is never allowed.
+- **Secrets by name.** A token in an entry goes to the system's credential store or a
+  private file and is passed as `${DEVFLOW_SECRET_...}`; it is not written to `.mcp.json`.
+
+Rejected: editing `~/.claude.json` (it is Claude Code's file and holds other data).
+
+## ADR-043: DevFlow's own Maya server, over the command port
+
+Status: accepted. Not yet tried with a real Maya.
+
+- Autodesk's server reads the scene for Claude Code; its script tools need a client that
+  shows MCP Apps. `devflow mcp-server maya` adds scripts, a scene list and viewport
+  pictures through Maya's documented `commandPort`.
+- Every script is shown and runs only after a yes; it is one undo step.
+- The port has no sign-in. DevFlow connects to this computer only, says so, and opens it at
+  Maya's start only if the user turns that on. It then owns one marked block in
+  `userSetup.py` and removes only that block.
+
+## ADR-044: Approvals are answered while the run waits
+
+Status: accepted; replaces deny-and-resume as the default.
+
+- Claude Code's documented `--permission-prompt-tool` points at `devflow mcp-server
+  approvals`. The question becomes an approval record, any channel may answer it, and the
+  same turn goes on. "For the rest of this task" is remembered by an exact rule.
+- The time spent waiting does not count as run time. After 20 minutes without an answer
+  the action is refused and the run says so.
+- Without anyone to ask (a script, no terminal) the earlier behaviour stays: the action is
+  denied, becomes an approval, and the task resumes after the decision.
+
+## ADR-045: A short call reads every new request
+
+Status: accepted (INT-006, INT-008, SKL-004 in part).
+
+- **What it returns.** Language, an English version, the areas of work, whether something is
+  built at all, and up to four skill searches. A small model answers in two to three
+  seconds; it has no tools and runs in an empty folder.
+- **It only adds.** The working model gets the English text *and* the user's own words, and
+  is told that the user's words count where the two differ. If the call fails, the request
+  runs as written and the area is guessed from words.
+- **Areas are data in one table** (`orchestrator/areas.py`): how to work and check, which
+  application is needed, and what cannot be done. Limits are shown to the user rather than
+  papered over: no audio is generated, sculpting stays at broad forms.
+
+Rejected: translating without the original (names and nuances get lost); asking the working
+model to sort its own request (the searches must happen before it starts).
+
+## ADR-046: Published skills are proposed, pinned and disarmed
+
+Status: accepted (SKL-004, 005, 006, 008).
+
+- **Sources with documented access.** skills.sh through its own command (`npx skills find`,
+  needs Node.js) and GitHub's repository search. The web API of skills.sh is off limits to
+  robots, so it is not used. Repositories are read with a shallow git fetch; every file is
+  checked against git's own hash.
+- **Judged, then asked.** A small model compares candidates as untrusted text and may only
+  pick from the list, at most two. DevFlow then reads every file of the picked ones and
+  drops those with signs of danger. The user sees source, licence, stars, contents and the
+  reason, and nothing is installed without a yes. A no is remembered for the project.
+- **Exactly what was shown.** Installs are pinned to the commit; updates show the
+  difference first; earlier versions stay for a rollback; a file edited afterwards stops
+  the skill from being used.
+- **Disarmed copy.** `allowed-tools`, `model`, `hooks` and commands that run on load are
+  removed, because they would take effect without DevFlow's approval step. What the skill
+  asks Claude to do still goes through approvals.
+- **Outside the project.** Skills live in DevFlow's data folder and reach a run as a
+  temporary `--add-dir` copy, so the user's repository stays as it is.
+
+Rejected: installing into `.claude/skills` (changes the project and cannot be switched per
+task); running third-party installers (they run code before anyone has looked).
+
+## ADR-047: A desktop program without a new interface toolkit
+
+Status: accepted.
+
+- `DevFlow.exe` runs the server in its own process and opens the chat in Edge's app mode
+  with a profile of its own; closing the window stops DevFlow once running tasks are done.
+- PyInstaller makes one folder with two programs: the windowed one, and `devflow-cli.exe`
+  for the command line and MCP servers, which need standard input and output.
+- Inno Setup installs it for one user without administrator rights and leaves the data
+  folder alone when it is removed.
+- The setup program is **not signed**: a certificate costs money and needs the owner's
+  identity. Windows therefore shows a warning at the first start.
+
+Rejected: Electron or a webview library (another runtime to ship and update for the same
+page).
