@@ -119,3 +119,20 @@ effort = "high"
     )
     with pytest.raises(ConfigError):
         load_settings(home)
+
+
+def test_the_relay_of_the_phone_link_is_a_plain_address(home: Path) -> None:
+    home.mkdir(parents=True)
+    config = home / "config.toml"
+    config.write_text('[mobile]\nrelay = "https://push.example.org/ntfy/"\n', encoding="utf-8")
+    assert load_settings(home=home).mobile.relay == "https://push.example.org/ntfy"
+    for wrong in (
+        "ntfy.sh",
+        "ftp://x.org",
+        "https://a:b@x.org",
+        "https://x.org/?a",
+        "https://x .org",
+    ):
+        config.write_text(f'[mobile]\nrelay = "{wrong}"\n', encoding="utf-8")
+        with pytest.raises(ConfigError, match="relay"):
+            load_settings(home=home)

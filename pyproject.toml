@@ -31,10 +31,15 @@ windows-setup = ["pyinstaller>=6.10,<7"]
 web = [
     "fastapi>=0.110",
     "uvicorn>=0.29",
+    # The phone link: encryption, and the QR codes of its page.
+    "cryptography>=44",
+    "segno>=1.6",
 ]
 dev = [
     "fastapi>=0.110",
     "uvicorn>=0.29",
+    "cryptography>=44",
+    "segno>=1.6",
     "httpx2>=2.0",
     "pytest>=8",
     "pytest-xdist>=3",

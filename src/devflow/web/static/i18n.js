@@ -279,6 +279,8 @@ const TEXTS = {
   "tool.Skill": ["Uses skill", "Usa la skill"],
   "tool.Task": ["Helper", "Aiutante"],
   "tool.Agent": ["Helper", "Aiutante"],
+  "tool.SubagentHandback": ["Reports to the lead", "Riferisce al modello principale"],
+  "tool.SendMessage": ["Writes to a helper", "Scrive a un aiutante"],
   "tool.TodoWrite": ["Updates its list", "Aggiorna la sua lista"],
 
   "event.context": ["Context ready ({n} characters)", "Contesto pronto ({n} caratteri)"],
@@ -687,7 +689,51 @@ const TEXTS = {
   "settings.enter": ["Send with Enter", "Invia con Invio"],
   "settings.enter_text": ["Shift + Enter starts a new line. When off, Ctrl + Enter sends.", "Maiusc + Invio va a capo. Se è disattivato, si invia con Ctrl + Invio."],
   "settings.notify": ["Notifications", "Notifiche"],
-  "settings.local": ["Theme and language apply everywhere you open DevFlow; the other two only in this window.", "Tema e lingua valgono ovunque apri DevFlow; le altre due scelte solo in questa finestra."]
+  "settings.local": ["Theme and language apply everywhere you open DevFlow; the other two only in this window.", "Tema e lingua valgono ovunque apri DevFlow; le altre due scelte solo in questa finestra."],
+
+  "view.phone": ["Phone", "Telefono"],
+  "phone.intro": ["Follow DevFlow from your Android phone: it notifies you when everything is done, when something fails and when your approval is needed, and you can answer and write requests from there. It works from anywhere, as long as this computer is on and DevFlow is open.", "Segui DevFlow dal tuo telefono Android: ti avvisa quando tutto è finito, quando qualcosa non riesce e quando serve la tua approvazione, e da lì puoi rispondere e scrivere richieste. Funziona ovunque ti trovi, finché questo computer è acceso e DevFlow è aperto."],
+  "phone.install": ["Install the app on the phone", "Installa l'app sul telefono"],
+  "phone.install_qr": ["QR code that downloads the app", "Codice QR per scaricare l'app"],
+  "phone.install_text": ["Point the phone's camera at this code, download the file and open it. Android asks once to allow installing from the browser: allow it.", "Inquadra questo codice con la fotocamera del telefono, scarica il file e aprilo. Android chiede una volta il permesso di installare dal browser: consentilo."],
+  "phone.install_samsung": ["If a Samsung phone blocks it, open Settings > Security and privacy > Auto Blocker, switch it off, install the app, then switch it on again.", "Se un telefono Samsung la blocca, apri Impostazioni > Sicurezza e privacy > Blocco automatico (Auto Blocker), disattivalo, installa l'app e poi riattivalo."],
+  "phone.install_link": ["DevFlow-Android.apk", "DevFlow-Android.apk"],
+  "phone.copy_link": ["Copy the link", "Copia il link"],
+  "phone.pair": ["Connect a phone", "Collega un telefono"],
+  "phone.pair_another": ["Connect another phone", "Collega un altro telefono"],
+  "phone.pair_text": ["DevFlow shows a code for the app. It works once and for 5 minutes.", "DevFlow mostra un codice per l'app. Vale una volta sola e per 5 minuti."],
+  "phone.pair_qr": ["QR code that connects the phone", "Codice QR per collegare il telefono"],
+  "phone.scan": ["Open the DevFlow app on the phone and scan this code.", "Apri l'app DevFlow sul telefono e inquadra questo codice."],
+  "phone.type_code": ["Or type it in the app. Do not show it to anyone: whoever has it can connect.", "Oppure scrivilo nell'app. Non mostrarlo a nessuno: chi ce l'ha può collegarsi."],
+  "phone.left": ["Valid for {time}", "Valido ancora per {time}"],
+  "phone.expired": ["The code has expired. Make a new one.", "Il codice è scaduto. Creane uno nuovo."],
+  "phone.locked": ["Too many wrong attempts: the code no longer works. Make a new one.", "Troppi tentativi sbagliati: il codice non vale più. Creane uno nuovo."],
+  "phone.elsewhere": ["A code is open in another window. A new one replaces it.", "C'è un codice aperto in un'altra finestra. Uno nuovo lo sostituisce."],
+  "phone.paired": ["Connected: {name}", "Collegato: {name}"],
+  "phone.paired_text": ["The phone is ready. You can change what it may do below.", "Il telefono è pronto. Qui sotto puoi cambiare che cosa può fare."],
+  "phone.devices": ["Connected phones", "Telefoni collegati"],
+  "phone.since": ["connected on {when}", "collegato il {when}"],
+  "phone.seen": ["last seen: {when}", "visto l'ultima volta: {when}"],
+  "phone.never_seen": ["not seen yet", "non ancora visto"],
+  "phone.submit": ["Send requests", "Inviare richieste"],
+  "phone.submit_text": ["Start tasks, write in the conversations and stop tasks. When off, this phone can only read.", "Avviare attività, scrivere nelle conversazioni e fermare le attività. Se è disattivato, questo telefono può solo leggere."],
+  "phone.approve": ["Answer approvals", "Rispondere alle approvazioni"],
+  "phone.approve_text": ["Allow or refuse what Claude asks. When off, only this computer can answer.", "Consentire o rifiutare quello che Claude chiede. Se è disattivato, si può rispondere solo da questo computer."],
+  "phone.rename": ["Rename", "Rinomina"],
+  "phone.name": ["Name of the phone", "Nome del telefono"],
+  "phone.remove": ["Remove", "Rimuovi"],
+  "phone.remove_title": ["Remove {name}?", "Rimuovere {name}?"],
+  "phone.remove_text": ["It stops working at once: this phone no longer gets notifications and can no longer send anything. To use it again, connect it with a new code.", "Smette subito di funzionare: questo telefono non riceve più notifiche e non può più inviare nulla. Per usarlo di nuovo, collegalo con un nuovo codice."],
+  "phone.removed": ["{name} is removed", "{name} è stato rimosso"],
+  "phone.connected": ["The link to the phone works.", "Il collegamento con il telefono funziona."],
+  "phone.connecting": ["Connecting...", "Mi sto collegando..."],
+  "phone.no_network": ["{relay} cannot be reached. Check the internet connection: DevFlow keeps trying and then sends what is waiting.", "{relay} non è raggiungibile. Controlla la connessione a internet: DevFlow continua a provare e poi invia quello che è in attesa."],
+  "phone.limit": ["The relay's message limit is reached. DevFlow keeps trying at longer intervals; until then the phone may hear nothing.", "È stato raggiunto il limite di messaggi del servizio di inoltro. DevFlow riprova a intervalli più lunghi; fino ad allora il telefono potrebbe non ricevere nulla."],
+  "phone.server_problem": ["{relay} answers with an error ({detail}). DevFlow keeps trying.", "{relay} risponde con un errore ({detail}). DevFlow continua a provare."],
+  "phone.other": ["Another DevFlow is open on this computer and answers the phones. Use its window, or close it.", "Su questo computer è aperto un altro DevFlow, che risponde ai telefoni. Usa la sua finestra, oppure chiudilo."],
+  "phone.disabled": ["The phone link is switched off in config.toml ([mobile] enabled).", "Il collegamento con il telefono è disattivato in config.toml ([mobile] enabled)."],
+  "phone.privacy": ["Messages pass through {relay}, encrypted with a key that only this computer and your phone have: the service cannot read them.", "I messaggi passano da {relay}, cifrati con una chiave che hanno solo questo computer e il tuo telefono: il servizio non può leggerli."],
+  "phone.used": ["Sent from here today: {n} of {max}.", "Inviati da qui oggi: {n} su {max}."]
 };
 
 // Sentences the server always writes the same way. Their beginning is translated and the
@@ -766,7 +812,9 @@ const SERVER_TEXTS_IT = {
   "Roblox Studio's MCP server is not on this computer yet.": "Il server MCP di Roblox Studio non è ancora su questo computer. Aggiorna e apri Roblox Studio, attiva \"Enable Studio as MCP server\", poi premi Prova.",
   "Maya did not answer. Look at Maya": "Maya non ha risposto. Guarda Maya: se chiede \"Connect MCP server?\", premi OK, poi premi Prova.",
   "Maya did not finish within": "Maya non ha finito in tempo. Forse è occupato o mostra una finestra: guarda Maya, poi riprova.",
-  "paste the entry Maya shows": "Incolla la voce che trovi in Maya: Preferences > MCP > Copy accanto a 'mcp.json entry'."
+  "paste the entry Maya shows": "Incolla la voce che trovi in Maya: Preferences > MCP > Copy accanto a 'mcp.json entry'.",
+  "another DevFlow on this computer answers the phones": "Su questo computer è aperto un altro DevFlow, che risponde ai telefoni: usa la sua pagina Telefono, oppure chiudilo.",
+  "the phone link is switched off in config.toml": "Il collegamento con il telefono è disattivato in config.toml ([mobile] enabled)."
 };
 // Messages with a value inside: a port, a program's name, a time.
 const SERVER_PATTERNS_IT = [

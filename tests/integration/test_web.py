@@ -33,7 +33,12 @@ def _ctx(home: Path, fake: FakeClaude, fixture: str, **kw: str) -> AppContext:
     ctx.runtimes = RuntimeRegistry([adapter])
     ctx.experience = ExperienceService(ctx.db)
     ctx.runner = ExecutionRunner(
-        ctx.db, ctx.tasks, ctx.approvals, ctx.runtimes, learner=ctx.experience.learner
+        ctx.db,
+        ctx.tasks,
+        ctx.approvals,
+        ctx.runtimes,
+        learner=ctx.experience.learner,
+        images=ctx.images,
     )
     context = ContextBuilder(ctx.db, ctx.settings.context)
     ctx.workflows = WorkflowExecutor(ctx.db, ctx.tasks, ctx.runner, ctx.approvals, context)

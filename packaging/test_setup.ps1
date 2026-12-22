@@ -190,6 +190,10 @@ $icon = Invoke-WebRequest "http://127.0.0.1:$port/static/icon.svg" -UseBasicPars
 Assert ($icon.StatusCode -eq 200) "the static files are in the package"
 $checks = Invoke-RestMethod "http://127.0.0.1:$port/api/doctor"
 Assert (@($checks | Where-Object { $_.name -eq "data" -and $_.level -eq "ok" }).Count -eq 1) "the setup check runs in the desktop program"
+# The phone link: its encryption and QR codes are in the package. Nothing is sent.
+$pairing = Invoke-RestMethod "http://127.0.0.1:$port/api/mobile/pairing" -Method Post -Headers @{ "X-DevFlow-Client" = "test" }
+Assert (($pairing.code.Length -eq 24) -and ($pairing.qr -match "<svg")) "a phone can be connected"
+Invoke-RestMethod "http://127.0.0.1:$port/api/mobile/pairing" -Method Delete -Headers @{ "X-DevFlow-Client" = "test" } | Out-Null
 # The sign-in button: Anthropic's own program starts in a window. Nobody signs in here.
 $opened = Invoke-RestMethod "http://127.0.0.1:$port/api/setup/claude" -Method Post -ContentType "application/json" `
     -Headers @{ "X-DevFlow-Client" = "test" } -Body '{"action":"login"}'

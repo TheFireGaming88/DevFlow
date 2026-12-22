@@ -22,6 +22,7 @@ from devflow.runtimes.claude_cli import NAME as CLAUDE_CLI
 from devflow.storage.db import Database
 
 Level = Literal["ok", "warning", "problem"]
+WEB_MODULES = ("fastapi", "uvicorn", "cryptography", "segno")
 CLAUDE_FIXES = {
     "missing": "install Claude Code (https://code.claude.com/docs/en/setup), then run "
     "`claude auth login`",
@@ -125,7 +126,7 @@ def _git() -> Check:
 
 
 def _web() -> Check:
-    missing = [m for m in ("fastapi", "uvicorn") if importlib.util.find_spec(m) is None]
+    missing = [m for m in WEB_MODULES if importlib.util.find_spec(m) is None]
     if missing:
         return Check(
             "web chat",

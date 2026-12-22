@@ -457,3 +457,10 @@ dialog.viewer[open] { display: flex; flex-direction: column; }
   .pulse { animation: none; } .bar i { animation: none; width: 100%; opacity: .5; }
 }
 @media (forced-colors: active) { .switch:checked { background: Highlight; } .pulse, .connection::before { background: Highlight; } }
+
+/* --- the Phone page --------------------------------------------------------------- */
+#view-phone > .step { margin-top: 12px; } #view-phone > .card { margin-top: 10px; } #view-phone > .fine { margin-top: 20px; }
+.qr-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 18px; }
+.qr { flex: none; width: 176px; height: 176px; border: 1px solid var(--line); border-radius: var(--radius-s); background: #fff; }
+.qr-text { display: grid; gap: 10px; flex: 1 1 240px; min-width: 0; }
+.pair-code { font: 600 19px/1.4 var(--mono); letter-spacing: .04em; user-select: all; overflow-wrap: anywhere; }

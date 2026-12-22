@@ -53,7 +53,7 @@ Every message is a JSON object with:
 | `t` | unix time in ms when it was made |
 | `type` | what it is, below |
 
-The PC ignores phone messages older than 10 minutes or more than 10 minutes in the
+The PC ignores phone messages older than 10 minutes (a `send`: 2 minutes) or more than 10 minutes in the
 future and answers them with `code: "expired"`. Anything that does not decrypt is dropped
 without an answer.
 
