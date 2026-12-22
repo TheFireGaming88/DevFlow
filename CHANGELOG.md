@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.0.0rc3 (2026-12-22)
+
+A third review looked at what Undo does to files. In 1.0.0rc1 and rc2 it could remove
+files that were there before the task, in rare cases: use this version instead.
+
+- Undo removes only files made while the task ran. One that Git ignored before, that was
+  moved into the project, or that lies in a repository of its own stays where it is, and
+  the list of changes names it.
+- Undo looks at the disk as well as at the snapshots, so later work in a file that Git
+  ignores now, or whose name differs only in case, is not overwritten.
+- It never writes or removes anything through a link to another folder, Windows junctions
+  included. A folder that could not be read is not taken for empty.
+- Each file is replaced in one step: with a full disk it stays as it was, and the undo can
+  be finished later. No task starts in the folder meanwhile. Line endings stay the same.
+- A crash is noticed also when Windows gave the old process number to another program.
+
 ## 1.0.0rc2 (2026-12-22)
 
 Corrections from two independent reviews of the first candidate.

@@ -101,6 +101,7 @@ const TEXTS = {
   "changes.revert_title": ["Undo what this task changed?", "Annullare le modifiche di questa attività?"],
   "changes.revert_text.one": ["{n} file goes back to how it was before the task ran. If you saved something in it while the task was working, that goes too. Work done inside Roblox Studio or Maya is undone there.", "{n} file torna com'era prima dell'attività. Se ci hai salvato qualcosa mentre l'attività lavorava, va via anche quello. Ciò che è stato fatto dentro Roblox Studio o Maya si annulla lì."],
   "changes.revert_text.other": ["{n} files go back to how they were before the task ran. If you saved something in them while the task was working, that goes too. Work done inside Roblox Studio or Maya is undone there.", "{n} file tornano com'erano prima dell'attività. Se ci hai salvato qualcosa mentre l'attività lavorava, va via anche quello. Ciò che è stato fatto dentro Roblox Studio o Maya si annulla lì."],
+  "changes.kept": ["Left in place, because they were there before the task or are Git repositories of their own: {files}", "Lasciati al loro posto, perché c'erano già prima dell'attività o sono repository Git a parte: {files}"],
   "changes.reverted.one": ["{n} file restored", "{n} file ripristinato"],
   "changes.reverted.other": ["{n} files restored", "{n} file ripristinati"],
 
@@ -750,6 +751,8 @@ const SERVER_PATTERNS_IT = [
   [/^no copy was kept of these files, too big for it or not on this computer: ([\s\S]+)$/, "Di questi file non è stata tenuta una copia, perché sono troppo grandi o non sono scaricati su questo computer: $1. Non ho annullato nulla."],
   [/^DevFlow no longer has a copy of the files before the task$/, "DevFlow non ha più la copia dei file di prima dell'attività: le copie restano 30 giorni."],
   [/^not every file could be put back: ([\s\S]+)\. Close the programs that use them, then undo again$/, "Non sono riuscito a ripristinare tutti i file: $1. Chiudi i programmi che li usano, poi annulla di nuovo."],
+  [/^(.+) is a link to another folder now\. Nothing was changed: remove the link, then undo again$/, "$1 adesso è un collegamento a un'altra cartella. Non ho cambiato niente: togli il collegamento, poi annulla di nuovo."],
+  [/^(.+) was a file and is a folder with other files now\. Nothing was changed: move that folder away, then undo again$/, "$1 era un file e adesso è una cartella con altri file. Non ho cambiato niente: sposta quella cartella, poi annulla di nuovo."],
   [/^task \S+ was already reverted$/, "Le modifiche di questa attività sono già state annullate."],
   [/^a project named '([\s\S]+)' already exists$/, "Esiste già un progetto chiamato $1."],
   [/^(\d+) subtasks: ([\s\S]+)$/, "$1 parti: $2"],

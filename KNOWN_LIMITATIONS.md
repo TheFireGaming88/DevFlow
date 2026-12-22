@@ -324,9 +324,15 @@
   DevFlow home for 30 days, readable by your user only, and hold whatever the project
   folder holds, passwords in a settings file included. Files over 50 MB, what goes
   beyond 500 MB in one folder, and OneDrive files that are not downloaded are listed
-  without a copy: a change to them is shown but a task that changed one cannot be undone. A folder with more than 20,000 files is not
-  tracked, and its list of changed files says so. The first snapshot of a large folder takes seconds
-  (4,000 files and 180 MB: 4 s here), the next ones a fraction.
+  without a copy: a change to them is shown but a task that changed one cannot be undone.
+  A folder with more than 20,000 files is not tracked, and its list of changed files says so.
+  The first snapshot of a large folder takes seconds (4,000 files and 180 MB: 4 s here), the
+  next ones a fraction. Folders behind a link or a junction are not followed.
+- **What Undo leaves in place.** A file that is new in the list but older than the task is not
+  removed: Git ignored it before, or the task moved it in. On Linux, which does not tell when
+  a file was made, that holds for files with an old date too, such as those from an archive.
+  A task's commits in a repository inside the project are not undone, and a Windows junction
+  that a task made is neither listed nor removed. Empty folders stay.
 - **Undo is for files.** What a task did inside Roblox Studio or Maya through their
   connections is undone in that program.
 - **What you save while a task runs counts as the task's.** Undo takes back a place or a

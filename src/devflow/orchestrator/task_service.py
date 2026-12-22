@@ -10,9 +10,12 @@ from __future__ import annotations
 
 import json
 import os
+import secrets
 import socket
+import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from datetime import timedelta
 from typing import TYPE_CHECKING, Any
 
@@ -23,7 +26,7 @@ from devflow.core.redaction import redact_text
 from devflow.domain.enums import ApprovalState, SessionState, TaskState
 from devflow.domain.lifecycle import check_task_transition, is_terminal
 from devflow.domain.models import ExecutionEvent, Task, TaskOutcome
-from devflow.errors import BusyError, InvalidTransitionError, ValidationError
+from devflow.errors import BusyError, InvalidTransitionError, PolicyError, ValidationError
 from devflow.storage.db import Database
 from devflow.storage.repositories import approvals as approvals_repo
 from devflow.storage.repositories import events as events_repo
@@ -48,6 +51,10 @@ ACTIVE_STATES = [
 
 MAX_REQUEST_CHARS = 200_000
 LEASE_SECONDS = 60
+# So many looks in a row (one every ten seconds) must find a lease neither renewed nor
+# free before a runner that seems alive is taken for dead: its process id may have gone to
+# another program.
+SILENT_LOOKS = 12
 
 
 def default_lease_owner() -> str:
@@ -87,6 +94,7 @@ CANCELLED_STATE = TaskState.CANCELLED.value
 class TaskService:
     def __init__(self, db: Database) -> None:
         self.db = db
+        self._silent: dict[str, tuple[str | None, int]] = {}  # see _may_still_run
 
     # --- intake ----------------------------------------------------------------
 
@@ -328,6 +336,42 @@ class TaskService:
         with self.db.transaction() as conn:
             tasks_repo.release_lease(conn, task_id, owner)
 
+    @contextmanager
+    def hold_folder(self, task_id: str, workspace: str, *, force: bool = False) -> Iterator[None]:
+        """Keep other tasks out of a work tree while a finished task's changes are undone.
+
+        ``force``: go on although a task works there."""
+        # Not another run of the same task in this process either.
+        owner = self.acquire_lease(task_id, f"{default_lease_owner()}/{secrets.token_hex(4)}")
+        stop = threading.Event()
+
+        def renew() -> None:
+            while not stop.wait(LEASE_SECONDS / 3):
+                try:
+                    self.renew_lease(task_id, owner)
+                except Exception:
+                    log.exception("lease renewal failed for task %s", task_id)
+
+        renewal = threading.Thread(target=renew, name="devflow-undo", daemon=True)
+        try:
+            with self.db.transaction() as conn:
+                now = utcnow_iso()
+                slots = tasks_repo.running_slots(conn, now)
+                holder = next((t for t, ws in slots if ws == workspace and t != task_id), None)
+                if holder is None:
+                    tasks_repo.take_slot(conn, task_id, owner, workspace, now)
+                elif not force:
+                    raise PolicyError(
+                        f"task {holder} is working in this folder; undo when it is done"
+                    )
+            renewal.start()
+            yield
+        finally:
+            stop.set()
+            if renewal.is_alive():
+                renewal.join(timeout=5)
+            self.release_lease(task_id, owner)
+
     def dependencies(self, task_id: str) -> list[tuple[str, str]]:
         """(task id, state) of the tasks this task runs after."""
         with self.db.read() as conn:
@@ -503,7 +547,7 @@ class TaskService:
             for task in tasks_repo.list_unleased_active(
                 conn, ACTIVE_STATES, crashed_only=crashed_only
             ):
-                if crashed_only and _runner_alive(owners.get(task.id, "")):
+                if crashed_only and self._may_still_run(task, owners.get(task.id, "")):
                     continue
                 last = conn.execute(
                     "SELECT kind FROM events WHERE task_id = ? ORDER BY id DESC LIMIT 1",
@@ -541,6 +585,14 @@ class TaskService:
         return recovered
 
     # --- internals -------------------------------------------------------------
+
+    def _may_still_run(self, task: Task, owner: str) -> bool:
+        if not _runner_alive(owner):
+            return False
+        expires, looks = self._silent.get(task.id, (None, 0))
+        looks = looks + 1 if expires == task.lease_expires_at else 1
+        self._silent[task.id] = (task.lease_expires_at, looks)
+        return looks <= SILENT_LOOKS
 
     def _detach_external_sessions(self, task_id: str) -> None:
         """Close dispatched cloud sessions in DevFlow's records after a cancel.

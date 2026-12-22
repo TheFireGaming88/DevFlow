@@ -4,14 +4,26 @@ reversible changes)."""
 from __future__ import annotations
 
 import json
+import os
 import subprocess
+import time
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 
 from devflow.app_context import initialize
-from devflow.errors import GitError
-from devflow.orchestrator.changes import SNAPSHOT_EVENT, revert_task, snapshot, task_changes
+from devflow.errors import BusyError, GitError, InvalidTransitionError, PolicyError
+from devflow.orchestrator import changes
+from devflow.orchestrator.changes import (
+    SNAPSHOT_EVENT,
+    TaskChanges,
+    Undone,
+    revert_task,
+    snapshot,
+    task_changes,
+)
+from devflow.vcs import files
 from tests.conftest import FakeClaude
 from tests.integration.test_chat_service import GOOD
 from tests.integration.test_cli_runtimes import _use, configured, run  # noqa: F401
@@ -240,19 +252,19 @@ def test_an_undo_that_stopped_half_way_can_be_finished(
     ctx.tasks.cancel(task.id)
     (work / "place.lock").unlink()  # a program's temporary file, gone by itself
 
-    write = Path.write_bytes
+    replace = os.replace
 
-    def held(self: Path, data: bytes) -> int:
-        if self.name == "b.lua":
+    def held(part: Path, path: Path) -> None:
+        if path.name == "b.lua":
             raise OSError(5, "used by another program")
-        return write(self, data)
+        replace(part, path)
 
     with monkeypatch.context() as patch:
-        patch.setattr(Path, "write_bytes", held)
+        patch.setattr(files.os, "replace", held)
         with pytest.raises(GitError, match="not every file could be put back"):
             revert_task(ctx.tasks, task.id)
     assert (work / "a.lua").read_text() == "old\n" and (work / "b.lua").read_text() == "new\n"
-    assert revert_task(ctx.tasks, task.id) == ["b.lua"]
+    assert revert_task(ctx.tasks, task.id) == Undone(["b.lua"], [])
     assert (work / "b.lua").read_text() == "old\n"
 
 
@@ -270,3 +282,293 @@ def test_a_task_that_makes_a_repository_can_be_undone(home: Path, tmp_path: Path
     assert [f.path for f in task_changes(ctx.tasks, task.id).files] == ["a.lua"]
     revert_task(ctx.tasks, task.id)
     assert (work / "a.lua").read_text() == "old\n"
+
+
+# --- what an undo must never do ----------------------------------------------------------
+
+
+class _Work:
+    """A folder, and a task that changes it between ``start`` and ``end``."""
+
+    def __init__(self, home: Path, work: Path, *, git: bool) -> None:
+        self.tasks = initialize(home)[0].tasks
+        self.work = work
+        work.mkdir()
+        if git:
+            _git(work, "init", "-q")
+
+    def write(self, name: str, text: str) -> Path:
+        path = self.work / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(text.encode())
+        return path
+
+    def start(self) -> None:
+        time.sleep(0.05)  # what is there now is older than the task
+        self.id = self.tasks.submit("work").id
+        snapshot(self.tasks, self.id, self.work, "before")
+        time.sleep(0.05)
+
+    def end(self) -> list[tuple[str, str]]:
+        snapshot(self.tasks, self.id, self.work, "after")
+        self.tasks.cancel(self.id)
+        return [(f.status, f.path) for f in task_changes(self.tasks, self.id).files]
+
+    def undo(self) -> Undone:
+        return revert_task(self.tasks, self.id)
+
+
+@pytest.fixture
+def work(request: pytest.FixtureRequest, home: Path, tmp_path: Path) -> Iterator[_Work]:
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(files, "CLOCK_SLACK", 0.0)
+        yield _Work(home, tmp_path / "work", git=request.param == "git")
+
+
+GIT = pytest.mark.parametrize("work", ["git"], indirect=True)
+PLAIN = pytest.mark.parametrize("work", ["plain"], indirect=True)
+BOTH = pytest.mark.parametrize("work", ["git", "plain"], indirect=True)
+
+
+@GIT
+def test_a_file_git_ignored_before_the_task_is_not_deleted(work: _Work) -> None:
+    work.write(".gitignore", "*.rbxl\n")
+    place = work.write("place.rbxl", "months of work")
+    work.start()
+    work.write(".gitignore", "")
+    work.write("made.lua", "by the task")
+    assert ("A", "place.rbxl") in work.end()
+    done = work.undo()
+    assert done.kept == ["place.rbxl"] and place.read_text() == "months of work"
+    assert not (work.work / "made.lua").exists()
+    assert (work.work / ".gitignore").read_text() == "*.rbxl\n"
+    assert task_changes(work.tasks, work.id).kept == ["place.rbxl"]
+
+
+@GIT
+def test_a_repository_inside_the_project_is_left_alone(work: _Work, tmp_path: Path) -> None:
+    work.write("lib/mod.lua", "a library")
+    _git(work.work / "lib", "init", "-q")
+    _git(work.work / "lib", "add", ".")
+    _git(work.work / "lib", "commit", "-q", "-m", "one")
+    work.write("lib/wip.lua", "not committed")
+    work.write("z.lua", "old")
+    work.start()
+    (work.work / "lib" / ".git").rename(tmp_path / "gone")
+    work.write("z.lua", "new")
+    work.end()
+    done = work.undo()
+    assert done.restored == ["z.lua"] and (work.work / "z.lua").read_text() == "old"
+    assert done.kept == ["lib", "lib/mod.lua", "lib/wip.lua"]
+    assert (work.work / "lib" / "wip.lua").read_text() == "not committed"
+
+
+@GIT
+def test_later_work_in_a_file_the_task_made_git_ignore_is_not_lost(work: _Work) -> None:
+    work.write(".env", "KEY=")
+    work.start()
+    work.write(".gitignore", ".env\n")
+    assert ("D", ".env") in work.end()
+    work.write(".env", "KEY=typed later")
+    with pytest.raises(PolicyError, match=r"changed again after the task: \.env"):
+        work.undo()
+    assert (work.work / ".env").read_text() == "KEY=typed later"
+
+
+@BOTH
+def test_a_file_the_task_moved_in_is_not_deleted(work: _Work, tmp_path: Path) -> None:
+    download = tmp_path / "wood.png"
+    download.write_text("the only copy")
+    work.write("a.lua", "a")
+    work.start()
+    download.rename(work.work / "wood.png")
+    (work.work / "a.lua").rename(work.work / "b.lua")  # its own rename does go back
+    work.end()
+    done = work.undo()
+    assert done.kept == ["wood.png"] and (work.work / "wood.png").exists()
+    assert (work.work / "a.lua").read_text() == "a" and not (work.work / "b.lua").exists()
+
+
+@BOTH
+def test_a_name_that_differs_only_in_case(work: _Work) -> None:
+    """On Windows and macOS it is the same file, elsewhere another one."""
+    work.write("README.md", "old")
+    work.write("door.lua", "door")
+    work.start()
+    (work.work / "README.md").unlink()
+    (work.work / "door.lua").rename(work.work / "Door.lua")
+    work.write("Door.lua", "changed too")
+    work.end()
+    one = (work.work / "DOOR.LUA").exists()
+    later = work.write("Readme.md", "written later")
+    if one:
+        with pytest.raises(PolicyError, match=r"README\.md"):
+            work.undo()
+        assert later.read_text() == "written later"
+        later.unlink()
+    work.undo()
+    assert (work.work / "README.md").read_text() == "old"
+    assert (work.work / "door.lua").read_text() == "door"
+    assert one or later.read_text() == "written later"
+
+
+@BOTH
+def test_a_write_that_fails_leaves_the_file_whole(
+    work: _Work, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    scene = work.write("scene.ma", "old " * 1000)
+    work.start()
+    scene.write_text("new")
+    work.end()
+    real = Path.open
+
+    def full(self: Path, mode: str = "r", *args: object, **more: object) -> object:
+        fh = real(self, mode, *args, **more)  # type: ignore[call-overload]
+        if self.name.startswith(".devflow-"):
+            fh.write(b"old ")
+            fh.close()
+            raise OSError(28, "No space left on device")
+        return fh
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "open", full)
+        with pytest.raises(GitError, match="No space left"):
+            work.undo()
+    assert scene.read_text() == "new"
+    assert [p.name for p in work.work.iterdir() if p.name != ".git"] == ["scene.ma"]
+    assert work.undo().restored == ["scene.ma"] and scene.read_text() == "old " * 1000
+
+
+@BOTH
+def test_nothing_is_written_through_a_link_or_over_a_folder_in_use(
+    work: _Work, tmp_path: Path
+) -> None:
+    work.write("art/wood.png", "old")
+    work.write("config", "old")
+    work.write("z.lua", "old")
+    work.start()
+    work.write("z.lua", "new")
+    (work.work / "art" / "wood.png").unlink()
+    (work.work / "config").unlink()
+    work.write("config/new.json", "{}")
+    work.end()
+    mine = work.write("config/mine.json", "the user's")
+    with pytest.raises(GitError, match="Nothing was changed: move that folder away"):
+        work.undo()
+    assert mine.exists() and (work.work / "z.lua").read_text() == "new"
+    mine.unlink()
+    outside = tmp_path / "shared"
+    outside.mkdir()
+    (work.work / "art").rmdir()
+    _link(work.work / "art", outside)
+    with pytest.raises(GitError, match="art is a link to another folder now"):
+        work.undo()
+    assert list(outside.iterdir()) == []
+    _unlink(work.work / "art")
+    work.undo()
+    assert (work.work / "art" / "wood.png").read_text() == "old"
+    assert (work.work / "config").read_text() == "old"
+
+
+def _link(link: Path, to: Path) -> None:
+    if os.name == "nt":  # needs no rights, unlike a symbolic link
+        done = subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(to)], check=False)
+        assert done.returncode == 0
+    else:
+        link.symlink_to(to, target_is_directory=True)
+
+
+def _unlink(link: Path) -> None:
+    link.rmdir() if os.name == "nt" else link.unlink()
+
+
+@PLAIN
+def test_a_link_the_task_made_leads_nowhere_for_the_undo(work: _Work, tmp_path: Path) -> None:
+    """A junction on Windows, where os.walk would go through it."""
+    shared = tmp_path / "SharedTextures"
+    shared.mkdir()
+    (shared / "wood.png").write_text("the user's")
+    work.write("a.lua", "old")
+    work.start()
+    _link(work.work / "textures", shared)
+    work.write("a.lua", "new")
+    changed = work.end()
+    assert ("A", "textures/wood.png") not in changed
+    work.undo()
+    assert (shared / "wood.png").read_text() == "the user's"
+    assert (work.work / "a.lua").read_text() == "old"
+
+
+@PLAIN
+def test_a_folder_that_could_not_be_read_is_not_taken_for_empty(
+    work: _Work, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    model = work.write("Assets/model.fbx", "the user's")
+    scan = os.scandir
+
+    def locked(path: object) -> object:
+        if str(path).endswith("Assets"):
+            raise PermissionError(13, "Permission denied", str(path))
+        return scan(path)  # type: ignore[call-overload]
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "scandir", locked)
+        work.start()
+    work.write("made.lua", "x")
+    assert work.end() == [("A", "made.lua")]
+    work.undo()
+    assert model.exists()
+
+
+@BOTH
+def test_no_task_starts_in_the_folder_during_an_undo(
+    work: _Work, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    work.write("a.lua", "old")
+    work.start()
+    work.write("a.lua", "new")
+    work.end()
+    seen: list[list[str]] = []
+    real = changes._plan
+
+    def plan(what: TaskChanges, current: dict[str, files.Entry]) -> object:
+        root = what.repo_root
+        seen.append(work.tasks.running_in(root))
+        other = work.tasks.submit("another").id
+        owner = work.tasks.acquire_lease(other)
+        with pytest.raises(BusyError):
+            work.tasks.claim_slot(other, owner, root, max_parallel=3, wait_seconds=0)
+        with pytest.raises(InvalidTransitionError):  # the same undo from a second window
+            work.undo()
+        return real(what, current)
+
+    monkeypatch.setattr(changes, "_plan", plan)
+    work.undo()
+    assert seen == [[work.id]] and work.tasks.running_in(str(work.work)) == []
+    assert (work.work / "a.lua").read_text() == "old"
+
+
+@GIT
+def test_line_endings_stay_as_the_file_had_them(work: _Work) -> None:
+    _git(work.work, "config", "core.autocrlf", "true")
+    unix, windows = work.write("lf.sh", "one\ntwo\n"), work.write("crlf.txt", "one\r\ntwo\r\n")
+    work.start()
+    unix.write_bytes(b"one\nthree\n")
+    windows.write_bytes(b"one\r\nthree\r\n")
+    work.end()
+    work.undo()
+    assert unix.read_bytes() == b"one\ntwo\n" and windows.read_bytes() == b"one\r\ntwo\r\n"
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows marks files as hidden")
+@PLAIN
+def test_a_hidden_file_stays_hidden(work: _Work) -> None:
+    secret = work.write("settings.ini", "old")
+    subprocess.run(["attrib", "+h", str(secret)], check=True)
+    work.start()
+    with secret.open("r+b") as fh:
+        fh.write(b"new")
+    work.end()
+    work.undo()
+    assert secret.read_text() == "old"
+    assert getattr(secret.stat(), "st_file_attributes", 0) & files.HIDDEN

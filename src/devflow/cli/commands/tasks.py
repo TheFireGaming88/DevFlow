@@ -389,15 +389,20 @@ def cmd_changes(args: argparse.Namespace) -> int:
 def cmd_revert(args: argparse.Namespace) -> int:
     ctx = open_app(args.home)
     try:
-        restored = revert_task(ctx.tasks, args.task_id, force=args.force)
+        undone = revert_task(ctx.tasks, args.task_id, force=args.force)
     except PolicyError as exc:
         raise PolicyError(f"{exc} (--force undoes it anyway)") from exc
-    if not restored:
+    if undone.restored:
+        count = len(undone.restored)
+        print(f"restored {count} file(s) to how they were before task {args.task_id}:")
+        for path in undone.restored:
+            print(f"  {path}")
+    elif not undone.kept:
         print(f"task {args.task_id} changed no files; nothing to revert")
-        return 0
-    print(f"restored {len(restored)} file(s) to how they were before task {args.task_id}:")
-    for path in restored:
-        print(f"  {path}")
+    if undone.kept:
+        print("left in place, there before the task or a repository of its own:")
+        for path in undone.kept:
+            print(f"  {path}")
     return 0
 
 

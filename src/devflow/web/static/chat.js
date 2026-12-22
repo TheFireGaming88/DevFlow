@@ -228,7 +228,7 @@ function renderAttachments(items) {
       : el("a", { class: "chip", href: a.url, download: a.filename }, icon("file"), `${a.filename} (${humanSize(a.size_bytes)})`)));
 }
 
-// The files a task changed (git work trees only) and a revert that refuses to
+// The files a task changed and a revert that refuses to
 // overwrite files edited again after the task.
 async function showChanges(taskId, box) {
   try {
@@ -250,7 +250,8 @@ async function showChanges(taskId, box) {
       el("ul", { class: "file-list" }, c.files.map((f) => el("li", {},
         el("span", { class: `file-state ${f.status}` }, label("file", f.status)), el("code", {}, f.path)))),
       el("details", {}, el("summary", {}, t("changes.diff")), renderDiff(c.patch),
-        c.patch_cut ? muted(t("changes.cut")) : null)));
+        c.patch_cut ? muted(t("changes.cut")) : null),
+      c.kept?.length ? muted(t("changes.kept", { files: c.kept.join(", ") })) : null));
   } catch (err) {
     box.replaceChildren(muted(err.message));
   }

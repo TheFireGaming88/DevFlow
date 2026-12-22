@@ -13,10 +13,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 import devflow.web.app as web
+from devflow.app_context import initialize
 from devflow.domain.enums import TaskState
 from devflow.errors import PolicyError
 from devflow.orchestrator.changes import revert_task
-from devflow.orchestrator.task_service import default_lease_owner
+from devflow.orchestrator.task_service import SILENT_LOOKS, default_lease_owner
 from devflow.runtimes.claude_cli import _lines_while_running
 from devflow.storage.repositories import tasks as tasks_repo
 from devflow.web.app import create_app
@@ -305,7 +306,7 @@ def test_no_undo_under_a_running_task(home: Path, fake_claude: FakeClaude, tmp_p
     with pytest.raises(PolicyError, match=f"task {other.id} is working in this folder"):
         revert_task(ctx.tasks, done.id)
     ctx.tasks.release_lease(other.id, owner)
-    assert revert_task(ctx.tasks, done.id) == ["ok.txt"]
+    assert revert_task(ctx.tasks, done.id).restored == ["ok.txt"]
 
 
 # --- tidying up --------------------------------------------------------------------------------
@@ -430,3 +431,17 @@ def test_a_queued_request_that_cannot_start_says_so_under_itself(
     messages = _open(client, conv["id"])["messages"]
     said = [(m["task_id"], m["content"]) for m in messages if "could not run" in m["content"]]  # type: ignore[attr-defined]
     assert [t for t, _ in said] == [second] and "Permission denied" in said[0][1]
+
+
+def test_a_process_id_that_went_to_another_program_does_not_hide_a_crash(home: Path) -> None:
+    ctx = initialize(home)[0]
+    task = ctx.tasks.submit("x")
+    ctx.tasks.transition(task.id, TaskState.PLANNING)
+    ctx.tasks.transition(task.id, TaskState.EXECUTING)
+    with ctx.db.transaction() as conn:
+        tasks_repo.acquire_lease(
+            conn, task.id, default_lease_owner(), "2020-01-01T00:00:00.000+00:00"
+        )
+    for _ in range(SILENT_LOOKS):  # it may only have slept
+        assert ctx.tasks.recover_interrupted(crashed_only=True) == []
+    assert [t.id for t in ctx.tasks.recover_interrupted(crashed_only=True)] == [task.id]

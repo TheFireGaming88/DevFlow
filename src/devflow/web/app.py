@@ -833,6 +833,7 @@ def create_app(
                 "repo_root": changes.repo_root,
                 "stat": changes.stat,
                 "reverted": changes.reverted,
+                "kept": changes.kept,
                 "files": [{"status": f.status, "path": f.path} for f in changes.files],
                 "patch": patch,
                 "patch_cut": cut,
@@ -843,8 +844,8 @@ def create_app(
     @app.post("/api/tasks/{task_id}/revert")
     async def revert(task_id: str) -> dict[str, Any]:
         """Put the task's files back; refused when they changed again since (no force)."""
-        restored = await call(revert_task, ctx.tasks, task_id)
-        return {"task_id": task_id, "restored": restored}
+        undone = await call(revert_task, ctx.tasks, task_id)
+        return {"task_id": task_id, "restored": undone.restored, "kept": undone.kept}
 
     @app.post("/api/tasks/{task_id}/cancel")
     async def cancel_task(task_id: str) -> dict[str, Any]:

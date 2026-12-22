@@ -946,6 +946,15 @@ Status: accepted.
   limits per file, per folder and in number of files. Over them DevFlow says what it
   cannot undo and touches nothing.
 - Undo reads everything it needs before it writes the first file.
+- **A snapshot is not the disk.** Git leaves ignored files out, and a folder may not have
+  been readable. So "not in the first snapshot" does not mean "made by the task": a file is
+  removed only when it was made after the task began, or when it is one the task renamed. And
+  "not in the snapshot now" does not mean "not there": the disk is asked before writing.
+- **One place writes** (`vcs/files.py`), for both kinds: checks first, then removals, then
+  files, each replaced in one step, never through a link. The task holds the folder like a
+  running one meanwhile. What cannot be put back is said before anything is touched.
+- What an undo takes away stays in a snapshot named in its event (`replaced`); there is no
+  command for it yet.
 
 Rejected: running `git init` in the user's folder, or a hidden repository elsewhere (git may
 not be installed, and it rewrites line endings according to settings that are not ours).

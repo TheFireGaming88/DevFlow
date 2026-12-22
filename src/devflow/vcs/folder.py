@@ -20,13 +20,13 @@ import stat
 import tempfile
 import time
 import zlib
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from devflow.core.logging_setup import get_logger
 from devflow.errors import GitError, ValidationError
-from devflow.vcs.git import FileChange, removals_first, remove_file, write_file
+from devflow.vcs.files import Entry, Old, is_link, put_back
+from devflow.vcs.git import FileChange
 
 log = get_logger("vcs.folder")
 
@@ -42,19 +42,6 @@ RACY_NS = 2_000_000_000
 # Reading it would download it. FILE_ATTRIBUTE_OFFLINE and ..._RECALL_ON_DATA_ACCESS.
 IN_THE_CLOUD = 0x1000 | 0x400000
 _TREE = re.compile(r"^folder-[0-9a-f]{64}$")
-
-
-@dataclass(frozen=True)
-class Entry:
-    size: int
-    mtime_ns: int
-    content: str | None  # sha256 of the bytes; None: listed without a copy
-    kind: str = "file"  # file | exec | link
-
-    def same_as(self, other: Entry) -> bool:
-        if self.content is not None and other.content is not None:
-            return (self.content, self.kind) == (other.content, other.kind)
-        return (self.size, self.mtime_ns, self.kind) == (other.size, other.mtime_ns, other.kind)
 
 
 class FolderSnapshots:
@@ -78,7 +65,8 @@ class FolderSnapshots:
         """The folder as it is now; raises when it holds too many files to follow."""
         known = self._latest()
         taken = time.time_ns()
-        found = sorted(self._walk(), key=lambda f: f[1].st_size)
+        files, unread = self._walk()
+        found = sorted(files, key=lambda f: f[1].st_size)
         entries: dict[str, Entry] = {}
         stored = 0
         for path, info in found:
@@ -109,26 +97,42 @@ class FolderSnapshots:
                     else:
                         content = self._put(data) if data is not None else None
             entries[relative] = Entry(info.st_size, info.st_mtime_ns, content, kind)
-        return self._save(entries, taken)
+        return self._save(entries, taken, sorted(unread))
 
-    def _walk(self) -> list[tuple[Path, os.stat_result]]:
+    def _walk(self) -> tuple[list[tuple[Path, os.stat_result]], set[str]]:
+        """The files, and what could not be read: that is unknown, not empty."""
         found: list[tuple[Path, os.stat_result]] = []
+        unread: set[str] = set()
+
+        def unknown(exc: OSError) -> None:
+            path = Path(exc.filename or self.root)
+            if path == self.root:
+                raise GitError(f"the folder could not be read: {exc}") from exc
+            if not isinstance(exc, FileNotFoundError):  # gone meanwhile
+                unread.add(path.relative_to(self.root).as_posix())
+
         own = self.store.parent.resolve()  # the DevFlow home: its data must not go back
-        for current, dirs, names in os.walk(self.root):
+        for current, dirs, names in os.walk(self.root, onerror=unknown):
             here = Path(current)
             dirs[:] = [d for d in dirs if d not in SKIP and here / d != own]
-            links = [d for d in dirs if (here / d).is_symlink()]
+            links = [d for d in dirs if is_link(here / d)]
+            # os.walk stays out of links but not of junctions, which lead to a folder that
+            # is not this one. They are no symlinks either, so they are not listed below.
+            dirs[:] = [d for d in dirs if d not in links]
             for name in [*names, *links]:
                 path = here / name
                 try:
                     info = path.lstat()
+                except FileNotFoundError:
+                    continue
                 except OSError:
+                    unread.add(path.relative_to(self.root).as_posix())
                     continue
                 if stat.S_ISREG(info.st_mode) or stat.S_ISLNK(info.st_mode):
                     found.append((path, info))
             if len(found) > MAX_FILES:
                 raise GitError(f"the folder holds more than {MAX_FILES} files")
-        return found
+        return found, unread
 
     # --- the store -------------------------------------------------------------------
 
@@ -158,14 +162,15 @@ class FolderSnapshots:
         except (OSError, zlib.error) as exc:
             raise GitError("DevFlow no longer has a copy of the files before the task") from exc
 
-    def _save(self, entries: dict[str, Entry], taken: int) -> str:
+    def _save(self, entries: dict[str, Entry], taken: int, unread: list[str]) -> str:
         files = {
             path: [e.size, e.mtime_ns, e.content, e.kind] for path, e in sorted(entries.items())
         }
         # The time counts only for files that have no copy to tell them apart.
-        identity = [[p, v[2] or [v[0], v[1]], v[3]] for p, v in files.items()]
+        identity = [[p, v[2] or [v[0], v[1]], v[3]] for p, v in files.items()] + unread
         tree = "folder-" + hashlib.sha256(json.dumps(identity).encode()).hexdigest()
-        data = json.dumps({"root": str(self.root), "taken": taken, "files": files}).encode()
+        saved = {"root": str(self.root), "taken": taken, "files": files, "unread": unread}
+        data = json.dumps(saved).encode()
         _write(self._tree_file(tree), zlib.compress(data, 1))
         _write(self._latest_file(), tree.encode())
         return tree
@@ -179,12 +184,20 @@ class FolderSnapshots:
         name = hashlib.sha256(os.path.normcase(str(self.root)).encode()).hexdigest()
         return self.store / "roots" / name
 
-    def _read(self, tree: str) -> tuple[int, dict[str, Entry]]:
+    def _load(self, tree: str) -> dict[str, Any]:
         try:
             data: dict[str, Any] = json.loads(zlib.decompress(self._tree_file(tree).read_bytes()))
         except (OSError, zlib.error, ValueError) as exc:
             raise GitError("DevFlow no longer has a copy of the files before the task") from exc
+        return data
+
+    def _read(self, tree: str) -> tuple[int, dict[str, Entry]]:
+        data = self._load(tree)
         return int(data["taken"]), {p: Entry(*v) for p, v in data["files"].items()}
+
+    def entries(self, tree: str) -> dict[str, Entry]:
+        """Every file of a snapshot, by its path from the folder."""
+        return self._read(tree)[1]
 
     def _latest(self) -> dict[str, Entry]:
         """The entries of the last snapshot that can be trusted without reading the file."""
@@ -201,12 +214,16 @@ class FolderSnapshots:
     def tree_changes(
         self, before: str, after: str, paths: list[str] | None = None
     ) -> list[FileChange]:
-        """Added, modified and deleted files between two snapshots."""
+        """Added, modified and deleted files between two snapshots. Nothing is said about what
+        one of them could not read."""
         old, new = self._read(before)[1], self._read(after)[1]
         only = set(paths) if paths else None
+        unread = {p for tree in (before, after) for p in self._load(tree).get("unread", [])}
         changes = []
         for path in sorted(old.keys() | new.keys()):
             if only is not None and path not in only:
+                continue
+            if unread and (path in unread or any(path.startswith(f"{u}/") for u in unread)):
                 continue
             a, b = old.get(path), new.get(path)
             if a is None:
@@ -265,8 +282,8 @@ class FolderSnapshots:
     def restore(self, tree: str, changes: list[FileChange]) -> list[str]:
         """Put the listed files back as they are in ``tree``; added files are removed.
 
-        Everything needed is read first, so that nothing is written when a copy is missing."""
-        entries = self._read(tree)[1]
+        Everything needed is read first, so that nothing is touched when a copy is missing."""
+        entries = self.entries(tree)
         missing = [
             c.path
             for c in changes
@@ -277,29 +294,36 @@ class FolderSnapshots:
                 f"no copy was kept of these files, too big for it or not on this computer: "
                 f"{_some(missing)}"
             )
-        todo: list[tuple[Path, Entry | None, bytes]] = []
-        for change in removals_first(changes):
-            target = self.root / change.path
-            if ".." in Path(change.path).parts or self.root not in target.parents:
-                raise ValidationError(f"invalid path in the snapshot: {change.path!r}")
-            entry = None if change.status == "A" else entries[change.path]
-            todo.append(
-                (target, entry, self._get(entry.content) if entry and entry.content else b"")
-            )
-        for target, entry, data in todo:
-            if entry is None:
-                remove_file(target)
-                continue
-            if entry.kind == "link":
-                remove_file(target)
-                target.parent.mkdir(parents=True, exist_ok=True)
-                os.symlink(data.decode("utf-8", "surrogateescape"), target)
-                continue
-            write_file(target, data)
-            if os.name != "nt":
-                mode = target.stat().st_mode
-                target.chmod(mode | 0o111 if entry.kind == "exec" else mode & ~0o111)
-        return [c.path for c in changes]
+        wanted: dict[str, Old | None] = {}
+        for change in changes:
+            wanted[change.path] = None
+            if change.status != "A":
+                entry = entries[change.path]
+                wanted[change.path] = Old(self._get(entry.content or ""), entry.kind)
+        put_back(self.root, wanted)
+        return list(wanted)
+
+    def on_disk(self, path: str, entry: Entry | None) -> bool:
+        """Whether the file at ``path`` is this version, also where no snapshot looks."""
+        target = self.root / path
+        if entry is None:
+            return False
+        if target.is_symlink() or entry.kind == "link":
+            if not target.is_symlink() or entry.kind != "link":
+                return False
+            data = os.readlink(target).encode("utf-8", "surrogateescape")
+            return hashlib.sha256(data).hexdigest() == entry.content
+        if not target.is_file():
+            return False
+        info = target.lstat()
+        if entry.content is None:
+            return (info.st_size, info.st_mtime_ns) == (entry.size, entry.mtime_ns)
+        if info.st_size != entry.size:
+            return False
+        try:
+            return hashlib.sha256(target.read_bytes()).hexdigest() == entry.content
+        except OSError:  # held by another program: unknown
+            return False
 
 
 def _read_whole(path: Path, info: os.stat_result) -> tuple[os.stat_result, bytes | None]:

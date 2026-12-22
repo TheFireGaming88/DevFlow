@@ -11,10 +11,10 @@ write to the work tree is restoring files when the user asks to revert a task.
 
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import shutil
-import stat
 import subprocess
 import tempfile
 from dataclasses import dataclass
@@ -23,10 +23,13 @@ from pathlib import Path
 from devflow.core.processes import no_window
 from devflow.core.redaction import redact_text
 from devflow.errors import GitError, RuntimeUnavailableError, ValidationError
+from devflow.vcs.files import Entry, Old, put_back
 
 GIT_TIMEOUT_SECONDS = 120.0
 _REMOTE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
 _SHA_RE = re.compile(r"^[0-9a-f]{40}([0-9a-f]{24})?$")
+# How git writes the kind of a file in a tree.
+_KINDS = {"100755": "exec", "120000": "link", "160000": "repo"}
 _NOT_FOUND = ("couldn't find remote ref", "could not find remote ref")
 
 
@@ -47,43 +50,6 @@ class FileChange:
     status: str  # git's name-status letter: A, M, D, R, C, T, U
     path: str
     old_path: str | None = None
-
-
-def removals_first(changes: list[FileChange]) -> list[FileChange]:
-    """The order to undo changes in. Where names differ only in case they are one file (on
-    Windows), so removing the new name after writing the old one would delete it."""
-    return sorted(changes, key=lambda c: c.status != "A")
-
-
-def remove_file(path: Path) -> None:
-    """Remove a file or link, also one marked read-only."""
-    if not (path.is_file() or path.is_symlink()):
-        return
-    try:
-        path.unlink()
-    except PermissionError:
-        if path.is_symlink():
-            raise
-        path.chmod(path.stat().st_mode | stat.S_IWRITE)
-        path.unlink()
-
-
-def write_file(path: Path, data: bytes) -> None:
-    """Write a file where a link or emptied folders may stand, also over one that is
-    read-only or hidden."""
-    if path.is_symlink():
-        path.unlink()
-    elif path.is_dir():
-        for folder, _, _ in os.walk(path, topdown=False):
-            os.rmdir(folder)  # fails, as it should, on one that still holds something
-    path.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        path.write_bytes(data)
-    except PermissionError:
-        path.chmod(path.stat().st_mode | stat.S_IWRITE)
-        with path.open("r+b") as fh:  # Windows does not let a hidden file be created anew
-            fh.write(data)
-            fh.truncate()
 
 
 def check_remote_name(remote: str) -> str:
@@ -287,37 +253,61 @@ class GitRepo:
     def tree_stat(self, before: str, after: str) -> str:
         return self._run("diff", "--shortstat", before, after).stdout.decode().strip()
 
+    def entries(self, tree: str) -> dict[str, Entry]:
+        """Every file of a tree, by its path from the top of the work tree."""
+        out = self._run("ls-tree", "-r", "-z", "--full-tree", tree).stdout
+        found: dict[str, Entry] = {}
+        for line in out.decode("utf-8", errors="replace").split("\0"):
+            head, tab, path = line.partition("\t")
+            if tab:
+                mode, _, sha = head.split(" ")
+                found[path] = Entry(0, 0, sha, _KINDS.get(mode, "file"))
+        return found
+
+    def on_disk(self, path: str, entry: Entry | None) -> bool:
+        """Whether the file at ``path`` is this version, also where git ignores it."""
+        target = self.toplevel() / path
+        if entry is None or entry.kind == "repo":
+            return False
+        if target.is_symlink() or entry.kind == "link":
+            if not target.is_symlink() or entry.kind != "link":
+                return False
+            data = os.readlink(target).replace(os.sep, "/").encode("utf-8", "surrogateescape")
+            name = "sha256" if len(entry.content or "") == 64 else "sha1"
+            blob = b"blob %d\0" % len(data) + data
+            return hashlib.new(name, blob).hexdigest() == entry.content
+        if not target.is_file():
+            return False
+        # With git's own filters, as ``git add`` does (line endings, Git LFS).
+        out = self._run("-C", str(self.toplevel()), "hash-object", "--", path, check=False)
+        return out.returncode == 0 and out.stdout.decode().strip() == entry.content
+
     def restore(self, tree: str, changes: list[FileChange]) -> list[str]:
         """Put the listed files back as they are in ``tree``: files the change added
-        are removed, the others are written from the tree with their mode."""
+        are removed, the others are written from the tree with their mode.
+
+        Everything is read first, so that nothing is touched when something is missing."""
         top = self.toplevel()
-        restored: list[str] = []
-        for change in removals_first(changes):
-            if change.path.startswith(("-", "/")) or ".." in change.path.split("/"):
-                raise ValidationError(f"invalid repository path: {change.path!r}")
-            target = top / change.path
+        entries = self.entries(tree)
+        wanted: dict[str, Old | None] = {}
+        for change in changes:
             if change.status == "A":
-                remove_file(target)
-                restored.append(change.path)
+                wanted[change.path] = None
                 continue
-            listing = self._run("ls-tree", "-z", tree, "--", change.path).stdout.decode()
-            entry = listing.split("\0")[0]
-            if not entry:
+            entry = entries.get(change.path)
+            if entry is None or entry.kind == "repo":
                 raise GitError(f"{change.path} is not in the snapshot")
-            mode = entry.split(" ", 1)[0]
             # With git's own filters, as a checkout does: line endings on Windows
             # (core.autocrlf) and Git LFS files, whose blob is only a pointer.
-            how = "blob" if mode == "120000" else "--filters"
-            blob = self._run("cat-file", how, f"{tree}:{change.path}").stdout
-            if mode == "120000":  # a symlink: the blob is its target
-                remove_file(target)
-                target.parent.mkdir(parents=True, exist_ok=True)
-                os.symlink(blob.decode(), target)
-            else:
-                write_file(target, blob)
-                target.chmod(0o755 if mode == "100755" else 0o644)
-            restored.append(change.path)
-        return restored
+            how = "blob" if entry.kind == "link" else "--filters"
+            data = self._run("cat-file", how, f"{tree}:{change.path}").stdout
+            if b"\r\n" in data and _has_unix_lines(top / change.path):
+                # A checkout would write CRLF (core.autocrlf), but this file has LF.
+                raw = self._run("cat-file", "blob", f"{tree}:{change.path}").stdout
+                data = raw if data.replace(b"\r\n", b"\n") == raw else data
+            wanted[change.path] = Old(data, entry.kind)
+        put_back(top, wanted)
+        return list(wanted)
 
     def read_file(self, ref: str, path: str, *, max_bytes: int) -> bytes | None:
         """A file's content at a commit, or None if absent. Raises if over max_bytes."""
@@ -330,6 +320,14 @@ class GitRepo:
         if int(size.stdout.decode().strip() or 0) > max_bytes:
             raise GitError(f"{path} at {ref} is larger than {max_bytes} bytes")
         return self._run("cat-file", "blob", spec).stdout
+
+
+def _has_unix_lines(path: Path) -> bool:
+    try:
+        data = path.read_bytes()
+    except OSError:
+        return False
+    return b"\n" in data and b"\r\n" not in data
 
 
 def _stderr(proc: subprocess.CompletedProcess[bytes]) -> str:
