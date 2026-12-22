@@ -28,8 +28,11 @@
   measured whether a skill improves results, and DevFlow says so.
 - **The danger check looks for known signs** in text files. It is not a security audit;
   read a skill before you accept it.
-- **skills.sh is searched only when Node.js is installed.** GitHub is always searched, with
-  its limit of about ten searches a minute without an account.
+- **skills.sh is searched only when Node.js is installed**, by running its own published
+  command (`npx skills`, a fixed version). `[skills] directory = false` turns that off.
+  GitHub is always searched, with its limit of about ten searches a minute without an account.
+- **`devflow run` and `devflow workflow run` take the request as it is**: areas, the English
+  version and skill proposals belong to the chat. Installed skills are used by both.
 - **Only public GitHub repositories**, up to 200 files per skill.
 - Skills are given to the Claude Code runtime on this computer, not to cloud routines.
 
