@@ -86,16 +86,25 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
       - run: ./gradlew --no-daemon assembleDebug assembleDebugAndroidTest
-      - uses: reactivecircus/android-emulator-runner@e93c997dcab69054e999e3924af3d21c4a736e13 # v2.9.0
-        with:
-          api-level: ${{ matrix.api }}
-          target: google_apis
-          arch: x86_64
-          profile: pixel_6
-          disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
-          working-directory: android
-          script: ./gradlew --no-daemon connectedDebugAndroidTest
+      # With the SDK's own tools: no third-party action.
+      - name: Start the emulator
+        run: |
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          image="system-images;android-${{ matrix.api }};google_apis;x86_64"
+          sdkmanager --install "platform-tools" "emulator" "$image" > /dev/null
+          echo no | avdmanager create avd --force --name phone --package "$image" --device pixel_6
+          nohup emulator -avd phone -no-window -gpu swiftshader_indirect -no-snapshot -noaudio \
+            -no-boot-anim -camera-back none > emulator.log 2>&1 &
+          timeout 600 adb wait-for-device shell \
+            'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          for scale in window_animation_scale transition_animation_scale animator_duration_scale; do
+            adb shell settings put global $scale 0
+          done
+      - run: ./gradlew --no-daemon connectedDebugAndroidTest
+      - if: failure()
+        run: |
+          tail -40 emulator.log || true
+          "$ANDROID_HOME/platform-tools/adb" logcat -d -t 400 '*:E' DevFlow:V || true
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
