@@ -1,0 +1,861 @@
+// The conversation: messages, live activity, approvals in place and the composer.
+"use strict";
+
+const RUNNING = ["received", "interpreting", "researching", "planning", "executing", "validating"];
+const FINISHED = ["completed", "failed", "cancelled"];
+
+// --- conversations -------------------------------------------------------------------
+
+async function loadConversations() {
+  const query = state.project ? `?project=${encodeURIComponent(state.project)}` : "";
+  const items = await api(`/api/conversations${query}`);
+  state.conversations = items;
+  renderConversations();
+}
+
+function renderConversations() {
+  const items = state.conversations || [];
+  const now = new Date();
+  const ageOf = (iso) => {
+    const days = (now - new Date(iso)) / 86400000;
+    if (new Date(iso).toDateString() === now.toDateString()) return "today";
+    return days < 7 ? "week" : "older";
+  };
+  const nodes = [];
+  let group = null;
+  for (const c of items) {
+    const age = ageOf(c.updated_at || c.created_at);
+    if (age !== group) { nodes.push(el("h3", { class: "age" }, t(`nav.${age}`))); group = age; }
+    nodes.push(el("button", {
+      type: "button", class: c.id === state.conversation?.id ? "active" : "", title: c.title,
+      "aria-current": c.id === state.conversation?.id ? "true" : null, onclick: () => openConversation(c.id).catch(report),
+    }, c.title));
+  }
+  $("conversations").replaceChildren(...(nodes.length ? nodes : [el("p", { class: "muted" }, t("nav.no_conversations"))]));
+}
+
+async function openConversation(id, thread = null) {
+  const data = await api(`/api/conversations/${id}`);
+  const other = state.conversation?.id !== data.conversation.id;
+  state.conversation = data.conversation;
+  state.thread = thread;
+  loadMcpChoices().catch(report);
+  state.queued = data.queued_task_ids || [];
+  if (other) state.drawn = null;
+  setActivity(data.active_task, data.active_task_interrupted, data.active_task_awaiting_input);
+  renderMessages(data.messages);
+  show("chat");
+  loadConversations().catch(report);
+  if (state.source) state.source.close();
+  if (data.active_task) await replayActivity(data.active_task.id, data.last_event_id);
+  if (state.conversation?.id !== data.conversation.id) return;
+  connectStream(data.last_event_id);
+  history.replaceState(null, "", `#${id}`);
+}
+
+function newConversation() {
+  state.conversation = null;
+  state.thread = null;
+  state.queued = [];
+  state.guided = null;
+  loadMcpChoices().catch(report);
+  if (state.source) state.source.close();
+  setConnection("");
+  setActivity(null);
+  renderMessages([]);
+  show("chat");
+  renderConversations();
+  history.replaceState(null, "", location.pathname);
+  $("prompt").focus();
+}
+
+// Search over finished tasks (title, request, result summary) and messages (CHAT-009).
+async function runSearch(event) {
+  event.preventDefault();
+  const q = $("search").value.trim();
+  const box = $("search-results");
+  if (!q) { box.hidden = true; box.replaceChildren(); return; }
+  const params = new URLSearchParams({ q });
+  if (state.project) params.set("project", state.project);
+  const [tasks, messages] = await Promise.all([
+    api(`/api/search/tasks?${params}`), api(`/api/search?${params}`),
+  ]);
+  const hit = (kind, text, title, onclick) => el("button", { type: "button", title, onclick },
+    el("span", { class: "kind" }, kind), el("span", { class: "hit" }, text));
+  const items = [
+    ...tasks.filter((k) => k.conversation_id).map((k) => hit(`${t("search.task")}, ${label("task", k.state)}`, k.title,
+      k.summary || "", () => openConversation(k.conversation_id, k.task_id).catch(report))),
+    ...messages.map((m) => hit(m.role === "user" ? t("search.yours") : t("search.reply"), m.content.slice(0, 120),
+      m.content.slice(0, 500), () => openConversation(m.conversation_id, m.task_id || null).catch(report))),
+  ];
+  box.replaceChildren(el("h2", { class: "side-label" }, t("nav.search_results")),
+    ...(items.length ? items : [el("p", { class: "muted" }, t("search.nothing"))]));
+  box.hidden = false;
+}
+
+// --- messages ------------------------------------------------------------------------
+
+function renderMessages(messages) {
+  const box = $("messages");
+  state.lastMessages = messages;
+  if (!messages.length) {
+    state.drawn = null;
+    box.classList.add("start");
+    box.replaceChildren(needsWelcome() ? renderWelcome() : renderStart());
+    box.scrollTop = 0;
+    return;
+  }
+  box.classList.remove("start");
+  const tasks = new Set(messages.filter((m) => m.task_id).map((m) => m.task_id));
+  if (state.thread && !tasks.has(state.thread)) state.thread = null;
+  const shown = state.thread ? messages.filter((m) => m.task_id === state.thread) : messages;
+  // Messages that did not change keep their nodes, so an open diff stays open and the
+  // page does not jump while a task reports.
+  const before = state.drawn || new Map();
+  const first = !state.drawn;
+  const drawn = new Map();
+  const last = messages[messages.length - 1].id;
+  const nodes = shown.map((m) => {
+    const context = {
+      queuedAt: state.queued.indexOf(m.task_id), thread: tasks.size > 1 && !state.thread, last: m.id === last,
+      active: state.activeTask?.id === m.task_id && m.task_id ? state.activeTask.state : "",
+      intake: state.intake[m.task_id] || null, lang: Prefs.language(), areas: state.areas.length,
+    };
+    const signature = JSON.stringify([m, context]);
+    const old = before.get(m.id);
+    const node = old?.signature === signature ? old.node : messageNode(m, context);
+    drawn.set(m.id, { signature, node });
+    return node;
+  });
+  state.drawn = drawn;
+  if (state.thread) {
+    nodes.unshift(el("div", { class: "thread-bar" }, icon("thread"),
+      el("span", {}, t("thread.only", { task: state.thread })),
+      button(t("thread.all"), () => showThread(null))));
+  }
+  const same = nodes.length === box.children.length && nodes.every((n, i) => n === box.children[i]);
+  if (!same) box.replaceChildren(...nodes);
+  if (state.thread) box.scrollTop = 0;
+  else if (first || (state.atEnd && !same)) toEnd();
+}
+
+function toEnd() {
+  const box = $("messages");
+  state.atEnd = true;
+  box.scrollTop = box.scrollHeight;
+}
+
+// Someone reading the last message keeps seeing it when the panels below grow.
+function followEnd() {
+  const box = $("messages");
+  box.addEventListener("scroll", () => { state.atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 80; }, { passive: true });
+  new ResizeObserver(() => { if (state.atEnd && state.drawn && !state.thread) box.scrollTop = box.scrollHeight; }).observe(box);
+}
+
+function messageNode(m, context) {
+  const meta = m.metadata || {};
+  const mine = m.role === "user";
+  const queued = mine && context.queuedAt >= 0;
+  const failed = ["failed", "cancelled"].includes(meta.task_state);
+  const head = el("div", { class: "meta" },
+    el("strong", {}, mine ? t("msg.you") : m.role === "assistant" ? "DevFlow" : t("msg.system")),
+    el("time", { datetime: m.created_at, title: m.created_at }, when(m.created_at)),
+    queued ? chip(t("msg.queued", { n: context.queuedAt + 1 }), "warn", "clock") : null,
+    meta.task_state && (failed || m.role !== "system")
+      ? chip(label("task", meta.task_state), failed ? "bad" : meta.task_state === "completed" ? "good" : "") : null,
+    meta.awaiting_input ? chip(meta.review ? t("msg.plan") : t("msg.question"), "accent") : null,
+    meta.answer ? chip(t("msg.answer")) : null);
+
+  const facts = [];
+  if (meta.effective_models?.length) facts.push(t("msg.model", { name: meta.effective_models.join(", ") }));
+  if (meta.requested_effort) facts.push(t("msg.effort", { level: label("effort", meta.requested_effort) }));
+  if (meta.validation) facts.push(label("validation", meta.validation));
+  if (typeof meta.workflow === "string") facts.push(t("msg.workflow", { name: meta.workflow }));
+  else if (meta.workflow?.id) facts.push(t("msg.workflow", { name: `${meta.workflow.id} v${meta.workflow.version}` }));
+
+  const areas = mine ? (context.intake?.areas || meta.areas || []) : [];
+  const text = el("div", { class: "content md" }, window.renderMarkdown ? window.renderMarkdown(m.content) : m.content);
+  const node = el("article", { class: `msg ${m.role}${meta.awaiting_input ? " question" : ""}${queued ? " queued" : ""}` },
+    head, el("div", { class: "bubble" }, text, m.attachments?.length ? renderAttachments(m.attachments) : null),
+    areas.length && !meta.answer ? el("div", { class: "chips" }, areas.map((a) => chip(areaTitle(a), "area"))) : null,
+    (meta.warnings || []).map((w) => el("div", { class: "remark warn" }, icon("warn"), el("span", {}, w))));
+
+  const changes = el("div", { class: "changes" });
+  const actions = [];
+  if (queued) actions.push(button(t("msg.remove"), () => removeQueued(m.task_id), { icon: "close" }));
+  if (meta.review && context.last && context.active) {
+    actions.push(button(t("msg.go_ahead"), () => sendText("ok"), { kind: "primary", icon: "play" }),
+      button(t("msg.change_plan"), () => $("prompt").focus()));
+  }
+  if (meta.approvals?.length && m.role !== "user" && context.active) {
+    actions.push(button(t("msg.review_approvals"), () => show("approvals"), { icon: "shield" }));
+  }
+  if (meta.external_url) actions.push(link(t("msg.cloud"), meta.external_url, { class: "button small" }));
+  if (meta.status === "dispatched" && context.active) {
+    actions.push(button(t("msg.check_result"), () => collectResult(m.task_id), { icon: "refresh" }));
+  }
+  if (m.role === "assistant" && m.task_id && FINISHED.includes(meta.task_state)) {
+    actions.push(button(t("changes.show"), () => showChanges(m.task_id, changes), { icon: "file", kind: "quiet" }));
+  }
+  if (m.role === "assistant") actions.push(button(t("common.copy"), () => copyText(m.content), { icon: "copy", kind: "quiet" }));
+  if (mine && m.task_id && context.thread) {
+    actions.push(button(t("thread.show"), () => showThread(m.task_id), { icon: "thread", kind: "quiet", title: t("thread.title") }));
+  }
+  if (actions.length || facts.length) {
+    node.append(el("div", { class: "actions" }, actions, facts.length ? el("span", { class: "facts-line" }, facts.join("  ·  ")) : null));
+  }
+  node.append(changes);
+  return node;
+}
+
+function showThread(taskId) {
+  state.thread = taskId;
+  renderMessages(state.lastMessages || []);
+}
+
+function renderAttachments(items) {
+  return el("div", { class: "attachments" }, items.map((a) => a.removed_at
+    ? chip(t("attach.removed", { name: a.filename, day: day(a.removed_at) }), "muted", "file")
+    : a.image
+      ? el("a", { href: a.url, target: "_blank", rel: "noopener", title: a.filename },
+        el("img", { class: "thumb", src: a.url, alt: a.filename }))
+      : el("a", { class: "chip", href: a.url, download: a.filename }, icon("file"), `${a.filename} (${humanSize(a.size_bytes)})`)));
+}
+
+// The files a task changed (git work trees only) and a revert that refuses to
+// overwrite files edited again after the task.
+async function showChanges(taskId, box) {
+  try {
+    const c = await api(`/api/tasks/${taskId}/changes`);
+    if (!c.files.length) { box.replaceChildren(muted(t("changes.none"))); return; }
+    const revert = async () => {
+      const ok = await askConfirm({ title: t("changes.revert_title"), danger: true, ok: t("changes.revert"),
+        text: tn("changes.revert_text", c.files.length) });
+      if (!ok) return;
+      const r = await post(`/api/tasks/${taskId}/revert`);
+      toast(tn("changes.reverted", r.restored.length));
+      await showChanges(taskId, box);
+    };
+    box.replaceChildren(el("div", { class: "card flat" },
+      el("div", { class: "card-head" }, el("strong", {}, tn("changes.files", c.files.length)),
+        c.reverted ? chip(t("changes.since_reverted"), "warn") : null, el("span", { class: "spacer" }),
+        c.reverted ? null : button(t("changes.revert"), revert, { kind: "danger", icon: "undo" }),
+        button(t("common.hide"), () => box.replaceChildren(), { kind: "quiet" })),
+      el("ul", { class: "file-list" }, c.files.map((f) => el("li", {},
+        el("span", { class: `file-state ${f.status}` }, label("file", f.status)), el("code", {}, f.path)))),
+      el("details", {}, el("summary", {}, t("changes.diff")), renderDiff(c.patch),
+        c.patch_cut ? muted(t("changes.cut")) : null)));
+  } catch (err) {
+    box.replaceChildren(muted(err.message));
+  }
+}
+
+// --- live activity -------------------------------------------------------------------
+
+function activityTitle() {
+  const a = state.activity || {};
+  if (a.asking) return t("activity.approval");
+  if (a.interrupted) return t("activity.interrupted");
+  if (a.awaiting) return t("activity.answer");
+  return label("activity", state.activeTask?.state || "executing");
+}
+
+function setActivity(task, interrupted = false, awaiting = false) {
+  if (task?.id !== state.activeTask?.id) {
+    // The first events can arrive before the answer to the message does.
+    state.log = task ? state.log.filter((e) => e.task_id === task.id) : [];
+    redrawLog();
+  }
+  state.activeTask = task || null;
+  const running = Boolean(task && RUNNING.includes(task.state));
+  state.activity = { interrupted, awaiting, asking: state.activity?.asking && running };
+  $("activity").hidden = !running;
+  $("activity").classList.toggle("waiting", interrupted || awaiting);
+  // Messages sent while a task runs are queued behind it (CHAT-008).
+  $("queue-bar").hidden = Boolean(task) || state.queued.length === 0;
+  $("queue-count").textContent = tn("queue.waiting", state.queued.length);
+  $("resume-task").hidden = !(running && interrupted);
+  $("activity-label").textContent = running ? activityTitle() : "";
+  $("activity-task").textContent = running ? task.id : "";
+  $("activity-task").title = running ? t("activity.task_id") : "";
+  $("prompt").placeholder = awaiting ? t("composer.answer") : task ? t("composer.queue") : t("composer.placeholder");
+  if (!running) { state.log = []; redrawLog(); }
+  renderIntake();
+  renderChatApprovals().catch(() => {});
+}
+
+function renderIntake() {
+  const intake = state.activeTask && state.intake[state.activeTask.id];
+  const areas = $("activity-areas"), notices = $("activity-notices");
+  areas.hidden = !intake?.areas?.length;
+  areas.replaceChildren(...(intake?.areas || []).map((a) => chip(areaTitle(a), "area")));
+  notices.hidden = !intake?.notices?.length;
+  notices.replaceChildren(...(intake?.notices || []).map((n) => el("div", { class: "remark" }, icon("info"), el("span", {}, n))));
+}
+
+function toolLine(p) {
+  const input = p.input || {};
+  const detail = input.command || input.file_path || input.pattern || input.url || input.query || input.skill || input.description || "";
+  const known = has(`tool.${p.name}`);
+  const mcp = /^mcp__(.+?)__(.+)$/.exec(p.name || "");
+  const name = known ? t(`tool.${p.name}`) : mcp ? `${mcp[1].replaceAll("_", " ")}: ${mcp[2]}` : p.name;
+  return detail ? `${name}: ${detail}` : name;
+}
+
+function describeEvent(event) {
+  const p = event.payload || {};
+  const bad = (text) => ["err", text];
+  const list = (items) => (items || []).join("; ");
+  switch (event.kind) {
+    case "context.built": return t(p.truncated ? "event.context_cut" : "event.context", { n: count(p.chars) });
+    case "task.plan": return t("event.settings", {
+      model: p.model || t("common.default"), effort: p.effort ? label("effort", p.effort) : t("common.default"), runtime: label("runtime", p.runtime) });
+    case "runtime.started": return t("event.started", { model: p.model, version: p.claude_code_version });
+    case "runtime.tool_use": return p.name === "StructuredOutput" ? null : ["tool", toolLine(p)];
+    case "runtime.text": return ["say", (p.text || "").slice(0, 300)];
+    case "runtime.permission_denied": return bad(t("event.denied", { name: p.tool_name }));
+    case "runtime.warning": return bad(t("event.warning", { text: p.message || p.code }));
+    case "runtime.error": return bad(t("event.error", { text: p.message || p.error }));
+    case "runtime.api_retry": return t("event.retry", { n: p.attempt });
+    case "runtime.dispatched": return t("event.dispatched", { where: p.url || p.external_session_id });
+    case "result.collected": return t("event.collected", { branch: p.branch, n: p.commit_count });
+    case "session.detached": return bad(p.note);
+    case "task.intake": return p.areas?.length ? t("event.intake", { areas: p.areas.map(areaTitle).join(", ") }) : null;
+    case "skills.search": return t("event.skills_search", { what: (p.queries || []).join(", ") });
+    case "skills.found": return p.proposed?.length ? t("event.skills_proposed", { n: p.found, names: p.proposed.join(", ") })
+      : t("event.skills_none", { n: p.found || 0 });
+    case "skills.used": return t("event.skills_used", { names: (p.names || []).join(", ") });
+    case "skill.installed": return t("event.skill_installed", { name: p.name, source: p.source });
+    case "task.queued": return t("event.queued", { n: p.position });
+    case "task.waiting": return p.reason === "after" ? t("event.wait_after", { task: p.task, state: label("task", p.state) })
+      : p.reason === "work_tree" ? t("event.wait_folder", { task: p.holder })
+        : t("event.wait_slot", { n: p.running, limit: p.limit });
+    case "task.slot_taken": return t("event.slot");
+    case "session.tools": return t("event.tools", { list: Object.entries(p.tools || {}).map(([n, c]) => `${n} x${c}`).join(", ") });
+    case "task.brief": return p.blocking_questions?.length
+      ? `${t("event.brief", { text: p.summary })} (${tn("event.questions", p.blocking_questions.length)})` : t("event.brief", { text: p.summary });
+    case "interpretation.failed": return bad(t("event.no_brief", { why: list(p.reasons) }));
+    case "task.awaiting_input": return t("event.awaiting");
+    case "task.input_received": return t("event.answered");
+    case "task.routed": return p.rule ? t("event.routed", { why: list(p.reasons) }) : null;
+    case "research.started": return t("event.research", { what: (p.question || "").slice(0, 200) });
+    case "research.bundle": return t("event.research_done", { sources: p.sources, fetched: p.fetched, findings: p.findings });
+    case "research.failed": return bad(t("event.research_failed", { why: list(p.reasons) }));
+    case "approval.requested": return ["err", t("event.approval", { what: p.target })];
+    case "approval.decided": return t(p.for_task ? "event.decided_task" : "event.decided", { what: label("decision", p.decision) });
+    case "plan.created": return tn("event.plan", (p.steps || []).length);
+    case "plan.revised": return p.revised ? t("event.plan_revised") : bad(t("event.plan_not_revised", { why: list(p.warnings) }));
+    case "plan.approved": return t("event.plan_approved");
+    case "workflow.started": return t("event.workflow", { name: `${p.workflow_id} v${p.version}`, steps: (p.order || []).join(", ") });
+    case "workflow.step": return [p.status === "failed" ? "err" : "",
+      `${t("event.step", { name: p.step, state: label("step", p.status) })}${p.detail ? `: ${p.detail}` : ""}`];
+    case "workflow.paused": return t("event.paused", { step: p.step, why: p.detail || "" });
+    case "workflow.resumed": return t("event.workflow_resumed");
+    case "task.dequeued": return t("event.dequeued");
+    case "task.interrupted": return bad(t("event.interrupted"));
+    case "task.resume": return t(p.after === "interrupted" ? "event.resumed_after" : "event.resumed");
+    case "task.state_changed": return t("event.state", { state: label("task", p.to) });
+    case "learning.done": return tn("event.lessons", (p.created || []).length);
+    default: return null;
+  }
+}
+
+function logEvent(event) {
+  const line = describeEvent(event);
+  if (!line) return;
+  const [cls, text] = Array.isArray(line) ? line : ["", line];
+  if (!text) return;
+  const list = $("activity-log");
+  const follow = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
+  list.append(el("li", { class: cls }, el("time", {}, when(event.created_at)), el("span", {}, text)));
+  while (list.children.length > 400) list.firstChild.remove();
+  if (follow) list.scrollTop = list.scrollHeight;
+  $("activity-now").textContent = text;
+  $("activity-now").title = text;
+}
+
+function redrawLog() {
+  $("activity-log").replaceChildren();
+  $("activity-now").textContent = "";
+  state.log.forEach(logEvent);
+}
+
+function takeEvent(event) {
+  if (event.kind === "task.intake" && event.task_id) state.intake[event.task_id] = event.payload || {};
+  state.log.push(event);
+  if (state.log.length > 1000) state.log.splice(0, 300);
+  logEvent(event);
+}
+
+// A page opened while a task runs catches up with what it did so far.
+async function replayActivity(taskId, upTo) {
+  let after = 0;
+  state.log = [];
+  redrawLog();
+  try {
+    for (let page = 0; page < 20 && after < upTo; page += 1) {
+      const events = await api(`/api/events?task_id=${encodeURIComponent(taskId)}&after=${after}`);
+      if (state.activeTask?.id !== taskId) return;
+      events.filter((e) => e.id <= upTo).forEach(takeEvent);
+      if (events.length < 500) break;
+      after = events[events.length - 1].id;
+    }
+    renderIntake();
+    if (state.intake[taskId]) renderMessages(state.lastMessages || []);
+  } catch { /* the live events still arrive */ }
+}
+
+function setActivityOpen(open) {
+  $("activity-log").hidden = !open;
+  $("activity-now").hidden = open;
+  $("activity-toggle").setAttribute("aria-expanded", String(open));
+  $("activity-toggle").textContent = open ? t("activity.less") : t("activity.more");
+  local.set("activity", open ? "open" : "closed");
+  if (open) $("activity-log").scrollTop = $("activity-log").scrollHeight;
+}
+
+function setConnection(kind) {
+  const box = $("connection");
+  state.connection = kind;
+  box.hidden = !kind;
+  box.className = `connection ${kind}`;
+  box.textContent = kind ? t(`connection.${kind}`) : "";
+}
+
+const REFRESH_ON = ["task.state_changed", "approval.requested", "task.response", "workflow.paused", "task.interrupted",
+  "task.resume", "task.queued", "task.dequeued", "task.brief", "task.awaiting_input", "task.input_received",
+  "research.bundle", "research.failed", "plan.revised"];
+
+function connectStream(after) {
+  if (state.source) state.source.close();
+  if (!state.conversation) return;
+  state.lastEventId = after || 0;
+  const url = `/api/stream?conversation_id=${encodeURIComponent(state.conversation.id)}&after=${state.lastEventId}`;
+  const source = new EventSource(url);
+  state.source = source;
+  source.onopen = () => setConnection("live");
+  source.onerror = () => { if (state.source === source) setConnection("reconnecting"); };
+  source.onmessage = (msg) => {
+    const event = JSON.parse(msg.data);
+    if (event.kind === "stream.end") return;
+    state.lastEventId = event.id;
+    if (event.kind === "runtime.rate_limit") {
+      api("/api/status").then((s) => { state.status.plan_usage = s.plan_usage; renderUsage(s.plan_usage); }).catch(() => {});
+    }
+    if (["task.waiting", "task.slot_taken", "task.state_changed"].includes(event.kind)) {
+      api("/api/status").then((s) => { state.status.execution = s.execution; renderSlots(s.execution); }).catch(() => {});
+    }
+    takeEvent(event);
+    if (event.kind === "task.intake") { renderIntake(); renderMessages(state.lastMessages || []); }
+    if (event.kind === "skill.installed") loadSkillCount().catch(() => {});
+    if (["approval.requested", "approval.decided"].includes(event.kind)) renderChatApprovals().catch(() => {});
+    if (REFRESH_ON.includes(event.kind)) refreshConversation();
+  };
+}
+
+let refreshTimer = null;
+function refreshConversation() {
+  clearTimeout(refreshTimer);
+  refreshTimer = setTimeout(async () => {
+    const id = state.conversation?.id;
+    if (!id) return;
+    try {
+      const data = await api(`/api/conversations/${id}`);
+      if (state.conversation?.id !== id) return;
+      state.queued = data.queued_task_ids || [];
+      setActivity(data.active_task, data.active_task_interrupted, data.active_task_awaiting_input);
+      renderMessages(data.messages);
+      updateApprovalCount().catch(() => {});
+      if (state.conversation.title !== data.conversation.title) {
+        state.conversation = data.conversation;
+        updateTitle();
+        loadConversations().catch(() => {});
+      }
+    } catch { /* the stream reconnects and asks again */ }
+  }, 300);
+}
+
+// --- running tasks and plan usage ----------------------------------------------------
+
+function renderSlots(execution) {
+  const box = $("run-slots");
+  const tasks = [...(execution?.running || []), ...(execution?.waiting || [])];
+  $("after-tasks").replaceChildren(...tasks.map((r) => el("option", { value: r.task_id }, (r.title || r.task_id).slice(0, 80))));
+  if (!tasks.length) { box.hidden = true; return; }
+  const name = (r) => {
+    const folder = r.workspace ? r.workspace.split(/[\\/]/).pop() : "";
+    return folder ? `${(r.title || r.task_id).slice(0, 40)} (${folder})` : (r.title || r.task_id).slice(0, 40);
+  };
+  let text = execution.max_parallel
+    ? t("slots.running_of", { n: execution.running.length, limit: execution.max_parallel })
+    : t("slots.running", { n: execution.running.length });
+  if (execution.running.length) text += `: ${execution.running.map(name).join(", ")}`;
+  if (execution.waiting.length) text += `; ${tn("slots.waiting", execution.waiting.length)}`;
+  box.textContent = text;
+  box.hidden = false;
+}
+
+function usageText(reading) {
+  if (!reading) return t("usage.none");
+  const parts = Object.entries(reading.windows || {}).map(([name, w]) => {
+    const window = has(`usage.${name}`) ? t(`usage.${name}`) : name;
+    if (w.reset_since) return t("usage.reset", { window });
+    if (w.utilization == null) return null;
+    const used = `${window} ${Math.round(w.utilization * 100)}%`;
+    return w.resets_at ? `${used} (${t("usage.resets", { when: when(w.resets_at) })})` : used;
+  }).filter(Boolean);
+  const flag = reading.status && reading.status !== "allowed" ? ` [${label("usage_status", reading.status)}]` : "";
+  return `${t("usage.label")}: ${parts.join("; ") || t("usage.no_windows")}${flag}, ${t("usage.as_of", { when: when(reading.reported_at) })}`;
+}
+
+function renderUsage(reading) {
+  const box = $("plan-usage");
+  box.hidden = !reading;
+  box.textContent = reading ? usageText(reading) : "";
+  box.classList.toggle("warn", Boolean(reading?.status && reading.status !== "allowed"));
+}
+
+// --- composer ------------------------------------------------------------------------
+
+function addPending(files) {
+  for (const file of files) state.pending.push({ file, uploaded: null });
+  renderPending();
+}
+
+function renderPending() {
+  const box = $("pending-files");
+  box.hidden = !state.pending.length;
+  box.replaceChildren(...state.pending.map((p, i) => {
+    const name = p.file.name || t("attach.pasted");
+    return el("span", { class: "chip" }, icon("file"), `${name} (${humanSize(p.file.size)})`,
+      button("", () => removePending(i), { kind: "icon-btn tiny", icon: "close", attrs: { "aria-label": t("attach.remove", { name }) } }));
+  }));
+}
+
+async function removePending(index) {
+  const [item] = state.pending.splice(index, 1);
+  renderPending();
+  if (item?.uploaded) await api(`/api/attachments/${item.uploaded.id}`, { method: "DELETE" }).catch(() => {});
+}
+
+async function uploadPending(conversationId) {
+  for (const p of state.pending) {
+    if (p.uploaded && p.uploadedTo === conversationId) continue;
+    const name = p.file.name || `pasted-${Date.now()}.png`;
+    const res = await fetch(
+      `/api/conversations/${conversationId}/attachments?filename=${encodeURIComponent(name)}`,
+      { method: "POST", body: p.file,
+        headers: { "X-DevFlow-Client": "web", "Content-Type": p.file.type || "application/octet-stream" } });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(`${name}: ${data.error || data.detail?.[0]?.msg || `HTTP ${res.status}`}`);
+    p.uploaded = data;
+    p.uploadedTo = conversationId;
+  }
+  return state.pending.map((p) => p.uploaded.id);
+}
+
+function sendText(text) {
+  $("prompt").value = text;
+  $("composer").requestSubmit();
+}
+
+async function send(event) {
+  event.preventDefault();
+  const text = $("prompt").value.trim();
+  if (!text || state.sending) return;
+  state.sending = true;
+  $("send").disabled = true;
+  try {
+    if (!state.conversation) {
+      state.conversation = await api("/api/conversations", { method: "POST", body: { project: state.project || null } });
+      state.drawn = null;
+      connectStream(0);
+      updateTitle();
+    }
+    const attachments = await uploadPending(state.conversation.id);
+    const res = await api(`/api/conversations/${state.conversation.id}/messages`, {
+      method: "POST",
+      body: {
+        text, runtime: $("runtime").value, model: $("model").value || null,
+        effort: $("effort").value || null, plan: $("plan-first").checked,
+        workflow: $("workflow").value || null, inputs: parseInputs($("workflow-inputs").value),
+        stepwise: $("plan-first").checked && !$("workflow").value ? $("stepwise").checked : null,
+        review: $("plan-first").checked ? $("review-plan").checked : null,
+        attachments, mcp_servers: mcpChoice(), after: parseAfter($("after").value),
+        areas: $("area").value ? [$("area").value] : null,
+        skills: $("suggest-skills").checked ? null : false,
+      },
+    });
+    $("prompt").value = "";
+    fitPrompt();
+    $("after").value = "";
+    state.pending = [];
+    renderPending();
+    setOptionsOpen(false);
+    updateOptionCount();
+    if (res.queued) toast(t("send.queued", { n: res.position }));
+    else if (res.answer) toast(t("send.answered"));
+    else setActivity(res.task);
+    refreshConversation();
+    loadConversations().catch(() => {});
+  } catch (err) {
+    report(err);
+  } finally {
+    state.sending = false;
+    $("send").disabled = false;
+  }
+}
+
+function parseAfter(text) {
+  const ids = text.split(/[\s,]+/).filter(Boolean);
+  return ids.length ? ids : null;
+}
+
+function parseInputs(text) {
+  const inputs = {};
+  for (const part of text.split(";")) {
+    const at = part.indexOf("=");
+    if (at > 0) inputs[part.slice(0, at).trim()] = part.slice(at + 1).trim();
+  }
+  return inputs;
+}
+
+// The text box grows with the text where the browser does not do it by itself.
+function fitPrompt() {
+  if (window.CSS?.supports?.("field-sizing", "content")) return;
+  const box = $("prompt");
+  box.classList.add("fit");
+  box.style.height = "auto";
+  box.style.height = `${box.scrollHeight + 2}px`;
+}
+
+const sendsOnEnter = () => local.get("enter", "0") === "1";
+function updateSendHint() {
+  $("send-hint").textContent = sendsOnEnter() ? t("composer.enter_hint") : t("composer.ctrl_hint");
+}
+
+// --- options for a message -----------------------------------------------------------
+
+function setOptionsOpen(open) {
+  $("options").hidden = !open;
+  $("options-toggle").setAttribute("aria-expanded", String(open));
+}
+
+function updateOptionCount() {
+  const planning = state.status?.planning || {};
+  const chosen = [
+    $("area").value, !$("suggest-skills").checked, mcpChoice() !== null, $("plan-first").checked, $("workflow").value,
+    $("effort").value, $("after").value.trim(), $("runtime").selectedIndex > 0,
+    $("plan-first").checked && $("review-plan").checked !== Boolean(planning.review),
+    $("plan-first").checked && $("stepwise").checked !== Boolean(planning.stepwise),
+  ].filter(Boolean).length;
+  $("options-count").hidden = !chosen;
+  $("options-count").textContent = chosen;
+}
+
+function keepOptions(select, options, wanted) {
+  select.replaceChildren(...options);
+  if ([...select.options].some((o) => o.value === wanted && !o.disabled)) select.value = wanted;
+}
+
+function fillOptions() {
+  const status = state.status;
+  if (!status) return;
+  keepOptions($("runtime"), status.runtimes.map((r) => el("option", { value: r.name, disabled: !r.available },
+    r.available ? label("runtime", r.name) : t("options.unavailable", { name: label("runtime", r.name) }))), $("runtime").value);
+  keepOptions($("model"), [el("option", { value: "" }, t("composer.default_model")),
+    ...status.models.aliases.map((a) => el("option", { value: a }, a))], $("model").value || local.get("model"));
+  keepOptions($("effort"), [el("option", { value: "" }, t("options.default_effort")),
+    ...status.models.effort_levels.map((e) => el("option", { value: e }, label("effort", e)))], $("effort").value || local.get("effort"));
+  keepOptions($("area"), [el("option", { value: "" }, t("options.area_auto")),
+    ...state.areas.map((a) => el("option", { value: a.id }, areaTitle(a.id)))], $("area").value);
+  $("area").closest(".field").hidden = !state.areas.length;
+}
+
+function updatePlanOptions() {
+  const plan = $("plan-first").checked;
+  $("review-plan").disabled = !plan;
+  // A request runs either a registered workflow or a step-by-step plan.
+  $("stepwise").disabled = !plan || Boolean($("workflow").value);
+  updateOptionCount();
+}
+
+function selectedRuntime() {
+  return state.status?.runtimes.find((r) => r.name === $("runtime").value);
+}
+
+async function updateOptionNote() {
+  const rt = selectedRuntime();
+  const note = $("option-note");
+  updateOptionCount();
+  if (!rt) { note.textContent = t("options.no_runtime"); return; }
+  const caps = rt.capabilities;
+  const fixed = caps.model_selection !== "per_run";
+  $("model").disabled = fixed;
+  $("effort").disabled = caps.effort_selection !== "per_run";
+  if (fixed) { note.textContent = t("options.fixed"); return; }
+  try {
+    const params = new URLSearchParams({ runtime: rt.name, model: $("model").value, effort: $("effort").value });
+    const check = await api(`/api/models/check?${params}`);
+    note.textContent = check.warnings.join(" ") || (check.effort ? t("options.effort_note") : "");
+  } catch (err) {
+    note.textContent = err.message;
+  }
+}
+
+// The project's approved MCP servers, for the per-message choice (SKL-006).
+async function loadMcpChoices() {
+  const select = $("mcp");
+  const project = currentProject();
+  const keep = select.value;
+  const hide = (hidden) => { select.hidden = hidden; $("mcp-field").hidden = hidden; };
+  select.replaceChildren();
+  if (!project) { hide(true); updateOptionCount(); return; }
+  const caps = await api(`/api/capabilities?project=${encodeURIComponent(project)}`);
+  const approved = caps.filter((c) => c.kind === "mcp_server" && c.status === "approved" && c.present);
+  hide(approved.length === 0);
+  if (approved.length) {
+    keepOptions(select, [el("option", { value: "" }, t("options.mcp_all")), el("option", { value: "-" }, t("options.mcp_none")),
+      ...approved.map((c) => el("option", { value: c.name }, t("options.mcp_only", { name: c.name })))], keep);
+  }
+  updateOptionCount();
+}
+
+function mcpChoice() {
+  const value = $("mcp").hidden ? "" : $("mcp").value;
+  if (!value) return null;
+  return value === "-" ? [] : [value];
+}
+
+async function loadWorkflows() {
+  const select = $("workflow");
+  const items = await api(`/api/workflows?runtime=${encodeURIComponent($("runtime").value || "claude-cli")}`);
+  state.workflows = Object.fromEntries(items.map((w) => [w.id, w]));
+  fillWorkflows(items, select.value);
+}
+
+function fillWorkflows(items = Object.values(state.workflows || {}), current = $("workflow").value) {
+  keepOptions($("workflow"), [el("option", { value: "" }, t("options.no_workflow")), ...items.map((w) =>
+    el("option", { value: w.id, disabled: !w.runnable,
+      title: w.runnable ? w.description : t("options.cannot_run_why", { why: w.issues.join("; ") }) },
+    w.runnable ? `${w.id} v${w.version}` : t("options.cannot_run", { name: `${w.id} v${w.version}` })))], current);
+  updateWorkflowInputs();
+}
+
+function updateWorkflowInputs() {
+  const wf = state.workflows?.[$("workflow").value];
+  const field = $("workflow-inputs");
+  field.hidden = !wf || !wf.inputs.length;
+  if (wf && wf.inputs.length) {
+    field.placeholder = wf.inputs.map((i) => `${i.name}=...`).join("; ");
+    field.title = wf.inputs.map((i) => `${i.name}${i.required ? ` (${t("options.required")})` : ""}: ${i.description || ""}`).join("\n");
+  } else field.value = "";
+}
+
+// --- actions on tasks ----------------------------------------------------------------
+
+async function resumeTask() {
+  if (!state.activeTask) return;
+  await post(`/api/tasks/${state.activeTask.id}/resume`);
+  toast(t("task.resumed"));
+  refreshConversation();
+}
+
+function strandedNote(res) {
+  const n = res?.waiting?.length || 0;
+  return n ? ` ${tn("task.stranded", n)} ${res.waiting.join(", ")}` : "";
+}
+
+async function removeQueued(taskId) {
+  const res = await post(`/api/tasks/${taskId}/cancel`);
+  if (res.waiting?.length) toast(`${t("task.removed")}${strandedNote(res)}`);
+  refreshConversation();
+}
+
+async function runQueue() {
+  if (!state.conversation) return;
+  await post(`/api/conversations/${state.conversation.id}/queue/run`);
+  refreshConversation();
+}
+
+async function cancelTask() {
+  if (!state.activeTask) return;
+  const res = await post(`/api/tasks/${state.activeTask.id}/cancel`);
+  toast(`${t("task.stopping")}${strandedNote(res)}`);
+  if (res.cancel === "done") refreshConversation();
+}
+
+async function collectResult(taskId) {
+  const res = await post(`/api/tasks/${taskId}/collect`);
+  if (res.status === "not_ready") {
+    toast(t("task.no_result", { branch: res.branch }));
+  } else {
+    toast(t("task.collected", { validation: label("validation", res.validation) }));
+    refreshConversation();
+  }
+}
+
+// --- approvals -----------------------------------------------------------------------
+
+async function updateApprovalCount() {
+  const pending = await api("/api/approvals?state=pending");
+  const badge = $("approval-count");
+  badge.textContent = pending.length;
+  badge.hidden = pending.length === 0;
+  return pending;
+}
+
+function approvalCard(a, done) {
+  const hint = a.resolution_hint || {};
+  const note = el("input", { type: "text", placeholder: t("approval.note"), "aria-label": t("approval.note") });
+  const decide = (approve, forTask) => async () => {
+    try {
+      await post(`/api/approvals/${a.id}/decision`, { approve, for_task: Boolean(forTask), note: note.value || null });
+    } catch (err) { report(err); }
+    await done();
+  };
+  if (hint.skill) return skillProposalCard(hint.skill, { onAccept: decide(true), onDecline: decide(false), projectId: currentProject() });
+  return el("div", { class: "card approval" },
+    el("div", { class: "card-head" }, icon("shield"),
+      el("h3", {}, hint.inline ? t("approval.waiting", { what: a.target }) : `${label("category", a.category)}: ${a.target}`)),
+    el("pre", {}, a.description),
+    muted(serverText(a.consequences)),
+    el("div", { class: "actions" },
+      button(t("approval.allow"), decide(true), { kind: "primary", icon: "check" }),
+      hint.remember_label ? button(serverText(hint.remember_label), decide(true, true)) : null,
+      button(t("approval.deny"), decide(false), { kind: "danger" }), note),
+    el("p", { class: "fine" }, t("approval.asked", { task: a.task_id, when: when(a.requested_at) })));
+}
+
+// The open conversation's questions, right where the work is followed.
+async function renderChatApprovals() {
+  const box = $("chat-approvals");
+  const taskId = state.activeTask?.id;
+  const items = taskId ? await api(`/api/approvals?state=pending&task_id=${encodeURIComponent(taskId)}`) : [];
+  if (taskId !== state.activeTask?.id) return;
+  const lang = Prefs.language();
+  const known = new Set([...box.children].filter((n) => n.dataset.lang === lang).map((n) => n.dataset.id));
+  const now = new Set(items.map((a) => a.id));
+  for (const node of [...box.children]) if (!now.has(node.dataset.id) || !known.has(node.dataset.id)) node.remove();
+  let added = false;
+  for (const a of items.reverse()) {
+    if (known.has(a.id)) continue; // keep a note the user is typing
+    const card = approvalCard(a, async () => {
+      updateApprovalCount().catch(() => {});
+      await renderChatApprovals();
+      // A run that ended to ask goes on once its last question is answered.
+      if (!a.resolution_hint?.inline && box.hidden && state.activeTask?.id === taskId) {
+        post(`/api/tasks/${taskId}/resume`).then(refreshConversation).catch(report);
+      }
+    });
+    card.dataset.id = a.id;
+    card.dataset.lang = lang;
+    box.append(card);
+    added = true;
+  }
+  box.hidden = items.length === 0;
+  if (state.activity) state.activity.asking = items.some((a) => a.resolution_hint?.inline);
+  if (!$("activity").hidden) $("activity-label").textContent = activityTitle();
+  $("activity").classList.toggle("waiting", Boolean(state.activity?.asking || state.activity?.interrupted || state.activity?.awaiting));
+  if (added) box.scrollTop = 0;
+}

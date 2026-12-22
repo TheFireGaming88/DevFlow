@@ -16,7 +16,7 @@ I programmi vanno in `%LOCALAPPDATA%\Programs\DevFlow`, i tuoi dati in
 ## 2. Claude Code
 
 DevFlow lavora attraverso Claude Code e il tuo account Claude (piano Pro o superiore). Nella
-prima schermata, o in **Impostazioni**:
+prima schermata, o in **Sistema**:
 
 1. **Installa Claude Code** apre una finestra con l'installatore ufficiale di Anthropic.
 2. **Accedi** apre l'accesso nel browser.
@@ -98,7 +98,7 @@ Prima prova consigliata: *"Dimmi cosa c'è nella scena, poi crea una sfera chiam
 
 | Problema | Cosa fare |
 |---|---|
-| Non sai da dove partire | **Impostazioni > Controllo dell'installazione**, oppure `devflow doctor --connect` |
+| Non sai da dove partire | la pagina **Sistema**, oppure `devflow doctor --connect` |
 | Claude Code non trovato o non collegato | i pulsanti nella prima schermata, poi **Controlla di nuovo** |
 | DevFlow non si apre | leggi il messaggio che compare: dice dove sono i log |
 | Studio: "not connected" | Studio aperto, opzione MCP attiva, poi **Prova** |

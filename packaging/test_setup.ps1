@@ -124,8 +124,11 @@ Set-Content $requests -Encoding ASCII -Value @(
     '{"jsonrpc":"2.0","id":2,"method":"tools/list"}'
 )
 $answers = Join-Path $work "answers.txt"
-$server = Start-Process $cli -ArgumentList "mcp-server maya" -NoNewWindow -Wait -PassThru -RedirectStandardInput $requests -RedirectStandardOutput $answers -RedirectStandardError (Join-Path $work "mcp-server.log")
-Write-Host "the MCP server ended with exit code $($server.ExitCode)"
+# Start-Process hands the files over itself: cmd's quoting breaks on these paths.
+$server = Start-Process $cli -ArgumentList "mcp-server maya" -PassThru -WindowStyle Hidden `
+    -RedirectStandardInput $requests -RedirectStandardOutput $answers
+$handle = $server.Handle  # without it Windows PowerShell loses the exit code
+Assert ($server.WaitForExit(30000)) "an MCP server ends when its input ends"
 $replies = @(Get-Content $answers -Encoding UTF8)
 Write-Host ("MCP answers: " + (($replies | ForEach-Object { $_.Substring(0, [Math]::Min(300, $_.Length)) }) -join "`n"))
 Assert (($replies.Count -eq 2) -and ($replies[0] -match "protocolVersion") -and ($replies[1] -match '"tools"')) "an MCP server answers over standard input and output"

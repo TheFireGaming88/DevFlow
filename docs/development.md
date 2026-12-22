@@ -34,19 +34,29 @@ src/devflow/
   storage/       SQLite (WAL) with versioned SQL migrations, repositories, FTS helpers
   orchestrator/  TaskService (states, leases, recovery), ExecutionRunner (run,
                  resume, collect), outcome schema, git result collector,
-                 interpreter (briefs), planner (plans from briefs), WorkflowExecutor
+                 interpreter (briefs), planner (plans from briefs), WorkflowExecutor,
+                 areas (the table of kinds of work), intake (language, English version,
+                 areas, searches), assistant (intake and skill proposals)
   policy/        approval categories and decisions
   runtimes/      adapter interface, Claude CLI adapter + stream parser, routine
                  adapter, model/effort table, registry
   context/       ContextBuilder (precedence, compaction, budget)
   experience/    lesson filters and the review/promotion service
   chat/          ChatService (conversation -> task -> runtime -> reply, queue)
-  capabilities/  .mcp.json reader and the capability registry (approve, fingerprint)
+  capabilities/  .mcp.json reader, the capability registry (approve, fingerprint) and
+                 the applications DevFlow can connect (apps.py)
+  skills/        published skills: sources, reading and danger signs, choice by a small
+                 model, install, update, rollback, the copy each run gets
+  mcp/           DevFlow's MCP servers (approvals, Maya), the client that tests a
+                 connection, Maya's command port and startup block
   inspection/    project inspection: Roblox/Luau detector, tool lookup, profile text
   research/      research calls, bundle checks (fetch evidence), context section
   vcs/           read and fetch only git access (result collection)
   web/           FastAPI app, background runs, static UI (no build step)
   cli/           argparse entry point and commands
+  desktop.py     DevFlow.exe: the server and its own window; frozen.py, desktop_help.py
+  doctor.py      checks of the installation
+packaging/       Windows setup program (PyInstaller, Inno Setup), ZIP with installers
 tests/
   unit/ integration/ live/   fixtures/claude_cli (recorded, sanitized streams)
   fakes/fake_claude.py       test double for the claude CLI (never a runtime);
@@ -60,10 +70,12 @@ tests/
 ```
 chat message / devflow run
   -> TaskService.submit                      task: received
+  -> Assistant.read, suggest, offer (chat)   area, English version, skill proposals
   -> ContextBuilder.build (chat)             step "context" with stats
   -> ExecutionRunner.run_task                task: planning -> executing
        RuntimeAdapter.validate / execute     events -> event log (redacted)
-       permission denials -> approvals       task: awaiting_approval
+       permission questions -> approvals     answered while the run waits
+       permission denials -> approvals       task: awaiting_approval (nobody to ask)
        outcome + validation record           task: validating -> completed
        learning hook (lesson candidates)     session.learning_state
        adapter cleanup report                session.cleanup_state
@@ -94,3 +106,17 @@ Implement the `RuntimeAdapter` protocol in `runtimes/base.py` (`capabilities`,
 `describe`, `validate`, `execute`, `cleanup`), register it in
 `RuntimeRegistry.from_settings`, and add a settings section. Test it against a local
 double of the documented interface, plus opt-in live tests.
+
+## Adding an area of work
+
+Add one entry to `orchestrator/areas.py`: how to work and check, the applications it needs,
+the words that suggest it and what DevFlow cannot do there. The reading call, the run's
+instructions, the skill search and the interface take it from that table.
+
+## Building the release
+
+CI builds everything on each push: `DevFlow-Setup-<version>.exe` (job `windows-setup`, which
+also installs, starts, updates and removes it) and the ZIP for macOS and Linux (job
+`package`). On Windows: `pip install ".[web,keyring,windows-setup]"`, then
+`packaging/build_setup.ps1 -InstallInno`. The ZIP anywhere:
+`pip install -e ".[release]"`, then `python packaging/build_release.py --output dist`.
