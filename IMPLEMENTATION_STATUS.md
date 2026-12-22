@@ -1,6 +1,6 @@
 # Implementation status
 
-Updated 2026-12-22 (first release), version 1.1.0, branch `main`.
+Updated 2026-12-22 (second release), version 1.1.0, branch `main`.
 Status values: **done** (implemented and tested), **partial** (the named part is
 implemented and tested, the rest is not), **not started**. Nothing listed as done
 relies on simulated behaviour; where a test uses a double (the fake `claude`
