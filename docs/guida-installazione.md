@@ -11,7 +11,12 @@ vedi in fondo.
 3. Alla fine lascia la spunta su **Avvia DevFlow**.
 
 I programmi vanno in `%LOCALAPPDATA%\Programs\DevFlow`, i tuoi dati in
-`%LOCALAPPDATA%\DevFlow`. Per aggiornare apri il setup nuovo: i dati restano.
+`%LOCALAPPDATA%\DevFlow`. Per aggiornare apri il setup nuovo e premi
+**Aggiorna**: i dati restano. Se DevFlow 1.0.0 è aperto, chiudi prima la sua finestra; dalla
+1.1.0 in poi il setup si offre di chiuderlo, mai mentre lavora a un'attività. Prima di
+cambiare il database DevFlow ne tiene una copia in `backups`, nella cartella dei dati.
+
+Quando esce un Claude Code più recente, in basso a sinistra compare **Aggiorna Claude Code**.
 
 ## 2. Claude Code
 

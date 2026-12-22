@@ -164,6 +164,14 @@ button.chip.pick { min-height: 26px; }
 #search-results { margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
 #search-results .kind { display: block; font-size: 11px; color: var(--muted); }
 #search-results .hit { display: block; overflow: hidden; text-overflow: ellipsis; }
+#claude-update { border: 1px solid var(--line); border-radius: var(--radius); font-size: 13px; }
+#claude-update.available, #claude-update.done { border-color: transparent; background: var(--accent-soft); color: var(--accent-ink); }
+#claude-update.failed { border-color: transparent; background: var(--warn-soft); } #claude-update.failed .icon { color: var(--warn); }
+.update-row { display: flex; align-items: flex-start; justify-content: flex-start; gap: 10px; width: 100%; min-height: 0; padding: 8px 9px; text-align: left; }
+.update-row > div { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
+.update-row small { font-weight: 450; color: inherit; } .update-row .icon, .update-row .spinner { flex: none; margin-top: 1px; }
+.update-row strong { font-weight: 600; } .update-row div button { justify-self: start; margin-top: 3px; }
+button.update-row { border: 0; background: transparent; color: inherit; } button.update-row .icon { color: inherit; }
 .nav-links { display: flex; flex-direction: column; gap: 1px; padding-top: 8px; border-top: 1px solid var(--line); }
 .nav-links button { justify-content: flex-start; gap: 10px; min-height: 34px; padding: 5px 9px; border: 0; background: transparent; color: var(--soft); }
 .nav-links button .icon { color: var(--muted); }

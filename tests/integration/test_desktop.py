@@ -126,6 +126,60 @@ def test_running_tasks_are_finished_first(
     assert running.ended() and running.exit == 0
 
 
+def test_the_setup_program_can_ask_it_to_end(
+    home: Path, window: FakeWindow, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
+) -> None:
+    close = ["--home", str(home), "app", "--close"]
+    assert cli(close) == 0 and not home.exists()  # nothing runs, and nothing is made
+    running = Running(home, window, free_port())
+    # Like every request that changes something, it needs the client header and our host.
+    connection = http.client.HTTPConnection("127.0.0.1", running.port, timeout=10)
+    connection.request("POST", desktop.CLOSE_ROUTE)
+    assert connection.getresponse().status == 403
+    connection.close()
+    connection.request("POST", desktop.CLOSE_ROUTE, headers={**desktop.CLIENT, "Host": "evil.com"})
+    assert connection.getresponse().status == 421
+
+    working = [1]
+    monkeypatch.setattr(desktop.Server, "running_tasks", lambda self: working[0])
+    assert cli(close) == desktop.BUSY
+    assert "1 task(s)" in capsys.readouterr().out
+    assert not running.ended(0.5)
+    working[0] = 0
+    assert desktop.main(["--home", str(home), "--close"]) == 0  # DevFlow.exe knows it as well
+    assert running.ended() and running.exit == 0
+    assert not (home / "desktop.json").exists()
+    assert cli(close) == 0
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="uses a shell script as the browser")
+def test_asked_to_end_it_closes_its_window(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    script = tmp_path / "browser"
+    script.write_text("#!/bin/sh\nexec sleep 60\n")
+    script.chmod(0o755)
+    made: list[desktop.BrowserWindow] = []
+
+    def make(url: str, folder: Path, *, windowed: bool) -> desktop.BrowserWindow:
+        made.append(desktop.BrowserWindow(script, url, folder / "window"))
+        return made[-1]
+
+    monkeypatch.setattr(desktop, "make_window", make)
+    monkeypatch.setattr(desktop, "POLL", 0.05)
+    monkeypatch.setenv("DEVFLOW_CLAUDE_EXECUTABLE", "no-such-claude")
+    program = threading.Thread(target=desktop.run, args=(home,), kwargs={"port": free_port()})
+    program.start()
+    deadline = time.monotonic() + 30
+    while not (made and made[0].processes) and time.monotonic() < deadline:
+        time.sleep(0.05)
+    browser = made[0].processes[0]
+    assert desktop.close(home) == 0
+    program.join(20)
+    assert not program.is_alive() and browser.wait(10) is not None
+    assert len(made) == 1  # no other browser was tried instead
+
+
 def test_a_taken_port_is_replaced_by_the_next_one(
     home: Path, window: FakeWindow, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -247,19 +301,25 @@ profile, seconds = sys.argv[1], float(sys.argv[2])
 user32.CreateWindowExW(0, "Chrome_MessageWindow", profile, 0, 0, 0, 0, 0, -3, None, None, None)
 shown = user32.CreateWindowExW(
     0, "STATIC", "DevFlow", 0x10CF0000, 10, 10, 200, 100, None, None, None, None)
-time.sleep(seconds)
+message, until = wintypes.MSG(), time.time() + seconds
+while time.time() < until and user32.IsWindow(wintypes.HWND(shown)):
+    while user32.PeekMessageW(ctypes.byref(message), None, 0, 0, 1):
+        user32.DispatchMessageW(ctypes.byref(message))
+    time.sleep(0.05)
 user32.DestroyWindow(wintypes.HWND(shown))
 time.sleep(60)
 """
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows windows")
+@pytest.mark.parametrize("asked", [False, True])
 def test_a_browser_left_in_the_background_is_ended(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, asked: bool
 ) -> None:
     monkeypatch.setattr(desktop, "HIDDEN_SECONDS", 0.5)
     profile = tmp_path / "window"
-    command = [sys.executable, "-c", FAKE_EDGE, str(profile), "3"]
+    # Asked to close it does so at once, long before the minute is over.
+    command = [sys.executable, "-c", FAKE_EDGE, str(profile), "60" if asked else "3"]
     monkeypatch.setattr(desktop, "window_command", lambda *a: command)
     window = desktop.BrowserWindow(Path("msedge.exe"), "http://127.0.0.1:1/", profile)
     window.open()
@@ -272,6 +332,8 @@ def test_a_browser_left_in_the_background_is_ended(
     # Found by its profile, even when the process started first is not the one that stays.
     window.processes = []
     assert window.is_open()
+    if asked:
+        window.ask_to_close()
     while window.is_open() and time.monotonic() < deadline:
         time.sleep(0.05)
     assert time.monotonic() < deadline and not window.failed

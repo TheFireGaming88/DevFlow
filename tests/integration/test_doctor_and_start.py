@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import socket
 import sqlite3
 import sys
@@ -11,6 +12,7 @@ from typing import Any
 
 import pytest
 
+from devflow import __version__
 from devflow.app_context import initialize
 from devflow.capabilities import apps
 from devflow.config import secrets as secrets_module
@@ -63,7 +65,8 @@ def test_doctor_reports_claude_and_servers(
     assert _levels(out)["MCP server Roblox_Studio"] == "ok"
 
 
-def test_an_update_backs_up_the_database(home: Path) -> None:
+def _older_home(home: Path) -> Database:
+    """What an earlier version leaves behind: its schema, with a project in it."""
     home.mkdir()
     db = Database(home / "devflow.db")
     db.migrate(target=15)
@@ -72,12 +75,61 @@ def test_an_update_backs_up_the_database(home: Path) -> None:
             "INSERT INTO projects(id, name, description, instructions, created_at, updated_at)"
             " VALUES ('prj_1', 'old', '', '', '2026-01-01', '2026-01-01')"
         )
+    conn.close()
+    return db
+
+
+def _projects(database: Path) -> list[str]:
+    conn = sqlite3.connect(database)
+    try:
+        return [row[0] for row in conn.execute("SELECT name FROM projects")]
+    finally:
+        conn.close()
+
+
+def test_an_update_backs_up_the_database(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    old = _older_home(home)
+    backups = home / "backups"
+    copy = backups / f"devflow-before-{__version__}.db"
     ctx, applied, _ = initialize(home)
     assert applied and ctx.db.schema_version() == ctx.db.latest_version()
-    with sqlite3.connect(home / "backups" / "devflow-schema-15.db") as conn:
-        assert conn.execute("SELECT name FROM projects").fetchall() == [("old",)]
-    assert initialize(home)[1] == []
-    assert len(list((home / "backups").glob("*.db"))) == 1
+    assert _projects(copy) == ["old"] and Database(copy).schema_version() == 15
+    assert initialize(home)[1] == []  # nothing to change: no other copy
+    assert [p.name for p in backups.iterdir()] == [copy.name]
+
+    # Later updates: only the last two copies stay.
+    for number, version in enumerate(("7.0.0", "8.0.0")):
+        os.utime(copy, (number, number))
+        monkeypatch.setattr("devflow.storage.db.__version__", version)
+        monkeypatch.setattr(Database, "latest_version", lambda self: 9999)
+        assert old.backup_before_migrating(backups)
+    names = sorted(p.name for p in backups.iterdir())
+    assert names == ["devflow-before-7.0.0.db", "devflow-before-8.0.0.db"]
+
+
+def test_a_failed_update_says_where_the_copy_is(
+    home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from devflow import desktop
+    from devflow.storage import db as storage
+
+    _older_home(home)
+    copy = home / "backups" / f"devflow-before-{__version__}.db"
+    real = storage._migrations()
+    broken = [*[m for m in real if m[0] <= 16], (17, "0017_broken.sql", "SELECT nothing;")]
+    monkeypatch.setattr(storage, "_migrations", lambda: broken)
+    code, _, err = run(capsys, "--home", str(home), "init")
+    assert code == 3 and str(copy) in err and "Nothing is lost" in err
+    # 0016 went through before the failure. A second attempt keeps the older copy.
+    shown: list[str] = []
+    monkeypatch.setattr(desktop, "message_box", lambda text, error=False: shown.append(text))
+    (home / "preferences.json").write_text('{"language": "it"}')
+    assert desktop.main(["--home", str(home), "--no-window"]) == 3
+    assert str(copy) in shown[0] and "Non hai perso niente" in shown[0]
+    assert Database(copy).schema_version() == 15 and _projects(copy) == ["old"]
+    # The corrected program goes on from there.
+    monkeypatch.setattr(storage, "_migrations", lambda: real)
+    assert initialize(home)[1][0] == 17 and _projects(home / "devflow.db") == ["old"]
 
 
 def test_serve_sets_up_and_explains_a_busy_port(

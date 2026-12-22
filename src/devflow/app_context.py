@@ -11,6 +11,7 @@ from devflow.chat.service import ChatService
 from devflow.config.settings import Settings, load_settings, write_default_config
 from devflow.context.builder import ContextBuilder
 from devflow.core.logging_setup import configure_logging
+from devflow.errors import MigrationError, StorageError
 from devflow.experience.service import ExperienceService
 from devflow.orchestrator.assistant import Assistant
 from devflow.orchestrator.runner import ExecutionRunner
@@ -51,8 +52,13 @@ def initialize(home: str | Path | None = None) -> tuple[AppContext, list[int], b
     settings = load_settings(settings.home)
     configure_logging(settings.log_level, settings.log_dir)
     db = Database(settings.db_path)
-    db.backup_before_migrating(settings.home / "backups")
-    applied = db.migrate()
+    backup = db.backup_before_migrating(settings.home / "backups")
+    try:
+        applied = db.migrate()
+    except StorageError as exc:
+        if backup is None:
+            raise
+        raise MigrationError(str(exc), backup) from exc
     return _context(settings, db), applied, wrote_config
 
 

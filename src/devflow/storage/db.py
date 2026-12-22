@@ -13,19 +13,24 @@ Design notes:
 from __future__ import annotations
 
 import json
+import os
 import re
 import sqlite3
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from importlib import resources
 from pathlib import Path
 from typing import Any
 
+from devflow import __version__
 from devflow.core.clock import utcnow_iso
 from devflow.core.redaction import redact
 from devflow.errors import StorageError
 
 _MIGRATION_RE = re.compile(r"^(\d{4})_[a-z0-9_]+\.sql$")
+
+BACKUP_NAME = "devflow-before-{}.db"
+BACKUPS_KEPT = 2
 
 
 def dumps(value: Any, *, redacted: bool = True) -> str:
@@ -109,25 +114,39 @@ class Database:
         return migrations[-1][0] if migrations else 0
 
     def backup_before_migrating(self, folder: Path) -> Path | None:
-        """Copy an older database aside before its schema changes; None when not needed."""
+        """Copy the database aside before an update changes it; None when not needed."""
         if not self.path.exists():
             return None
         version = self.schema_version()
         if not version or version >= self.latest_version():
             return None
-        folder.mkdir(parents=True, exist_ok=True)
-        target = folder / f"devflow-schema-{version}.db"
+        target = folder / BACKUP_NAME.format(__version__)
+        if target.exists():
+            # An update that stopped half way has changed the database since: its copy is
+            # the one from before, so it stays.
+            with suppress(StorageError):
+                if 0 < Database(target).schema_version() < version:
+                    return target
+        # Under another name until it is complete.
+        part = target.with_suffix(".part")
         conn = self._open()
         try:
-            copy = sqlite3.connect(target)
+            folder.mkdir(parents=True, exist_ok=True)
+            part.unlink(missing_ok=True)
+            copy = sqlite3.connect(part)
             try:
                 conn.backup(copy)
             finally:
                 copy.close()
-        except sqlite3.Error as exc:
+            os.replace(part, target)
+        except (OSError, sqlite3.Error) as exc:
             raise StorageError(f"cannot back up {self.path} to {target}: {exc}") from exc
         finally:
             conn.close()
+        copies = sorted(folder.glob(BACKUP_NAME.format("*")), key=lambda p: p.stat().st_mtime)
+        for old in copies[:-BACKUPS_KEPT]:
+            with suppress(OSError):
+                old.unlink()
         return target
 
     def migrate(self, target: int | None = None) -> list[int]:

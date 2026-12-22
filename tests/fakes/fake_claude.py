@@ -93,8 +93,23 @@ def _answer(env: str, stdin: str) -> int:
 
 def main() -> int:
     args = sys.argv[1:]
+    installed = os.environ.get("FAKE_CLAUDE_INSTALLED")  # a file: the version, once updated
     if args == ["--version"]:
+        if installed and os.path.exists(installed):
+            with open(installed, encoding="utf-8") as fh:
+                print(f"{fh.read()} (Claude Code)")
+            return 0
         print(os.environ.get("FAKE_CLAUDE_VERSION", "2.1.353 (Claude Code)"))
+        return 0
+    if args == ["update"]:
+        newest = os.environ.get("FAKE_CLAUDE_NEWEST")
+        print("Checking for updates to latest version...", flush=True)
+        if not newest:
+            print("\x1b[31mError: Failed to install native update\x1b[0m", file=sys.stderr)
+            return 1
+        with open(installed, "w", encoding="utf-8") as fh:
+            fh.write(newest)
+        print(f"Successfully updated from 2.1.353 to version {newest}")
         return 0
     if args == ["--help"]:
         print(os.environ.get("FAKE_CLAUDE_HELP", HELP))

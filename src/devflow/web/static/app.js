@@ -112,6 +112,7 @@ function redraw() {
   renderPending();
   if (state.status) { renderUsage(state.status.plan_usage); renderSlots(state.status.execution); }
   updateSetupNote();
+  renderClaudeUpdate();
   if (state.activity) setActivity(state.activeTask, state.activity.interrupted, state.activity.awaiting);
   redrawLog();
   if (state.ready) renderMessages(state.lastMessages || []);
@@ -255,6 +256,7 @@ function init() {
   if (local.get("notify") === "1" && "Notification" in window && Notification.permission === "granted") setNotify(true);
   setActivity(null);
   watchVisibility();
+  watchClaudeUpdate();
   syncPreferences();
   Promise.all([loadStatus(), loadProjects(), loadAreas()]).then(async () => {
     await loadWorkflows().catch(report);
