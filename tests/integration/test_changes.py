@@ -31,7 +31,7 @@ from devflow.orchestrator.changes import (
     store_dir,
     task_changes,
 )
-from devflow.vcs import files
+from devflow.vcs import files, notes
 from tests.conftest import FakeClaude
 from tests.integration.test_chat_service import GOOD
 from tests.integration.test_cli_runtimes import _use, configured, run  # noqa: F401
@@ -386,7 +386,13 @@ def test_later_work_in_a_file_the_task_made_git_ignore_is_not_lost(work: _Work) 
 
 
 @BOTH
-def test_a_file_the_task_moved_in_is_not_deleted(work: _Work, tmp_path: Path) -> None:
+@pytest.mark.parametrize("together", [False, True])
+def test_a_file_the_task_moved_in_is_not_deleted(
+    work: _Work, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, together: bool
+) -> None:
+    if together:  # files made in one tick of the clock have one creation time on Windows
+        for module in (files, notes, changes):
+            monkeypatch.setattr(module, "made_at", lambda info: 10**18)
     download = tmp_path / "wood.png"
     download.write_text("the only copy")
     work.write("a.lua", "a")
@@ -711,14 +717,26 @@ def test_a_new_file_next_to_ignored_ones_is_still_the_tasks(work: _Work) -> None
 
 
 @BOTH
-def test_a_script_that_was_renamed_and_changed_goes_back(work: _Work) -> None:
+@pytest.mark.parametrize("through_a_new_file", [False, True])
+def test_a_script_that_was_renamed_and_changed_goes_back(
+    work: _Work, monkeypatch: pytest.MonkeyPatch, through_a_new_file: bool
+) -> None:
+    def save(name: str, text: str) -> None:
+        if through_a_new_file:  # as Claude Code and many editors do
+            work.write(f"{name}.tmp", text).replace(work.work / name)
+        else:
+            work.write(name, text)
+
+    if through_a_new_file:  # Windows gives that one the creation time of the old one
+        for module in (files, notes, changes):
+            monkeypatch.setattr(module, "made_at", lambda info: 10**18)
     work.write("Scripts/door.lua", "door\n" * 5)
     work.write("Scripts/main.lua", "require door\n")
     work.start()
     (work.work / "Scripts").rename(work.work / "src")
     (work.work / "src" / "door.lua").rename(work.work / "src" / "gate.lua")
-    work.write("src/gate.lua", "door\n" * 5 + "more\n")
-    work.write("src/main.lua", "require gate\n")
+    save("src/gate.lua", "door\n" * 5 + "more\n")
+    save("src/main.lua", "require gate\n")
     work.end()
     assert work.undo().kept == []
     left = {

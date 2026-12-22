@@ -21,6 +21,7 @@ from __future__ import annotations
 import contextlib
 import os
 import time
+from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -270,7 +271,7 @@ def _plan(changes: TaskChanges, current: dict[str, Entry], notes: Notes) -> _Pla
     added = {f.path for f in changes.files if f.path not in old}
     deleted = [f.path for f in changes.files if f.path not in new and f.path in old]
     moved = {old[p].identity for p in deleted}
-    births = {notes.made(p) for p in deleted} - {0}
+    renamed = _renamed(top, added, [notes.mark(p) for p in deleted])
     repositories = tuple(f"{p}/" for p, e in old.items() if e.kind == "repo")
     other_case = {p.casefold(): p for p in deleted}
     listed = {p.casefold(): p for p in current}
@@ -285,7 +286,7 @@ def _plan(changes: TaskChanges, current: dict[str, Entry], notes: Notes) -> _Pla
         # unless the task moved or renamed one that comes back.
         return not (
             (made is not None and made.identity in moved)
-            or _made(top / path) in births
+            or path in renamed
             or _one_file(top, path, other_case.get(path.casefold()))
         )
 
@@ -319,11 +320,30 @@ def _is_file_or_link(path: Path) -> bool:
     return os.path.lexists(path) and (is_link(path) or not path.is_dir())
 
 
-def _made(path: Path) -> int:
-    try:
-        return made_at(path.lstat())
-    except OSError:
-        return 0
+def _renamed(top: Path, added: set[str], deleted: list[tuple[int, int]]) -> set[str]:
+    """The added files that are deleted ones under a new name, maybe changed since.
+
+    A program that saves through a new file gives it another number, but Windows then keeps
+    the time the old one was made. Files made together share that time, so the ones with the
+    right number go first, and each deleted file is found once."""
+    marks = {}
+    for path in sorted(added):
+        with contextlib.suppress(OSError):
+            info = (top / path).lstat()
+            marks[path] = (made_at(info), info.st_ino)
+    exact = Counter(m for m in deleted if m[0])
+    times = Counter(m[0] for m in deleted if m[0])
+    found = set()
+    for path, mark in marks.items():
+        if exact[mark] > 0:
+            exact[mark] -= 1
+            times[mark[0]] -= 1
+            found.add(path)
+    for path, (made, _) in marks.items():
+        if path not in found and times[made] > 0:
+            times[made] -= 1
+            found.add(path)
+    return found
 
 
 def _changed(path: Path) -> float:

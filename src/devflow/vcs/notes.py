@@ -24,15 +24,16 @@ NOTES = "notes"  # in the store of the undo: one file for each task
 
 @dataclass(frozen=True)
 class Notes:
-    # path: [size, when it was made (0: the system does not say), 1 for a link else 0]
+    # path: [size, when it was made (0: the system does not say), 1 for a link else 0, number]
     files: dict[str, list[int]] = field(default_factory=dict)
     ignored: frozenset[str] = frozenset()  # by git; a whole folder ends with "/"
 
     def size(self, path: str) -> int | None:
         return self.files[path][0] if path in self.files else None
 
-    def made(self, path: str) -> int:
-        return self.files[path][1] if path in self.files else 0
+    def mark(self, path: str) -> tuple[int, int]:
+        """What stays the same when a file is renamed: when it was made, and its number."""
+        return (self.files[path][1], self.files[path][3]) if path in self.files else (0, 0)
 
     def was_plain(self, path: str) -> bool:
         """Whether it was an ordinary file on disk, whatever git calls it."""
@@ -49,7 +50,8 @@ def take(root: Path, paths: Iterable[str], ignored: Iterable[str]) -> Notes:
     for path in paths:
         with contextlib.suppress(OSError):  # gone meanwhile
             info = (root / path).lstat()
-            files[path] = [info.st_size, made_at(info), int(stat.S_ISLNK(info.st_mode))]
+            link = int(stat.S_ISLNK(info.st_mode))
+            files[path] = [info.st_size, made_at(info), link, info.st_ino]
     return Notes(files, frozenset(ignored))
 
 
