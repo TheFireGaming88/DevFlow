@@ -270,6 +270,7 @@ def create_app(
 
         return {
             "version": __version__,
+            "home": str(ctx.settings.home),
             "runtimes": await call(collect),
             "models": {
                 "aliases": list(model_catalog.ALIASES),

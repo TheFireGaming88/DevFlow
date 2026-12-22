@@ -1,21 +1,24 @@
-"""``devflow serve``: the local web chat."""
+"""``devflow app`` and ``devflow serve``: the local web chat, with and without its window."""
 
 from __future__ import annotations
 
 import argparse
 import ipaddress
-import socket
 import threading
 import time
 import webbrowser
 from typing import Any
 
+from devflow import desktop
 from devflow.app_context import initialize
 from devflow.errors import ConfigError
 from devflow.storage.retention import describe, prune
 
 
 def register(sub: Any) -> None:
+    a = sub.add_parser("app", help="open DevFlow in its own window")
+    desktop.add_arguments(a)
+    a.set_defaults(handler=cmd_app)
     p = sub.add_parser("serve", help="start the local web chat (loopback only)")
     p.add_argument("--host", help="loopback address to bind (default from config: 127.0.0.1)")
     p.add_argument("--port", type=int, help="port (default from config: 8765)")
@@ -32,20 +35,16 @@ def is_loopback(host: str) -> bool:
         return False
 
 
-def _in_use(host: str, port: int) -> bool:
-    try:
-        with socket.create_connection((host.strip("[]"), port), timeout=1):
-            return True
-    except OSError:
-        return False
-
-
 def _open_when_ready(host: str, port: int, url: str) -> None:
     for _ in range(100):
-        if _in_use(host, port):
+        if desktop.port_in_use(host, port):
             webbrowser.open(url)
             return
         time.sleep(0.1)
+
+
+def cmd_app(args: argparse.Namespace) -> int:
+    return desktop.run(args.home, port=args.port, window=not args.no_window)
 
 
 def cmd_serve(args: argparse.Namespace) -> int:
@@ -73,7 +72,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
     policy = ctx.settings.retention
     if policy.runtime_events_days is not None or policy.attachments_days is not None:
         print(f"retention: {describe(prune(ctx.db, policy))}")
-    if _in_use(host, port):
+    if desktop.port_in_use(host, port):
         raise ConfigError(
             f"port {port} is already in use, maybe by another DevFlow; open "
             f"http://{host}:{port}/ or start with --port {port + 1}"

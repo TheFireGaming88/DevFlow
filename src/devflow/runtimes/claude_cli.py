@@ -20,7 +20,6 @@ import json
 import os
 import re
 import shutil
-import signal
 import subprocess
 import sys
 import tempfile
@@ -33,7 +32,8 @@ from typing import Any
 
 from devflow.config.settings import ClaudeCliSettings
 from devflow.core.logging_setup import get_logger
-from devflow.core.processes import launch_command
+from devflow.core.processes import interrupt as interrupt_process
+from devflow.core.processes import launch_command, no_window
 from devflow.core.redaction import redact_text
 from devflow.errors import RuntimeUnavailableError, UnsupportedOptionError
 from devflow.mcp.approval_server import PROMPT_TOOL
@@ -182,6 +182,7 @@ class ClaudeCliAdapter:
             stdin=subprocess.DEVNULL,
             env=self.child_env(effort_requested=False),
             check=False,
+            creationflags=no_window(),
         )
 
     def describe(self, *, refresh: bool = False) -> RuntimeStatus:
@@ -455,7 +456,7 @@ class ClaudeCliAdapter:
 
         popen_kwargs: dict[str, Any] = {}
         if sys.platform == "win32":
-            popen_kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
+            popen_kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP | no_window()
         else:
             popen_kwargs["start_new_session"] = True
         started = time.monotonic()
@@ -495,7 +496,7 @@ class ClaudeCliAdapter:
                 return
             outcome["interrupted"] = True
             log.info("interrupting claude run (%s)", reason)
-            _send_interrupt(proc)
+            interrupt_process(proc)
             if not done.wait(INTERRUPT_GRACE_SECONDS) and proc.poll() is None:
                 log.warning("claude did not exit after interrupt; terminating")
                 proc.kill()
@@ -697,17 +698,6 @@ def _parse_auth(stdout: str | None) -> dict[str, Any]:
     except json.JSONDecodeError:
         return {}
     return data if isinstance(data, dict) else {}
-
-
-def _send_interrupt(proc: subprocess.Popen[str]) -> None:
-    """Ask the CLI to end its turn cleanly (SIGINT; CTRL_BREAK on Windows)."""
-    try:
-        if sys.platform == "win32":
-            proc.send_signal(signal.CTRL_BREAK_EVENT)
-        else:
-            os.killpg(proc.pid, signal.SIGINT)
-    except (ProcessLookupError, OSError):
-        pass
 
 
 def _unapproved_servers(loaded: list[dict[str, Any]], approved: Mapping[str, Any]) -> list[str]:

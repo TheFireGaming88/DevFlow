@@ -35,6 +35,7 @@ from typing import Any, Literal
 from devflow.capabilities.programs import program_found, program_version
 from devflow.context.builder import ContextBuilder
 from devflow.core.logging_setup import get_logger
+from devflow.core.processes import no_window
 from devflow.core.redaction import redact_text
 from devflow.domain.enums import (
     ActionCategory,
@@ -1194,6 +1195,7 @@ class _Run:
                     errors="replace",
                     timeout=step.timeout_seconds,
                     check=False,
+                    creationflags=no_window(),
                 )
                 text = ((proc.stdout or "") + (proc.stderr or "")).replace(tmp, TMP_PLACEHOLDER)
         except FileNotFoundError:

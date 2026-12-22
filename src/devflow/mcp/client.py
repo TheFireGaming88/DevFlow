@@ -26,7 +26,7 @@ from typing import Any, Protocol
 from urllib.parse import urlsplit
 
 from devflow import __version__
-from devflow.core.processes import launch_command, which
+from devflow.core.processes import launch_command, no_window, which
 from devflow.core.redaction import redact_text
 from devflow.errors import DevFlowError
 
@@ -336,7 +336,10 @@ class _Stdio:
         if sys.platform == "win32":
             # The definition may start a script (cmd.exe /c ...): end its children too.
             subprocess.run(
-                ["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True, check=False
+                ["taskkill", "/F", "/T", "/PID", str(proc.pid)],
+                capture_output=True,
+                check=False,
+                creationflags=no_window(),
             )
         else:
             import signal

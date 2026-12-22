@@ -15,6 +15,7 @@ from devflow import __version__
 from devflow.app_context import open_app
 from devflow.capabilities.apps import BY_SERVER
 from devflow.config.settings import load_settings
+from devflow.core.processes import no_window
 from devflow.domain.enums import CapabilityKind
 from devflow.errors import DevFlowError
 from devflow.runtimes.claude_cli import NAME as CLAUDE_CLI
@@ -104,7 +105,13 @@ def _git() -> Check:
             "install Git (https://git-scm.com/downloads)",
         )
     try:
-        out = subprocess.run([exe, "--version"], capture_output=True, text=True, timeout=10)
+        out = subprocess.run(
+            [exe, "--version"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            creationflags=no_window(),
+        )
     except (OSError, subprocess.TimeoutExpired) as exc:
         return Check("git", "warning", f"{exe} does not run: {exc}")
     return Check("git", "ok", out.stdout.strip())
