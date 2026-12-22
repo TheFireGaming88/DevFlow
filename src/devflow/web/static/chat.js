@@ -432,7 +432,7 @@ function setConnection(kind) {
 
 const REFRESH_ON = ["task.state_changed", "approval.requested", "task.response", "workflow.paused", "task.interrupted",
   "task.resume", "task.queued", "task.dequeued", "task.brief", "task.awaiting_input", "task.input_received",
-  "research.bundle", "research.failed", "plan.revised"];
+  "research.bundle", "research.failed", "plan.revised", "chat.reply"];
 
 function connectStream(after) {
   if (state.source) state.source.close();

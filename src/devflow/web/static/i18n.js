@@ -655,6 +655,9 @@ const TEXTS = {
 // Sentences the server always writes the same way. Their beginning is translated and the
 // rest (file names, tools) is kept; anything not listed stays as the server wrote it.
 const SERVER_TEXTS_IT = {
+  "not found. It is optional: DevFlow keeps its own copies to undo what a task changed": "Non trovato. È facoltativo: DevFlow tiene copie sue per annullare le modifiche di un'attività.",
+  "only if you want versions of your project: install Git (https://git-scm.com/downloads)": "solo se vuoi le versioni del tuo progetto: installa Git (https://git-scm.com/downloads)",
+  "approved, never tested": "Approvata, mai provata.",
   "Claude is waiting and goes on as soon as you answer.": "Claude aspetta e riprende appena rispondi.",
   "The script runs in your open Maya session with your permissions. It is one undo step, but files it writes or deletes do not come back with undo.": "Lo script viene eseguito nella tua sessione di Maya, con i tuoi permessi. Si annulla con un solo undo, ma i file che scrive o elimina non tornano indietro.",
   "The workflow continues past this checkpoint when resumed.": "Il workflow prosegue oltre questo punto quando lo riprendi.",
@@ -740,6 +743,13 @@ const SERVER_PATTERNS_IT = [
   [/^at most (\d+) attachments per message$/, "Al massimo $1 allegati per messaggio."],
   [/^task \S+ is working in this folder; undo when it is done$/, "Un'altra attività sta lavorando in questa cartella: annulla le modifiche quando ha finito."],
   [/^these files changed again after the task: ([\s\S]+)\. Undoing would lose that work$/, "Questi file sono cambiati di nuovo dopo l'attività: $1. Annullando perderesti quel lavoro."],
+  [/^task \S+ has no workspace snapshot \(it did not run yet\)$/, "Questa attività non è ancora partita: non ha modificato nulla."],
+  [/^task \S+ has not finished a run yet$/, "Questa attività non ha ancora finito: le modifiche si vedono alla fine."],
+  [/^the changes of task \S+ were not recorded: the folder holds more than (\d+) files$/, "Le modifiche di questa attività non sono state registrate: la cartella contiene più di $1 file. Scegli come progetto una cartella più piccola."],
+  [/^the changes of task \S+ were not recorded: ([\s\S]+)$/, "Le modifiche di questa attività non sono state registrate: $1"],
+  [/^no copy was kept of these files, too big for it: ([\s\S]+)$/, "Di questi file non è stata tenuta una copia perché sono troppo grandi: $1. Non ho annullato nulla."],
+  [/^DevFlow no longer has a copy of the files before the task$/, "DevFlow non ha più la copia dei file di prima dell'attività: le copie restano 30 giorni."],
+  [/^could not restore the files: ([\s\S]+)$/, "Non sono riuscito a ripristinare i file: $1"],
   [/^task \S+ was already reverted$/, "Le modifiche di questa attività sono già state annullate."],
   [/^a project named '([\s\S]+)' already exists$/, "Esiste già un progetto chiamato $1."],
   [/^(\d+) subtasks: ([\s\S]+)$/, "$1 parti: $2"],

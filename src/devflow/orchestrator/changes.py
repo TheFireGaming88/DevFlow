@@ -1,15 +1,14 @@
 """What a task changed in the project, and putting it back (spec Phase 5: changes
 are reviewable and reversible).
 
-Around every execution call DevFlow records a snapshot of the work tree it runs in:
-a git tree object of all tracked and untracked files (ignored ones excepted), made
-through a temporary index so the user's index, HEAD and files stay as they are. The
+Around every execution call DevFlow records a snapshot of the folder it runs in. In a
+git work tree that is a git tree object of all tracked and untracked files (ignored ones
+excepted), made through a temporary index so the user's index, HEAD and files stay as
+they are; elsewhere it is DevFlow's own copy of the files (``vcs/folder.py``). The
 first snapshot before the task's first call and the last one after its last call
 bound what the task changed. Reverting writes the "before" version of exactly those
 files back, and refuses when any of them changed again since the task ended, so
 later work is never overwritten without ``force``.
-
-Only folders inside a git work tree can be snapshotted; other runs are not tracked.
 """
 
 from __future__ import annotations
@@ -26,6 +25,7 @@ from devflow.errors import (
     RuntimeUnavailableError,
 )
 from devflow.orchestrator.task_service import ACTIVE_STATES, TaskService
+from devflow.vcs.folder import FolderSnapshots
 from devflow.vcs.git import FileChange, GitRepo
 
 log = get_logger("changes")
@@ -33,6 +33,9 @@ log = get_logger("changes")
 SNAPSHOT_EVENT = "workspace.snapshot"
 REVERTED_EVENT = "workspace.reverted"
 MAX_PATCH_BYTES = 200_000
+STORE = "undo"  # under the DevFlow home: the copies of folders without git
+
+WorkTree = GitRepo | FolderSnapshots
 
 
 @dataclass(frozen=True)
@@ -43,6 +46,26 @@ class TaskChanges:
     files: list[FileChange]
     stat: str
     reverted: bool
+    repo: WorkTree
+
+
+def store_dir(tasks: TaskService) -> Path:
+    return tasks.db.path.parent / STORE
+
+
+def work_tree_of(tasks: TaskService, recorded: dict[str, str]) -> WorkTree:
+    """Where a recorded snapshot was taken."""
+    root = Path(recorded["repo_root"])
+    if recorded.get("kind") == "folder":
+        return FolderSnapshots(root, store_dir(tasks))
+    return GitRepo(root)
+
+
+def _open(tasks: TaskService, cwd: Path) -> tuple[WorkTree, str]:
+    try:
+        return GitRepo(cwd), "git"
+    except (GitError, RuntimeUnavailableError):  # no git here, or no git at all
+        return FolderSnapshots(cwd, store_dir(tasks)), "folder"
 
 
 def snapshot(tasks: TaskService, task_id: str, cwd: Path | None, phase: str) -> None:
@@ -53,15 +76,16 @@ def snapshot(tasks: TaskService, task_id: str, cwd: Path | None, phase: str) -> 
     if phase == "before" and any(e.payload.get("phase") == "before" for e in events):
         return
     try:
-        repo = GitRepo(cwd)
+        repo, kind = _open(tasks, cwd)
         tree = repo.snapshot_tree()
         payload = {
             "phase": phase,
+            "kind": kind,
             "repo_root": str(repo.toplevel()),
             "tree": tree,
             "head": repo.head(),
         }
-    except (GitError, RuntimeUnavailableError) as exc:
+    except (GitError, RuntimeUnavailableError, OSError) as exc:
         if phase == "before" and not events:
             tasks.add_event(task_id, SNAPSHOT_EVENT, {"phase": "before", "skipped": str(exc)})
         log.debug("no workspace snapshot for %s: %s", task_id, exc)
@@ -75,10 +99,7 @@ def _bounds(tasks: TaskService, task_id: str) -> tuple[dict[str, str], dict[str,
     if before is None:
         raise NotFoundError(f"task {task_id} has no workspace snapshot (it did not run yet)")
     if before.get("skipped"):
-        raise NotFoundError(
-            f"task {task_id} ran outside a git work tree, so its changes were not "
-            f"recorded ({before['skipped']})"
-        )
+        raise NotFoundError(f"the changes of task {task_id} were not recorded: {before['skipped']}")
     after = next((p for p in reversed(events) if p.get("phase") == "after"), None)
     if after is None:
         raise NotFoundError(f"task {task_id} has not finished a run yet")
@@ -87,7 +108,7 @@ def _bounds(tasks: TaskService, task_id: str) -> tuple[dict[str, str], dict[str,
 
 def task_changes(tasks: TaskService, task_id: str) -> TaskChanges:
     before, after = _bounds(tasks, task_id)
-    repo = GitRepo(Path(before["repo_root"]))
+    repo = work_tree_of(tasks, before)
     return TaskChanges(
         repo_root=before["repo_root"],
         before=before["tree"],
@@ -95,12 +116,13 @@ def task_changes(tasks: TaskService, task_id: str) -> TaskChanges:
         files=repo.tree_changes(before["tree"], after["tree"]),
         stat=repo.tree_stat(before["tree"], after["tree"]),
         reverted=tasks.has_event(task_id, REVERTED_EVENT),
+        repo=repo,
     )
 
 
 def task_patch(tasks: TaskService, task_id: str) -> tuple[str, bool]:
     before, after = _bounds(tasks, task_id)
-    repo = GitRepo(Path(before["repo_root"]))
+    repo = work_tree_of(tasks, before)
     return repo.tree_patch(before["tree"], after["tree"], max_bytes=MAX_PATCH_BYTES)
 
 
@@ -117,7 +139,7 @@ def revert_task(tasks: TaskService, task_id: str, *, force: bool = False) -> lis
     busy = [t for t in tasks.running_in(changes.repo_root) if t != task_id]
     if busy and not force:
         raise PolicyError(f"task {busy[0]} is working in this folder; undo when it is done")
-    repo = GitRepo(Path(changes.repo_root))
+    repo = changes.repo
     now = repo.snapshot_tree()
     paths = [f.path for f in changes.files]
     drift = repo.tree_changes(changes.after, now, paths)

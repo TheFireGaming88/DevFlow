@@ -88,7 +88,7 @@ def test_no_fix_round_when_the_task_changed_no_files(repo_env: Env) -> None:
 def test_outside_a_git_work_tree_fixes_are_not_limited(
     home: Path, fake_claude: FakeClaude, tmp_path: Path
 ) -> None:
-    env = Env(home, fake_claude, tmp_path)  # plain folder: no snapshots
+    env = Env(home, fake_claude, tmp_path)  # a plain folder
     (env.workdir / "existing.txt").write_text("old\n")
     summary = _run(env, {"1": {"first.txt": "1\n"}, "2": {"existing.txt": "x", "ok.txt": "ok"}})
     assert summary.task.state == TaskState.COMPLETED  # type: ignore[attr-defined]

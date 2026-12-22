@@ -924,3 +924,20 @@ Status: accepted.
 
 Rejected: Electron or a webview library (another runtime to ship and update for the same
 page).
+
+## ADR-048: Undo works without git
+
+Status: accepted.
+
+- Most people who open a game folder in DevFlow have no repository there, and undoing a
+  task is what makes it safe to let one run. So a folder outside git gets snapshots too:
+  a list of files with their contents, stored once per content under the DevFlow home.
+- Both kinds answer the same questions (changes, diff, restore), so the chat, the CLI and
+  the API do not know the difference. A project with git keeps using git.
+- The copies are kept 30 days, skip installed packages and DevFlow's own data, and have
+  limits per file, per folder and in number of files. Over them DevFlow says what it
+  cannot undo and touches nothing.
+- Undo reads everything it needs before it writes the first file.
+
+Rejected: running `git init` in the user's folder, or a hidden repository elsewhere (git may
+not be installed, and it rewrites line endings according to settings that are not ours).

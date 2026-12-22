@@ -108,7 +108,7 @@ def test_revert_refuses_to_overwrite_later_edits(
     assert not (work / "ok.txt").exists()
 
 
-def test_runs_outside_git_say_so(
+def test_a_folder_without_git_can_be_put_back_too(
     capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
     configured: FakeClaude,  # noqa: F811
@@ -116,11 +116,44 @@ def test_runs_outside_git_say_so(
 ) -> None:
     work = tmp_path / "plain"
     work.mkdir()
+    (work / "existing.txt").write_text("old\n")
+    (work / "mine.txt").write_text("untouched\n")
+    good = structured(tmp_path, "structured_success.jsonl", "good.jsonl", GOOD)
+    writes = {"1": {"ok.txt": "new file\n", "existing.txt": "changed\n"}}
+    _use(monkeypatch, configured, good, FAKE_CLAUDE_WRITES=json.dumps(writes))
+    task_id = _run_task(capsys, work)
+    code, out, err = run(capsys, "task", "changes", task_id, "--patch")
+    assert code == 0, err
+    assert "2 files changed" in out and "-old" in out and "+changed" in out
+    assert "mine.txt" not in out
+
+    (work / "ok.txt").write_text("edited by me afterwards\n")
+    code, _, err = run(capsys, "task", "revert", task_id)
+    assert code != 0 and "changed again after the task: ok.txt" in err
+    assert (work / "existing.txt").read_text() == "changed\n"  # nothing half done
+    (work / "ok.txt").write_text("new file\n")
+    code, out, err = run(capsys, "task", "revert", task_id)
+    assert code == 0, err
+    assert sorted(p.name for p in work.iterdir()) == ["existing.txt", "mine.txt"]
+    assert (work / "existing.txt").read_text() == "old\n"
+
+
+def test_a_folder_too_big_to_follow_says_so(
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    configured: FakeClaude,  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    monkeypatch.setattr("devflow.vcs.folder.MAX_FILES", 2)
+    work = tmp_path / "plain"
+    work.mkdir()
+    for name in "abc":
+        (work / name).write_text(name)
     good = structured(tmp_path, "structured_success.jsonl", "good.jsonl", GOOD)
     _use(monkeypatch, configured, good)
     task_id = _run_task(capsys, work)
     code, _, err = run(capsys, "task", "changes", task_id)
-    assert code != 0 and "outside a git work tree" in err
+    assert code != 0 and "were not recorded: the folder holds more than 2 files" in err
 
 
 def test_api_changes_and_revert(client_factory, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]  # noqa: F811

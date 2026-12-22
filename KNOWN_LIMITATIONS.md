@@ -318,14 +318,20 @@
   The check runs after the round, so it cannot stop the edit itself. New files are
   allowed. A task that changed no files gets no fix round at all; set
   `fix_scope = "any"` (in `[planning]` or on the refinement step) to allow more.
-  Outside a git work tree fixes are not limited, as nothing is snapshotted.
+  Outside a git work tree fixes are not limited.
 
-- **Git work trees only.** A run in a folder that is not in a git work tree is not
-  tracked; `task changes` says so. Ignored files are never part of a task's changes,
-  so a task that writes only ignored files (build output, logs) shows nothing.
-- **Snapshots can be pruned.** They are unreferenced git objects, so `git gc` can
-  remove them once they are older than the repository's prune expiry; the task's
-  changes then cannot be shown or reverted.
+- **Without git, DevFlow keeps its own copies.** They are in the `undo` folder of the
+  DevFlow home for 30 days, readable by your user only, and hold whatever the project
+  folder holds, passwords in a settings file included. Files over 50 MB, and what goes
+  beyond 500 MB in one folder, are listed without a copy: a change to them is shown but
+  a task that changed one cannot be undone. A folder with more than 20,000 files is not
+  tracked, and its list of changed files says so. The first snapshot of a large folder takes seconds
+  (4,000 files and 180 MB: 4 s here), the next ones a fraction.
+- **In a git work tree ignored files are never part of a task's changes,** so a task
+  that writes only ignored files (build output, logs) shows nothing.
+- **Snapshots can be pruned.** In a git work tree they are unreferenced git objects, so
+  `git gc` can remove them once they are older than the repository's prune expiry; the
+  task's changes then cannot be shown or reverted.
 - **Changes by DevFlow's own checks after the last call** (a check command that
   rewrites files instead of only checking them) are not part of the task's changes;
   a revert sees them as later edits and refuses without `--force`.

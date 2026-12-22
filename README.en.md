@@ -27,8 +27,8 @@ subscription through Claude Code, without API credits.
 2. Open **DevFlow**. The first screen helps you install and sign in to Claude Code (Pro plan or
    higher), choose your project's folder and connect Roblox Studio or Maya.
 
-Recommended: [Git](https://git-scm.com/downloads), to review and undo what a task changed, and
-[Node.js](https://nodejs.org), to search skills.sh as well as GitHub. Run a newer setup program
+Recommended: [Node.js](https://nodejs.org), to search skills.sh as well as GitHub. What a task
+changed can be reviewed and undone with or without Git. Run a newer setup program
 to update; your data stays. On macOS and Linux use the ZIP and `sh install.sh`.
 
 ## What happens to a request
@@ -65,7 +65,7 @@ to update; your data stays. On macOS and Linux use the ZIP and `sh install.sh`.
 ## Also
 
 Conversations per project with search and attachments; model and effort choice; plan first, step
-by step, plan review; web research with sources; files changed per task with diff and undo (Git);
+by step, plan review; web research with sources; files changed per task with diff and undo;
 lessons and workflows you approve; notifications; light and dark theme; Italian and English.
 Skills can be searched, read, installed per project or everywhere, updated with the difference in
 view, rolled back and removed.

@@ -211,6 +211,14 @@ def test_requests_in_line_stay_out_of_each_others_context(
         while client.get(f"/api/tasks/{task_id}").json()["task"]["state"] != "completed":
             assert time.time() < deadline
             time.sleep(0.05)
+    # The task ends just before its reply is saved; this event tells the page about it.
+    deadline = time.time() + 20
+    while not any(
+        e["kind"] == "chat.reply"
+        for e in client.get("/api/events", params={"task_id": third}).json()
+    ):
+        assert time.time() < deadline
+        time.sleep(0.05)
     one, two, three = [str(c["stdin"]) for c in fake_claude.calls()]
     assert "ALPHA" in one and not any(w in one for w in ("BETA", "GAMMA", "DELTA"))
     assert "ALPHA" in two and "BETA" in two and not any(w in two for w in ("GAMMA", "DELTA"))

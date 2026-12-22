@@ -79,6 +79,7 @@ log = get_logger("chat")
 
 DEFAULT_TITLE = "New conversation"
 ASSIST_EVENT = "task.assist"  # the user's own choice of areas and skill suggestions
+REPLY_EVENT = "chat.reply"  # a reply is in the conversation
 # A conversation runs one task at a time: two sessions editing the same workspace at
 # once could conflict. A task waiting for approval also holds the conversation.
 BUSY_STATES = [TaskState.RECEIVED, *ACTIVE_STATES, TaskState.AWAITING_APPROVAL]
@@ -1324,7 +1325,7 @@ class ChatService:
         if folder is not None:
             metadata = {**metadata, "folder": str(folder)}
         with self.db.transaction() as conn:
-            return conversations_repo.add_message(
+            message = conversations_repo.add_message(
                 conn,
                 conversation_id=conversation_id,
                 role=role,
@@ -1332,6 +1333,9 @@ class ChatService:
                 task_id=task_id,
                 metadata=metadata,
             )
+            # A task ends a moment before its reply is there: open pages wait for this.
+            events_repo.append(conn, REPLY_EVENT, {"message_id": message.id}, task_id=task_id)
+            return message
 
     def _own_folder(self, task_id: str) -> Path | None:
         """The folder with the files of work without a project, if there are any: nobody

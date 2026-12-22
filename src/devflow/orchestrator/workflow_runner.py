@@ -1107,15 +1107,17 @@ class _Run:
     def _fix_scope(self, step: WorkflowStep) -> _FixScope | None:
         """The files a fix round may change, or None when fixes are not limited.
 
-        Limited only in a git work tree, where the task's runs are snapshotted: the
-        task's files are those changed between its first snapshot and the last one
-        before the fix rounds."""
+        Limited only in a git work tree, where ignored files (builds, caches) are not
+        taken for the project's own: the task's files are those changed between its
+        first snapshot and the last one before the fix rounds."""
         if (step.fix_scope or self.x.fix_scope) != "task_files":
             return None
         events = [e.payload for e in self.x.tasks.events(self.task_id) if e.kind == SNAPSHOT_EVENT]
         first = next((p for p in events if p.get("phase") == "before"), None)
         last = next((p for p in reversed(events) if p.get("phase") == "after"), None)
         if first is None or first.get("skipped") or last is None:
+            return None
+        if first.get("kind") == "folder":
             return None
         repo = GitRepo(Path(first["repo_root"]))
         try:

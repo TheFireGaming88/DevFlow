@@ -25,8 +25,8 @@ prima schermata, o in **Sistema**:
 DevFlow non chiede e non salva credenziali di Claude, e non usa crediti API: se nel sistema c'è
 `ANTHROPIC_API_KEY`, la toglie dalle esecuzioni.
 
-Consigliati: [Git](https://git-scm.com/downloads/win), per vedere e annullare le modifiche di
-un'attività, e [Node.js](https://nodejs.org), per cercare skill anche su skills.sh.
+Consigliato: [Node.js](https://nodejs.org), per cercare skill anche su skills.sh. Git non è
+necessario: le modifiche di un'attività si vedono e si annullano in qualsiasi cartella.
 
 ## 3. Il primo progetto
 

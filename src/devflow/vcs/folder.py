@@ -1,0 +1,339 @@
+"""Snapshots of a folder that is not in a git work tree, so that what a task changed there
+can be shown and undone as well.
+
+A snapshot ("tree") is a list of the folder's files with a copy of their contents, kept
+under the DevFlow home. A content is stored once however many snapshots hold it, and a
+file whose size and time did not change is not read again. Very large files are listed
+without a copy: a change to them is seen but cannot be undone. DevFlow's own data is never
+part of a snapshot. Nothing is written to the folder itself except by ``restore``.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import difflib
+import hashlib
+import json
+import os
+import re
+import stat
+import tempfile
+import time
+import zlib
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from devflow.core.logging_setup import get_logger
+from devflow.errors import GitError, ValidationError
+from devflow.vcs.git import FileChange
+
+log = get_logger("vcs.folder")
+
+SKIP = frozenset({".git", ".hg", ".svn", "node_modules", ".venv", "venv", "__pycache__"})
+MAX_FILES = 20_000
+MAX_FILE_BYTES = 50 * 1024 * 1024
+MAX_TOTAL_BYTES = 500 * 1024 * 1024  # of one folder; the smallest files come first
+MAX_DIFF_BYTES = 400_000  # a longer text is named, not compared line by line
+KEEP_DAYS = 30.0
+# A file written this shortly before a snapshot may change again with the same time.
+RACY_NS = 2_000_000_000
+_TREE = re.compile(r"^folder-[0-9a-f]{64}$")
+
+
+@dataclass(frozen=True)
+class Entry:
+    size: int
+    mtime_ns: int
+    content: str | None  # sha256 of the bytes; None: listed without a copy
+    kind: str = "file"  # file | exec | link
+
+    def same_as(self, other: Entry) -> bool:
+        if self.content is not None and other.content is not None:
+            return (self.content, self.kind) == (other.content, other.kind)
+        return (self.size, self.mtime_ns, self.kind) == (other.size, other.mtime_ns, other.kind)
+
+
+class FolderSnapshots:
+    """The same view of a plain folder that ``GitRepo`` gives of a git work tree."""
+
+    def __init__(self, root: Path, store: Path) -> None:
+        self.root = root.resolve()
+        if not self.root.is_dir():
+            raise GitError(f"{root} is not a folder")
+        self.store = store
+
+    def toplevel(self) -> Path:
+        return self.root
+
+    def head(self) -> str | None:
+        return None
+
+    # --- taking a snapshot -----------------------------------------------------------
+
+    def snapshot_tree(self) -> str:
+        """The folder as it is now; raises when it holds too many files to follow."""
+        known = self._latest()
+        taken = time.time_ns()
+        found = sorted(self._walk(), key=lambda f: f[1].st_size)
+        entries: dict[str, Entry] = {}
+        stored = 0
+        for path, info in found:
+            relative = path.relative_to(self.root).as_posix()
+            before = known.get(relative)
+            if stat.S_ISLNK(info.st_mode):
+                target = os.readlink(path).encode("utf-8", "surrogateescape")
+                entries[relative] = Entry(0, info.st_mtime_ns, self._put(target), "link")
+                continue
+            kind = "exec" if info.st_mode & stat.S_IXUSR and os.name != "nt" else "file"
+            size = info.st_size
+            fits = size <= MAX_FILE_BYTES and stored + size <= MAX_TOTAL_BYTES
+            content = None
+            if fits:
+                stored += size
+                unchanged = before is not None and (before.size, before.mtime_ns) == (
+                    size,
+                    info.st_mtime_ns,
+                )
+                if unchanged and before and before.content and self._has(before.content):
+                    content = before.content
+                else:
+                    try:
+                        content = self._put(path.read_bytes())
+                    except OSError as exc:  # held by another program, or gone meanwhile
+                        log.debug("no copy of %s: %s", path, exc)
+            entries[relative] = Entry(size, info.st_mtime_ns, content, kind)
+        return self._save(entries, taken)
+
+    def _walk(self) -> list[tuple[Path, os.stat_result]]:
+        found: list[tuple[Path, os.stat_result]] = []
+        own = self.store.parent.resolve()  # the DevFlow home: its data must not go back
+        for current, dirs, names in os.walk(self.root):
+            here = Path(current)
+            dirs[:] = [d for d in dirs if d not in SKIP and here / d != own]
+            links = [d for d in dirs if (here / d).is_symlink()]
+            for name in [*names, *links]:
+                path = here / name
+                try:
+                    info = path.lstat()
+                except OSError:
+                    continue
+                if stat.S_ISREG(info.st_mode) or stat.S_ISLNK(info.st_mode):
+                    found.append((path, info))
+            if len(found) > MAX_FILES:
+                raise GitError(f"the folder holds more than {MAX_FILES} files")
+        return found
+
+    # --- the store -------------------------------------------------------------------
+
+    def _object(self, content: str) -> Path:
+        return self.store / "objects" / content[:2] / content[2:]
+
+    def _put(self, data: bytes) -> str:
+        content = hashlib.sha256(data).hexdigest()
+        if not self._has(content):
+            _write(self._object(content), zlib.compress(data, 1))
+        return content
+
+    def _has(self, content: str) -> bool:
+        """Whether the content is stored; if so it counts as used now (see clean_up)."""
+        try:
+            os.utime(self._object(content))
+        except OSError:
+            return False
+        return True
+
+    def _get(self, content: str) -> bytes:
+        try:
+            return zlib.decompress(self._object(content).read_bytes())
+        except (OSError, zlib.error) as exc:
+            raise GitError("DevFlow no longer has a copy of the files before the task") from exc
+
+    def _save(self, entries: dict[str, Entry], taken: int) -> str:
+        files = {
+            path: [e.size, e.mtime_ns, e.content, e.kind] for path, e in sorted(entries.items())
+        }
+        # The time counts only for files that have no copy to tell them apart.
+        identity = [[p, v[2] or [v[0], v[1]], v[3]] for p, v in files.items()]
+        tree = "folder-" + hashlib.sha256(json.dumps(identity).encode()).hexdigest()
+        data = json.dumps({"root": str(self.root), "taken": taken, "files": files}).encode()
+        _write(self._tree_file(tree), zlib.compress(data, 1))
+        _write(self._latest_file(), tree.encode())
+        return tree
+
+    def _tree_file(self, tree: str) -> Path:
+        if not _TREE.match(tree):
+            raise ValidationError(f"invalid snapshot: {tree!r}")
+        return self.store / "trees" / tree
+
+    def _latest_file(self) -> Path:
+        name = hashlib.sha256(os.path.normcase(str(self.root)).encode()).hexdigest()
+        return self.store / "roots" / name
+
+    def _read(self, tree: str) -> tuple[int, dict[str, Entry]]:
+        try:
+            data: dict[str, Any] = json.loads(zlib.decompress(self._tree_file(tree).read_bytes()))
+        except (OSError, zlib.error, ValueError) as exc:
+            raise GitError("DevFlow no longer has a copy of the files before the task") from exc
+        return int(data["taken"]), {p: Entry(*v) for p, v in data["files"].items()}
+
+    def _latest(self) -> dict[str, Entry]:
+        """The entries of the last snapshot that can be trusted without reading the file."""
+        try:
+            taken, entries = self._read(self._latest_file().read_text().strip())
+        except (OSError, GitError, ValidationError):
+            return {}
+        return {
+            path: e for path, e in entries.items() if e.mtime_ns < taken - RACY_NS and e.content
+        }
+
+    # --- comparing ---------------------------------------------------------------------
+
+    def tree_changes(
+        self, before: str, after: str, paths: list[str] | None = None
+    ) -> list[FileChange]:
+        """Added, modified and deleted files between two snapshots."""
+        old, new = self._read(before)[1], self._read(after)[1]
+        only = set(paths) if paths else None
+        changes = []
+        for path in sorted(old.keys() | new.keys()):
+            if only is not None and path not in only:
+                continue
+            a, b = old.get(path), new.get(path)
+            if a is None:
+                changes.append(FileChange("A", path))
+            elif b is None:
+                changes.append(FileChange("D", path))
+            elif not a.same_as(b):
+                changes.append(FileChange("M", path))
+        return changes
+
+    def tree_stat(self, before: str, after: str) -> str:
+        count = len(self.tree_changes(before, after))
+        return f"{count} file{'' if count == 1 else 's'} changed" if count else ""
+
+    def tree_patch(self, before: str, after: str, *, max_bytes: int) -> tuple[str, bool]:
+        """The changes as a unified diff, cut at ``max_bytes``; (text, truncated)."""
+        old, new = self._read(before)[1], self._read(after)[1]
+        parts: list[str] = []
+        size = 0
+        for change in self.tree_changes(before, after):
+            part = self._file_patch(change.path, old.get(change.path), new.get(change.path))
+            parts.append(part)
+            size += len(part.encode("utf-8", "replace"))
+            if size > max_bytes:
+                break
+        data = "".join(parts).encode("utf-8", "replace")
+        return data[:max_bytes].decode("utf-8", "replace"), len(data) > max_bytes
+
+    def _file_patch(self, path: str, old: Entry | None, new: Entry | None) -> str:
+        lines = [f"diff --git a/{path} b/{path}\n"]
+        texts = [self._text(e) for e in (old, new)]
+        if texts[0] is None or texts[1] is None:
+            return lines[0] + f"Binary files a/{path} and b/{path} differ\n"
+        diff = difflib.unified_diff(
+            texts[0].splitlines(keepends=True),
+            texts[1].splitlines(keepends=True),
+            f"a/{path}" if old else "/dev/null",
+            f"b/{path}" if new else "/dev/null",
+        )
+        for line in diff:
+            lines.append(line if line.endswith("\n") else line + "\n\\ No newline at end of file\n")
+        return "".join(lines)
+
+    def _text(self, entry: Entry | None) -> str | None:
+        if entry is None:
+            return ""
+        if entry.content is None or entry.size > MAX_DIFF_BYTES:
+            return None
+        data = self._get(entry.content)
+        if b"\0" in data:
+            return None
+        return data.decode("utf-8", "replace")
+
+    # --- undoing -------------------------------------------------------------------------
+
+    def restore(self, tree: str, changes: list[FileChange]) -> list[str]:
+        """Put the listed files back as they are in ``tree``; added files are removed.
+
+        Everything needed is read first, so that nothing is written when a copy is missing."""
+        entries = self._read(tree)[1]
+        missing = [
+            c.path
+            for c in changes
+            if c.status != "A" and (c.path not in entries or entries[c.path].content is None)
+        ]
+        if missing:
+            raise GitError(f"no copy was kept of these files, too big for it: {_some(missing)}")
+        todo: list[tuple[Path, Entry | None, bytes]] = []
+        for change in changes:
+            target = self.root / change.path
+            if ".." in Path(change.path).parts or self.root not in target.parents:
+                raise ValidationError(f"invalid path in the snapshot: {change.path!r}")
+            entry = None if change.status == "A" else entries[change.path]
+            todo.append(
+                (target, entry, self._get(entry.content) if entry and entry.content else b"")
+            )
+        for target, entry, data in todo:
+            if entry is None:
+                if target.is_file() or target.is_symlink():
+                    target.unlink()
+                continue
+            if target.is_symlink():
+                target.unlink()
+            target.parent.mkdir(parents=True, exist_ok=True)
+            if entry.kind == "link":
+                target.unlink(missing_ok=True)
+                os.symlink(data.decode("utf-8", "surrogateescape"), target)
+                continue
+            target.write_bytes(data)
+            if os.name != "nt":
+                mode = target.stat().st_mode
+                target.chmod(mode | 0o111 if entry.kind == "exec" else mode & ~0o111)
+        return [c.path for c in changes]
+
+
+def _some(paths: list[str]) -> str:
+    more = f" and {len(paths) - 5} more" if len(paths) > 5 else ""
+    return ", ".join(paths[:5]) + more
+
+
+def _write(path: Path, data: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handle, name = tempfile.mkstemp(dir=path.parent, prefix=".new-")
+    try:
+        with os.fdopen(handle, "wb") as fh:
+            fh.write(data)
+        os.replace(name, path)
+    except OSError:
+        with contextlib.suppress(OSError):
+            os.unlink(name)
+        raise
+
+
+def clean_up(store: Path, *, days: float = KEEP_DAYS) -> int:
+    """Remove snapshots older than ``days`` and the contents only they held; how many."""
+    trees = store / "trees"
+    if not trees.is_dir():
+        return 0
+    limit = time.time() - days * 86400
+    used: set[str] = set()
+    removed = 0
+    for path in trees.iterdir():
+        try:
+            if path.stat().st_mtime < limit:
+                path.unlink()
+                removed += 1
+                continue
+            data = json.loads(zlib.decompress(path.read_bytes()))
+            used.update(v[2] for v in data["files"].values() if v[2])
+        except (OSError, zlib.error, ValueError, KeyError) as exc:
+            log.warning("could not read the snapshot %s: %s", path.name, exc)
+            return removed  # what it holds is unknown: keep every content
+    # A snapshot being taken now has contents that no list names yet.
+    recent = time.time() - 86400
+    for path in (store / "objects").glob("*/*"):
+        with contextlib.suppress(OSError):
+            if path.parent.name + path.name not in used and path.stat().st_mtime < recent:
+                path.unlink()
+    return removed

@@ -106,8 +106,8 @@ def _git() -> Check:
         return Check(
             "git",
             "warning",
-            "not found; tasks work, but their changes cannot be reviewed or reverted",
-            "install Git (https://git-scm.com/downloads)",
+            "not found. It is optional: DevFlow keeps its own copies to undo what a task changed",
+            "only if you want versions of your project: install Git (https://git-scm.com/downloads)",
         )
     try:
         out = subprocess.run(

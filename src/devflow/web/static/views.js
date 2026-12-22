@@ -429,7 +429,7 @@ async function renderRuntimes() {
         const [name, cls] = marks[c.level] || marks.warning;
         return el("li", { class: cls }, icon(name), el("div", {},
           el("strong", {}, checkName(c.name)), el("span", { class: "sr" }, ` ${label("level", c.level)} `),
-          el("p", { class: "muted" }, checkText(c)), c.fix ? el("p", { class: "fix" }, `${t("system.fix")}: ${c.fix}`) : null));
+          el("p", { class: "muted" }, checkText(c)), c.fix ? el("p", { class: "fix" }, `${t("system.fix")}: ${serverText(c.fix)}`) : null));
       }))),
     el("div", { class: "card" }, el("h3", {}, t("system.usage")), muted(usageText(status.plan_usage)), el("p", { class: "fine" }, t("usage.title"))),
     ...status.runtimes.map((r) => el("details", { class: "card fold" },

@@ -47,7 +47,7 @@ from devflow.errors import (
     ValidationError,
 )
 from devflow.inspection.service import refresh_profile
-from devflow.orchestrator.changes import revert_task, task_changes, task_patch
+from devflow.orchestrator.changes import revert_task, store_dir, task_changes, task_patch
 from devflow.orchestrator.collector import result_branch
 from devflow.orchestrator.intake import EVENT as INTAKE_EVENT
 from devflow.orchestrator.notices import latest_event_id, notices_after
@@ -70,6 +70,7 @@ from devflow.storage.repositories import events as events_repo
 from devflow.storage.repositories import projects as projects_repo
 from devflow.storage.repositories import sessions as sessions_repo
 from devflow.storage.repositories import workflows as workflows_repo
+from devflow.vcs.folder import clean_up as clean_up_snapshots
 from devflow.web import extras
 from devflow.web.runs import RunManager
 
@@ -260,8 +261,13 @@ def create_app(
     runs = runs or RunManager()
     runs.on_error = ctx.chat.could_not_run
 
-    async def notice_crashes() -> None:
-        """A runner that died is noticed while the page is open, not at the next start."""
+    async def look_after() -> None:
+        """Remove old copies of files; then notice, while the page is open, a runner that
+        died."""
+        try:
+            await asyncio.to_thread(clean_up_snapshots, store_dir(ctx.tasks))
+        except Exception:
+            log.exception("could not clean up the old copies of files")
         while True:
             await asyncio.sleep(RECOVERY_SECONDS)
             try:
@@ -280,7 +286,7 @@ def create_app(
             await asyncio.to_thread(ctx.approvals.expire_inline, task.id)
         if recovered:
             log.warning("marked %d interrupted tasks on startup", len(recovered))
-        watch = asyncio.create_task(notice_crashes())
+        watch = asyncio.create_task(look_after())
         yield
         watch.cancel()
         await asyncio.to_thread(runs.shutdown)
@@ -818,7 +824,7 @@ def create_app(
 
     @app.get("/api/tasks/{task_id}/changes")
     async def get_changes(task_id: str) -> dict[str, Any]:
-        """The files the task changed in its git work tree, with the diff (capped)."""
+        """The files the task changed in its folder, with the diff (capped)."""
 
         def q() -> dict[str, Any]:
             changes = task_changes(ctx.tasks, task_id)

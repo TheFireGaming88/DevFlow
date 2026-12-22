@@ -35,9 +35,9 @@ di programmazione. Usa il tuo abbonamento Claude attraverso Claude Code: niente 
    - **il progetto**: scegli la cartella del gioco con la finestra di Windows;
    - **i collegamenti**: Roblox Studio e Maya, se li usi.
 
-Consigliati, non obbligatori: [Git](https://git-scm.com/downloads/win), per vedere e annullare
-ciò che ogni attività ha cambiato, e [Node.js](https://nodejs.org), per cercare skill anche su
-skills.sh oltre che su GitHub.
+Consigliato, non obbligatorio: [Node.js](https://nodejs.org), per cercare skill anche su skills.sh
+oltre che su GitHub. Se il progetto usa [Git](https://git-scm.com/downloads/win), DevFlow lo usa
+per vedere e annullare ciò che ogni attività ha cambiato; altrimenti tiene copie sue per 30 giorni.
 
 Per aggiornare, apri il setup nuovo: chat, progetti e impostazioni restano. Per disinstallare
 usa le impostazioni di Windows; i tuoi dati restano in `%LOCALAPPDATA%\DevFlow` finché non
@@ -134,8 +134,8 @@ scena: vedi la [guida](docs/guida-installazione.md).
 
 **Controllo**
 - permessi una volta sola o per tutta l'attività; quali strumenti possono partire da soli;
-- elenco dei file cambiati da ogni attività, con le differenze e il pulsante per annullare (nei
-  progetti Git);
+- elenco dei file cambiati da ogni attività, con le differenze e il pulsante per annullare, in
+  qualsiasi cartella;
 - controlli del progetto eseguiti da DevFlow, non dichiarati dal modello.
 
 **Memoria**

@@ -101,7 +101,7 @@ def register(sub: Any) -> None:
 
     ch = tsub.add_parser(
         "changes",
-        help="list the files a task changed in the project (git work trees only)",
+        help="list the files a task changed in the project",
     )
     ch.add_argument("task_id")
     ch.add_argument("--patch", action="store_true", help="show the full diff")

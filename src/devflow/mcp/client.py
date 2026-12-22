@@ -297,6 +297,8 @@ class _Stdio:
     def _ended(self) -> str:
         self._errors.join(1)
         detail = _console_text(self.stderr).strip()
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            self.proc.wait(1)  # its output closes a moment before the program ends
         code = self.proc.poll()
         text = "the server program ended" + (f" with exit code {code}" if code is not None else "")
         return f"{text}: {detail[-600:]}" if detail else text

@@ -14,6 +14,7 @@ Corrections from two independent reviews of the first candidate.
   prefer the original of a copied skill, and run for more kinds of requests.
 - The chosen project is remembered. A request without a project works in a folder of its
   own, which the reply can open, never in the program's folder.
+- What a task changed can be seen and undone in any folder, also without Git.
 - Conversations can be renamed and deleted; projects can be edited (also when their folder
   moved), opened and removed from DevFlow without touching their files.
 - A task that cannot start ends and says why; a crash is noticed while the page is open; a
