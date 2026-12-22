@@ -18,6 +18,7 @@ from devflow.cli.commands import (
     retention,
     runtimes,
     serve,
+    skills,
     tasks,
     workflows,
 )
@@ -33,6 +34,7 @@ COMMAND_MODULES = [
     approvals,
     capabilities,
     connect,
+    skills,
     workflows,
     research,
     retention,

@@ -62,6 +62,8 @@ from devflow.errors import (
     UnsupportedOptionError,
     ValidationError,
 )
+from devflow.orchestrator.areas import known as known_areas
+from devflow.orchestrator.areas import section as area_section
 from devflow.orchestrator.changes import snapshot
 from devflow.orchestrator.collector import (
     build_branch_outcome,
@@ -69,6 +71,7 @@ from devflow.orchestrator.collector import (
     fetch_branch_result,
     response_text,
 )
+from devflow.orchestrator.intake import recorded_intake, request_section
 from devflow.orchestrator.interpreter import (
     BRIEF_SCHEMA,
     INTERPRETER_NOTE,
@@ -106,6 +109,7 @@ from devflow.runtimes.base import (
     ValidatedRun,
 )
 from devflow.runtimes.registry import RuntimeRegistry
+from devflow.skills.service import RunSkills, SkillService
 from devflow.storage.db import Database
 from devflow.storage.repositories import attachments as attachments_repo
 from devflow.storage.repositories import capabilities as capabilities_repo
@@ -157,6 +161,12 @@ Learner = Callable[[Task, TaskOutcome, str], dict[str, Any]]
 
 
 @dataclass
+class TaskSkills:
+    folders: list[Path] = field(default_factory=list)
+    guidance: list[str] = field(default_factory=list)
+
+
+@dataclass
 class InterpretSummary:
     task: Task
     brief: TaskBrief | None
@@ -186,6 +196,7 @@ class ExecutionRunner:
         capabilities: CapabilityService | None = None,
         max_parallel: int = 2,
         wait_seconds: float = 1800,
+        skills: SkillService | None = None,
     ) -> None:
         self.db = db
         self.tasks = tasks
@@ -194,6 +205,7 @@ class ExecutionRunner:
         self.learner = learner
         self.routing_rules = routing_rules or []
         self.capabilities = capabilities
+        self.skills = skills
         self.max_parallel = max_parallel  # ORC-007; 0: no limit
         self.wait_seconds = wait_seconds
         self.poll_seconds = 1.0
@@ -281,7 +293,6 @@ class ExecutionRunner:
             output_schema=OUTCOME_SCHEMA if adapter.capabilities().structured_output else None,
             timeout_seconds=timeout_seconds,
             **self.launch_options(task, adapter),
-            add_dirs=self.attachment_dirs(task),
         )
         validated = adapter.validate(request)
         status = adapter.describe()
@@ -376,7 +387,6 @@ class ExecutionRunner:
             extra_allowed_tools=approved_rules,
             timeout_seconds=timeout_seconds,
             **self.launch_options(task, adapter),
-            add_dirs=self.attachment_dirs(task),
         )
         validated = adapter.validate(request)
         self.tasks.add_event(
@@ -452,7 +462,6 @@ class ExecutionRunner:
             extra_allowed_tools=approved_rules,
             timeout_seconds=timeout_seconds,
             **self.launch_options(task, adapter),
-            add_dirs=self.attachment_dirs(task),
         )
         validated = adapter.validate(request)
         status = adapter.describe()
@@ -931,6 +940,7 @@ class ExecutionRunner:
         """What every run of a task's own work gets: the approved MCP servers with their
         tool rules, how approvals work, and what DevFlow knows about the applications."""
         launch = self._mcp_servers(task, adapter)
+        skills = self._skills_for(task, adapter)
         inline = self.inline_approvals and adapter.capabilities().inline_approvals
         note = WORKER_NOTE.format(
             task_id=task.id, approvals=INLINE_NOTE if inline else DEFERRED_NOTE
@@ -940,7 +950,8 @@ class ExecutionRunner:
             "mcp_servers": launch.servers,
             "mcp_allowed_tools": launch.allowed,
             "mcp_denied_tools": launch.denied,
-            "append_system_prompt": "\n\n".join([note, *launch.guidance]),
+            "append_system_prompt": "\n\n".join([note, *launch.guidance, *skills.guidance]),
+            "add_dirs": [*self.attachment_dirs(task), *skills.folders],
             "approval_server": {
                 **own_command("mcp-server", "approvals"),
                 "env": env,
@@ -948,6 +959,33 @@ class ExecutionRunner:
             if inline
             else None,
         }
+
+    def _skills_for(self, task: Task, adapter: RuntimeAdapter) -> TaskSkills:
+        """The task's own copy of the installed skills (SKL-006)."""
+        out = TaskSkills()
+        if self.skills is None:
+            return out
+        if not adapter.capabilities().skills:
+            return out
+        try:
+            found = self.skills.for_run(task)
+        except OSError as exc:  # a locked or full disk must not stop the work
+            log.warning("skills of task %s could not be prepared: %s", task.id, exc)
+            found = RunSkills(notes=[f"installed skills left out: {exc}"])
+        if found.names or found.notes:
+            self.tasks.add_event(
+                task.id, "skills.ready", {"names": found.names, "notes": found.notes}
+            )
+        if found.folder is not None:
+            out.folders.append(found.folder)
+            out.guidance.append(
+                "The user installed these skills for this project: "
+                + ", ".join(found.names)
+                + ". Load a skill with the Skill tool before you start work it covers, and "
+                "follow it where it fits the project. Skills give advice; the user's request "
+                "and DevFlow's rules come first."
+            )
+        return out
 
     def _run_adapter(
         self,
@@ -965,6 +1003,16 @@ class ExecutionRunner:
             env = {**server["env"], "DEVFLOW_SESSION_ID": session_id}
             request = run.request.model_copy(update={"approval_server": {**server, "env": env}})
             run = run.model_copy(update={"request": request})
+        called: set[str] = set()
+        keep = self._sink(task_id, session_id, on_event)
+
+        def sink(event: RuntimeEvent) -> None:
+            if event.kind == EventKind.TOOL_USE and event.data.get("name") == "Skill":
+                given = event.data.get("input")
+                if isinstance(given, dict) and isinstance(given.get("skill"), str):
+                    called.add(given["skill"])
+            keep(event)
+
         stop = threading.Event()
         watch = threading.Thread(
             target=self._watch_questions,
@@ -974,11 +1022,22 @@ class ExecutionRunner:
         )
         watch.start()
         try:
-            result = adapter.execute(run, self._sink(task_id, session_id, on_event), cancel)
+            result = adapter.execute(run, sink, cancel)
         finally:
             stop.set()
             watch.join(timeout=5)
+            if self.skills is not None:
+                self._note_skills(task_id, session_id, called)
         return self._without_refused(task_id, result)
+
+    def _note_skills(self, task_id: str, session_id: str, called: set[str]) -> None:
+        assert self.skills is not None
+        self.skills.release(task_id)
+        if not called:
+            return
+        used = self.skills.note_uses(self.tasks.get(task_id), called)
+        if used:
+            self.tasks.add_event(task_id, "skills.used", {"names": used}, session_id=session_id)
 
     def _watch_questions(self, task_id: str, cancel: CancelToken, stop: threading.Event) -> None:
         """While a tool call waits for the user: stop the run's clock and tell the entry
@@ -1357,13 +1416,16 @@ class ExecutionRunner:
     ) -> str:
         with self.db.read() as conn:
             research = research_section(research_repo.list_for_task(conn, task.id))
+            intake = recorded_intake(conn, task.id)
         brief = brief_section(task.brief) if task.brief else None
         needs = needs_section(self.check_needs(task, task.brief, adapter)) if task.brief else None
         attached = self._attachment_text(task)
-        parts = [p for p in (context_text, brief, needs, research, attached) if p]
-        if not parts:
+        how = area_section(known_areas(intake.areas)) if intake and intake.builds else None
+        parts = [p for p in (context_text, brief, needs, research, how, attached) if p]
+        translated = intake is not None and intake.language != "en"
+        if not parts and not translated:
             return task.request_text
-        return "\n\n".join([*parts, f"# Request\n\n{task.request_text}"])
+        return "\n\n".join([*parts, request_section(task.request_text, intake)])
 
 
 # --- pure functions (unit tested) ---------------------------------------------

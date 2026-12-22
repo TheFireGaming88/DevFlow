@@ -1,0 +1,352 @@
+"""What DevFlow does with a request before the work starts.
+
+It reads the request (area, language, English version), looks for published skills that
+would help with it, and asks the user about the good ones while the task waits. Every
+part may fail without stopping the task: the request then runs as it was written.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import threading
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from devflow.capabilities.service import MCP
+from devflow.config.settings import IntakeSettings, SkillSettings
+from devflow.core.logging_setup import get_logger
+from devflow.domain.enums import ActionCategory, ApprovalState, MessageRole
+from devflow.domain.models import Approval, Task
+from devflow.errors import DevFlowError, InvalidTransitionError
+from devflow.inspection.service import profile_lines
+from devflow.orchestrator import areas as areas_mod
+from devflow.orchestrator import intake as intake_mod
+from devflow.orchestrator.intake import Intake, recorded_intake
+from devflow.orchestrator.task_service import TaskService
+from devflow.policy.approvals import ApprovalService
+from devflow.policy.inline import Closed, InlineApprovals
+from devflow.runtimes.base import CancelToken, RunRequest
+from devflow.runtimes.registry import RuntimeRegistry
+from devflow.skills import advisor
+from devflow.skills.models import InstalledSkill, SkillCandidate, SkillProposal
+from devflow.skills.service import SkillService
+from devflow.storage.db import Database
+from devflow.storage.repositories import capabilities as capabilities_repo
+from devflow.storage.repositories import conversations as conversations_repo
+from devflow.storage.repositories import projects as projects_repo
+
+log = get_logger("assistant")
+
+SEARCH_EVENT = "skills.search"
+FOUND_EVENT = "skills.found"
+
+
+@dataclass
+class Offer:
+    """How the user answered the proposals made for a task."""
+
+    installed: list[InstalledSkill] = field(default_factory=list)
+    declined: list[str] = field(default_factory=list)
+    open: list[str] = field(default_factory=list)  # nobody answered; they stay proposed
+    failed: list[str] = field(default_factory=list)
+
+
+class Assistant:
+    def __init__(
+        self,
+        db: Database,
+        tasks: TaskService,
+        approvals: ApprovalService,
+        registry: RuntimeRegistry,
+        skills: SkillService,
+        *,
+        intake: IntakeSettings,
+        settings: SkillSettings,
+        work: Path,
+    ) -> None:
+        self.db = db
+        self.tasks = tasks
+        self.approvals = approvals
+        self.registry = registry
+        self.skills = skills
+        self.intake = intake
+        self.settings = settings
+        self.work = work  # an empty folder: the small calls see no project
+
+    # --- the model ---------------------------------------------------------------------
+
+    def ask_model(
+        self, text: str, *, schema: dict[str, Any], note: str, cancel: CancelToken | None
+    ) -> tuple[Any, str]:
+        """One short structured call without tools: (answer, which model gave it)."""
+        adapter = self.registry.get(self.intake.runtime)
+        caps = adapter.capabilities()
+        if not caps.structured_output or caps.result_retrieval != "inline":
+            raise DevFlowError(f"runtime {self.intake.runtime} gives no structured answers")
+        self.work.mkdir(parents=True, exist_ok=True)
+        run = adapter.validate(
+            RunRequest(
+                prompt=text,
+                cwd=self.work,
+                model=self.intake.model,
+                effort=self.intake.effort,
+                output_schema=schema,
+                append_system_prompt=note,
+                timeout_seconds=self.intake.timeout_seconds,
+                tools=[],
+            )
+        )
+        result = adapter.execute(run, lambda _: None, cancel)
+        if result.status != "succeeded" or result.structured_output is None:
+            raise DevFlowError(result.error or f"no usable answer ({result.status})")
+        return result.structured_output, ", ".join(result.effective_models) or "default"
+
+    # --- reading -------------------------------------------------------------------------
+
+    def recorded(self, task_id: str) -> Intake | None:
+        with self.db.read() as conn:
+            return recorded_intake(conn, task_id)
+
+    def read(
+        self, task: Task, *, areas: list[str] | None = None, cancel: CancelToken | None = None
+    ) -> Intake:
+        """Read the request once per task and record what was understood.
+
+        ``areas``: the user's own choice, which wins over the reading."""
+        known = self.recorded(task.id)
+        if known is not None:
+            return known
+        found: Intake | None = None
+        problem = ""
+        if self.intake.enabled:
+            try:
+                answer, model = self.ask_model(
+                    self._prompt(task),
+                    schema=intake_mod.SCHEMA,
+                    note=intake_mod.NOTE,
+                    cancel=cancel,
+                )
+                found = intake_mod.parse(answer, task.request_text, source=model)
+            except DevFlowError as exc:
+                problem = str(exc)
+                log.warning("could not read request of %s with a model: %s", task.id, exc)
+        if found is None:
+            found = intake_mod.fallback(task.request_text)
+        if areas:
+            found = found.model_copy(update={"areas": [a.id for a in areas_mod.known(areas)]})
+        notices = self._notices(task, found)
+        self.tasks.add_event(
+            task.id,
+            intake_mod.EVENT,
+            {
+                **found.model_dump(mode="json"),
+                "notices": notices,
+                **({"problem": problem} if problem else {}),
+            },
+        )
+        return found
+
+    def _prompt(self, task: Task) -> str:
+        profile = None
+        earlier: list[str] = []
+        with self.db.read() as conn:
+            project = projects_repo.get(conn, task.project_id) if task.project_id else None
+            if task.conversation_id:
+                messages = conversations_repo.list_messages(conn, task.conversation_id)
+                earlier = [
+                    m.content
+                    for m in messages
+                    if m.role == MessageRole.USER and m.task_id != task.id
+                ][-3:]
+        if project is not None:
+            lines = profile_lines(project.profile) if project.profile else []
+            profile = "\n".join([f"Name: {project.name}", *lines[:12]])
+        return intake_mod.prompt(
+            task.request_text,
+            brief=task.brief,
+            profile=profile,
+            earlier=earlier,
+            installed=[s.name for s in self.skills.installed(task.project_id, everywhere=False)],
+        )
+
+    def _notices(self, task: Task, found: Intake) -> list[str]:
+        if not found.builds:
+            return []
+        connected: set[str] = set()
+        if task.project_id:
+            with self.db.read() as conn:
+                caps = capabilities_repo.list_all(conn, project_id=task.project_id)
+            connected = {c.name for c in caps if c.kind == MCP and c.enabled}
+        return areas_mod.notices(
+            areas_mod.known(found.areas), connected, italian=found.language == "it"
+        )
+
+    # --- skills --------------------------------------------------------------------------
+
+    def suggest(
+        self, task: Task, intake: Intake, *, cancel: CancelToken | None = None
+    ) -> list[SkillProposal]:
+        """Search for what the reading asked for and keep the few that really help."""
+        if not intake.builds or not intake.searches:
+            return []
+        queries = [s.query for s in intake.searches]
+        self.tasks.add_event(task.id, SEARCH_EVENT, {"queries": queries})
+        found = self.skills.find(queries)
+        chosen: list[tuple[SkillCandidate, str, str]] = []
+        problem = ""
+        unwanted = self.skills.unwanted(task.project_id)
+        usable = [
+            c
+            for c in found.candidates
+            if not c.dangerous
+            and c.automatic
+            and not c.archived
+            and (c.repo, c.path) not in unwanted
+        ][: advisor.SHORTLIST]
+        if usable and not (cancel and cancel.cancelled):
+            shortlist = [(c, self.skills.read_file(c)) for c in usable]
+            limit = self.settings.max_proposals
+            try:
+                answer, _ = self.ask_model(
+                    advisor.prompt(task.request_text, intake, shortlist),
+                    schema=advisor.schema(limit),
+                    note=advisor.NOTE,
+                    cancel=cancel,
+                )
+                chosen = advisor.picks(answer, shortlist, limit)
+            except DevFlowError as exc:
+                problem = f"the candidates could not be compared: {exc}"
+                log.warning("skill comparison for %s failed: %s", task.id, exc)
+        proposals: list[SkillProposal] = []
+        for candidate, reason, part in chosen:
+            try:
+                checked = self.skills.inspect(candidate)
+            except DevFlowError as exc:
+                found.notes.append(str(exc))
+                continue
+            if checked.dangerous:
+                found.notes.append(f"{checked.ref} left out: {checked.flags[0].text}")
+                continue
+            proposals.append(
+                self.skills.propose(
+                    checked,
+                    reason=reason,
+                    part=part or None,
+                    task_id=task.id,
+                    project_id=task.project_id,
+                )
+            )
+        self.tasks.add_event(
+            task.id,
+            FOUND_EVENT,
+            {
+                "found": len(found.candidates),
+                "proposed": [p.candidate.name for p in proposals],
+                "sources": found.sources,
+                "notes": [*found.notes, *([problem] if problem else [])],
+            },
+        )
+        return proposals
+
+    def offer(
+        self,
+        task: Task,
+        proposals: list[SkillProposal],
+        *,
+        cancel: CancelToken | None = None,
+        on_question: Callable[[Approval], None] | None = None,
+    ) -> Offer:
+        """Ask about all of them at once and wait; installs the ones the user accepts."""
+        out = Offer()
+        stop, done = threading.Event(), threading.Event()
+        asker = InlineApprovals(
+            self.approvals, task_id=task.id, wait=self.settings.wait_minutes * 60.0
+        )
+
+        def follow_cancel() -> None:
+            while cancel is not None and not done.wait(0.3):
+                if cancel.cancelled:
+                    stop.set()
+                    return
+
+        def one(proposal: SkillProposal) -> None:
+            c = proposal.candidate
+            hint = {**c.as_dict(), "reason": proposal.reason, "part": proposal.part}
+            hint.pop("files", None)
+            try:
+                answer = asker.ask(
+                    ActionCategory.INSTALL_CAPABILITY,
+                    key=f"skill:{proposal.id}",
+                    target=f"skill {c.name}",
+                    description=advisor.card(proposal),
+                    consequences=(
+                        "DevFlow keeps this exact version and gives it to Claude in "
+                        + ("this project's tasks. " if task.project_id else "every task. ")
+                        + "What it asks Claude to do still needs your approval like everything "
+                        "else. You can switch it off or remove it in Skills."
+                    ),
+                    remember_label=None,
+                    stop=stop,
+                    notify=lambda _: None,
+                    hint={"skill": hint, "proposal_id": proposal.id},
+                    on_asked=on_question,
+                )
+            except Closed:
+                out.open.append(c.name)
+                return
+            decided = self.skills.proposal(proposal.id).state != "proposed"
+            if answer.allowed:
+                try:
+                    if decided:  # on the Skills page, which also answered this question
+                        out.installed.append(self.skills.resolve(c.name, task.project_id))
+                    else:
+                        out.installed.append(self.skills.accept(proposal.id))
+                except DevFlowError as exc:
+                    out.failed.append(f"{c.name}: {exc}")
+            elif answer.refused:
+                if not decided:
+                    self.skills.decline(proposal.id)
+                out.declined.append(c.name)
+            else:
+                out.open.append(c.name)
+
+        watcher = threading.Thread(target=follow_cancel, name="devflow-offer", daemon=True)
+        watcher.start()
+        try:
+            with ThreadPoolExecutor(max(1, len(proposals))) as pool:
+                list(pool.map(one, proposals))
+        finally:
+            done.set()
+            watcher.join(timeout=2)
+        return out
+
+    def decide(
+        self, proposal_id: str, accept: bool, *, every_project: bool = False
+    ) -> InstalledSkill | None:
+        """An answer given outside the task, which may be waiting for the same one."""
+        skill = None
+        if accept:
+            skill = self.skills.accept(proposal_id, every_project=every_project)
+        else:
+            self.skills.decline(proposal_id)
+        for approval in self.approvals.list_approvals(state=ApprovalState.PENDING):
+            if approval.resolution_hint.get("proposal_id") == proposal_id:
+                with contextlib.suppress(InvalidTransitionError):
+                    self.approvals.decide(approval.id, approve=accept, channel="skills")
+        return skill
+
+
+def offer_message(offer: Offer) -> str:
+    """What happened with the proposals, for the conversation."""
+    lines: list[str] = []
+    if offer.installed:
+        names = ", ".join(f"{s.name} (from {s.repo})" for s in offer.installed)
+        lines.append(f"Installed for this work: {names}.")
+    if offer.failed:
+        lines.append("Could not install " + "; ".join(offer.failed) + ".")
+    if offer.open:
+        lines.append(f"Still open in Skills: {', '.join(offer.open)}.")
+    return " ".join(lines)

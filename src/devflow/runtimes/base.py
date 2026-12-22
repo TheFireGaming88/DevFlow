@@ -70,6 +70,8 @@ class Capabilities(_Model):
     # Whether the runtime can read files on the DevFlow host outside the project
     # folder, such as chat attachments (CHAT-010).
     local_files: bool = False
+    # Whether the runtime loads agent skills from a folder DevFlow gives it.
+    skills: bool = False
     # Whether the runtime's tools run on the DevFlow host, so a program DevFlow finds
     # on PATH here is one the runtime can run too.
     runs_on_host: bool = False

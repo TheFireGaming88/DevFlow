@@ -27,8 +27,12 @@ from devflow.config.settings import InterpretationSettings, PlanningSettings
 from devflow.context.builder import ContextBuilder, ContextPack
 from devflow.core.logging_setup import get_logger
 from devflow.domain.enums import MessageRole, StepState, TaskState
+from devflow.domain.lifecycle import is_terminal
 from devflow.domain.models import Conversation, Message, Task, TaskBrief
 from devflow.errors import DevFlowError, ValidationError
+from devflow.orchestrator.areas import BY_ID as AREAS_BY_ID
+from devflow.orchestrator.assistant import Assistant, offer_message
+from devflow.orchestrator.intake import Intake
 from devflow.orchestrator.interpreter import plan_message, questions_message
 from devflow.orchestrator.planner import (
     OPTIONS_EVENT,
@@ -60,7 +64,7 @@ from devflow.orchestrator.workflow_runner import STARTED_EVENT as WORKFLOW_START
 from devflow.orchestrator.workflow_runner import WorkflowExecutor, WorkflowSummary
 from devflow.research.bundle import research_message
 from devflow.research.service import ResearchService
-from devflow.runtimes.base import CancelToken
+from devflow.runtimes.base import CancelToken, EventKind, RuntimeEvent
 from devflow.storage.db import Database
 from devflow.storage.repositories import attachments as attachments_repo
 from devflow.storage.repositories import conversations as conversations_repo
@@ -73,6 +77,7 @@ from devflow.storage.repositories import tasks as tasks_repo
 log = get_logger("chat")
 
 DEFAULT_TITLE = "New conversation"
+ASSIST_EVENT = "task.assist"  # the user's own choice of areas and skill suggestions
 # A conversation runs one task at a time: two sessions editing the same workspace at
 # once could conflict. A task waiting for approval also holds the conversation.
 BUSY_STATES = [TaskState.RECEIVED, *ACTIVE_STATES, TaskState.AWAITING_APPROVAL]
@@ -132,8 +137,10 @@ class ChatService:
         workflows: WorkflowExecutor | None = None,
         research: ResearchService | None = None,
         planning: PlanningSettings | None = None,
+        assistant: Assistant | None = None,
     ) -> None:
         self.db = db
+        self.assistant = assistant
         self.planning = planning or PlanningSettings()
         self.tasks = tasks
         self.runner = runner
@@ -225,6 +232,8 @@ class ChatService:
         attachments: list[str] | None = None,
         mcp_servers: list[str] | None = None,
         after: list[str] | None = None,
+        areas: list[str] | None = None,
+        skills: bool | None = None,
     ) -> PreparedTurn | QueuedTurn:
         """Record a user message and either prepare it to run now or queue it (CHAT-008).
 
@@ -255,7 +264,14 @@ class ChatService:
 
         ``after``: tasks the new task starts only after, once they have completed
         (ORC-007); a message that answers a waiting task ignores it.
+
+        ``areas``: the areas of work, when the user names them instead of leaving it to
+        DevFlow. ``skills``: whether to look for published skills that fit the task
+        (None: the ``[skills]`` setting decides).
         """
+        unknown = [a for a in areas or [] if a not in AREAS_BY_ID]
+        if unknown:
+            raise ValidationError(f"unknown area: {', '.join(unknown)}")
         conversation = self.get_conversation(conversation_id)
         if not text.strip():
             raise ValidationError("the message is empty")
@@ -333,6 +349,10 @@ class ChatService:
                 self._bind(conn, attachment_ids, conversation.id, user_message.id, task.id)
                 if scope is not None:
                     events_repo.append(conn, SCOPE_EVENT, {"servers": scope}, task_id=task.id)
+                if areas or skills is not None:
+                    events_repo.append(
+                        conn, ASSIST_EVENT, {"areas": areas, "skills": skills}, task_id=task.id
+                    )
                 if options is not None:
                     events_repo.append(
                         conn,
@@ -391,6 +411,8 @@ class ChatService:
         attachments: list[str] | None = None,
         mcp_servers: list[str] | None = None,
         after: list[str] | None = None,
+        areas: list[str] | None = None,
+        skills: bool | None = None,
     ) -> PreparedTurn:
         """``submit`` that refuses instead of queueing when the conversation is busy."""
         turn = self.submit(
@@ -410,6 +432,8 @@ class ChatService:
             attachments=attachments,
             mcp_servers=mcp_servers,
             after=after,
+            areas=areas,
+            skills=skills,
         )
         assert isinstance(turn, PreparedTurn)
         return turn
@@ -563,6 +587,9 @@ class ChatService:
             stopped, _ = self._review_answer(prepared, on_event, cancel)
             if stopped is not None:
                 return stopped
+        stopped = self._equip(prepared, on_event, cancel)
+        if stopped is not None:
+            return stopped
         model, effort = prepared.model, prepared.effort
         routing: dict[str, Any] | None = None
         if self.tasks.get(prepared.task.id).brief is not None:
@@ -610,6 +637,96 @@ class ChatService:
             prepared.conversation.id, summary.task.id, render_reply(summary), metadata
         )
         return ChatTurn(summary.task, prepared.user_message, message, summary, interpretation)
+
+    def _equip(
+        self,
+        prepared: PreparedTurn,
+        on_event: EventCallback | None,
+        cancel: CancelToken | None,
+    ) -> ChatTurn | None:
+        """Read the request and offer skills for it before the work starts (SKL-004).
+
+        Returns a turn only when the task was cancelled meanwhile."""
+        if self.assistant is None:
+            return None
+        conversation_id, task_id = prepared.conversation.id, prepared.task.id
+        with self.db.read() as conn:
+            chosen = events_repo.latest_payload(conn, task_id, ASSIST_EVENT) or {}
+        with self.runner.lease(task_id):
+            if self.tasks.get(task_id).state == TaskState.RECEIVED:
+                # An active state, so that a stop of DevFlow while it waits is noticed.
+                self.tasks.transition(task_id, TaskState.PLANNING, reason="reading the request")
+            first = self.assistant.recorded(task_id) is None
+            _notice(on_event, "reading the request")
+            intake = self.assistant.read(
+                self.tasks.get(task_id), areas=chosen.get("areas"), cancel=cancel
+            )
+            wanted = chosen.get("skills")
+            if wanted is None:
+                wanted = self.assistant.settings.suggest
+            capable = self.runner.registry.get(prepared.runtime).capabilities().skills
+            note = ""
+            if first and wanted and capable and not (cancel and cancel.cancelled):
+                note = self._offer_skills(task_id, intake, on_event, cancel)
+            stopped = cancel is not None and cancel.cancelled
+            if stopped and not is_terminal(self.tasks.get(task_id).state):
+                self.tasks.transition(task_id, TaskState.CANCELLED, reason="cancelled by user")
+        task = self.tasks.get(task_id)
+        if note:
+            self._add_reply(
+                conversation_id,
+                task_id,
+                note,
+                {"task_state": task.state.value, "skills": True},
+                role=MessageRole.SYSTEM,
+            )
+        if task.state == TaskState.CANCELLED:
+            message = self._add_reply(
+                conversation_id, task_id, "Cancelled.", {"task_state": task.state.value}
+            )
+            return ChatTurn(task, prepared.user_message, message, None)
+        if intake.english:
+            # The project's notes and files are mostly in English, so search with both.
+            prepared.context = self.context.build(
+                f"{task.request_text}\n\n{intake.english}",
+                project_id=task.project_id,
+                conversation_id=conversation_id,
+                exclude_task_id=task_id,
+            )
+            self.tasks.add_event(task_id, "context.built", prepared.context.stats())
+        return None
+
+    def _offer_skills(
+        self,
+        task_id: str,
+        intake: Intake,
+        on_event: EventCallback | None,
+        cancel: CancelToken | None,
+    ) -> str:
+        """Search, propose, and wait for the user's answer if someone can give one."""
+        assert self.assistant is not None
+        if not intake.builds or not intake.searches:
+            return ""
+        _notice(on_event, "looking for skills: " + ", ".join(s.query for s in intake.searches))
+        task = self.tasks.get(task_id)
+        try:
+            proposals = self.assistant.suggest(task, intake, cancel=cancel)
+        except DevFlowError as exc:
+            log.warning("no skills for %s: %s", task_id, exc)
+            return ""
+        if not proposals:
+            return ""
+        if not self.runner.inline_approvals:
+            names = ", ".join(p.candidate.name for p in proposals)
+            return (
+                f"These skills could help with this kind of work: {names}. Nothing was "
+                "installed; decide with `devflow skill proposals` or on the Skills page."
+            )
+        _notice(on_event, "waiting for your answer about the proposed skills")
+        offer = self.assistant.offer(
+            task, proposals, cancel=cancel, on_question=self.runner.on_question
+        )
+        return offer_message(offer)
 
     def _interpret(
         self,
@@ -901,6 +1018,8 @@ class ChatService:
         attachments: list[str] | None = None,
         mcp_servers: list[str] | None = None,
         after: list[str] | None = None,
+        areas: list[str] | None = None,
+        skills: bool | None = None,
     ) -> ChatTurn:
         prepared = self.prepare(
             conversation_id,
@@ -917,6 +1036,8 @@ class ChatService:
             attachments=attachments,
             mcp_servers=mcp_servers,
             after=after,
+            areas=areas,
+            skills=skills,
         )
         return self.execute(
             prepared, on_event=on_event, cancel=cancel, timeout_seconds=timeout_seconds
@@ -1139,6 +1260,12 @@ def _busy_task(conn: sqlite3.Connection, conversation_id: str) -> Task | None:
         [conversation_id, *[s.value for s in BUSY_STATES]],
     ).fetchone()
     return tasks_repo.get(conn, row["id"]) if row else None
+
+
+def _notice(on_event: EventCallback | None, text: str) -> None:
+    """Tell a live caller (the CLI) what happens before the run; not a runtime event."""
+    if on_event is not None:
+        on_event(RuntimeEvent(kind=EventKind.WARNING, data={"code": "waiting", "message": text}))
 
 
 def render_reply(summary: RunSummary) -> str:

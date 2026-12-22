@@ -141,6 +141,7 @@ class ClaudeCliAdapter:
             billing=billing,
             mcp="devflow" if self.settings.mcp == "approved" else "runtime",
             local_files=True,
+            skills=True,
             runs_on_host=True,
             modalities=dict(model_catalog.CLAUDE_MODALITIES),
             notes=[

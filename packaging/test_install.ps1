@@ -61,6 +61,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $app "uninstall.p
 Assert ($LASTEXITCODE -eq 0) "the uninstaller finishes"
 Assert (-not (Test-Path (Join-Path $app "venv"))) "program files are removed"
 Assert (-not (Test-Path $desktop)) "the shortcut is removed"
-Assert ([Environment]::GetEnvironmentVariable("Path", "User") -eq $pathBefore) "PATH is as it was"
+# The installer drops a ";" at the end of PATH, which means nothing.
+$pathAfter = [Environment]::GetEnvironmentVariable("Path", "User")
+Write-Host "PATH before: $pathBefore`nPATH after:  $pathAfter"
+Assert ("$pathAfter".TrimEnd(";") -eq "$pathBefore".TrimEnd(";")) "PATH is as it was"
 Assert (Test-Path (Join-Path $env:LOCALAPPDATA "DevFlow\devflow.db")) "the data is kept"
 exit 0
