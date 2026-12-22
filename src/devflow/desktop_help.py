@@ -17,7 +17,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from devflow.core.processes import launch_command, own_command
+from devflow.core.processes import launch_command, no_window, own_command
 from devflow.errors import RuntimeUnavailableError
 
 # https://code.claude.com/docs/en/setup (read 2026-12-22)
@@ -112,6 +112,7 @@ def pick_folder(run: Callable[..., Any] = subprocess.run) -> dict[str, Any]:
             timeout=DIALOG_SECONDS,
             stdin=subprocess.DEVNULL,
             check=False,
+            creationflags=no_window(),
         )
         answer = json.loads(done.stdout)
     except (OSError, subprocess.TimeoutExpired, ValueError):
