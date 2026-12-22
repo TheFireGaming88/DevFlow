@@ -690,10 +690,10 @@ class SkillService:
         out = RunSkills()
         with self.db.read() as conn:
             skills = [s for s in skills_repo.for_project(conn, task.project_id) if s.enabled]
-        self.release(task.id)
+        self.release(task)
         if not skills:
             return out
-        base = self.runs / task.id / RUN_FOLDER
+        base = self.runs / _run_name(task) / RUN_FOLDER
         for skill in skills:
             source = self._folder(skill.id, skill.version, skill.name)
             if not source.is_dir():
@@ -717,8 +717,8 @@ class SkillService:
             out.folder = base
         return out
 
-    def release(self, task_id: str) -> None:
-        shutil.rmtree(self.runs / task_id, ignore_errors=True)
+    def release(self, task: Task) -> None:
+        shutil.rmtree(self.runs / _run_name(task), ignore_errors=True)
 
     def note_uses(self, task: Task, names: Iterable[str]) -> list[str]:
         """Count the installed skills a run really used, by the names Claude called."""
@@ -731,6 +731,11 @@ class SkillService:
 
 
 # --- helpers -------------------------------------------------------------------------
+
+
+def _run_name(task: Task) -> str:
+    """One folder per conversation: a session that goes on finds its skills where they were."""
+    return task.conversation_id or task.id
 
 
 def _once(notes: list[str], text: str) -> None:

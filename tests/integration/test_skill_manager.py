@@ -168,7 +168,7 @@ def test_an_edited_or_disabled_skill_is_not_given_to_runs(ctx: AppContext, tmp_p
     run = ctx.skills.for_run(task)
     assert run.names == ["roblox-data"] and run.folder is not None
     assert (run.folder / ".claude/skills/roblox-data/references/limits.md").is_file()
-    ctx.skills.release(task.id)
+    ctx.skills.release(task)
     assert not run.folder.exists()
     ctx.skills.set_enabled(skill.id, False)
     assert ctx.skills.for_run(task).folder is None
@@ -243,7 +243,7 @@ def test_a_task_waits_for_the_answer_and_uses_the_skill(
 
     (call,) = fake_claude.calls()
     args = call["argv"]
-    added = args[args.index("--add-dir") + 1]
+    added = args[args.index("--add-dir") + 2]  # after the conversation's own files
     assert added.endswith("devflow-skills")
     assert not Path(added).exists()  # the run's own copy is gone afterwards
     assert "roblox-data" in args[args.index("--append-system-prompt") + 1]
@@ -276,7 +276,7 @@ def test_no_means_no_for_this_project(ctx: AppContext, web, fake_claude: FakeCla
     _answer_when_asked(client, False)
     runs.wait(task_id, timeout=90)
     assert ctx.tasks.get(task_id).state == TaskState.COMPLETED
-    assert "--add-dir" not in fake_claude.calls()[-1]["argv"]
+    assert not any(str(a).endswith("devflow-skills") for a in fake_claude.calls()[-1]["argv"])
     assert not ctx.skills.installed()
     second = _send(client, conv)
     runs.wait(second, timeout=90)

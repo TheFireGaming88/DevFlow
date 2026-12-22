@@ -8,6 +8,7 @@ part may fail without stopping the task: the request then runs as it was written
 from __future__ import annotations
 
 import contextlib
+import json
 import os
 import threading
 from collections.abc import Callable
@@ -57,6 +58,24 @@ class Offer:
     failed: list[str] = field(default_factory=list)
 
 
+# Asking for the form in words takes one short request; a schema given to Claude Code brings
+# its whole working instructions along and takes two (measured: 1,800 tokens against 5,500).
+FORM = (
+    "Answer with one JSON object and nothing else, without a code block. Its shape, as a JSON "
+    "Schema: "
+)
+SHORT_REPLY_WORDS = 3  # "yes, go on": there is nothing in it to sort or translate
+
+
+def _json_in(text: str) -> dict[str, Any] | None:
+    start, end = text.find("{"), text.rfind("}")
+    try:
+        data = json.loads(text[start : end + 1])
+    except ValueError:
+        return None
+    return data if isinstance(data, dict) else None
+
+
 class Assistant:
     def __init__(
         self,
@@ -96,8 +115,7 @@ class Assistant:
                 cwd=self.work,
                 model=self.intake.model,
                 effort=self.intake.effort,
-                output_schema=schema,
-                append_system_prompt=note,
+                system_prompt=f"{note}\n\n{FORM}{json.dumps(schema, separators=(',', ':'))}",
                 timeout_seconds=self.intake.timeout_seconds,
                 tools=[],
             )
@@ -119,9 +137,10 @@ class Assistant:
         finally:
             done.set()
             watcher.join(timeout=2)
-        if result.status != "succeeded" or result.structured_output is None:
+        answer = _json_in(result.text or "") if result.status == "succeeded" else None
+        if answer is None:
             raise DevFlowError(result.error or f"no usable answer ({result.status})")
-        return result.structured_output, ", ".join(result.effective_models) or "default"
+        return answer, ", ".join(result.effective_models) or "default"
 
     # --- reading -------------------------------------------------------------------------
 
@@ -138,9 +157,9 @@ class Assistant:
         known = self.recorded(task.id)
         if known is not None:
             return known
-        found: Intake | None = None
+        found = self._short_reply(task)
         problem = ""
-        if self.intake.enabled:
+        if found is None and self.intake.enabled:
             try:
                 answer, model = self.ask_model(
                     self._prompt(task),
@@ -168,6 +187,22 @@ class Assistant:
             },
         )
         return found
+
+    def _short_reply(self, task: Task) -> Intake | None:
+        """A few words that go on with the conversation, read like the request before."""
+        if task.conversation_id is None or len(task.request_text.split()) > SHORT_REPLY_WORDS:
+            return None
+        with self.db.read() as conn:
+            row = conn.execute(
+                "SELECT e.task_id FROM events e JOIN tasks t ON t.id = e.task_id"
+                " WHERE t.conversation_id = ? AND t.id != ? AND e.kind = ?"
+                " ORDER BY e.id DESC LIMIT 1",
+                (task.conversation_id, task.id, intake_mod.EVENT),
+            ).fetchone()
+            before = recorded_intake(conn, row["task_id"]) if row else None
+        if before is None:
+            return None
+        return before.model_copy(update={"english": "", "searches": [], "source": "before"})
 
     def _prompt(self, task: Task) -> str:
         profile = None

@@ -31,7 +31,7 @@ from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
 from typing import Any, Literal
 
-from devflow.config.settings import ClaudeCliSettings
+from devflow.config.settings import PERMISSION_MODES, ClaudeCliSettings
 from devflow.core.logging_setup import get_logger
 from devflow.core.processes import interrupt as interrupt_process
 from devflow.core.processes import launch_command, no_window
@@ -80,6 +80,40 @@ MCP_FLAGS = ("--strict-mcp-config", "--mcp-config")
 DIALOG_TOOLS = ("AskUserQuestion", "EnterPlanMode", "ExitPlanMode")
 # Used only when [claude_cli] fallback_models is set.
 FALLBACK_FLAG = "--fallback-model"
+# Used when the installed version has them.
+LIVE_FLAGS = ("--input-format", "--replay-user-messages")
+WORKERS_FLAG = "--agents"
+SYSTEM_FLAG = "--system-prompt"
+COMPACT_FLAG = "--autocompact"
+SHARED_PROMPT_FLAG = "--exclude-dynamic-system-prompt-sections"
+
+# What Claude Code offers for its own terminal sessions and a DevFlow task never uses. Their
+# descriptions go with every request: without them, the memory instructions and the git
+# instructions a request starts at 13,300 tokens instead of 19,900 (measured, 2.1.355).
+UNUSED_TOOLS = (
+    "CronCreate",
+    "CronDelete",
+    "CronList",
+    "DesignSync",
+    "EnterWorktree",
+    "ExitWorktree",
+    "Monitor",
+    "PushNotification",
+    "RemoteTrigger",
+    "ReportFindings",
+    "SavePlugin",
+    "ScheduleWakeup",
+    "Workflow",
+)
+# A run ends when its work is done, never because a clock ran out.
+# https://code.claude.com/docs/en/env-vars
+CHILD_ENV = {
+    "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS": "0",  # wait for its subagents, however long
+    "CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT": "0",  # a build in Studio or a render in Maya
+    "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",  # DevFlow keeps the project's memory
+}
+AUTO, ACCEPT_EDITS = "auto", "acceptEdits"
+HELD_SECONDS = 30.0  # how long a run stays open for a turn that was announced
 # Claude Code's MCP configuration scopes (https://code.claude.com/docs/en/mcp).
 # Servers passed with --mcp-config report source "dynamic".
 MCP_CONFIG_SOURCES = ("project", "local", "user")
@@ -111,10 +145,18 @@ _SIGNED_OUT_RE = re.compile(
     r"|Please login again",
     re.IGNORECASE,
 )
+# The session to go on with is not there any more, or belongs to another account.
+_NO_SESSION_RE = re.compile(
+    r"No conversation found with session ID|This session was started with", re.IGNORECASE
+)
 _LIMIT_RE = re.compile(r"You've hit your (?:session|weekly|\w+) limit", re.IGNORECASE)
 SIGN_IN_AGAIN = (
     "Claude Code is not signed in any more. Sign in again (System page, or `claude auth login` "
     "in a terminal), then send the request again."
+)
+NO_AUTO = (
+    "Auto mode is not available with this plan or model: DevFlow goes on in acceptEdits, so "
+    "Claude edits files by itself and asks before other actions."
 )
 PLAN_LIMIT = (
     "The usage limit of your Claude plan is reached. Send the request again after it resets."
@@ -169,7 +211,8 @@ class ClaudeCliAdapter:
         self._base_env = dict(os.environ if base_env is None else base_env)
         self._run_probe = run_probe
         self._status: RuntimeStatus | None = None
-        self._fallback_flag: bool | None = None  # known after describe()
+        self._help: str | None = None  # `claude --help`, known after describe()
+        self._no_auto: set[str | None] = set()  # models that refused auto mode
         self._chosen: str | None = None  # the copy describe() found fit for use
 
     # --- discovery -------------------------------------------------------------
@@ -188,6 +231,8 @@ class ClaudeCliAdapter:
             approvals="deny_and_resume",
             inline_approvals=self.settings.approvals == "inline",
             resume=True,
+            live_messages=self._has(*LIVE_FLAGS),
+            workers=self._has(WORKERS_FLAG),
             cancel=True,
             result_retrieval="inline",
             billing=billing,
@@ -307,8 +352,9 @@ class ClaudeCliAdapter:
             )
             return self._status
         self._chosen = exe
-        self._fallback_flag = FALLBACK_FLAG in help_text
-        if self.settings.fallback_models and not self._fallback_flag:
+        self._help = help_text
+        caps = self.capabilities()
+        if self.settings.fallback_models and FALLBACK_FLAG not in help_text:
             warnings.append(
                 f"fallback_models is set but CLI {version or '?'} has no {FALLBACK_FLAG}; "
                 "runs go without a fallback"
@@ -387,7 +433,9 @@ class ClaudeCliAdapter:
                 f"model {model!r} is not a recognized alias or Claude model id; the CLI "
                 "will reject it if it does not exist"
             )
-        mode = self.settings.permission_mode
+        mode = request.permission_mode or self.settings.permission_mode
+        if mode not in PERMISSION_MODES:
+            raise UnsupportedOptionError(f"unknown permission mode {mode!r}")
         if mode == "bypassPermissions" and not self.settings.allow_bypass_permissions:
             raise UnsupportedOptionError(
                 "permission_mode=bypassPermissions requires allow_bypass_permissions = true "
@@ -417,9 +465,9 @@ class ClaudeCliAdapter:
         """The configured fallback models this run can pass, in order."""
         if not self.settings.fallback_models:
             return []
-        if self._fallback_flag is None:
+        if self._help is None:
             self.describe()  # probes `claude --help` once
-        if not self._fallback_flag:
+        if not self._has(FALLBACK_FLAG):
             return []
         out: list[str] = []
         for name in self.settings.fallback_models:
@@ -445,13 +493,40 @@ class ClaudeCliAdapter:
                 env.pop(var, None)
         if effort_requested:
             env.pop(EFFORT_ENV_VAR, None)
+        for name, value in CHILD_ENV.items():
+            env.setdefault(name, value)
         return env
 
+    def _has(self, *flags: str) -> bool:
+        """Whether the installed Claude Code knows these optional flags."""
+        return self._help is not None and all(f in self._help for f in flags)
+
+    def _live(self, request: RunRequest) -> bool:
+        return request.live and self._has(*LIVE_FLAGS)
+
     def build_command(
-        self, run: ValidatedRun, exe: str, mcp_config_path: Path | None = None
+        self,
+        run: ValidatedRun,
+        exe: str,
+        mcp_config_path: Path | None = None,
+        *,
+        mode: str | None = None,
     ) -> list[str]:
         req = run.request
         cmd = [*launch_command(exe), "--print", "--output-format", "stream-json", "--verbose"]
+        if self._live(req):
+            cmd += ["--input-format", "stream-json", "--replay-user-messages"]
+        # A small call has its own instructions and no tools: nothing below applies to it.
+        works = req.system_prompt is None
+        if works:
+            cmd += ["--settings", json.dumps({"includeGitInstructions": False})]
+            if self._has(SHARED_PROMPT_FLAG):
+                cmd.append(SHARED_PROMPT_FLAG)
+            compact = self.settings.compact_at_tokens
+            if compact and self._has(COMPACT_FLAG) and "[1m]" not in (run.model or ""):
+                cmd += [COMPACT_FLAG, str(compact)]
+            if req.workers and self._has(WORKERS_FLAG):
+                cmd += [WORKERS_FLAG, json.dumps(req.workers, separators=(",", ":"))]
         if self.settings.mcp == "approved":
             cmd.append("--strict-mcp-config")
         if mcp_config_path is not None:
@@ -466,7 +541,10 @@ class ClaudeCliAdapter:
             # Verified with Claude Code 2.1.353: without it a Read outside the working
             # directory is denied; with it the image in that folder was read.
             cmd += ["--add-dir", *(str(d) for d in req.add_dirs)]
-        cmd += ["--permission-mode", self.settings.permission_mode]
+        cmd += [
+            "--permission-mode",
+            mode or req.permission_mode or self.settings.permission_mode,
+        ]
         if req.approval_server is None:
             cmd += ["--permission-prompts", "none"]
         else:
@@ -475,6 +553,8 @@ class ClaudeCliAdapter:
             cmd += ["--resume", req.resume_session_id]
         if req.output_schema is not None:
             cmd += ["--json-schema", json.dumps(req.output_schema, separators=(",", ":"))]
+        if req.system_prompt is not None:
+            cmd += [SYSTEM_FLAG, req.system_prompt]
         if req.append_system_prompt:
             cmd += ["--append-system-prompt", req.append_system_prompt]
         if req.tools is not None:
@@ -490,6 +570,8 @@ class ClaudeCliAdapter:
             # With a permission host Claude Code offers these; DevFlow asks its
             # questions through the brief, and its plans are its own.
             denied += [t for t in DIALOG_TOOLS if t not in denied]
+        if req.tools is None:
+            denied += [t for t in UNUSED_TOOLS if t not in (*denied, *allowed)]
         if denied:
             cmd += ["--disallowedTools", *denied]
         if allowed:
@@ -503,16 +585,33 @@ class ClaudeCliAdapter:
         exe = self.resolve_executable()
         if exe is None:
             raise RuntimeUnavailableError(self.describe().detail)
+        if self._help is None:
+            self.describe()
         cancel = cancel or CancelToken()
         req = run.request
-        timeout = req.timeout_seconds or self.settings.timeout_seconds
+        timeout = req.timeout_seconds  # 0: no limit
+        if timeout is None:
+            timeout = self.settings.timeout_seconds
         for warning in run.warnings:
             on_event(RuntimeEvent(kind=EventKind.WARNING, data={"message": warning}))
         servers = dict(req.mcp_servers) if self.settings.mcp == "approved" else {}
         if req.approval_server is not None:
             servers[APPROVAL_SERVER] = req.approval_server
+        mode = req.permission_mode or self.settings.permission_mode
+        if mode == AUTO and run.model in self._no_auto:
+            mode = ACCEPT_EDITS
+
+        def attempt(config: Path | None) -> RunResult:
+            result = self._execute(run, exe, config, on_event, cancel, timeout, mode)
+            if result.error_type != "mode_refused":
+                return result
+            # Claude Code would go on in its manual mode and ask about every edit.
+            self._no_auto.add(run.model)
+            on_event(RuntimeEvent(kind=EventKind.WARNING, data={"message": NO_AUTO}))
+            return self._execute(run, exe, config, on_event, cancel, timeout, ACCEPT_EDITS)
+
         if not servers:
-            return self._execute(run, exe, None, on_event, cancel, timeout)
+            return attempt(None)
         # A private file, not a command-line argument: definitions may hold values
         # that must not show up in the process list.
         with tempfile.TemporaryDirectory(prefix="devflow-mcp-") as tmp:
@@ -520,7 +619,7 @@ class ClaudeCliAdapter:
             fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
             with os.fdopen(fd, "w", encoding="utf-8") as fh:
                 json.dump({"mcpServers": servers}, fh)
-            return self._execute(run, exe, path, on_event, cancel, timeout)
+            return attempt(path)
 
     def _execute(
         self,
@@ -530,9 +629,11 @@ class ClaudeCliAdapter:
         on_event: EventSink,
         cancel: CancelToken,
         timeout: int,
+        mode: str,
     ) -> RunResult:
         req = run.request
-        cmd = self.build_command(run, exe, mcp_config_path)
+        live = self._live(req)
+        cmd = self.build_command(run, exe, mcp_config_path, mode=mode)
         env = self.child_env(effort_requested=run.effort is not None)
 
         popen_kwargs: dict[str, Any] = {}
@@ -568,6 +669,7 @@ class ClaudeCliAdapter:
             "timed_out": False,
             "billing_stop": False,
             "mcp_stop": False,
+            "mode_stop": False,
             "interrupted": False,
         }
         done = threading.Event()
@@ -588,10 +690,52 @@ class ClaudeCliAdapter:
                 if cancel.wait(0.2):
                     interrupt(cancel.reason or "cancelled")
                     return
-                if time.monotonic() > deadline + cancel.paused_seconds:
+                if outcome["mode_stop"]:
+                    interrupt("auto mode is not available")
+                    return
+                if timeout and time.monotonic() > deadline + cancel.paused_seconds:
                     outcome["timed_out"] = True
                     interrupt("timeout")
                     return
+
+        said = {"at": time.monotonic()}  # when claude last wrote something
+
+        def say(text: str, message_uuid: str | None = None) -> None:
+            assert proc.stdin is not None
+            message: dict[str, Any] = {
+                "type": "user",
+                "message": {"role": "user", "content": [{"type": "text", "text": text}]},
+            }
+            if message_uuid is not None:
+                message["uuid"] = message_uuid
+            proc.stdin.write(json.dumps(message) + "\n")
+            proc.stdin.flush()
+
+        def over() -> bool:
+            """Whether claude may end: it gave its answer, nothing it still waits for."""
+            if state.in_turn or state.helpers:  # helpers report back: another turn
+                return False
+            # A turn that was announced and never came must not hold the run for ever.
+            waited = time.monotonic() - said["at"] > HELD_SECONDS
+            return waited or (not state.announced and cancel.inbox.stop_listening())
+
+        def talk() -> None:
+            """Pass on what the user writes, until the work is done."""
+            assert proc.stdin is not None
+            try:
+                while not done.is_set() and proc.poll() is None:
+                    message = cancel.inbox.take()
+                    if message is not None:
+                        said["at"] = time.monotonic()
+                        say(message.text, message.uuid)
+                        continue
+                    if cancel.cancelled or over():
+                        break
+                    done.wait(0.1)
+            except (OSError, ValueError):
+                log.warning("claude stopped listening")
+            with contextlib.suppress(OSError, ValueError):
+                proc.stdin.close()
 
         def read_stderr() -> None:
             assert proc.stderr is not None
@@ -607,14 +751,36 @@ class ClaudeCliAdapter:
         try:
             assert proc.stdin is not None and proc.stdout is not None
             try:
-                proc.stdin.write(req.prompt)
-                proc.stdin.close()
+                if live:
+                    say(req.prompt)
+                    cancel.inbox.listen()
+                    talker = threading.Thread(target=talk, name="devflow-claude-talk", daemon=True)
+                    talker.start()
+                    threads.append(talker)
+                else:
+                    proc.stdin.write(req.prompt)
+                    proc.stdin.close()
             except (BrokenPipeError, OSError):
                 log.warning("claude closed stdin early")
                 with contextlib.suppress(OSError):
                     proc.stdin.close()  # or the finalizer flushes into the closed pipe
             for line in _lines_while_running(proc):
+                said["at"] = time.monotonic()
+                if outcome["mode_stop"]:
+                    continue
                 for event in parse_line(line, state):
+                    if event.kind == EventKind.MESSAGE_READ:
+                        message_id = cancel.inbox.mark_read(event.data["uuid"])
+                        if message_id is None:  # the request itself, or a subagent's report
+                            continue
+                        event.data = {"message_id": message_id}
+                    if (
+                        event.kind == EventKind.STARTED
+                        and mode == AUTO
+                        and state.permission_mode not in (None, AUTO)
+                    ):
+                        outcome["mode_stop"] = True
+                        break
                     if (
                         event.kind == EventKind.STARTED
                         and self.settings.billing_mode == "subscription"
@@ -638,6 +804,8 @@ class ClaudeCliAdapter:
             done.set()
             for t in threads:
                 t.join(timeout=2)
+        if outcome["mode_stop"] and not cancel.cancelled:
+            return RunResult(status="failed", runtime=NAME, error_type="mode_refused")
         return self._result(
             run,
             state,
@@ -687,7 +855,9 @@ class ClaudeCliAdapter:
         }
         if state.rate_limit:
             metrics["rate_limit"] = state.rate_limit
-        text = res.get("result") if isinstance(res.get("result"), str) else None
+        if state.context_tokens:
+            metrics["context_tokens"] = state.context_tokens
+        text = "\n\n".join(state.answers) or None
         if text is None and state.texts:
             text = "\n\n".join(state.texts)
         base: dict[str, Any] = {
@@ -746,7 +916,12 @@ class ClaudeCliAdapter:
             )
         if res.get("is_error"):
             status_code = res.get("api_error_status")
-            said = str(res.get("result") or "")
+            errors = res.get("errors")
+            said = str(res.get("result") or "") or "; ".join(
+                str(e) for e in (errors if isinstance(errors, list) else [])
+            )
+            if run.request.resume_session_id and _NO_SESSION_RE.search(said):
+                return RunResult(status="failed", error=said, error_type="session_gone", **base)
             if _SIGNED_OUT_RE.search(said):
                 self._status = None  # look again before the next run
                 return RunResult(
@@ -764,7 +939,7 @@ class ClaudeCliAdapter:
                 )
             return RunResult(
                 status="failed",
-                error=str(res.get("result") or "the run reported an error"),
+                error=said or "the run reported an error",
                 error_type=(
                     f"api_error_{status_code}"
                     if status_code

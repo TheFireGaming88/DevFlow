@@ -65,6 +65,30 @@ def rename(conn: sqlite3.Connection, conversation_id: str, title: str) -> None:
     )
 
 
+def set_permission_mode(conn: sqlite3.Connection, conversation_id: str, mode: str | None) -> None:
+    conn.execute(
+        "UPDATE conversations SET permission_mode = ? WHERE id = ?", (mode, conversation_id)
+    )
+
+
+def update_metadata(conn: sqlite3.Connection, message_id: str, changes: dict[str, Any]) -> None:
+    row = conn.execute("SELECT metadata_json FROM messages WHERE id = ?", (message_id,)).fetchone()
+    if row is not None:
+        merged = {**(loads(row["metadata_json"]) or {}), **changes}
+        conn.execute(
+            "UPDATE messages SET metadata_json = ? WHERE id = ?", (dumps(merged), message_id)
+        )
+
+
+def move_to_task(
+    conn: sqlite3.Connection, message_id: str, task_id: str, changes: dict[str, Any]
+) -> None:
+    """The message, with its attachments, belongs to another task from now on."""
+    conn.execute("UPDATE messages SET task_id = ? WHERE id = ?", (task_id, message_id))
+    conn.execute("UPDATE attachments SET task_id = ? WHERE message_id = ?", (task_id, message_id))
+    update_metadata(conn, message_id, changes)
+
+
 def add_message(
     conn: sqlite3.Connection,
     *,

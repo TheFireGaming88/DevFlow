@@ -52,6 +52,11 @@ class RunManager:
         entry[1].cancel(reason)
         return True
 
+    def token(self, task_id: str) -> CancelToken | None:
+        with self._lock:
+            entry = self._runs.get(task_id)
+        return entry[1] if entry else None
+
     def active(self) -> list[str]:
         with self._lock:
             return list(self._runs)

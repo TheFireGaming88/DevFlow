@@ -147,18 +147,13 @@ def test_successful_structured_run(fake_claude: FakeClaude, tmp_path: Path) -> N
     call = fake_claude.calls()[0]
     argv = call["argv"]
     assert isinstance(argv, list)
-    assert argv[:6] == [
-        "--print",
-        "--output-format",
-        "stream-json",
-        "--verbose",
-        "--strict-mcp-config",
-        "--model",
-    ]
+    assert argv[:4] == ["--print", "--output-format", "stream-json", "--verbose"]
+    assert "--strict-mcp-config" in argv
+    assert "--input-format" not in argv  # nobody writes to this run while it works
     assert "--mcp-config" not in argv  # nothing approved: no MCP servers at all
     assert argv[argv.index("--model") + 1] == "haiku"
     assert argv[argv.index("--effort") + 1] == "low"
-    assert argv[argv.index("--permission-mode") + 1] == "acceptEdits"
+    assert argv[argv.index("--permission-mode") + 1] == "auto"
     assert argv[argv.index("--permission-prompts") + 1] == "none"
     assert json.loads(argv[argv.index("--json-schema") + 1]) == schema
     assert argv[argv.index("--append-system-prompt") + 1] == "worker note"

@@ -12,8 +12,10 @@ makes, so DevFlow's own checks have something real to check.
 
 import json
 import os
+import queue
 import signal
 import sys
+import threading
 import time
 
 HELP = """Usage: claude [options] [command] [prompt]
@@ -22,6 +24,9 @@ HELP = """Usage: claude [options] [command] [prompt]
   --disallowedTools <tools...>  --resume <session-id>  --json-schema <schema>
   --append-system-prompt <prompt>  --strict-mcp-config  --mcp-config <configs...>
   --fallback-model <model>
+  --input-format <format>  --replay-user-messages
+  --agents <json>  --system-prompt <prompt>  --settings <file-or-json>
+  --autocompact <tokens>  --exclude-dynamic-system-prompt-sections
 """
 
 # DevFlow stops the CLI with SIGINT, or CTRL_BREAK on Windows.
@@ -80,15 +85,74 @@ def _answer(env: str, stdin: str) -> int:
         "type": "result",
         "subtype": "success",
         "is_error": False,
-        "result": "",
+        "result": answer,
         "session_id": "helper",
-        "structured_output": json.loads(answer),
         "modelUsage": {"claude-haiku-5-5": {"inputTokens": 1, "outputTokens": 1}},
         "permission_denials": [],
     }
     print(json.dumps(init), flush=True)
     print(json.dumps(result), flush=True)
     return 0
+
+
+class Listener:
+    """The messages of --input-format stream-json, read as they arrive."""
+
+    def __init__(self):
+        self.first = threading.Event()
+        self.closed = threading.Event()
+        self.waiting = queue.Queue()
+        self.prompt = ""
+        threading.Thread(target=self._read, daemon=True).start()
+        self.first.wait(30)
+
+    def _read(self):
+        for line in sys.stdin:
+            message = json.loads(line)
+            text = message["message"]["content"][0]["text"]
+            if self.first.is_set():
+                self.waiting.put((message.get("uuid"), text))
+            else:
+                self.prompt = text
+                self.first.set()
+        self.first.set()
+        self.closed.set()
+
+    def replay(self) -> list:
+        """Read what is waiting, as the real one does between two tool calls."""
+        texts = []
+        while not self.waiting.empty():
+            uuid, text = self.waiting.get()
+            texts.append(text)
+            line = {"type": "user", "isReplay": True, "uuid": uuid}
+            line["message"] = {"role": "user", "content": [{"type": "text", "text": text}]}
+            print(json.dumps(line), flush=True)
+        return texts
+
+    def until_closed(self):
+        """A message after the answer starts another turn; the end of stdin ends the run."""
+        while not self.closed.wait(0.02):
+            texts = self.replay()
+            if texts:
+                answer = {
+                    "type": "result",
+                    "subtype": "success",
+                    "is_error": False,
+                    "result": "heard: " + "; ".join(texts),
+                    "session_id": "live-session",
+                    "permission_denials": [],
+                }
+                print(json.dumps(answer), flush=True)
+
+
+def _with_mode(line, args):
+    """The recordings were made in other modes: report the one this run was given."""
+    message = json.loads(line)
+    if message.get("subtype") != "init" or "permissionMode" not in message:
+        return line
+    asked = args[args.index("--permission-mode") + 1]
+    message["permissionMode"] = os.environ.get("FAKE_CLAUDE_REFUSES_" + asked.upper()) or asked
+    return json.dumps(message) + "\n"
 
 
 def main() -> int:
@@ -112,7 +176,8 @@ def main() -> int:
             )
         )
         return 0
-    stdin = sys.stdin.read()
+    listener = Listener() if "--input-format" in args else None
+    stdin = listener.prompt if listener else sys.stdin.read()
     helper = _helper_call(args)
     if helper is not None:
         return _answer(helper, stdin)
@@ -198,6 +263,8 @@ def main() -> int:
         deadline = time.time() + 30
         while not os.path.exists(gate) and time.time() < deadline:
             time.sleep(0.02)
+            if listener:
+                listener.replay()
     writes = os.environ.get("FAKE_CLAUDE_WRITES")
     if writes and record:
         with open(record, encoding="utf-8") as fh:
@@ -216,8 +283,10 @@ def main() -> int:
     if fixture:
         with open(fixture, encoding="utf-8") as fh:
             for line in fh:
-                sys.stdout.write(line)
+                sys.stdout.write(_with_mode(line, args))
                 sys.stdout.flush()
+    if listener:
+        listener.until_closed()
     stderr_file = os.environ.get("FAKE_CLAUDE_STDERR")
     if stderr_file:
         with open(stderr_file, encoding="utf-8") as fh:

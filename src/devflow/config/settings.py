@@ -17,7 +17,7 @@ import re
 import tomllib
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Literal
+from typing import Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
@@ -26,6 +26,9 @@ from devflow.errors import ConfigError
 
 # Permission modes accepted by Claude Code 2.1.x (`claude --help`, --permission-mode).
 PermissionMode = Literal["acceptEdits", "auto", "bypassPermissions", "manual", "dontAsk", "plan"]
+# What a conversation can choose; the other modes need the configuration file.
+PERMISSION_CHOICES = ("auto", "acceptEdits")
+PERMISSION_MODES: tuple[str, ...] = get_args(PermissionMode)
 
 
 class _Strict(BaseModel):
@@ -39,13 +42,20 @@ class ClaudeCliSettings(_Strict):
     executable: str = "claude"
     default_model: str | None = None
     default_effort: str | None = None
-    # acceptEdits: file edits in the workspace run without prompts; other actions that
-    # would prompt are denied and surfaced to DevFlow as approval requests.
-    permission_mode: PermissionMode = "acceptEdits"
+    # For conversations that chose none. auto: Claude Code reviews each action itself and
+    # stops the risky ones. acceptEdits: file edits in the workspace run without prompts;
+    # other actions become approval requests.
+    permission_mode: PermissionMode = "auto"
     allowed_tools: list[str] = Field(default_factory=list)
     disallowed_tools: list[str] = Field(default_factory=list)
-    # Seconds a run may work; time it waits for your approval does not count.
-    timeout_seconds: int = Field(default=1800, ge=10, le=24 * 3600)
+    # Seconds a run may work (0: as long as it needs); time it waits for your approval
+    # does not count.
+    timeout_seconds: int = Field(default=0, ge=0)
+    # The selected model leads and hands well-defined parts to Sonnet and Haiku helpers.
+    workers: bool = True
+    # A conversation this long is summarized by Claude Code before it goes on (0: only when
+    # Claude Code itself thinks so). Every request carries the whole conversation.
+    compact_at_tokens: int = Field(default=150_000, ge=0)
     # "inline": where someone can answer (the web chat, a terminal) a run waits for the
     # answer and goes on. "deferred": blocked calls become approvals after the run.
     approvals: Literal["inline", "deferred"] = "inline"
@@ -131,6 +141,12 @@ class ContextSettings(_Strict):
     # the index is refreshed (only changed files are read) before each context build.
     max_file_items: int = Field(default=8, ge=0, le=50)
     max_index_files: int = Field(default=20_000, ge=100, le=200_000)
+    # A new request goes on in the conversation's last Claude session when that one ended
+    # less than this long ago (0: never). Claude Code keeps a conversation cached for an
+    # hour: going on costs a tenth of reading everything again, and nothing is forgotten.
+    continue_minutes: int = Field(default=55, ge=0)
+    # Longer sessions are not continued: a fresh one with DevFlow's summary is cheaper.
+    continue_max_tokens: int = Field(default=100_000, ge=0)
 
 
 class InterpretationSettings(_Strict):
@@ -143,7 +159,7 @@ class InterpretationSettings(_Strict):
     runtime: str = "claude-cli"
     model: str | None = None
     effort: str | None = None
-    timeout_seconds: int = Field(default=300, ge=10, le=3600)
+    timeout_seconds: int = Field(default=0, ge=0)  # 0: no limit
 
 
 class IntakeSettings(_Strict):
@@ -178,7 +194,7 @@ class ResearchSettings(_Strict):
     runtime: str = "claude-cli"
     model: str | None = None
     effort: str | None = None
-    timeout_seconds: int = Field(default=600, ge=10, le=3600)
+    timeout_seconds: int = Field(default=0, ge=0)  # 0: no limit
     in_plan: bool = True
 
 
@@ -216,11 +232,12 @@ class ExecutionSettings(_Strict):
     Never two in one work tree (a git work tree, or the folder outside git): a task
     waits while another runs there, as their edits and change records would mix.
     ``max_parallel``: at most this many tasks run at once on this DevFlow home
-    (0: no limit). ``wait_seconds``: how long a task waits to start before it fails.
+    (0: no limit). ``wait_seconds``: how long a task waits to start before it fails
+    (0: as long as it takes).
     """
 
     max_parallel: int = Field(default=2, ge=0, le=32)
-    wait_seconds: int = Field(default=1800, ge=0, le=86_400)
+    wait_seconds: int = Field(default=0, ge=0)
 
 
 class PlanningSettings(_Strict):
@@ -353,13 +370,18 @@ executable = "claude"
 # default_model = "sonnet"     # alias or full model name; validated before each run
 # default_effort = "medium"    # low | medium | high | xhigh | max (model dependent)
 # fallback_models = ["sonnet"] # used in order when the selected model is busy or unavailable
-permission_mode = "acceptEdits"
+# How far Claude goes without asking, for conversations where you chose nothing else.
+# "auto": Claude Code reviews each action itself and stops the risky ones; "acceptEdits":
+# it edits files in the project and asks before other actions.
+permission_mode = "auto"
+workers = true                 # Sonnet and Haiku helpers take the well-defined parts
+compact_at_tokens = 150000     # summarize a conversation this long (0: Claude Code decides)
 allowed_tools = []
 disallowed_tools = []
 # "inline": a run waits (up to 20 minutes) while you approve a blocked action and then
 # goes on; "deferred": it ends, and you resume it after deciding.
 approvals = "inline"
-timeout_seconds = 1800         # waiting for your approval does not count
+timeout_seconds = 0            # 0: a task works as long as it needs
 # "subscription" removes ANTHROPIC_API_KEY / ANTHROPIC_AUTH_TOKEN from the CLI's
 # environment so runs use your Claude plan, never API billing by accident.
 billing_mode = "subscription"
@@ -398,6 +420,8 @@ max_research_items = 2         # earlier research of the same project that match
 research_stale_days = 30       # older earlier research is marked stale in the context
 max_file_items = 8             # project files matching the request, named in the context (0: off)
 max_index_files = 20000        # files indexed per project
+continue_minutes = 55          # go on in the last Claude session of the chat (0: never)
+continue_max_tokens = 100000   # but not in one longer than this
 
 [interpretation]
 # "Plan first" runs one read-only call that turns a request into a checked brief
@@ -405,7 +429,7 @@ max_index_files = 20000        # files indexed per project
 runtime = "claude-cli"
 # model = "haiku"              # unset: the runtime's default model
 # effort = "low"
-timeout_seconds = 300
+timeout_seconds = 0            # 0: no limit
 
 [intake]
 # A short call that reads each new request: which area it belongs to, an English version
@@ -428,13 +452,13 @@ directory = true               # also search skills.sh (needs Node.js); GitHub a
 runtime = "claude-cli"
 # model = "haiku"
 # effort = "low"
-timeout_seconds = 600
+timeout_seconds = 0            # 0: no limit
 in_plan = true                 # research the brief's research questions before the work
 
 [execution]
 # Tasks never run two at once in one work tree; they wait for each other.
 max_parallel = 2               # tasks running at once on this DevFlow home (0: no limit)
-wait_seconds = 1800            # how long a task waits to start before it fails
+wait_seconds = 0               # how long a task waits to start (0: as long as it takes)
 
 [planning]
 # After "plan first": run several subtasks step by step (one checkpointed runtime
@@ -465,6 +489,33 @@ mcp_activation = "approved"
 # model = "opus"
 # effort = "high"
 """
+
+
+# Lines of the 1.0 configuration file whose value was only the default of the time.
+_UPGRADES_1_1 = {
+    'permission_mode = "acceptEdits"': 'permission_mode = "auto"',
+    "timeout_seconds = 1800         # waiting for your approval does not count": (
+        "timeout_seconds = 0            # 0: a task works as long as it needs"
+    ),
+    "timeout_seconds = 300": "timeout_seconds = 0            # 0: no limit",
+    "timeout_seconds = 600": "timeout_seconds = 0            # 0: no limit",
+    "wait_seconds = 1800            # how long a task waits to start before it fails": (
+        "wait_seconds = 0               # how long a task waits to start (0: as long as it takes)"
+    ),
+}
+
+
+def upgrade_config(path: Path, backup: Path) -> bool:
+    """Bring a 1.0 file to the new defaults: no time limits, auto mode. Lines the user
+    wrote or changed stay as they are, and the old file is kept as ``backup``."""
+    old = path.read_text(encoding="utf-8")
+    new = "\n".join(_UPGRADES_1_1.get(line.rstrip(), line) for line in old.split("\n"))
+    if new == old:
+        return False
+    backup.parent.mkdir(parents=True, exist_ok=True)
+    backup.write_text(old, encoding="utf-8")
+    path.write_text(new, encoding="utf-8")
+    return True
 
 
 def write_default_config(path: Path) -> bool:

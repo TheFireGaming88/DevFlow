@@ -12,7 +12,9 @@ and read events back from the append-only event log.
 from __future__ import annotations
 
 import threading
+import uuid
 from collections.abc import Callable
+from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
 from typing import Any, Literal, Protocol
@@ -32,6 +34,7 @@ class EventKind(StrEnum):
     TEXT = "runtime.text"
     TOOL_USE = "runtime.tool_use"
     TOOL_RESULT = "runtime.tool_result"
+    MESSAGE_READ = "runtime.message_read"  # a message sent during the run reached the model
     PERMISSION_DENIED = "runtime.permission_denied"
     RATE_LIMIT = "runtime.rate_limit"
     API_RETRY = "runtime.api_retry"
@@ -41,10 +44,19 @@ class EventKind(StrEnum):
     RESULT = "runtime.result"
 
 
+class RuntimeImage(_Model):
+    """A picture a tool returned, such as a capture of Roblox Studio (base64)."""
+
+    media_type: str
+    data: str
+
+
 class RuntimeEvent(_Model):
     kind: EventKind
     data: dict[str, Any] = Field(default_factory=dict)
     at: str = Field(default_factory=utcnow_iso)
+    # Kept apart from ``data``: pictures go to files, not into the event log.
+    images: list[RuntimeImage] = Field(default_factory=list, exclude=True)
 
 
 EventSink = Callable[[RuntimeEvent], None]
@@ -61,6 +73,10 @@ class Capabilities(_Model):
     # Whether a run can also wait for the user's answer and go on in the same turn.
     inline_approvals: bool = False
     resume: bool
+    # Whether a run reads what the user writes while it works.
+    live_messages: bool = False
+    # Whether the runtime can hand parts of the work to helpers DevFlow describes.
+    workers: bool = False
     cancel: bool
     result_retrieval: Literal["inline", "external"]
     billing: str
@@ -103,7 +119,16 @@ class RunRequest(_Model):
     resume_session_id: str | None = None
     extra_allowed_tools: list[str] = Field(default_factory=list)
     append_system_prompt: str | None = None
-    timeout_seconds: int | None = Field(default=None, ge=1)
+    # Instructions instead of the runtime's own: for DevFlow's small calls without tools.
+    system_prompt: str | None = None
+    # None: the runtime's setting; 0: no limit.
+    timeout_seconds: int | None = Field(default=None, ge=0)
+    # How far the runtime may go without asking; None: the runtime's setting.
+    permission_mode: str | None = None
+    # Helpers the runtime may start, by name, as Claude Code's ``--agents`` entries.
+    workers: dict[str, dict[str, Any]] = Field(default_factory=dict)
+    # The run stays open for messages from the cancel token's inbox.
+    live: bool = False
     # Restrict the runtime's built-in tools to these (None: the runtime's default set).
     tools: list[str] | None = None
     # MCP servers the user approved in DevFlow, by name, as Claude Code's
@@ -173,10 +198,89 @@ class CleanupReport(_Model):
     user_action_required: list[str] = Field(default_factory=list)
 
 
-class CancelToken:
-    """Thread-safe cancellation flag shared between the caller and an adapter."""
+@dataclass
+class LiveMessage:
+    id: str  # DevFlow's message id
+    text: str
+    # What the runtime repeats when the message has reached the model.
+    uuid: str = field(default_factory=lambda: str(uuid.uuid4()))
+    sent: bool = False
+    read: bool = False
+
+
+class Inbox:
+    """What the user writes to work that is already running (thread-safe).
+
+    A message waits here until a runtime session takes it, so one written between two
+    sessions of the same work reaches the next. What nobody read when the work ends goes
+    back to the caller."""
 
     def __init__(self) -> None:
+        self.lock = threading.RLock()
+        self._messages: list[LiveMessage] = []
+        self._listening = False
+        self._closed = False
+
+    @property
+    def closed(self) -> bool:
+        return self._closed
+
+    def put(self, message_id: str, text: str) -> bool:
+        """False when the work has ended and nobody will read it."""
+        with self.lock:
+            if self._closed:
+                return False
+            if any(m.id == message_id for m in self._messages):
+                return True
+            self._messages.append(LiveMessage(message_id, text))
+            return True
+
+    def listen(self) -> None:
+        """A session starts reading; what an earlier one was sent but never read goes again."""
+        with self.lock:
+            self._listening = True
+            for message in self._messages:
+                message.sent = message.read
+
+    def take(self) -> LiveMessage | None:
+        with self.lock:
+            if self._listening:
+                for message in self._messages:
+                    if not message.sent:
+                        message.sent = True
+                        return message
+            return None
+
+    def mark_read(self, message_uuid: str) -> str | None:
+        """The id of the message the runtime repeated, if it is one of these."""
+        with self.lock:
+            for message in self._messages:
+                if message.uuid == message_uuid and not message.read:
+                    message.read = True
+                    return message.id
+            return None
+
+    def stop_listening(self) -> bool:
+        """The session gave its answer: stop, unless a message is still on its way."""
+        with self.lock:
+            if any(not m.read for m in self._messages):
+                return False
+            self._listening = False
+            return True
+
+    def close(self) -> list[str]:
+        """The work is over: the ids of the messages nobody read."""
+        with self.lock:
+            self._closed = True
+            self._listening = False
+            return [m.id for m in self._messages if not m.read]
+
+
+class CancelToken:
+    """The caller's line to running work: stop it, or tell it something (thread-safe)."""
+
+    def __init__(self) -> None:
+        self.inbox = Inbox()
         self._event = threading.Event()
         self.reason: str | None = None
         self.paused_seconds = 0.0  # time spent waiting for the user, not counted as run time

@@ -13,7 +13,9 @@ def test_defaults_without_config_file(home: Path) -> None:
     settings = load_settings(home)
     assert settings.home == home.resolve()
     assert settings.claude_cli.billing_mode == "subscription"
-    assert settings.claude_cli.permission_mode == "acceptEdits"
+    assert settings.claude_cli.permission_mode == "auto"
+    assert settings.claude_cli.timeout_seconds == 0  # work has no time limit
+    assert settings.execution.wait_seconds == 0
     assert settings.web.host == "127.0.0.1"
     assert settings.db_path == home.resolve() / "devflow.db"
 

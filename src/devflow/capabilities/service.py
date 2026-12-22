@@ -380,7 +380,12 @@ class CapabilityService:
         return result
 
     def _launchable(
-        self, definition: dict[str, Any], cap: Capability, *, task_id: str | None
+        self,
+        definition: dict[str, Any],
+        cap: Capability,
+        *,
+        task_id: str | None,
+        auto: bool = False,
     ) -> tuple[dict[str, Any], list[str]]:
         """The definition with stored secrets filled in and DevFlow's own server resolved."""
         ready, missing = self.secrets.fill(definition)
@@ -389,7 +394,8 @@ class CapabilityService:
         if cap.name == MAYA_SCRIPTS.server and ready.get("command") == SELF_COMMAND:
             env = {
                 "DEVFLOW_HOME": str(self.home),
-                "DEVFLOW_MAYA_ASK": "0" if cap.tool_policy == "all" else "1",
+                # In auto mode Claude Code reviews each script before it gets here.
+                "DEVFLOW_MAYA_ASK": "0" if auto or cap.tool_policy == "all" else "1",
                 **({"DEVFLOW_TASK_ID": task_id} if task_id else {}),
             }
             ready = {
@@ -400,8 +406,10 @@ class CapabilityService:
         return ready, missing
 
     def for_launch(
-        self, enabled: EnabledServers, *, project_id: str, task_id: str
+        self, enabled: EnabledServers, *, project_id: str, task_id: str, auto: bool = False
     ) -> LaunchServers:
+        """``auto``: the run is in auto mode, where a tool that is not allowed here is
+        reviewed by Claude Code instead of shown to the user."""
         out = LaunchServers(notes=list(enabled.notes))
         with self.db.read() as conn:
             caps = {
@@ -412,13 +420,13 @@ class CapabilityService:
             cap = caps[name]
             if cap is None:  # pragma: no cover - enabled servers come from the registry
                 continue
-            ready, missing = self._launchable(definition, cap, task_id=task_id)
+            ready, missing = self._launchable(definition, cap, task_id=task_id, auto=auto)
             if missing:
                 out.notes.append(_missing_secret(name, missing))
                 continue
             out.servers[name] = ready
             app = BY_SERVER.get(name)
-            allowed, denied = tool_rules(cap, app)
+            allowed, denied = tool_rules(cap, app, auto=auto)
             out.allowed += allowed
             out.denied += denied
             if app and app.guidance:
@@ -544,7 +552,9 @@ class CapabilityService:
         return EnabledServers(servers=keep, notes=notes)
 
 
-def tool_rules(cap: Capability, app: App | None) -> tuple[list[str], list[str]]:
+def tool_rules(
+    cap: Capability, app: App | None, *, auto: bool = False
+) -> tuple[list[str], list[str]]:
     """Claude Code permission rules (allow, deny) for a server's tool policy.
 
     https://code.claude.com/docs/en/permissions: ``mcp__<server>__*`` matches every
@@ -553,7 +563,7 @@ def tool_rules(cap: Capability, app: App | None) -> tuple[list[str], list[str]]:
     prefix = f"mcp__{re.sub(r'[^A-Za-z0-9_-]', '_', cap.name)}__"
     denied = [prefix + t for t in (app.never if app else ())]
     # DevFlow's Maya server asks the user itself, showing each script.
-    if cap.tool_policy == "all" or app is MAYA_SCRIPTS:
+    if cap.tool_policy == "all" or (app is MAYA_SCRIPTS and not auto):
         return [prefix + "*"], denied
     if cap.tool_policy == "ask":
         return [], denied

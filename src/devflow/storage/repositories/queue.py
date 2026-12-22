@@ -8,13 +8,19 @@ from devflow.core.clock import utcnow_iso
 
 
 def enqueue(
-    conn: sqlite3.Connection, conversation_id: str, task_id: str, *, cwd: str | None = None
+    conn: sqlite3.Connection,
+    conversation_id: str,
+    task_id: str,
+    *,
+    cwd: str | None = None,
+    sent_at: str | None = None,
 ) -> int:
-    """Add a task to the end of the queue; returns its 1-based position."""
+    """Add a task to the queue, in the order the requests were sent; returns its 1-based
+    position. ``sent_at``: when it was sent, if that was earlier than now."""
     conn.execute(
         "INSERT INTO conversation_queue(task_id, conversation_id, cwd, enqueued_at)"
         " VALUES (?,?,?,?)",
-        (task_id, conversation_id, cwd, utcnow_iso()),
+        (task_id, conversation_id, cwd, sent_at or utcnow_iso()),
     )
     return position(conn, task_id) or 0
 

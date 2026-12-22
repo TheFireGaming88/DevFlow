@@ -62,13 +62,11 @@ from devflow.errors import (
     ValidationError,
 )
 from devflow.orchestrator.changes import SNAPSHOT_EVENT
-from devflow.orchestrator.outcome_schema import OUTCOME_SCHEMA
 from devflow.orchestrator.runner import (
     INTERRUPTED_RESTART_NOTE,
     INTERRUPTED_RESUME_PROMPT,
     EventCallback,
     ExecutionRunner,
-    build_outcome,
     refuse_if_orphan_running,
     resume_prompt,
 )
@@ -994,7 +992,6 @@ class _Run:
 
         ``model``/``effort`` override the run's own for this call (an escalation)."""
         task = self.x.tasks.get(self.task_id)
-        caps = self.adapter.capabilities()
         timeout = self.info.get("timeout_seconds")
         limit = self.wf.budgets.max_duration_seconds
         if limit is not None:
@@ -1005,10 +1002,9 @@ class _Run:
             cwd=self._cwd(),
             model=model or self.info.get("model"),
             effort=effort or self.info.get("effort"),
-            output_schema=OUTCOME_SCHEMA if caps.structured_output else None,
             resume_session_id=session,
             timeout_seconds=timeout,
-            **self.x.runner.launch_options(task, self.adapter),
+            **self.x.runner.launch_options(task, self.adapter, model or self.info.get("model")),
             extra_allowed_tools=self._approved_rules(),
         )
         self.runtime_calls += 1
@@ -1019,9 +1015,7 @@ class _Run:
         if result.external_session_id:
             self.session_id = result.external_session_id
         if result.status == "succeeded":
-            self.outcome = build_outcome(
-                self.task_id, validated, result, brief=self.x.tasks.get(self.task_id).brief
-            )
+            self.outcome = self.x.runner.outcome_of(self.task_id, validated, result)
         if result.status == "cancelled" or self.cancel.cancelled:
             self._cancel()
             return None

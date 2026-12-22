@@ -2,17 +2,24 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from pathlib import Path
 
 from devflow.capabilities.service import CapabilityService
 from devflow.chat.attachments import AttachmentService
 from devflow.chat.service import ChatService
-from devflow.config.settings import Settings, load_settings, write_default_config
+from devflow.config.settings import (
+    Settings,
+    load_settings,
+    upgrade_config,
+    write_default_config,
+)
 from devflow.context.builder import ContextBuilder
 from devflow.core.logging_setup import configure_logging
 from devflow.experience.service import ExperienceService
 from devflow.orchestrator.assistant import Assistant
+from devflow.orchestrator.images import ImageService
 from devflow.orchestrator.runner import ExecutionRunner
 from devflow.orchestrator.task_service import TaskService
 from devflow.orchestrator.workflow_runner import WorkflowExecutor
@@ -41,6 +48,7 @@ class AppContext:
     attachments: AttachmentService
     skills: SkillService
     assistant: Assistant
+    images: ImageService
 
 
 def initialize(home: str | Path | None = None) -> tuple[AppContext, list[int], bool]:
@@ -53,6 +61,10 @@ def initialize(home: str | Path | None = None) -> tuple[AppContext, list[int], b
     db = Database(settings.db_path)
     db.backup_before_migrating(settings.home / "backups")
     applied = db.migrate()
+    # Comes from 1.0: the settings follow once, together with the schema.
+    old_config = settings.home / "backups" / "config-1.0.toml"
+    if 18 in applied and not wrote_config and upgrade_config(settings.config_path, old_config):
+        settings = load_settings(settings.home)
     return _context(settings, db), applied, wrote_config
 
 
@@ -78,6 +90,7 @@ def _context(settings: Settings, db: Database) -> AppContext:
         settings.home,
         Catalog(settings.home / "cache" / "skills", directory=settings.skills.directory),
     )
+    images = ImageService(db)
     runner = ExecutionRunner(
         db,
         tasks,
@@ -87,7 +100,12 @@ def _context(settings: Settings, db: Database) -> AppContext:
         routing_rules=settings.routing.rules,
         capabilities=capabilities,
         max_parallel=settings.execution.max_parallel,
-        wait_seconds=settings.execution.wait_seconds,
+        wait_seconds=settings.execution.wait_seconds or math.inf,
+        images=images,
+        permission_mode=settings.claude_cli.permission_mode,
+        workers=settings.claude_cli.workers,
+        continue_minutes=settings.context.continue_minutes,
+        continue_max_tokens=settings.context.continue_max_tokens,
         skills=skills,
         styles=settings.skills.styles,
     )
@@ -139,4 +157,5 @@ def _context(settings: Settings, db: Database) -> AppContext:
         attachments=AttachmentService(db),
         skills=skills,
         assistant=assistant,
+        images=images,
     )

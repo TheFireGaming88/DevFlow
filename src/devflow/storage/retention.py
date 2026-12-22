@@ -13,6 +13,7 @@ from __future__ import annotations
 import shutil
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 from devflow.config.settings import RetentionSettings
@@ -34,12 +35,13 @@ class PruneReport:
     events: int = 0
     event_tasks: int = 0
     attachments: int = 0
+    images: int = 0
     attachment_bytes: int = 0
     policy: dict[str, Any] = field(default_factory=dict)
 
     @property
     def anything(self) -> bool:
-        return bool(self.events or self.attachments)
+        return bool(self.events or self.attachments or self.images)
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -47,6 +49,7 @@ class PruneReport:
             "events": self.events,
             "event_tasks": self.event_tasks,
             "attachments": self.attachments,
+            "images": self.images,
             "attachment_bytes": self.attachment_bytes,
             "policy": self.policy,
         }
@@ -75,7 +78,8 @@ def prune(
     terminal = sorted(s.value for s in TERMINAL_TASK_STATES)
     kinds = ",".join("?" for _ in RAW_EVENT_KINDS)
     marks = ",".join("?" for _ in terminal)
-    removed_dirs = []
+    removed_dirs: list[Path] = []
+    removed_files: list[Path] = []
     with db.transaction() as conn:
         if policy.runtime_events_days is not None:
             done = _cutoff(now, policy.runtime_events_days)
@@ -112,10 +116,28 @@ def prune(
                     (now.isoformat(timespec="milliseconds"), row["id"]),
                 )
                 removed_dirs.append((root / row["stored_path"]).parent)
+            # What the tasks' tools showed goes with what the user attached.
+            shown = conn.execute(
+                "SELECT i.* FROM task_images i JOIN tasks t ON t.id = i.task_id"
+                f" WHERE i.removed_at IS NULL AND i.created_at < ? AND t.state IN ({marks})",
+                (cutoff, *terminal),
+            ).fetchall()
+            for row in shown:
+                report.images += 1
+                report.attachment_bytes += int(row["size_bytes"])
+                if dry_run:
+                    continue
+                conn.execute(
+                    "UPDATE task_images SET removed_at = ? WHERE id = ?",
+                    (now.isoformat(timespec="milliseconds"), row["id"]),
+                )
+                removed_files.append(db.path.parent / "images" / row["stored_path"])
         if report.anything and not dry_run:
             events_repo.append(conn, PRUNED_EVENT, report.as_dict())
     for folder in removed_dirs:  # after the commit: a failed commit keeps the files
         shutil.rmtree(folder, ignore_errors=True)
+    for file in removed_files:
+        file.unlink(missing_ok=True)
     return report
 
 
@@ -127,5 +149,8 @@ def describe(report: PruneReport) -> str:
     if report.policy.get("runtime_events_days"):
         parts.append(f"{report.events} raw runtime events of {report.event_tasks} tasks")
     if report.policy.get("attachments_days"):
-        parts.append(f"{report.attachments} attachment files ({report.attachment_bytes} bytes)")
+        parts.append(
+            f"{report.attachments} attachment files and {report.images} screen captures "
+            f"({report.attachment_bytes} bytes)"
+        )
     return f"{verb} " + " and ".join(parts)

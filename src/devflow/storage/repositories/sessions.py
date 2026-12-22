@@ -71,6 +71,29 @@ def list_for_task(conn: sqlite3.Connection, task_id: str) -> list[ExecutionSessi
     return [_row(r) for r in rows]
 
 
+def last_of_conversation(
+    conn: sqlite3.Connection, conversation_id: str, task_id: str
+) -> ExecutionSession | None:
+    """The session that did the conversation's last work before ``task_id``. None when a
+    later request ended without one: the session would not know about it."""
+    row = conn.execute(
+        "SELECT s.* FROM execution_sessions s JOIN tasks t ON t.id = s.task_id"
+        " WHERE t.conversation_id = ? AND s.task_id != ?"
+        " AND COALESCE(json_extract(s.metadata_json, '$.purpose'), 'execute') = 'execute'"
+        " ORDER BY s.started_at DESC, s.id DESC LIMIT 1",
+        (conversation_id, task_id),
+    ).fetchone()
+    if row is None:
+        return None
+    missed = conn.execute(
+        "SELECT 1 FROM tasks t WHERE t.conversation_id = ? AND t.id != ? AND t.state != 'received'"
+        " AND t.created_at > (SELECT created_at FROM tasks WHERE id = ?)"
+        " AND NOT EXISTS (SELECT 1 FROM execution_sessions s WHERE s.task_id = t.id)",
+        (conversation_id, task_id, row["task_id"]),
+    ).fetchone()
+    return None if missed else _row(row)
+
+
 def list_by_state(conn: sqlite3.Connection, states: list[SessionState]) -> list[ExecutionSession]:
     rows = conn.execute(
         f"SELECT * FROM execution_sessions WHERE state IN ({','.join('?' for _ in states)})"

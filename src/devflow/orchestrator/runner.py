@@ -15,11 +15,14 @@ Responsibilities (spec ORC-003..006, CONV-003..007):
 
 from __future__ import annotations
 
+import hashlib
+import json
 import threading
 import time
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -27,10 +30,9 @@ from devflow.capabilities.needs import NEEDS_EVENT, NeedContext, assess, event_p
 from devflow.capabilities.needs import prompt_section as needs_section
 from devflow.capabilities.service import CapabilityService, LaunchServers
 from devflow.capabilities.usage import TOOLS_EVENT
-from devflow.chat.attachments import folders as attachment_folders
 from devflow.chat.attachments import prompt_section as attachment_section
 from devflow.config.settings import RoutingRule
-from devflow.core.clock import utcnow_iso
+from devflow.core.clock import utcnow, utcnow_iso
 from devflow.core.logging_setup import get_logger
 from devflow.core.processes import own_command, process_running
 from devflow.core.redaction import redact, redact_text
@@ -64,13 +66,14 @@ from devflow.errors import (
 )
 from devflow.orchestrator.areas import known as known_areas
 from devflow.orchestrator.areas import section as area_section
-from devflow.orchestrator.changes import snapshot
+from devflow.orchestrator.changes import REVERTED_EVENT, snapshot, task_changes
 from devflow.orchestrator.collector import (
     build_branch_outcome,
     delivery_instructions,
     fetch_branch_result,
     response_text,
 )
+from devflow.orchestrator.images import ImageService
 from devflow.orchestrator.intake import recorded_intake, request_section
 from devflow.orchestrator.interpreter import (
     BRIEF_SCHEMA,
@@ -84,14 +87,17 @@ from devflow.orchestrator.interpreter import (
     revision_prompt,
 )
 from devflow.orchestrator.outcome_schema import (
-    OUTCOME_SCHEMA,
+    REPORT_NOTE,
     check_outcome_shape,
     claimed_checks,
     proposed_lessons,
+    split_report,
     str_list,
 )
 from devflow.orchestrator.routing import RouteDecision, route
 from devflow.orchestrator.task_service import TaskService
+from devflow.orchestrator.team import GUIDANCE as TEAM_GUIDANCE
+from devflow.orchestrator.team import team
 from devflow.policy.approvals import ApprovalService
 from devflow.policy.inline import INLINE
 from devflow.policy.rules import SHELLS, allow_rule
@@ -113,7 +119,9 @@ from devflow.skills.service import RunSkills, SkillService
 from devflow.storage.db import Database
 from devflow.storage.repositories import attachments as attachments_repo
 from devflow.storage.repositories import capabilities as capabilities_repo
+from devflow.storage.repositories import conversations as conversations_repo
 from devflow.storage.repositories import events as events_repo
+from devflow.storage.repositories import experience as experience_repo
 from devflow.storage.repositories import projects as projects_repo
 from devflow.storage.repositories import research as research_repo
 from devflow.storage.repositories import sessions as sessions_repo
@@ -126,17 +134,23 @@ log = get_logger("orchestrator.runner")
 LEASE_RENEW_SECONDS = 20.0
 MAX_RESPONSE_EVENT_CHARS = 100_000
 
+# The same for every task of a conversation: a session that goes on keeps its cached prompt.
 WORKER_NOTE = (
-    "You are running as an execution worker for DevFlow (task {task_id}). DevFlow keeps the "
-    "conversation history and project memory; work only on the request you were given. "
-    "{approvals} "
-    "Look around with Read, Glob and Grep and change files with Write and Edit, not through "
-    "the shell: the user "
-    "sees every shell command and has to agree to it. Use the shell for what only it can do, "
-    "in few and short commands. "
-    "When you finish, return the structured outcome: put the full answer for the user in "
-    "'response', list only checks you actually ran, and propose lessons only when this "
-    "task produced evidence for them."
+    "You do the work for DevFlow, which keeps the conversation history and the project's "
+    "memory; work only on the request you were given. The user may write while you work: take "
+    "such a message into account and answer it in your final answer. {approvals} {shell} "
+    "Read only what the work needs: search first, then the part of a file that matters, and "
+    "never the same thing twice. Run independent tool calls together."
+)
+SHELL_ASKS = (
+    "Change files with Write and Edit, not through the shell: the user sees every shell "
+    "command and has to agree to it. Use the shell for what only it can do, in few and short "
+    "commands."
+)
+SHELL_FREE = "Change files with Write and Edit; keep the output of shell commands short."
+AUTO_NOTE = (
+    "Your actions are reviewed automatically. If one is blocked, do not work around it; "
+    "continue with the rest and say what was blocked and why it is needed."
 )
 
 DEFERRED_NOTE = (
@@ -148,6 +162,15 @@ INLINE_NOTE = (
     "agree. If one is refused, do not work around it; continue with the rest and say so."
 )
 WATCH_SECONDS = 1.0
+AUTO = "auto"
+# How long after its end a session that broke off is still worth going on with. Claude Code
+# keeps its own record of a session for 30 days unless the user changed that.
+BROKEN_OFF_DAYS = 7
+MAX_CHANGED_FILES = 200
+UNDONE_NOTE = (
+    "Note from DevFlow: since your last answer the user undid changes you had made. Read a "
+    "file again before you rely on what you remember of it."
+)
 
 INTERRUPTED_RESUME_PROMPT = (
     "DevFlow stopped while you were working on this task, before your previous turn "
@@ -203,6 +226,11 @@ class ExecutionRunner:
         wait_seconds: float = 1800,
         skills: SkillService | None = None,
         styles: Iterable[str] = (),
+        images: ImageService | None = None,
+        permission_mode: str | None = None,
+        workers: bool = False,
+        continue_minutes: int = 0,
+        continue_max_tokens: int = 0,
     ) -> None:
         self.db = db
         self.tasks = tasks
@@ -213,6 +241,11 @@ class ExecutionRunner:
         self.capabilities = capabilities
         self.skills = skills
         self.styles = tuple(styles)  # how every run answers and writes code
+        self.images = images
+        self.permission_mode = permission_mode  # for conversations that chose none
+        self.workers = workers
+        self.continue_minutes = continue_minutes  # 0: every request starts a new session
+        self.continue_max_tokens = continue_max_tokens
         self.max_parallel = max_parallel  # ORC-007; 0: no limit
         self.wait_seconds = wait_seconds
         self.poll_seconds = 1.0
@@ -300,9 +333,8 @@ class ExecutionRunner:
             cwd=workdir,
             model=model,
             effort=effort,
-            output_schema=OUTCOME_SCHEMA if adapter.capabilities().structured_output else None,
             timeout_seconds=timeout_seconds,
-            **self.launch_options(task, adapter),
+            **self.launch_options(task, adapter, model),
         )
         validated = adapter.validate(request)
         status = adapter.describe()
@@ -326,7 +358,88 @@ class ExecutionRunner:
                 "warnings": validated.warnings,
             },
         )
-        return self._execute(task.id, adapter, validated, on_event, cancel)
+        fresh = None
+        previous = self._session_to_continue(task, adapter, validated)
+        if previous is not None:
+            # The session knows everything up to here: only the new request goes in.
+            prompt = self._prompt(task, None, adapter)
+            if self._undone_since(previous):
+                prompt = f"{UNDONE_NOTE}\n\n{prompt}"
+            going_on = {"prompt": prompt, "resume_session_id": previous.external_handle}
+            fresh = validated
+            validated = validated.model_copy(
+                update={"request": request.model_copy(update=going_on)}
+            )
+            self.tasks.add_event(
+                task.id,
+                "task.continues_session",
+                {"task_id": previous.task_id, "external_session_id": previous.external_handle},
+            )
+        return self._execute(task.id, adapter, validated, on_event, cancel, fresh=fresh)
+
+    def _session_to_continue(
+        self, task: Task, adapter: RuntimeAdapter, run: ValidatedRun
+    ) -> ExecutionSession | None:
+        """The conversation's last session, when going on with it is cheaper than a new one
+        and nothing about it changed: it has read the project and knows what was said."""
+        if not self.continue_minutes or task.conversation_id is None:
+            return None
+        if not adapter.capabilities().resume:
+            return None
+        with self.db.read() as conn:
+            previous = sessions_repo.last_of_conversation(conn, task.conversation_id, task.id)
+        if previous is None or not _resumable_session(previous) or not previous.ended_at:
+            return None
+        if previous.metadata.get("fingerprint") != self._fingerprint(task, adapter.name, run):
+            return None
+        size = (previous.metadata.get("metrics") or {}).get("context_tokens")
+        if not isinstance(size, int) or size > self.continue_max_tokens:
+            return None
+        age = utcnow() - datetime.fromisoformat(previous.ended_at)
+        # What broke off is worth more than its price: nobody else knows how far it got.
+        broken = previous.state != SessionState.COMPLETED
+        limit = (
+            timedelta(days=BROKEN_OFF_DAYS) if broken else timedelta(minutes=self.continue_minutes)
+        )
+        return previous if age <= limit else None
+
+    def _fingerprint(self, task: Task, runtime: str, run: ValidatedRun) -> str:
+        """What a session was started with. Another model, tool or instruction means that
+        everything is read again at full price, or that the old one no longer applies."""
+        r = run.request
+        instructions = lesson = None
+        with self.db.read() as conn:
+            if task.project_id:
+                project = projects_repo.get(conn, task.project_id)
+                instructions = [project.description, project.instructions]
+            newest = experience_repo.recent_validated(conn, project_id=task.project_id, limit=1)
+            lesson = newest[0].id if newest else None
+        parts = [
+            runtime,
+            run.model,
+            run.effort,
+            str(r.cwd),
+            r.append_system_prompt,
+            sorted(r.mcp_servers),
+            sorted(r.mcp_allowed_tools),
+            sorted(r.mcp_denied_tools),
+            r.workers,
+            r.approval_server is not None,
+            instructions,
+            lesson,
+        ]
+        text = json.dumps(parts, sort_keys=True, ensure_ascii=False)
+        return hashlib.sha256(text.encode()).hexdigest()
+
+    def _undone_since(self, previous: ExecutionSession) -> bool:
+        with self.db.read() as conn:
+            row = conn.execute(
+                "SELECT 1 FROM events e JOIN tasks t ON t.id = e.task_id"
+                " WHERE t.conversation_id = (SELECT conversation_id FROM tasks WHERE id = ?)"
+                " AND e.kind = ? AND e.created_at > ?",
+                (previous.task_id, REVERTED_EVENT, previous.started_at),
+            ).fetchone()
+        return row is not None
 
     def resume_task(
         self,
@@ -392,11 +505,10 @@ class ExecutionRunner:
             cwd=self._session_cwd(previous) or self.work_folder(task),
             model=task.requested_model,
             effort=task.requested_effort,
-            output_schema=OUTCOME_SCHEMA if adapter.capabilities().structured_output else None,
             resume_session_id=previous.external_handle,
             extra_allowed_tools=approved_rules,
             timeout_seconds=timeout_seconds,
-            **self.launch_options(task, adapter),
+            **self.launch_options(task, adapter, task.requested_model),
         )
         validated = adapter.validate(request)
         self.tasks.add_event(
@@ -479,11 +591,10 @@ class ExecutionRunner:
             cwd=cwd,
             model=task.requested_model,
             effort=task.requested_effort,
-            output_schema=OUTCOME_SCHEMA if adapter.capabilities().structured_output else None,
             resume_session_id=previous.external_handle if continue_session and previous else None,
             extra_allowed_tools=approved_rules,
             timeout_seconds=timeout_seconds,
-            **self.launch_options(task, adapter),
+            **self.launch_options(task, adapter, task.requested_model),
         )
         validated = adapter.validate(request)
         status = adapter.describe()
@@ -851,7 +962,11 @@ class ExecutionRunner:
         run: ValidatedRun,
         on_event: EventCallback | None,
         cancel: CancelToken | None,
+        *,
+        fresh: ValidatedRun | None = None,
     ) -> RunSummary:
+        """``fresh``: the same request for a new session, should the one ``run`` goes on
+        with be gone."""
         with self._lease(task_id) as owner:
             self.take_slot(task_id, owner, run.request.cwd, cancel, on_event)
             if self.tasks.get(task_id).state != TaskState.EXECUTING:  # interrupted runs stay
@@ -862,6 +977,11 @@ class ExecutionRunner:
             snapshot(self.tasks, task_id, run.request.cwd, "before")
             try:
                 result = self._run_adapter(adapter, run, task_id, session_id, on_event, cancel)
+                if fresh is not None and result.error_type == "session_gone":
+                    self._finish_session(session_id, SessionState.FAILED, result)
+                    run = fresh
+                    session_id = self._open_session(task_id, adapter, run)
+                    result = self._run_adapter(adapter, run, task_id, session_id, on_event, cancel)
             except Exception as exc:
                 snapshot(self.tasks, task_id, run.request.cwd, "after")
                 self._finish_session(session_id, SessionState.FAILED, None)
@@ -958,24 +1078,49 @@ class ExecutionRunner:
     def learn(self, task_id: str, session_id: str, outcome: TaskOutcome) -> None:
         self._learn(task_id, session_id, outcome)
 
-    def launch_options(self, task: Task, adapter: RuntimeAdapter) -> dict[str, Any]:
+    def mode_of(self, task: Task) -> str | None:
+        """How far the runtime may go without asking: the conversation's choice."""
+        if task.conversation_id is None:
+            return self.permission_mode
+        with self.db.read() as conn:
+            chosen = conversations_repo.get(conn, task.conversation_id).permission_mode
+        return chosen or self.permission_mode
+
+    def launch_options(
+        self, task: Task, adapter: RuntimeAdapter, model: str | None
+    ) -> dict[str, Any]:
         """What every run of a task's own work gets: the approved MCP servers with their
-        tool rules, how approvals work, and what DevFlow knows about the applications."""
-        launch = self._mcp_servers(task, adapter)
+        tool rules, how approvals work, the helpers, and what DevFlow knows about the
+        applications."""
+        caps = adapter.capabilities()
+        mode = self.mode_of(task)
+        auto = mode == AUTO
+        launch = self._mcp_servers(task, adapter, auto=auto)
         skills = self._skills_for(task, adapter)
-        inline = self.inline_approvals and adapter.capabilities().inline_approvals
+        inline = self.inline_approvals and caps.inline_approvals
         note = WORKER_NOTE.format(
-            task_id=task.id, approvals=INLINE_NOTE if inline else DEFERRED_NOTE
+            approvals=AUTO_NOTE if auto else INLINE_NOTE if inline else DEFERRED_NOTE,
+            shell=SHELL_FREE if auto else SHELL_ASKS,
         )
+        helpers = team(model) if self.workers and caps.workers else {}
+        guidance = [note, *([TEAM_GUIDANCE] if helpers else [])]
+        if caps.result_retrieval == "inline":
+            guidance.append(REPORT_NOTE)
         env = {"DEVFLOW_HOME": str(self.db.path.parent), "DEVFLOW_TASK_ID": task.id}
         return {
             "mcp_servers": launch.servers,
             "mcp_allowed_tools": launch.allowed,
             "mcp_denied_tools": launch.denied,
             "append_system_prompt": "\n\n".join(
-                [note, *launch.guidance, *skills.guidance, *style_guidance(self.styles)]
+                [*guidance, *launch.guidance, *skills.guidance, *style_guidance(self.styles)]
             ),
-            "add_dirs": [*self.attachment_dirs(task), *skills.folders],
+            "permission_mode": mode,
+            "workers": helpers,
+            "live": caps.live_messages,
+            "add_dirs": [
+                *(self.attachment_dirs(task) if caps.local_files else []),
+                *skills.folders,
+            ],
             "approval_server": {
                 **own_command("mcp-server", "approvals"),
                 "env": env,
@@ -1028,6 +1173,7 @@ class ExecutionRunner:
             request = run.request.model_copy(update={"approval_server": {**server, "env": env}})
             run = run.model_copy(update={"request": request})
         called: set[str] = set()
+        reports = REPORT_NOTE in (run.request.append_system_prompt or "")
         keep = self._sink(task_id, session_id, on_event)
 
         def sink(event: RuntimeEvent) -> None:
@@ -1035,6 +1181,10 @@ class ExecutionRunner:
                 given = event.data.get("input")
                 if isinstance(given, dict) and isinstance(given.get("skill"), str):
                     called.add(given["skill"])
+            if event.kind == EventKind.TEXT and reports:
+                event.data["text"] = split_report(str(event.data.get("text") or ""))[0]
+                if not event.data["text"]:
+                    return
             keep(event)
 
         stop = threading.Event()
@@ -1052,14 +1202,20 @@ class ExecutionRunner:
             watch.join(timeout=5)
             if self.skills is not None:
                 self._note_skills(task_id, session_id, called)
+        if reports and result.structured_output is None and result.text:
+            answer, report = split_report(result.text)
+            result = result.model_copy(
+                update={"text": answer, "structured_output": {**(report or {}), "response": answer}}
+            )
         return self._without_refused(task_id, result)
 
     def _note_skills(self, task_id: str, session_id: str, called: set[str]) -> None:
         assert self.skills is not None
-        self.skills.release(task_id)
+        task = self.tasks.get(task_id)
+        self.skills.release(task)
         if not called:
             return
-        used = self.skills.note_uses(self.tasks.get(task_id), called)
+        used = self.skills.note_uses(task, called)
         if used:
             self.tasks.add_event(task_id, "skills.used", {"names": used}, session_id=session_id)
 
@@ -1116,6 +1272,8 @@ class ExecutionRunner:
     def _open_session(
         self, task_id: str, adapter: RuntimeAdapter, run: ValidatedRun, *, purpose: str = "execute"
     ) -> str:
+        task = self.tasks.get(task_id)
+        fingerprint = self._fingerprint(task, adapter.name, run) if purpose == "execute" else None
         with self.db.transaction() as conn:
             session = sessions_repo.create(
                 conn,
@@ -1129,6 +1287,7 @@ class ExecutionRunner:
                     "resumed_from": run.request.resume_session_id,
                     "model_status": run.model_status,
                     "effort_status": run.effort_status,
+                    "fingerprint": fingerprint,
                 },
             )
             sessions_repo.set_state(conn, session.id, SessionState.RUNNING)
@@ -1146,7 +1305,15 @@ class ExecutionRunner:
         """Persist each runtime event and keep the session record current."""
 
         def sink(event: RuntimeEvent) -> None:
+            if event.images and self.images is not None:
+                saved = [self.images.save(task_id, image) for image in event.images]
+                event.data["images"] = [i.id for i in saved if i is not None]
             self.tasks.add_event(task_id, event.kind.value, event.data, session_id=session_id)
+            if event.kind == EventKind.MESSAGE_READ:
+                with self.db.transaction() as conn:
+                    conversations_repo.update_metadata(
+                        conn, event.data["message_id"], {"live": "read"}
+                    )
             if event.kind == EventKind.PROCESS and isinstance(event.data.get("pid"), int):
                 with self.db.transaction() as conn:
                     sessions_repo.update_runtime_info(
@@ -1228,9 +1395,7 @@ class ExecutionRunner:
                 approvals = self._request_approvals(task_id, session_id, adapter, result)
             else:
                 self.tasks.transition(task_id, TaskState.VALIDATING, reason="run finished")
-                outcome = self.tasks.record_outcome(
-                    build_outcome(task_id, run, result, brief=self.tasks.get(task_id).brief)
-                )
+                outcome = self.tasks.record_outcome(self.outcome_of(task_id, run, result))
                 self.tasks.transition(task_id, TaskState.COMPLETED, reason="outcome recorded")
                 self._learn(task_id, session_id, outcome)
 
@@ -1250,6 +1415,17 @@ class ExecutionRunner:
             outcome=outcome,
             approvals=approvals,
         )
+
+    def outcome_of(self, task_id: str, run: ValidatedRun, result: RunResult) -> TaskOutcome:
+        """The outcome of a finished run, with the files DevFlow saw changing."""
+        outcome = build_outcome(task_id, run, result, brief=self.tasks.get(task_id).brief)
+        if not outcome.changed_files:
+            try:
+                changed = [f.path for f in task_changes(self.tasks, task_id).files]
+            except (DevFlowError, OSError):  # no snapshot of this folder
+                changed = []
+            outcome = outcome.model_copy(update={"changed_files": changed[:MAX_CHANGED_FILES]})
+        return outcome
 
     # --- helpers ---------------------------------------------------------------
 
@@ -1363,7 +1539,9 @@ class ExecutionRunner:
             except Exception:  # pragma: no cover - logged, never fatal to the run
                 log.exception("lease renewal failed for task %s", task_id)
 
-    def _mcp_servers(self, task: Task, adapter: RuntimeAdapter) -> LaunchServers:
+    def _mcp_servers(
+        self, task: Task, adapter: RuntimeAdapter, *, auto: bool = False
+    ) -> LaunchServers:
         """Approved MCP servers for the task's project, if the runtime takes them."""
         if self.capabilities is None or task.project_id is None:
             return LaunchServers()
@@ -1376,7 +1554,7 @@ class ExecutionRunner:
         launch = LaunchServers(notes=list(enabled.notes))
         if passed:
             launch = self.capabilities.for_launch(
-                enabled, project_id=task.project_id, task_id=task.id
+                enabled, project_id=task.project_id, task_id=task.id, auto=auto
             )
         elif enabled.servers:
             launch.notes.append(
@@ -1415,10 +1593,13 @@ class ExecutionRunner:
         return Path(cwd) if isinstance(cwd, str) and cwd else None
 
     def attachment_dirs(self, task: Task) -> list[Path]:
-        """The folders of the files attached to the task's message (CHAT-010)."""
-        with self.db.read() as conn:
-            found = attachments_repo.for_task(conn, task.id)
-        return attachment_folders(found, attachments_repo.root(self.db.path))
+        """The folder of the conversation's attached files (CHAT-010): earlier ones stay
+        readable, and so is one sent while the work runs."""
+        if task.conversation_id is None:
+            return []
+        folder = attachments_repo.root(self.db.path) / task.conversation_id
+        folder.mkdir(parents=True, exist_ok=True)
+        return [folder]
 
     def _attachment_text(self, task: Task) -> str | None:
         with self.db.read() as conn:

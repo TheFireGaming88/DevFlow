@@ -80,6 +80,13 @@ def for_task(conn: sqlite3.Connection, task_id: str) -> list[Attachment]:
     return [_row(r) for r in rows]
 
 
+def for_message(conn: sqlite3.Connection, message_id: str) -> list[Attachment]:
+    rows = conn.execute(
+        "SELECT * FROM attachments WHERE message_id = ? ORDER BY created_at, id", (message_id,)
+    )
+    return [_row(r) for r in rows]
+
+
 def for_conversation(conn: sqlite3.Connection, conversation_id: str) -> list[Attachment]:
     rows = conn.execute(
         "SELECT * FROM attachments WHERE conversation_id = ? ORDER BY created_at, id",

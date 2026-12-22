@@ -12,7 +12,7 @@ from devflow.config.settings import ClaudeCliSettings, RoutineProfile
 from devflow.domain.enums import ApprovalState, SessionState, TaskState, ValidationStatus
 from devflow.errors import InvalidTransitionError, RuntimeUnavailableError, ValidationError
 from devflow.orchestrator.collector import delivery_instructions
-from devflow.orchestrator.outcome_schema import OUTCOME_SCHEMA, check_outcome_shape
+from devflow.orchestrator.outcome_schema import check_outcome_shape
 from devflow.orchestrator.runner import (
     ExecutionRunner,
     allow_rule_for,
@@ -85,7 +85,6 @@ def test_run_completes_with_outcome(home: Path, fake_claude: FakeClaude, tmp_pat
     assert outcome.changed_files == ["src/app.py"]
     v = outcome.validation
     assert v.status == ValidationStatus.PARTIAL
-    assert "structured outcome matches the DevFlow schema" in v.checks_passed
     assert any(c.startswith("model haiku ran as") for c in v.checks_passed)
     assert "runtime reported passed: pytest" in v.unverified
     assert any(u.startswith("effort low") for u in v.unverified)
@@ -110,8 +109,9 @@ def test_run_completes_with_outcome(home: Path, fake_claude: FakeClaude, tmp_pat
     assert stored.lease_owner is None
     argv = fake_claude.calls()[0]["argv"]
     assert isinstance(argv, list)
-    assert json.loads(argv[argv.index("--json-schema") + 1]) == OUTCOME_SCHEMA
-    assert task.id in argv[argv.index("--append-system-prompt") + 1]
+    assert "--json-schema" not in argv  # the answer is plain text, written once
+    # The same for every task: a session that goes on keeps its cached instructions.
+    assert task.id not in argv[argv.index("--append-system-prompt") + 1]
 
 
 def test_denial_then_approve_and_resume(home: Path, fake_claude: FakeClaude) -> None:
@@ -149,8 +149,8 @@ def test_denial_then_approve_and_resume(home: Path, fake_claude: FakeClaude) -> 
     assert "Approved, now allowed" in str(second["stdin"])
     outcome = ctx.tasks.outcome(task.id)
     assert outcome is not None
-    # The resumed fixture has no structured outcome: DevFlow records that as a failed check.
-    assert outcome.validation.status == ValidationStatus.FAILED
+    # The recording has no report block: nothing was claimed, so nothing failed.
+    assert outcome.validation.status == ValidationStatus.PASSED
     assert outcome.summary == "The command printed `42`."
     with ctx.db.read() as conn:
         rows = conn.execute(

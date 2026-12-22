@@ -6,7 +6,7 @@ from collections.abc import Callable
 from typing import Any
 
 from devflow.app_context import AppContext
-from devflow.chat.service import PreparedTurn, QueuedTurn
+from devflow.chat.service import LiveTurn, PreparedTurn, QueuedTurn
 from devflow.domain.enums import ApprovalState, TaskState
 from devflow.domain.models import Approval
 from devflow.errors import InvalidTransitionError
@@ -20,12 +20,39 @@ class Turns:
         self.ctx = ctx
         self.runs = runs
 
-    def send(self, conversation_id: str, text: str, **options: Any) -> PreparedTurn | QueuedTurn:
-        """Record a message and start its task, unless it waits in the queue."""
+    def send(
+        self, conversation_id: str, text: str, *, live: bool = False, **options: Any
+    ) -> PreparedTurn | QueuedTurn | LiveTurn:
+        """Record a message and start its task, unless it waits in the queue.
+
+        ``live``: give it to the work that is running, which reads it as soon as it can.
+        When nothing runs, or the runtime does not listen, it is sent like any other."""
+        told = self._tell(conversation_id, text, options) if live else None
+        if told is not None:
+            return told
         turn = self.ctx.chat.submit(conversation_id, text, **options)
         if isinstance(turn, PreparedTurn):
             self.start(turn)
         return turn
+
+    def _tell(
+        self, conversation_id: str, text: str, options: dict[str, Any]
+    ) -> QueuedTurn | LiveTurn | None:
+        chat = self.ctx.chat
+        task = chat.active_task(conversation_id)
+        token = self.runs.token(task.id) if task else None
+        if task is None or token is None or task.runtime is None:
+            return None
+        if self.ctx.tasks.is_awaiting_input(task.id):  # the message is the answer
+            return None
+        if not self.ctx.runtimes.get(task.runtime).capabilities().live_messages:
+            return None
+        told = chat.tell(task, text, token.inbox, attachments=options.get("attachments"))
+        if isinstance(told, QueuedTurn):  # the work ended in between
+            self.start_next(conversation_id)
+        if options.get("permission_mode"):
+            chat.set_permission_mode(conversation_id, options["permission_mode"])
+        return told
 
     def start(self, prepared: PreparedTurn) -> None:
         conversation_id = prepared.conversation.id

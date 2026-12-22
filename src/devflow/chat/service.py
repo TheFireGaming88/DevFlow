@@ -23,7 +23,12 @@ from typing import Any
 
 from devflow.capabilities.service import SCOPE_EVENT
 from devflow.chat.attachments import check_count
-from devflow.config.settings import InterpretationSettings, PlanningSettings
+from devflow.chat.attachments import prompt_section as attachment_section
+from devflow.config.settings import (
+    PERMISSION_CHOICES,
+    InterpretationSettings,
+    PlanningSettings,
+)
 from devflow.context.builder import ContextBuilder, ContextPack
 from devflow.core.logging_setup import get_logger
 from devflow.domain.enums import MessageRole, StepState, TaskState
@@ -65,7 +70,7 @@ from devflow.orchestrator.workflow_runner import STARTED_EVENT as WORKFLOW_START
 from devflow.orchestrator.workflow_runner import WorkflowExecutor, WorkflowSummary
 from devflow.research.bundle import research_message
 from devflow.research.service import ResearchService
-from devflow.runtimes.base import CancelToken, EventKind, RuntimeEvent
+from devflow.runtimes.base import CancelToken, EventKind, Inbox, RuntimeEvent
 from devflow.storage.db import Database
 from devflow.storage.repositories import attachments as attachments_repo
 from devflow.storage.repositories import conversations as conversations_repo
@@ -80,6 +85,7 @@ log = get_logger("chat")
 DEFAULT_TITLE = "New conversation"
 ASSIST_EVENT = "task.assist"  # the user's own choice of areas and skill suggestions
 REPLY_EVENT = "chat.reply"  # a reply is in the conversation
+LIVE_SENT = "sent"  # given to running work, which has not read it yet; then "read"
 # A conversation runs one task at a time: two sessions editing the same workspace at
 # once could conflict. A task waiting for approval also holds the conversation.
 BUSY_STATES = [TaskState.RECEIVED, *ACTIVE_STATES, TaskState.AWAITING_APPROVAL]
@@ -126,6 +132,15 @@ class ChatTurn:
     def awaiting_input(self) -> bool:
         """The task stopped to ask the user questions; their next message answers."""
         return bool(self.assistant_message.metadata.get("awaiting_input"))
+
+
+@dataclass
+class LiveTurn:
+    """A message given to the task that is running, which reads it as it works."""
+
+    conversation: Conversation
+    task: Task
+    user_message: Message
 
 
 class ChatService:
@@ -237,6 +252,7 @@ class ChatService:
         areas: list[str] | None = None,
         skills: bool | None = None,
         answer_to: str | None = None,
+        permission_mode: str | None = None,
     ) -> PreparedTurn | QueuedTurn:
         """Record a user message and either prepare it to run now or queue it (CHAT-008).
 
@@ -274,7 +290,12 @@ class ChatService:
 
         ``answer_to``: the text answers this task and is refused when the task no longer
         waits for an answer (another window gave it), instead of becoming a request.
+
+        ``permission_mode``: how far Claude may go without asking, from now on in this
+        conversation (None: as it was).
         """
+        if permission_mode is not None:
+            check_mode(permission_mode)
         unknown = [a for a in areas or [] if a not in AREAS_BY_ID]
         if unknown:
             raise ValidationError(f"unknown area: {', '.join(unknown)}")
@@ -296,6 +317,8 @@ class ChatService:
         options = self._plan_choice(plan, stepwise, review, pinned)
         position, behind = 0, ""
         with self.db.transaction() as conn:
+            if permission_mode is not None:
+                conversations_repo.set_permission_mode(conn, conversation.id, permission_mode)
             busy = _busy_task(conn, conversation.id)
             waits = busy is not None and awaiting_input(conn, busy.id)
             if answer_to is not None and not (waits and busy and busy.id == answer_to):
@@ -394,6 +417,112 @@ class ChatService:
             answer=answered,
             workflow=None if answered else pinned,
         )
+
+    # --- messages to running work -------------------------------------------------------
+
+    def tell(
+        self, task: Task, text: str, inbox: Inbox, *, attachments: list[str] | None = None
+    ) -> LiveTurn | QueuedTurn:
+        """Give a message to the running task. When that ended just now, the message waits in
+        the queue as the next request."""
+        if not text.strip():
+            raise ValidationError("the message is empty")
+        assert task.conversation_id is not None
+        attachment_ids = list(dict.fromkeys(attachments or []))
+        check_count(attachment_ids)
+        with self.db.transaction() as conn:
+            message = conversations_repo.add_message(
+                conn,
+                conversation_id=task.conversation_id,
+                role=MessageRole.USER,
+                content=text,
+                task_id=task.id,
+                metadata={"live": LIVE_SENT},
+            )
+            self._bind(conn, attachment_ids, task.conversation_id, message.id, task.id)
+            conversation = conversations_repo.get(conn, task.conversation_id)
+        if not inbox.put(message.id, self._live_text(message)):
+            made = self.queue_unread(task.id)
+            if made:
+                with self.db.read() as conn:
+                    late = tasks_repo.get(conn, made[-1])
+                    place = queue_repo.position(conn, late.id) or 1
+                return QueuedTurn(conversation, late, message, place, task.id)
+        return LiveTurn(conversation, task, message)
+
+    def _live_text(self, message: Message) -> str:
+        with self.db.read() as conn:
+            attached = attachments_repo.for_message(conn, message.id)
+        section = attachment_section(attached, attachments_repo.root(self.db.path))
+        return f"{message.content}\n\n{section}" if section else message.content
+
+    def _unread(self, conn: sqlite3.Connection, task_id: str) -> list[Message]:
+        return [
+            m
+            for m in conversations_repo.messages_for_task(conn, task_id)
+            if m.metadata.get("live") == LIVE_SENT
+        ]
+
+    def _hand_over(self, task_id: str, cancel: CancelToken) -> None:
+        """What was written to the task and never read goes to the run that starts now."""
+        if cancel.inbox.closed:  # one token for several requests in a row
+            cancel.inbox = Inbox()
+        with self.db.read() as conn:
+            unread = self._unread(conn, task_id)
+        for message in unread:
+            cancel.inbox.put(message.id, self._live_text(message))
+
+    def queue_unread(self, task_id: str) -> list[str]:
+        """The messages an ended task never read become the conversation's next requests."""
+        task = self.tasks.get(task_id)
+        if task.conversation_id is None or not is_terminal(task.state):
+            return []
+        made = []
+        with self.db.transaction() as conn:
+            for message in self._unread(conn, task_id):
+                follow_up = self.tasks.insert_in(
+                    conn,
+                    message.content,
+                    project=task.project_id,
+                    conversation_id=task.conversation_id,
+                    runtime=task.runtime,
+                    model=task.requested_model,
+                    effort=task.requested_effort,
+                )
+                conversations_repo.move_to_task(
+                    conn,
+                    message.id,
+                    follow_up.id,
+                    {
+                        "live": "late",
+                        "queued": True,
+                        "runtime": task.runtime,
+                        "model": task.requested_model,
+                        "effort": task.requested_effort,
+                    },
+                )
+                position = queue_repo.enqueue(
+                    conn, task.conversation_id, follow_up.id, sent_at=message.created_at
+                )
+                events_repo.append(
+                    conn,
+                    "task.queued",
+                    {"position": position, "behind": task_id, "live": True},
+                    task_id=follow_up.id,
+                )
+                made.append(follow_up.id)
+        return made
+
+    def set_permission_mode(self, conversation_id: str, mode: str) -> Conversation:
+        """For the conversation's next runs; one that works now keeps its own."""
+        check_mode(mode)
+        with self.db.transaction() as conn:
+            conversations_repo.get(conn, conversation_id)
+            conversations_repo.set_permission_mode(conn, conversation_id, mode)
+            return conversations_repo.get(conn, conversation_id)
+
+    def permission_mode_of(self, conversation: Conversation) -> str | None:
+        return conversation.permission_mode or self.runner.permission_mode
 
     def _check_scope(self, project_id: str | None, names: list[str] | None) -> list[str] | None:
         if names is None:
@@ -594,6 +723,21 @@ class ChatService:
         on_event: EventCallback | None = None,
         cancel: CancelToken | None = None,
         timeout_seconds: int | None = None,
+    ) -> ChatTurn:
+        cancel = cancel or CancelToken()
+        self._hand_over(prepared.task.id, cancel)
+        try:
+            return self._run_turn(prepared, on_event, cancel, timeout_seconds)
+        finally:
+            cancel.inbox.close()
+            self.queue_unread(prepared.task.id)
+
+    def _run_turn(
+        self,
+        prepared: PreparedTurn,
+        on_event: EventCallback | None,
+        cancel: CancelToken,
+        timeout_seconds: int | None,
     ) -> ChatTurn:
         interpretation: InterpretSummary | None = None
         if prepared.plan and prepared.task.state == TaskState.RECEIVED:
@@ -1082,6 +1226,22 @@ class ChatService:
         timeout_seconds: int | None = None,
         force: bool = False,
     ) -> ChatTurn:
+        cancel = cancel or CancelToken()
+        self._hand_over(task_id, cancel)
+        try:
+            return self._resume_turn(task_id, on_event, cancel, timeout_seconds, force)
+        finally:
+            cancel.inbox.close()
+            self.queue_unread(task_id)
+
+    def _resume_turn(
+        self,
+        task_id: str,
+        on_event: EventCallback | None,
+        cancel: CancelToken,
+        timeout_seconds: int | None,
+        force: bool,
+    ) -> ChatTurn:
         task = self.tasks.get(task_id)
         if self.workflows is not None and self.tasks.has_event(task_id, WORKFLOW_STARTED):
             if task.conversation_id is None:
@@ -1093,9 +1253,7 @@ class ChatService:
             return ChatTurn(ws.task, None, message, None, workflow=ws)
         if task.conversation_id is not None and self.runner.stopped_before_work(task_id):
             # Start it as it was sent, with its workflow or its step-by-step plan.
-            return self.execute(
-                self._again(task), on_event=on_event, cancel=cancel, timeout_seconds=timeout_seconds
-            )
+            return self._run_turn(self._again(task), on_event, cancel, timeout_seconds)
         context_text = None
         if task.state != TaskState.AWAITING_APPROVAL and task.conversation_id:
             # Used only if an interrupted run has to start over.
@@ -1287,6 +1445,7 @@ class ChatService:
             self._add_reply(
                 task.conversation_id, task_id, "Cancelled.", {"task_state": task.state.value}
             )
+            self.queue_unread(task_id)
         return task
 
     def _ended(self, task_id: str, exc: Exception) -> Task:
@@ -1319,6 +1478,7 @@ class ChatService:
             {"task_state": task.state.value, "error": reason},
             role=MessageRole.SYSTEM,
         )
+        self.queue_unread(task_id)
 
     def _add_reply(
         self,
@@ -1353,6 +1513,11 @@ class ChatService:
         if folder is None or folder.parent != self.runner.own_folders:
             return None
         return folder if any(folder.iterdir()) else None
+
+
+def check_mode(mode: str) -> None:
+    if mode not in PERMISSION_CHOICES:
+        raise ValidationError(f"choose one of {', '.join(PERMISSION_CHOICES)}, not {mode!r}")
 
 
 def _busy_task(conn: sqlite3.Connection, conversation_id: str) -> Task | None:
@@ -1416,6 +1581,7 @@ def reply_metadata(summary: RunSummary) -> dict[str, Any]:
         "validation": summary.outcome.validation.status.value if summary.outcome else None,
         "checks": _checks(summary.outcome),
         "approvals": [a.id for a in summary.approvals],
+        "permission_mode": result.metrics.get("permission_mode"),
         "external_url": result.external_url,
         "warnings": result.warnings,
     }

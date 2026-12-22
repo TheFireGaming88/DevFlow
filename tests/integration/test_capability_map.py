@@ -26,12 +26,11 @@ TOOL = "mcp__studio-probe__echo_word"  # as the live recording shows it
 def used(home: Path, fake_claude: FakeClaude, tmp_path: Path) -> tuple[Env, str]:
     """One task whose session connected `studio-probe` and called its tool (recorded).
 
-    The recording was made without --json-schema, so the run returns no structured
-    outcome and the task ends failed."""
+    The recording ends without DevFlow's report block, which is no failure."""
     env = Env(home, fake_claude, tmp_path, fixture="mcp_tool_call.jsonl")
     env.register(flow(RUN))
     summary = env.start()
-    assert summary.task.state == TaskState.FAILED
+    assert summary.task.state == TaskState.COMPLETED
     return env, summary.task.id
 
 
@@ -44,10 +43,10 @@ def test_a_recorded_mcp_tool_call_is_mapped_to_its_server(used: tuple[Env, str])
     assert result.tasks == 1 and result.unattributed == {}
     (server,) = result.servers
     assert server.name == "studio-probe"
-    assert (server.tasks_connected, server.tasks_used, server.failed) == (1, 1, 1)
+    assert (server.tasks_connected, server.tasks_used, server.failed) == (1, 1, 0)
     assert server.tools == {TOOL: 1} and server.task_ids == [task_id]
     assert server.line().startswith(
-        "studio-probe: connected in 1 task(s), tools called in 1 (0 completed, 1 failed"
+        "studio-probe: connected in 1 task(s), tools called in 1 (1 completed, 0 failed"
     )
 
 

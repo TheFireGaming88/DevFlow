@@ -305,6 +305,7 @@ class Conversation(Record):
     title: str
     created_at: str
     updated_at: str
+    permission_mode: str | None = None  # None: the setting
 
 
 class Message(Record):
@@ -331,6 +332,19 @@ class Attachment(Record):
     stored_path: str  # relative to the attachments folder of the DevFlow home
     created_at: str
     removed_at: str | None = None  # the file was removed by the retention policy
+
+
+class TaskImage(Record):
+    """A picture one of the task's tools returned, such as a screen capture."""
+
+    id: str
+    task_id: str
+    media_type: str
+    size_bytes: int
+    sha256: str
+    stored_path: str  # relative to the images folder of the DevFlow home
+    created_at: str
+    removed_at: str | None = None
 
 
 class ExperienceRecord(Record):

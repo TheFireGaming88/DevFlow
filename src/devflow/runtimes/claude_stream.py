@@ -14,7 +14,7 @@ from typing import Any
 
 from devflow.core.logging_setup import get_logger
 from devflow.core.redaction import redact
-from devflow.runtimes.base import EventKind, PermissionDenial, RuntimeEvent
+from devflow.runtimes.base import EventKind, PermissionDenial, RuntimeEvent, RuntimeImage
 
 log = get_logger("runtimes.claude_stream")
 
@@ -45,6 +45,22 @@ def _tool_result_text(content: Any) -> str:
     return ""
 
 
+def _images(content: Any) -> list[RuntimeImage]:
+    """The pictures in a tool result: captures of an application, image files it read."""
+    found = []
+    for block in content if isinstance(content, list) else []:
+        if not isinstance(block, dict) or block.get("type") != "image":
+            continue
+        source = block.get("source")
+        if not isinstance(source, dict):
+            continue
+        if source.get("type") == "base64" and isinstance(source.get("data"), str):
+            found.append(
+                RuntimeImage(media_type=str(source.get("media_type")), data=source["data"])
+            )
+    return found
+
+
 @dataclass
 class StreamState:
     """Everything learned from one CLI run's stream."""
@@ -58,6 +74,12 @@ class StreamState:
     denials: dict[str, PermissionDenial] = field(default_factory=dict)
     tool_inputs: dict[str, dict[str, Any]] = field(default_factory=dict)
     result: dict[str, Any] | None = None
+    # One answer per turn: a message sent late, or work in the background, starts another.
+    answers: list[str] = field(default_factory=list)
+    in_turn: bool = True
+    announced: bool = False  # a helper reported back, so another turn is about to start
+    helpers: set[str] = field(default_factory=set)  # subagents at work now
+    context_tokens: int | None = None  # what the last request of the main conversation held
     api_error: dict[str, Any] | None = None
     rate_limit: dict[str, Any] | None = None
     mcp_servers: list[dict[str, Any]] = field(default_factory=list)
@@ -92,6 +114,8 @@ class StreamState:
             )
         return list(merged.values())
 
+
+_TASK_ENDED = ("completed", "failed", "stopped", "killed", "cancelled")
 
 # Claude Code's result `modelUsage` keys, per model, and the names DevFlow stores.
 _TOKEN_KEYS = {
@@ -141,7 +165,8 @@ def parse_line(line: str, state: StreamState) -> list[RuntimeEvent]:
         state.invalid_lines += 1
         return []
     return [
-        RuntimeEvent(kind=e.kind, data=redact(e.data), at=e.at) for e in _translate(message, state)
+        RuntimeEvent(kind=e.kind, data=redact(e.data), at=e.at, images=e.images)
+        for e in _translate(message, state)
     ]
 
 
@@ -217,8 +242,23 @@ def _translate(msg: dict[str, Any], state: StreamState) -> list[RuntimeEvent]:
         state.rate_limit = {"status": info.get("status"), "windows": windows}
         return [RuntimeEvent(kind=EventKind.RATE_LIMIT, data=state.rate_limit)]
 
+    if mtype == "system" and subtype == "task_started":
+        if msg.get("task_type") != "local_bash":
+            state.helpers.add(str(msg.get("task_id")))
+        return []
+    if mtype == "system" and subtype in ("task_notification", "task_updated"):
+        patch = msg.get("patch")
+        status = patch.get("status") if isinstance(patch, dict) else msg.get("status")
+        if status in _TASK_ENDED and str(msg.get("task_id")) in state.helpers:
+            state.helpers.discard(str(msg.get("task_id")))
+            state.announced = not state.in_turn
+        return []
+
     if mtype == "result":
         state.result = msg
+        state.in_turn = state.announced = False
+        if isinstance(msg.get("result"), str) and msg["result"].strip():
+            state.answers.append(msg["result"])
         return [
             RuntimeEvent(
                 kind=EventKind.RESULT,
@@ -258,12 +298,18 @@ def _assistant(msg: dict[str, Any], state: StreamState) -> list[RuntimeEvent]:
             "message": text,
         }
         return [RuntimeEvent(kind=EventKind.ERROR, data=state.api_error)]
+    helper = msg.get("parent_tool_use_id") is not None
+    if not helper:
+        state.in_turn, state.announced = True, False
+        state.context_tokens = _context_tokens(body.get("usage")) or state.context_tokens
     events: list[RuntimeEvent] = []
     for block in content:
         if not isinstance(block, dict):
             continue
         btype = block.get("type")
         if btype == "text" and block.get("text"):
+            if helper:  # its report goes to the model that asked for it
+                continue
             text = str(block["text"])
             state.texts.append(text)
             events.append(
@@ -280,16 +326,25 @@ def _assistant(msg: dict[str, Any], state: StreamState) -> list[RuntimeEvent]:
                         "tool_use_id": tool_use_id,
                         "name": block.get("name"),
                         "input": _clip_input(tool_input),
-                        "subagent": msg.get("parent_tool_use_id") is not None,
+                        "subagent": helper,
                     },
                 )
             )
     return events
 
 
+def _context_tokens(usage: Any) -> int | None:
+    if not isinstance(usage, dict):
+        return None
+    keys = ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
+    return sum(int(usage.get(k) or 0) for k in keys) or None
+
+
 def _user(msg: dict[str, Any], state: StreamState) -> list[RuntimeEvent]:
     if msg.get("isSynthetic"):
         return []
+    if msg.get("isReplay"):
+        return [RuntimeEvent(kind=EventKind.MESSAGE_READ, data={"uuid": str(msg.get("uuid"))})]
     content = (msg.get("message") or {}).get("content") or []
     events: list[RuntimeEvent] = []
     web = _web_evidence(msg.get("tool_use_result"))
@@ -301,7 +356,11 @@ def _user(msg: dict[str, Any], state: StreamState) -> list[RuntimeEvent]:
                 "content": _clip(_tool_result_text(block.get("content")), 2_000),
             }
             data.update(web)
-            events.append(RuntimeEvent(kind=EventKind.TOOL_RESULT, data=data))
+            events.append(
+                RuntimeEvent(
+                    kind=EventKind.TOOL_RESULT, data=data, images=_images(block.get("content"))
+                )
+            )
     return events
 
 

@@ -67,7 +67,8 @@ def test_an_attached_file_reaches_the_runtime_and_stays_out_of_the_project(env: 
     assert "# Attached files" in stdin
     assert f"- error shot.png (image/png, {len(PNG)} B): {stored.resolve()}" in stdin
     assert stdin.rstrip().endswith("Why does this error happen?")
-    assert _argv_dirs(call) == [str(stored.resolve().parent)]
+    # The conversation's folder: earlier files stay readable, and so do later ones.
+    assert _argv_dirs(call) == [str(stored.resolve().parent.parent)]
     bound = env.files.get(shot.id)  # type: ignore[attr-defined]
     assert bound.task_id == turn.task.id and bound.message_id == turn.user_message.id
     (event,) = [e for e in env.ctx.tasks.events(turn.task.id) if e.kind == "chat.attachments"]
@@ -76,12 +77,11 @@ def test_an_attached_file_reaches_the_runtime_and_stays_out_of_the_project(env: 
     ]
 
 
-def test_a_message_without_attachments_passes_no_folder(env: Env) -> None:
+def test_a_message_without_attachments_names_no_file(env: Env) -> None:
     conv = env.chat.create_conversation(project="game")
     env.chat.send(conv.id, "hello", runtime="claude-cli")
 
     (call,) = env.fake.calls()
-    assert "--add-dir" not in call["argv"]  # type: ignore[operator]
     assert "# Attached files" not in str(call["stdin"])
 
 
@@ -172,7 +172,7 @@ def test_a_planned_turn_with_a_check_passes_the_folder_to_every_call(
     done = env.chat.execute(turn)
     assert done.task.state == TaskState.COMPLETED
 
-    folder = str(env.files.path_of(shot).resolve().parent)  # type: ignore[attr-defined]
+    folder = str(env.files.path_of(shot).resolve().parent.parent)  # type: ignore[attr-defined]
     work, fix = env.fake.calls()
     assert _argv_dirs(work) == [folder] and _argv_dirs(fix) == [folder]
     assert "# Attached files" in str(work["stdin"])

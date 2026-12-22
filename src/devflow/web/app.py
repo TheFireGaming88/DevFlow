@@ -29,12 +29,13 @@ from devflow.capabilities.apps import APPS
 from devflow.capabilities.usage import capability_map
 from devflow.chat.attachments import MAX_BYTES as MAX_ATTACHMENT_BYTES
 from devflow.chat.attachments import MAX_PER_MESSAGE
-from devflow.chat.service import QueuedTurn
+from devflow.chat.service import LiveTurn, QueuedTurn
 from devflow.core.logging_setup import get_logger
 from devflow.desktop_help import open_folder
 from devflow.doctor import run_checks
 from devflow.domain.enums import ApprovalState, KnowledgeStatus, Scope, TaskState
 from devflow.domain.lifecycle import is_terminal
+from devflow.domain.models import Conversation
 from devflow.domain.workflow import parse_workflow
 from devflow.errors import (
     DevFlowError,
@@ -176,7 +177,8 @@ class ConversationIn(BaseModel):
 
 
 class ConversationChange(BaseModel):
-    title: str = Field(min_length=1, max_length=200)
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    permission_mode: str | None = Field(default=None, max_length=30)
 
 
 class FolderIn(BaseModel):
@@ -195,6 +197,8 @@ class MessageIn(BaseModel):
     model: str | None = None
     effort: str | None = None
     queue: bool = True  # queue behind a busy conversation instead of refusing
+    live: bool = False  # give it to the work that is running instead
+    permission_mode: str | None = Field(default=None, max_length=30)  # None: as it was
     plan: bool = False  # interpret into a brief first; may stop to ask questions
     workflow: str | None = Field(default=None, max_length=128)  # a registered workflow id
     workflow_version: int | None = Field(default=None, ge=1)
@@ -548,17 +552,24 @@ def create_app(
         return dict(conv.model_dump(mode="json"))
 
     @app.patch("/api/conversations/{conversation_id}")
-    async def rename_conversation(conversation_id: str, body: ConversationChange) -> dict[str, Any]:
-        def rename() -> dict[str, Any]:
-            title = " ".join(body.title.split())
-            if not title:
-                raise ValidationError("the title is empty")
-            with ctx.db.transaction() as conn:
-                conversations_repo.get(conn, conversation_id)
-                conversations_repo.rename(conn, conversation_id, title)
-                return conversations_repo.get(conn, conversation_id).model_dump(mode="json")
+    async def change_conversation(conversation_id: str, body: ConversationChange) -> dict[str, Any]:
+        def change() -> dict[str, Any]:
+            if body.permission_mode is not None:
+                ctx.chat.set_permission_mode(conversation_id, body.permission_mode)
+            if body.title is not None:
+                title = " ".join(body.title.split())
+                if not title:
+                    raise ValidationError("the title is empty")
+                with ctx.db.transaction() as conn:
+                    conversations_repo.get(conn, conversation_id)
+                    conversations_repo.rename(conn, conversation_id, title)
+            return _conversation_json(ctx.chat.get_conversation(conversation_id))
 
-        return await call(rename)
+        return await call(change)
+
+    def _conversation_json(conversation: Conversation) -> dict[str, Any]:
+        mode = ctx.chat.permission_mode_of(conversation)
+        return {**conversation.model_dump(mode="json"), "permission_mode": mode}
 
     @app.delete("/api/conversations/{conversation_id}", status_code=204)
     async def remove_conversation(conversation_id: str) -> None:
@@ -584,7 +595,7 @@ def create_app(
                 if a.message_id:
                     attached.setdefault(a.message_id, []).append(_attachment_json(a))
             return {
-                "conversation": conv.model_dump(mode="json"),
+                "conversation": _conversation_json(conv),
                 "messages": [{**m, "attachments": attached.get(m["id"], [])} for m in messages],
                 "active_task": active.model_dump(mode="json") if active else None,
                 "active_task_interrupted": bool(active and ctx.tasks.is_interrupted(active.id)),
@@ -619,6 +630,8 @@ def create_app(
             areas=body.areas,
             skills=body.skills,
             answer_to=body.answer_to,
+            permission_mode=body.permission_mode,
+            live=body.live,
         )
         out: dict[str, Any] = {
             "task": turn.task.model_dump(mode="json"),
@@ -626,6 +639,8 @@ def create_app(
         }
         if isinstance(turn, QueuedTurn):
             return {**out, "queued": True, "position": turn.position, "behind": turn.behind}
+        if isinstance(turn, LiveTurn):
+            return {**out, "queued": False, "live": True}
         return {
             **out,
             "queued": False,
@@ -684,6 +699,23 @@ def create_app(
                 "X-Content-Type-Options": "nosniff",
                 "Content-Security-Policy": "default-src 'none'; sandbox",
                 "Cache-Control": "private, max-age=3600",
+            },
+        )
+
+    @app.get("/api/images/{image_id}")
+    async def get_image(image_id: str) -> FileResponse:
+        """A picture one of a task's tools returned; checked to be one when it was kept."""
+        image = await call(ctx.images.get, image_id)
+        path = ctx.images.path_of(image)
+        if image.removed_at or not path.is_file():
+            raise NotFoundError(f"image {image_id} was removed")
+        return FileResponse(
+            path,
+            media_type=image.media_type,
+            headers={
+                "X-Content-Type-Options": "nosniff",
+                "Content-Security-Policy": "default-src 'none'; sandbox",
+                "Cache-Control": "private, max-age=86400, immutable",
             },
         )
 

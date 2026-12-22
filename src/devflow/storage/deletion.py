@@ -41,6 +41,9 @@ def delete_conversation(db: Database, conversation_id: str) -> None:
             )
         ]
         tasks = "SELECT id FROM tasks WHERE conversation_id = ?"
+        folders += [
+            db.path.parent / "images" / row["id"] for row in conn.execute(tasks, (conversation_id,))
+        ]
         for table, key, ids in (
             ("messages_fts", "message_id", "SELECT id FROM messages WHERE conversation_id = ?"),
             ("task_outcomes_fts", "task_id", tasks),
@@ -55,6 +58,7 @@ def delete_conversation(db: Database, conversation_id: str) -> None:
         conn.execute("DELETE FROM tasks WHERE conversation_id = ?", (conversation_id,))
     for folder in folders:  # after the commit: a failed commit keeps the files
         shutil.rmtree(folder, ignore_errors=True)
+    shutil.rmtree(root / conversation_id, ignore_errors=True)
 
 
 def remove_project(db: Database, project_id: str) -> None:
