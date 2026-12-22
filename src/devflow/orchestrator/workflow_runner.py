@@ -149,6 +149,7 @@ class StepReport:
     type: str
     status: str  # completed | failed | skipped | paused | done earlier
     detail: str = ""
+    title: str = ""
 
 
 @dataclass
@@ -674,7 +675,7 @@ class _Run:
         self.seconds += float(output.get("seconds", 0.0))
         if step.type == StepType.DETERMINISTIC_VALIDATION and "passed" in output:
             self.check_outputs[step.id] = output
-        self.reports.append(StepReport(step.id, step.type.value, "done earlier", state.value))
+        self._report(step, "done earlier", state.value)
 
     def _over_time(self) -> bool:
         limit = self.wf.budgets.max_duration_seconds
@@ -1230,7 +1231,7 @@ class _Run:
             tasks_repo.finish_step(conn, self.task_id, STEP_PREFIX + step.id, state, output=output)
         self.status[step.id] = state.value
         detail = _check_line(step, output, with_id=False)
-        self.reports.append(StepReport(step.id, step.type.value, state.value, f"re-run: {detail}"))
+        self._report(step, state.value, f"re-run: {detail}")
         self.x.tasks.add_event(
             self.task_id, "workflow.step", _step_payload(step, state, detail, output, rerun=True)
         )
@@ -1245,6 +1246,11 @@ class _Run:
         with self.x.db.transaction() as conn:
             tasks_repo.start_step(conn, self.task_id, STEP_PREFIX + step.id, step.type.value)
 
+    def _report(self, step: WorkflowStep, status: str, detail: str) -> None:
+        self.reports.append(
+            StepReport(step.id, step.type.value, status, detail, title=step.description)
+        )
+
     def _finish(
         self, step: WorkflowStep, state: StepState, output: dict[str, Any], *, detail: str = ""
     ) -> None:
@@ -1255,7 +1261,7 @@ class _Run:
             tasks_repo.finish_step(conn, self.task_id, key, state, output=output)
         not_needed = state == StepState.SKIPPED and output.get("reason") == NOT_NEEDED
         self.status[step.id] = "not_needed" if not_needed else state.value
-        self.reports.append(StepReport(step.id, step.type.value, state.value, detail))
+        self._report(step, state.value, detail)
         self.x.tasks.add_event(
             self.task_id, "workflow.step", _step_payload(step, state, detail, output)
         )
@@ -1267,7 +1273,7 @@ class _Run:
                 "UPDATE task_steps SET output_json = ? WHERE task_id = ? AND step_key = ?",
                 (dumps(output), self.task_id, STEP_PREFIX + step.id),
             )
-        self.reports.append(StepReport(step.id, step.type.value, "paused", detail))
+        self._report(step, "paused", detail)
         self.x.tasks.add_event(self.task_id, "workflow.paused", {"step": step.id, "detail": detail})
         self._enter(TaskState.AWAITING_APPROVAL, detail)  # requesting may have moved it
 

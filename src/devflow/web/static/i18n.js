@@ -673,6 +673,13 @@ const SERVER_TEXTS_IT = {
   "Cancelled.": "Annullata.",
   "The task failed:": "L'attività non è riuscita:",
   "The task could not run:": "L'attività non è potuta partire:",
+  "(the workflow finished without a reply)": "(l'attività è finita senza una risposta)",
+  "The workflow failed:": "L'attività non è riuscita:",
+  "Steps:": "Passaggi:",
+  "- done:": "- fatto:",
+  "- failed:": "- non riuscito:",
+  "- skipped:": "- saltato:",
+  "- waiting:": "- in attesa:",
   "(the run finished without a reply)": "(l'attività è finita senza una risposta)",
   "These actions were blocked and need your approval before I continue:": "Queste azioni sono state bloccate e servono i tuoi permessi per continuare:",
   "The workflow is paused and needs your approval to continue:": "Il lavoro è in pausa e serve la tua approvazione per continuare:",
@@ -734,7 +741,7 @@ function serverText(text) {
 
 // A message of DevFlow: its own lines are translated, what Claude wrote stays as it is.
 const serverMessage = (text) => String(text ?? "").split("\n").map((line) => {
-  const [, start, rest] = /^(The task (?:failed|could not run): )?([\s\S]*)$/.exec(line);
+  const [, start, rest] = /^(The (?:task|workflow) (?:failed|could not run): )?([\s\S]*)$/.exec(line);
   return start ? `${serverText(start.trim())} ${serverText(rest)}` : serverText(line);
 }).join("\n");
 

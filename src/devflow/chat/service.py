@@ -29,6 +29,7 @@ from devflow.core.logging_setup import get_logger
 from devflow.domain.enums import MessageRole, StepState, TaskState
 from devflow.domain.lifecycle import is_terminal
 from devflow.domain.models import Conversation, Message, Task, TaskBrief
+from devflow.domain.workflow import StepType
 from devflow.errors import DevFlowError, ValidationError
 from devflow.orchestrator.areas import BY_ID as AREAS_BY_ID
 from devflow.orchestrator.assistant import Assistant, offer_message
@@ -1336,15 +1337,41 @@ def reply_metadata(summary: RunSummary) -> dict[str, Any]:
     }
 
 
-def render_workflow_reply(ws: WorkflowSummary) -> str:
-    """The runtime's reply, then what each step did and what DevFlow checked."""
-    task = ws.task
+def _step_lines(ws: WorkflowSummary) -> list[str]:
     lines = [f"Workflow {ws.workflow}:"]
     for step in ws.steps:
         if step.status == "done earlier":
             continue
         detail = f": {step.detail}" if step.detail else ""
         lines.append(f"- {step.id} {step.status}{detail}")
+    return lines
+
+
+def _plan_lines(ws: WorkflowSummary) -> list[str]:
+    """A plan DevFlow made itself, in words: its subtasks when it did not get to the end,
+    and the checks DevFlow ran."""
+    words = {
+        "completed": "- done:",
+        "failed": "- failed:",
+        "skipped": "- skipped:",
+        "paused": "- waiting:",
+    }
+    ended = ws.task.state == TaskState.COMPLETED
+    lines = []
+    for step in ws.steps:
+        check = step.type == StepType.DETERMINISTIC_VALIDATION.value
+        usual = step.status in ("completed", "skipped")
+        if step.status == "done earlier" or (ended and usual and not check):
+            continue
+        said = f" ({step.detail})" if step.detail and (check or not usual) else ""
+        lines.append(f"{words.get(step.status, '-')} {step.title or step.id}{said}")
+    return ["Steps:", *lines] if lines else []
+
+
+def render_workflow_reply(ws: WorkflowSummary) -> str:
+    """The runtime's reply, then what each step did and what DevFlow checked."""
+    task = ws.task
+    lines = _plan_lines(ws) if ws.workflow.startswith("plan.") else _step_lines(ws)
     if ws.outcome is not None:
         v = ws.outcome.validation
         # DevFlow's checks are the step lines above; add what else failed validation.
@@ -1361,7 +1388,8 @@ def render_workflow_reply(ws: WorkflowSummary) -> str:
     if task.state == TaskState.FAILED:
         reason = (task.error or {}).get("message") or "unknown error"
         return "\n\n".join(p for p in (f"The workflow failed: {reason}", steps, response) if p)
-    return "\n\n".join(p for p in (response or "(the workflow finished without a reply)", steps))
+    reply = response or "(the workflow finished without a reply)"
+    return "\n\n".join(p for p in (reply, steps) if p)
 
 
 def workflow_metadata(ws: WorkflowSummary) -> dict[str, Any]:

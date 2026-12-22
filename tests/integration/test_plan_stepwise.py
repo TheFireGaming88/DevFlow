@@ -70,6 +70,9 @@ def test_stepwise_runs_one_step_per_subtask_in_one_session(
     assert turn.workflow is not None
     assert [s.id for s in turn.workflow.steps] == ["s_s1", "s_s2", "s_s3"]
     assert all(s.status == "completed" for s in turn.workflow.steps)
+    # The user reads the answer, not DevFlow's own names for a plan that simply worked.
+    assert "s_s1" not in turn.assistant_message.content
+    assert "Workflow plan." not in turn.assistant_message.content
     _, first, second, third = env.fake.calls()
     assert "--resume" not in first["argv"]  # type: ignore[operator]
     assert "--resume" in second["argv"] and "--resume" in third["argv"]  # type: ignore[operator]
