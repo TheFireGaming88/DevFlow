@@ -1,0 +1,221 @@
+// Every text of the screens, as "key": ["English", "Italiano"], like i18n.js of the page on
+// the PC. {name} is replaced by a value. The language has no effect on what is sent.
+"use strict";
+
+const TEXTS = {
+  "common.cancel": ["Cancel", "Annulla"],
+  "common.back": ["Back", "Indietro"],
+  "common.close": ["Close", "Chiudi"],
+  "common.retry": ["Try again", "Riprova"],
+  "common.continue": ["Continue", "Continua"],
+  "common.loading": ["Loading...", "Caricamento..."],
+
+  "pair.title": ["Connect this phone to your PC", "Collega il telefono al PC"],
+  "pair.intro": ["You will see here when DevFlow has finished and when it needs you, and you can write to it from anywhere.", "Qui vedi quando DevFlow ha finito e quando ha bisogno di te, e puoi scrivergli da qualsiasi posto."],
+  "pair.step1": ["On the PC, open DevFlow, go to Phone and press Connect a phone.", "Sul PC apri DevFlow, vai in Telefono e premi Collega un telefono."],
+  "pair.step2": ["Scan the code that appears, or type it below.", "Inquadra il codice che compare, oppure scrivilo qui sotto."],
+  "pair.scan": ["Scan the code", "Inquadra il codice"],
+  "pair.type": ["Or type the code", "Oppure scrivi il codice"],
+  "pair.connect": ["Connect", "Collega"],
+  "pair.advanced": ["Advanced", "Avanzate"],
+  "pair.relay": ["Relay address", "Indirizzo del relay"],
+  "pair.relay_text": ["Change it only if DevFlow on the PC uses a relay of your own. The QR code already contains it.", "Cambialo solo se DevFlow sul PC usa un relay tuo. Il codice QR lo contiene già."],
+  "pair.working": ["Connecting to the PC...", "Mi collego al PC..."],
+  "pair.camera": ["DevFlow may not use the camera. Type the code, or allow the camera in the settings of the phone.", "DevFlow non può usare la fotocamera. Scrivi il codice, oppure consenti la fotocamera nelle impostazioni del telefono."],
+  "pair.fail.invalid": ["This is not a valid code. It has 20 letters and numbers, in groups of four.", "Il codice non è valido. Ha 20 lettere e numeri, a gruppi di quattro."],
+  "pair.fail.unreachable": ["The PC did not answer. Check the code, that its page is still open on the PC, and that it is not older than 5 minutes. A new code works only once.", "Il PC non ha risposto. Controlla il codice, che la sua pagina sia ancora aperta sul PC e che non abbia più di 5 minuti. Ogni codice vale una volta sola."],
+  "pair.fail.offline": ["The phone cannot reach the relay. Check the internet connection.", "Il telefono non raggiunge il relay. Controlla la connessione a internet."],
+  "pair.fail.limit": ["The relay's message limit for today was reached. Try again later.", "Il relay ha raggiunto il limite di messaggi di oggi. Riprova più tardi."],
+  "pair.link_title": ["Connect this phone?", "Collegare questo telefono?"],
+  "pair.link_text": ["This code came from a link. Go on only if you have just made it yourself in DevFlow on your PC.", "Questo codice arriva da un link. Continua solo se lo hai appena creato tu in DevFlow sul tuo PC."],
+  "pair.link_relay": ["It uses the relay {relay}.", "Usa il relay {relay}."],
+  "pair.link_replace": ["The connection with {host} will be replaced.", "Il collegamento con {host} verrà sostituito."],
+  "pair.done": ["Connected to {host}", "Connesso a {host}"],
+  "pair.done_text": ["Two permissions make sure that the news arrive at once, even when the phone is in your pocket.", "Due permessi fanno arrivare subito le novità, anche con il telefono in tasca."],
+  "pair.done_ready": ["Everything is ready.", "È tutto pronto."],
+
+  "health.notifications": ["Notifications are off", "Le notifiche sono spente"],
+  "health.notifications_text": ["Without them you do not know when DevFlow has finished or waits for you.", "Senza, non sai quando DevFlow ha finito o ti sta aspettando."],
+  "health.notifications_fix": ["Turn on", "Attiva"],
+  "health.notifications_ok": ["Notifications are on", "Le notifiche sono attive"],
+  "health.battery": ["Android may stop DevFlow to save battery", "Android può fermare DevFlow per risparmiare batteria"],
+  "health.battery_text": ["Then the news arrive late or not at all. Allow DevFlow to run in the background: it keeps one connection open and uses little.", "Così le novità arrivano in ritardo o non arrivano. Consenti a DevFlow di restare attivo in background: tiene aperta una sola connessione e consuma poco."],
+  "health.battery_fix": ["Allow", "Consenti"],
+  "health.battery_ok": ["DevFlow may run in the background", "DevFlow può restare attivo in background"],
+  "health.samsung": ["If the news still stop arriving, open Settings, Battery, Background usage limits, Never auto sleeping apps, and add DevFlow.", "Se le novità smettono comunque di arrivare, apri Impostazioni, Batteria, Limiti per l'uso in background, App mai in sospensione automatica, e aggiungi DevFlow."],
+
+  "reach.yes": ["{host} is reachable", "{host} è raggiungibile"],
+  "reach.asking": ["Asking {host}...", "Chiedo a {host}..."],
+  "reach.no": ["{host} does not answer", "{host} non risponde"],
+  "reach.offline": ["No connection", "Nessuna connessione"],
+  "reach.limit": ["Message limit reached", "Limite di messaggi raggiunto"],
+  "reach.no_text": ["Check that the PC is on, connected to the internet, and that DevFlow is open. What you see here may be old.", "Controlla che il PC sia acceso, collegato a internet e che DevFlow sia aperto. Quello che vedi qui può essere vecchio."],
+  "reach.offline_text": ["The phone does not reach the relay. DevFlow tries again by itself.", "Il telefono non raggiunge il relay. DevFlow riprova da solo."],
+  "reach.limit_text": ["The relay lets through 250 messages a day. Notifications may stop until tomorrow; on the PC everything works.", "Il relay lascia passare 250 messaggi al giorno. Le notifiche possono fermarsi fino a domani; sul PC funziona tutto."],
+
+  "home.refresh": ["Refresh", "Aggiorna"],
+  "home.settings": ["Settings", "Impostazioni"],
+  "home.approvals": ["Waiting for your approval", "Aspettano la tua approvazione"],
+  "home.questions": ["Questions for you", "Domande per te"],
+  "home.running": ["At work", "Al lavoro"],
+  "home.conversations": ["Conversations", "Conversazioni"],
+  "home.none": ["No conversations yet", "Ancora nessuna conversazione"],
+  "home.none_text": ["Write what you want done: DevFlow does it on the PC.", "Scrivi quello che vuoi: DevFlow lo fa sul PC."],
+  "home.new": ["New conversation", "Nuova conversazione"],
+  "home.usage": ["Plan usage: 5 hours {five}, 7 days {seven}", "Utilizzo del piano: 5 ore {five}, 7 giorni {seven}"],
+  "home.busy": ["At work", "Al lavoro"],
+  "home.waiting": ["Waits for your approval", "Aspetta la tua approvazione"],
+
+  "approval.allow": ["Allow", "Consenti"],
+  "approval.refuse": ["Refuse", "Rifiuta"],
+  "approval.from": ["For: {title}", "Per: {title}"],
+  "approval.cut": ["The text is longer than what fits here. Read it on the PC to allow it. You can refuse it from the phone.", "Il testo è più lungo di quello che ci sta qui. Per consentire, leggilo sul PC. Dal telefono puoi rifiutare."],
+  "approval.not_allowed": ["This phone may not answer approvals: that was switched off on the PC.", "Questo telefono non può rispondere alle approvazioni: il permesso è stato tolto dal PC."],
+  "approval.more": ["Show everything", "Mostra tutto"],
+  "approval.less": ["Show less", "Mostra meno"],
+  "approval.sending": ["Sending your answer...", "Invio la tua risposta..."],
+  "approval.nothing": ["Nothing was decided yet.", "Per ora non è stato deciso niente."],
+  "approval.gone": ["It was already answered or is no longer needed.", "Ha già avuto risposta o non serve più."],
+  "question.answer": ["Answer", "Rispondi"],
+
+  "chat.new": ["New conversation", "Nuova conversazione"],
+  "chat.start": ["What should DevFlow do?", "Cosa deve fare DevFlow?"],
+  "chat.start_text": ["The work happens on the PC. You get a notification when it is done.", "Il lavoro si svolge sul PC. Ricevi una notifica quando è finito."],
+  "chat.project": ["Project", "Progetto"],
+  "chat.no_project": ["No project", "Nessun progetto"],
+  "chat.empty": ["No messages yet.", "Ancora nessun messaggio."],
+  "chat.older": ["Older messages are on the PC.", "I messaggi più vecchi sono sul PC."],
+  "chat.note": ["Note", "Nota"],
+  "chat.stop": ["Stop", "Ferma"],
+  "chat.stop_title": ["Stop this work?", "Fermare questo lavoro?"],
+  "chat.stop_text": ["Claude stops at once. What it has already changed stays as it is.", "Claude si ferma subito. Quello che ha già modificato resta com'è."],
+  "chat.stopping": ["Stopping...", "Lo fermo..."],
+  "chat.queued.one": ["{n} request waits in the queue", "{n} richiesta aspetta in coda"],
+  "chat.queued.other": ["{n} requests wait in the queue", "{n} richieste aspettano in coda"],
+  "chat.no_submit": ["This phone may only read: writing was switched off on the PC.", "Questo telefono può solo leggere: il permesso di scrivere è stato tolto dal PC."],
+
+  "write.placeholder": ["Write what you want", "Scrivi quello che vuoi"],
+  "write.placeholder_answer": ["Write your answer", "Scrivi la tua risposta"],
+  "write.send": ["Send", "Invia"],
+  "write.when": ["When to send it", "Quando inviarlo"],
+  "write.queue": ["Queue", "In coda"],
+  "write.live": ["Live", "In diretta"],
+  "write.queue_text": ["Starts when the work under way is done.", "Parte quando il lavoro in corso è finito."],
+  "write.live_text": ["Claude reads it as soon as possible, while it works.", "Claude lo legge appena possibile, mentre lavora."],
+  "write.model": ["Model", "Modello"],
+  "write.as_pc": ["As on the PC", "Come sul PC"],
+  "write.mode": ["Permissions", "Permessi"],
+  "write.mode_auto": ["Auto mode", "Auto mode"],
+  "write.mode_acceptEdits": ["Accept edits", "Accetta modifiche"],
+
+  "sent.sending": ["Sending...", "Invio..."],
+  "sent.started": ["Delivered: the work has started", "Consegnato: il lavoro è partito"],
+  "sent.queued": ["Delivered: waits in the queue", "Consegnato: aspetta in coda"],
+  "sent.live": ["Delivered: Claude reads it while it works", "Consegnato: Claude lo legge mentre lavora"],
+  "sent.unanswered": ["The PC does not answer. If it is back within 2 minutes the request can still start: check before you send it again.", "Il PC non risponde. Se torna raggiungibile entro 2 minuti la richiesta può ancora partire: controlla prima di inviarla di nuovo."],
+  "sent.failed": ["Not delivered: nothing was started.", "Non consegnato: non è partito niente."],
+  "sent.edit": ["Edit", "Modifica"],
+
+  "fail.unreachable": ["The PC does not answer. Check that it is on and that DevFlow is open.", "Il PC non risponde. Controlla che sia acceso e che DevFlow sia aperto."],
+  "fail.offline": ["The phone could not send. Check the connection.", "Il telefono non è riuscito a inviare. Controlla la connessione."],
+  "fail.limit": ["The relay's message limit was reached. Try again later, or use the PC.", "Il relay ha raggiunto il limite di messaggi. Riprova più tardi o usa il PC."],
+  "fail.expired": ["It reached the PC too late. Check also that the phone shows the right date and time.", "È arrivato al PC troppo tardi. Controlla anche che data e ora del telefono siano giuste."],
+  "fail.not_allowed": ["The PC does not allow this from this phone.", "Il PC non lo permette da questo telefono."],
+  "fail.not_found": ["The PC no longer has it.", "Sul PC non c'è più."],
+  "fail.other": ["The PC could not do it.", "Il PC non è riuscito a farlo."],
+
+  "image.show": ["Show the image", "Mostra l'immagine"],
+  "image.of": ["{n} of {all}", "{n} di {all}"],
+  "image.too_large": ["The image is too large for the phone: look at it on the PC.", "L'immagine è troppo grande per il telefono: guardala sul PC."],
+  "image.failed": ["The image did not arrive.", "L'immagine non è arrivata."],
+
+  "settings.title": ["Settings", "Impostazioni"],
+  "settings.notify": ["Notifications", "Notifiche"],
+  "settings.notify.approval": ["When an approval is needed", "Quando serve un'approvazione"],
+  "settings.notify.all_done": ["When everything is finished", "Quando ha finito tutto"],
+  "settings.notify.failed": ["When a task fails", "Quando un'attività non riesce"],
+  "settings.notify.question": ["When there is a question", "Quando c'è una domanda"],
+  "settings.sounds": ["Sounds and lock screen", "Suoni e schermata di blocco"],
+  "settings.background": ["In the background", "In background"],
+  "settings.look": ["Appearance", "Aspetto"],
+  "settings.theme": ["Theme", "Tema"],
+  "settings.system": ["System", "Sistema"],
+  "settings.light": ["Light", "Chiaro"],
+  "settings.dark": ["Dark", "Scuro"],
+  "settings.language": ["Language", "Lingua"],
+  "settings.pc": ["Connected PC", "PC collegato"],
+  "settings.pc_version": ["DevFlow {version}", "DevFlow {version}"],
+  "settings.relay": ["Relay: {relay}. It carries encrypted messages and cannot read them.", "Relay: {relay}. Trasporta messaggi cifrati e non può leggerli."],
+  "settings.unpair": ["Disconnect", "Scollega"],
+  "settings.unpair_title": ["Disconnect from {host}?", "Scollegare da {host}?"],
+  "settings.unpair_text": ["Notifications stop. To connect again you need a new code from the PC.", "Le notifiche si fermano. Per ricollegarti serve un nuovo codice dal PC."],
+  "settings.unpairing": ["Disconnecting...", "Scollego..."],
+  "settings.unpaired": ["Disconnected.", "Scollegato."],
+  "settings.unpaired_alone": ["Disconnected here, but the PC did not answer: remove this phone there too.", "Scollegato qui, ma il PC non ha risposto: togli questo telefono anche da lì."],
+  "settings.version": ["DevFlow for Android {version}", "DevFlow per Android {version}"],
+
+  "enum.task.received": ["Starting", "Avvio"],
+  "enum.task.interpreting": ["Understanding the request", "Capisce la richiesta"],
+  "enum.task.researching": ["Researching", "Fa ricerche"],
+  "enum.task.planning": ["Planning", "Pianifica"],
+  "enum.task.awaiting_approval": ["Waits for your approval", "Aspetta la tua approvazione"],
+  "enum.task.executing": ["At work", "Al lavoro"],
+  "enum.task.validating": ["Checks the result", "Controlla il risultato"],
+  "enum.task.completed": ["Done", "Completata"],
+  "enum.task.failed": ["Failed", "Non riuscita"],
+  "enum.task.cancelled": ["Stopped", "Fermata"],
+  "enum.task.queued": ["In the queue", "In coda"],
+  "enum.category.install_capability": ["Install", "Installazione"],
+  "enum.category.grant_permission": ["Permission", "Permesso"],
+  "enum.category.execute_untrusted_code": ["Run code from others", "Esecuzione di codice di altri"],
+  "enum.category.destructive_file_operation": ["Delete or overwrite files", "Eliminazione o sovrascrittura di file"],
+  "enum.category.modify_global_settings": ["Change system settings", "Modifica delle impostazioni di sistema"],
+  "enum.category.publish_external": ["Publish", "Pubblicazione"],
+  "enum.category.spend_money": ["Spend money", "Spesa di denaro"],
+  "enum.category.upload_private_data": ["Send private files", "Invio di file privati"],
+  "enum.category.modify_outside_workspace": ["Change files outside the project", "Modifica di file fuori dal progetto"],
+  "enum.category.runtime_tool_permission": ["Use a tool", "Uso di uno strumento"],
+  "enum.category.workflow_gate": ["Go on with the workflow", "Prosecuzione del workflow"]
+};
+
+// Sentences that DevFlow on the PC always writes in English. Their beginning is translated
+// and the rest is kept; anything else stays as it came.
+const PC_TEXTS_IT = {
+  "Claude is waiting and goes on as soon as you answer.": "Claude aspetta e riprende appena rispondi.",
+  "The script runs in your open Maya session with your permissions. It is one undo step, but files it writes or deletes do not come back with undo.": "Lo script viene eseguito nella tua sessione di Maya, con i tuoi permessi. Si annulla con un solo passaggio, ma i file che scrive o elimina non tornano indietro.",
+  "The workflow continues past this checkpoint when resumed.": "Il workflow prosegue oltre questo punto quando lo riprendi.",
+  "The execution runtime will be allowed to run this tool call when the task resumes.": "Quando l'attività riprende, questa azione potrà essere eseguita.",
+  "Approving lets the resumed claude-cli session run": "Se consenti, Claude riprende e può eseguire",
+  "Allow this exact command for the rest of this task": "Consenti proprio questo comando fino alla fine dell'attività",
+  "Allow every Maya script for the rest of this task": "Consenti tutti gli script Maya fino alla fine dell'attività",
+  "Before I start, I need to know:": "Prima di iniziare devo sapere:",
+  "What I would assume otherwise:": "Se non rispondi, do per scontato che:",
+  "Reply in this conversation; your reply goes to this task.": "Rispondi qui sotto: la risposta va a questa attività.",
+  "Review the plan above. Reply 'go ahead' to run it as planned, or say what to change.": "Guarda il piano qui sopra. Rispondi \"procedi\" per eseguirlo così, oppure scrivi cosa cambiare.",
+  "Plan: ": "Piano: ",
+  "Assuming:": "Do per scontato che:",
+  "Done when:": "È finito quando:",
+  "The task failed:": "L'attività non è riuscita:",
+  "The task could not run:": "L'attività non è potuta partire:",
+  "Cancelled.": "Annullata.",
+  "The usage limit of your Claude plan is reached.": "Hai raggiunto il limite di utilizzo del tuo piano Claude.",
+  "this question has already been answered": "A questa domanda hai già risposto."
+};
+
+let italian = false;
+const has = (key) => Object.hasOwn(TEXTS, key);
+
+function t(key, values = {}) {
+  const pair = TEXTS[key];
+  return pair ? pair[italian ? 1 : 0].replace(/\{(\w+)\}/g, (all, name) => values[name] ?? all) : key;
+}
+
+const label = (group, value) => (has(`enum.${group}.${value}`) ? t(`enum.${group}.${value}`) : String(value ?? ""));
+
+const pcText = (text) => String(text ?? "").split("\n").map((line) => {
+  if (!italian) return line;
+  const every = /^Allow every (.+) call for the rest of this task$/.exec(line);
+  if (every) return `Consenti sempre ${every[1]} fino alla fine dell'attività`;
+  const start = Object.keys(PC_TEXTS_IT).find((english) => line.startsWith(english));
+  return start ? PC_TEXTS_IT[start] + line.slice(start.length) : line;
+}).join("\n");

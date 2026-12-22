@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel_approvals">Approvazioni</string>
+    <string name="channel_finished">Lavoro finito</string>
+    <string name="channel_attention">Problemi e domande</string>
+    <string name="channel_connection">Collegamento con il PC</string>
+    <string name="channel_connection_about">Android richiede questa notifica finché DevFlow tiene aperto il collegamento che porta le altre.</string>
+    <string name="kind_approval">Serve la tua approvazione</string>
+    <string name="kind_all_done">DevFlow ha finito</string>
+    <string name="kind_failed">Un\'attività non è riuscita</string>
+    <string name="kind_question">DevFlow ha una domanda per te</string>
+    <string name="allow">Consenti</string>
+    <string name="refuse">Rifiuta</string>
+    <string name="sending">Invio la tua risposta...</string>
+    <string name="cut">Il testo è più lungo di quello che ci sta qui. Per consentire, leggilo sul PC. Dal telefono puoi rifiutare.</string>
+    <string name="unlock_first">Sblocca il telefono per consentire.</string>
+    <string name="not_allowed">Il PC non permette a questo telefono di rispondere alle approvazioni.</string>
+    <string name="not_sent">Il PC non risponde: per ora non è stato deciso niente. Controlla che sia acceso e che DevFlow sia aperto.</string>
+    <string name="relay_limit">Il relay ha raggiunto il limite di messaggi, quindi non è stato deciso niente. Rispondi dal PC o riprova più tardi.</string>
+    <string name="listening">In ascolto di %s</string>
+    <string name="no_connection">Nessuna connessione. DevFlow continua a riprovare.</string>
+    <string name="revoked">Il PC ha scollegato questo telefono</string>
+    <string name="scan_hint">Inquadra il codice sul PC</string>
+    <string name="scan_other">Questo non è il codice di DevFlow. Sul PC apri la pagina per collegare un telefono.</string>
+    <string name="cancel">Annulla</string>
+</resources>
