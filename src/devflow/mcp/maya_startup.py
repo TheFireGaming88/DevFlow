@@ -10,6 +10,7 @@ The command port has no sign-in, so the switch is off until the user turns it on
 
 from __future__ import annotations
 
+import contextlib
 import os
 import re
 import sys
@@ -22,7 +23,11 @@ from devflow.mcp.maya_port import DEFAULT_PORT, HOST
 
 START = "# >>> DevFlow: lets DevFlow work in this Maya (switch it off in DevFlow, Connections)"
 END = "# <<< DevFlow"
-_BLOCK = re.compile(r"(?:\r?\n)?^# >>> DevFlow:.*?^# <<< DevFlow[^\n]*\n?", re.S | re.M)
+_START, _END = re.compile(r"^# >>> DevFlow:", re.M), re.compile(r"^# <<< DevFlow", re.M)
+# Never from one start line across another: what lies between may be the user's.
+_BLOCK = re.compile(
+    r"(?:\r?\n)?^# >>> DevFlow:(?:(?!^# >>> DevFlow:).)*?^# <<< DevFlow[^\n]*\n?", re.S | re.M
+)
 _VERSION = re.compile(r"20\d\d")
 
 
@@ -97,7 +102,11 @@ def versions(folder: Path | None = None) -> list[MayaVersion]:
     for name in names:
         if _VERSION.fullmatch(name):
             file = root / name / "scripts" / "userSetup.py"
-            out.append(MayaVersion(name, file, _BLOCK.search(_read(file)) is not None))
+            try:
+                enabled = _BLOCK.search(_read(file)) is not None
+            except (OSError, ValidationError):  # one odd file must not hide the others
+                enabled = False
+            out.append(MayaVersion(name, file, enabled))
     return out
 
 
@@ -107,17 +116,32 @@ def set_startup(
     found = next((v for v in versions(folder) if v.version == version), None)
     if found is None:
         raise NotFoundError(f"Maya {version} was never started here; open it once, then try again")
-    text = _BLOCK.sub("", _read(found.file))
+    before = _read(found.file)
+    text = _BLOCK.sub("", before)
+    if _START.search(text) or _END.search(text):
+        raise ValidationError(
+            f"DevFlow's part of {found.file} was edited, so DevFlow cannot tell it from your own "
+            "lines. Open the file, delete the lines from '# >>> DevFlow' to '# <<< DevFlow', "
+            "then try again"
+        )
     if enabled:
         separator = "" if not text or text.endswith("\n") else "\n"
         text = f"{text}{separator}\n{_block(port)}" if text else _block(port)
-    if text.strip():
-        found.file.parent.mkdir(parents=True, exist_ok=True)
-        part = found.file.with_name("userSetup.py.devflow-part")
-        part.write_bytes(text.encode("utf-8"))
-        os.replace(part, found.file)
-    elif found.file.exists():
-        found.file.unlink()  # it held nothing but DevFlow's block
+    part = found.file.with_name("userSetup.py.devflow-part")
+    try:
+        saved = found.file.with_name("userSetup.py.before-devflow")
+        if before.strip() and not _BLOCK.search(before) and not saved.exists():
+            saved.write_bytes(before.encode("utf-8"))
+        if text.strip():
+            found.file.parent.mkdir(parents=True, exist_ok=True)
+            part.write_bytes(text.encode("utf-8"))
+            os.replace(part, found.file)
+        elif found.file.exists():
+            found.file.unlink()  # it held nothing but DevFlow's block
+    except OSError as exc:
+        with contextlib.suppress(OSError):
+            part.unlink(missing_ok=True)
+        raise ValidationError(f"{found.file} could not be changed: {exc}") from exc
     return versions(folder)
 
 

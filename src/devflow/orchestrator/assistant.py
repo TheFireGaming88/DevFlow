@@ -31,8 +31,9 @@ from devflow.policy.inline import Closed, InlineApprovals
 from devflow.runtimes.base import CancelToken, RunRequest
 from devflow.runtimes.registry import RuntimeRegistry
 from devflow.skills import advisor
+from devflow.skills.inspect import folder_name
 from devflow.skills.models import InstalledSkill, SkillCandidate, SkillProposal
-from devflow.skills.service import SkillService
+from devflow.skills.service import SearchResult, SkillService
 from devflow.storage.db import Database
 from devflow.storage.repositories import capabilities as capabilities_repo
 from devflow.storage.repositories import conversations as conversations_repo
@@ -99,7 +100,23 @@ class Assistant:
                 tools=[],
             )
         )
-        result = adapter.execute(run, lambda _: None, cancel)
+        # A token of its own: the adapter's billing guard cancels the token it is given, and
+        # that must end this call, not the user's task, whose own run then says why.
+        own, done = CancelToken(), threading.Event()
+
+        def follow() -> None:
+            while cancel is not None and not done.wait(0.2):
+                if cancel.cancelled:
+                    own.cancel(cancel.reason or "cancelled")
+                    return
+
+        watcher = threading.Thread(target=follow, name="devflow-helper", daemon=True)
+        watcher.start()
+        try:
+            result = adapter.execute(run, lambda _: None, own)
+        finally:
+            done.set()
+            watcher.join(timeout=2)
         if result.status != "succeeded" or result.structured_output is None:
             raise DevFlowError(result.error or f"no usable answer ({result.status})")
         return result.structured_output, ", ".join(result.effective_models) or "default"
@@ -194,7 +211,9 @@ class Assistant:
             return []
         queries = [s.query for s in intake.searches]
         self.tasks.add_event(task.id, SEARCH_EVENT, {"queries": queries})
-        found = self.skills.find(queries)
+        found = self._find(queries, cancel)
+        if found is None:
+            return []
         chosen: list[tuple[SkillCandidate, str, str]] = []
         problem = ""
         unwanted = self.skills.unwanted(task.project_id)
@@ -251,6 +270,30 @@ class Assistant:
         )
         return proposals
 
+    def _find(self, queries: list[str], cancel: CancelToken | None) -> SearchResult | None:
+        """Search on a thread of its own, so that a cancel need not wait for a slow source."""
+        if cancel is None:
+            return self.skills.find(queries)
+        out: list[SearchResult] = []
+        failed: list[Exception] = []
+        done = threading.Event()
+
+        def work() -> None:
+            try:
+                out.append(self.skills.find(queries, stop=lambda: cancel.cancelled))
+            except Exception as exc:  # raised again below, on the task's own thread
+                failed.append(exc)
+            finally:
+                done.set()
+
+        threading.Thread(target=work, name="devflow-skill-search", daemon=True).start()
+        while not done.wait(0.2):
+            if cancel.cancelled:
+                return None
+        if failed:
+            raise failed[0]
+        return out[0]
+
     def offer(
         self,
         task: Task,
@@ -301,10 +344,12 @@ class Assistant:
             if answer.allowed:
                 try:
                     if decided:  # on the Skills page, which also answered this question
-                        out.installed.append(self.skills.resolve(c.name, task.project_id))
+                        name = folder_name(c.name)
+                        out.installed.append(self.skills.resolve(name, task.project_id))
                     else:
                         out.installed.append(self.skills.accept(proposal.id))
-                except DevFlowError as exc:
+                except Exception as exc:  # the work goes on without the skill
+                    log.warning("skill %s was not installed", c.ref, exc_info=True)
                     out.failed.append(f"{c.name}: {exc}")
             elif answer.refused:
                 if not decided:

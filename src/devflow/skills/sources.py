@@ -20,11 +20,13 @@ Only the search words leave this machine.
 from __future__ import annotations
 
 import hashlib
+import http.client
 import json
 import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 import urllib.error
@@ -36,7 +38,7 @@ from pathlib import Path
 from typing import Any
 
 from devflow.core.logging_setup import get_logger
-from devflow.core.processes import launch_command, no_window, which
+from devflow.core.processes import end_tree, launch_command, no_window, which
 from devflow.errors import DevFlowError, ValidationError
 from devflow.skills.models import SkillFile
 
@@ -149,7 +151,7 @@ def fetch(url: str, accept: str | None, limit: int) -> bytes:
             data = bytes(resp.read(limit + 1))
     except urllib.error.HTTPError as exc:
         raise SourceError(_http_problem(exc)) from exc
-    except (OSError, urllib.error.URLError) as exc:
+    except (OSError, urllib.error.URLError, http.client.HTTPException) as exc:
         raise SourceError(f"{urllib.parse.urlsplit(url).hostname} did not answer: {exc}") from exc
     if len(data) > limit:
         raise SourceError(f"{url} is larger than {limit} bytes")
@@ -170,24 +172,37 @@ def run_program(cmd: list[str], env: Mapping[str, str], timeout: float) -> str:
     # An empty folder of its own: npx and git read configuration from where they start.
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as empty:
         try:
-            done = subprocess.run(
+            proc = subprocess.Popen(
                 [part.replace("{tmp}", empty) for part in cmd],
                 stdin=subprocess.DEVNULL,
-                capture_output=True,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
                 env=dict(env),
                 cwd=empty,
-                timeout=timeout,
-                check=False,
                 creationflags=no_window(),
+                start_new_session=sys.platform != "win32",
             )
-        except subprocess.TimeoutExpired as exc:
-            raise SourceError(f"{Path(cmd[0]).stem} did not finish in {timeout:.0f}s") from exc
         except OSError as exc:
             raise SourceError(f"{Path(cmd[0]).stem} could not start: {exc}") from exc
-    if done.returncode != 0:
-        said = _ANSI.sub("", done.stderr.decode("utf-8", "replace")).strip().splitlines()
+        try:
+            out, err = proc.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired as exc:
+            end_tree(proc)
+            raise SourceError(f"{Path(cmd[0]).stem} did not finish in {timeout:.0f}s") from exc
+    if proc.returncode != 0:
+        said = _ANSI.sub("", err.decode("utf-8", "replace")).strip().splitlines()
         raise SourceError(f"{Path(cmd[0]).stem} failed: {said[-1][:200] if said else 'no reason'}")
-    return done.stdout.decode("utf-8", "replace")
+    return out.decode("utf-8", "replace")
+
+
+def npx_command(npx: str) -> list[str]:
+    """npx without its Windows shim: ``npx.cmd`` parses the arguments a second time, and
+    ending it leaves the real program running."""
+    script = Path(npx).parent / "node_modules" / "npm" / "bin" / "npx-cli.js"
+    if Path(npx).suffix.lower() != ".cmd" or not script.is_file():
+        return launch_command(npx)
+    beside = Path(npx).parent / "node.exe"
+    return [str(beside) if beside.is_file() else "node", str(script)]
 
 
 # --- the catalog -------------------------------------------------------------------
@@ -218,7 +233,7 @@ class Catalog:
         if not terms or npx is None:
             return []
         env = {**self.env, "DISABLE_TELEMETRY": "1", "DO_NOT_TRACK": "1", "NO_COLOR": "1"}
-        cmd = [*launch_command(npx), "--yes", SKILLS_CLI, "find", *terms]
+        cmd = [*npx_command(npx), "--yes", SKILLS_CLI, "find", *terms]
         return parse_directory(self.run(cmd, env, NPX_TIMEOUT))
 
     @property

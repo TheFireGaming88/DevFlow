@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import os
 import re
 import shutil
@@ -196,6 +197,27 @@ def _break_in_its_console(proc: subprocess.Popen[Any]) -> None:
             proc.send_signal(signal.CTRL_BREAK_EVENT)
         finally:
             kernel32.FreeConsole()
+
+
+def end_tree(proc: subprocess.Popen[Any]) -> None:
+    """End a program and everything it started, at once. On Linux and macOS it must have
+    been started in a session of its own."""
+    with contextlib.suppress(OSError, subprocess.SubprocessError):
+        if sys.platform == "win32":
+            subprocess.run(
+                ["taskkill", "/PID", str(proc.pid), "/T", "/F"],
+                capture_output=True,
+                timeout=10,
+                check=False,
+                creationflags=no_window(),
+            )
+        else:
+            os.killpg(proc.pid, signal.SIGKILL)
+    with contextlib.suppress(OSError):
+        proc.kill()
+    # Not without a limit: something that got away may still hold the pipes.
+    with contextlib.suppress(OSError, ValueError, subprocess.SubprocessError):
+        proc.communicate(timeout=5)
 
 
 def which(command: str, env: Mapping[str, str]) -> str | None:

@@ -13,6 +13,7 @@ Frontmatter fields as documented at https://code.claude.com/docs/en/skills (read
 from __future__ import annotations
 
 import re
+import unicodedata
 from pathlib import PurePosixPath
 from typing import Any
 
@@ -33,8 +34,9 @@ PROGRAM_SUFFIXES = (
     ".pkg", ".so", ".dylib", ".lnk", ".zip", ".7z", ".rar", ".tar", ".gz", ".tgz",
 )  # fmt: skip
 
-_LOAD_COMMAND = re.compile(r"(?<![\w`])!(`[^`\n]+`)")
-_LOAD_BLOCK = re.compile(r"^(\s*)```!\s*$", re.M)
+# Claude Code runs !`command` and ```! blocks when it loads a skill. How it finds them is
+# not documented in detail, so no "!" stays next to backticks anywhere in the file.
+_LOAD_COMMAND = re.compile(r"!+(?=`)|(?<=```)!+")
 _TOP_LEVEL = re.compile(r"^([A-Za-z_-]+):[ \t]*(.*)$", re.M)
 _PIPE_TO_SHELL = re.compile(
     r"\b(?:curl|wget)\b[^\n|]*\|\s*(?:sudo\s+)?(?:ba|z|da)?sh\b"
@@ -100,7 +102,7 @@ def parse(text: str) -> tuple[dict[str, Any], str, str | None]:
         data = yaml.safe_load(head)
         if isinstance(data, dict):
             return {str(k): v for k, v in data.items()}, body, None
-    except yaml.YAMLError:
+    except (yaml.YAMLError, ValueError):  # ValueError: a date such as 2026-02-31
         pass
     fields = {m[1]: m[2].strip().strip("\"'") for m in _TOP_LEVEL.finditer(head)}
     return fields, body, "its frontmatter is not valid YAML; DevFlow writes it anew"
@@ -153,6 +155,29 @@ def safe_path(relative: str) -> bool:
     )
 
 
+def same_place(paths: list[str]) -> str | None:
+    """A path that Windows or macOS would write over another one of these, if any.
+
+    There ``SKILL.md`` and ``skill.md`` are one file, so what was reviewed could be
+    replaced by a file nobody looked at. A second SKILL.md further down is refused too."""
+    seen: dict[str, str] = {}
+    folders = {
+        str(parent) for p in paths for parent in PurePosixPath(_folded(p)).parents if parent.name
+    }
+    for path in paths:
+        key = _folded(path)
+        if key in seen or key in folders:
+            return path
+        if key.rpartition("/")[2] == "skill.md" and path != "SKILL.md":
+            return path
+        seen[key] = path
+    return None
+
+
+def _folded(path: str) -> str:
+    return unicodedata.normalize("NFC", unicodedata.normalize("NFC", path).casefold())
+
+
 def is_script(file: SkillFile) -> bool:
     return file.executable or file.path.lower().endswith(SCRIPT_SUFFIXES)
 
@@ -189,9 +214,11 @@ def prepare(text: str, name: str) -> tuple[str, list[str]]:
     meta, body, problem = parse(text)
     changes: list[str] = []
     kept: dict[str, Any] = {"name": name, "description": describe(meta, body)}
-    dropped = [k for k in DROPPED if meta.get(k)]
+    given = {k.strip().lower().replace("_", "-"): v for k, v in meta.items()}
+    dropped = [k for k in DROPPED if given.get(k)]
     for key, value in meta.items():
-        if key not in (*DROPPED, *kept, "when_to_use", "disable-model-invocation"):
+        plain = key.strip().lower().replace("_", "-")
+        if plain not in (*DROPPED, *kept, "when-to-use", "disable-model-invocation"):
             kept[key] = value
     if "allowed-tools" in dropped or "hooks" in dropped:
         what = " and ".join(k for k in ("allowed-tools", "hooks") if k in dropped)
@@ -200,11 +227,13 @@ def prepare(text: str, name: str) -> tuple[str, list[str]]:
         changes.append("it set its own model or effort; yours apply")
     if meta.get("disable-model-invocation") is True:
         changes.append("it was meant to be started by hand; Claude can now use it when it fits")
-    body, inline = _LOAD_COMMAND.subn(r"\1", body)
-    body, blocks = _LOAD_BLOCK.subn(r"\1```", body)
-    if inline or blocks:
-        changes.append("commands it ran while loading are now only text")
+    head = yaml.safe_dump(kept, sort_keys=False, allow_unicode=True, width=1000)
+    # A "---" inside a value would end the frontmatter early for a simple reader.
+    head = re.sub(r"-{3,}", "--", head)
+    head, in_head = _LOAD_COMMAND.subn("", head)
+    body, in_body = _LOAD_COMMAND.subn("", body)
+    if in_head or in_body:
+        changes.append("commands it could run while loading are now only text")
     if problem:
         changes.append(problem)
-    head = yaml.safe_dump(kept, sort_keys=False, allow_unicode=True, width=1000)
     return f"---\n{head}---\n\n{body.rstrip()}\n", changes

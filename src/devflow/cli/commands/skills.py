@@ -77,7 +77,7 @@ def _project(ctx: AppContext, name: str | None) -> str | None:
     if name is None:
         return None
     with ctx.db.read() as conn:
-        return projects_repo.get(conn, name).id
+        return projects_repo.find(conn, name).id
 
 
 def _confirm(question: str) -> bool:

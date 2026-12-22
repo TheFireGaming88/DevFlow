@@ -46,7 +46,8 @@ class SkillCandidate(Record):
 
     @property
     def ref(self) -> str:
-        return f"{self.repo}@{self.path or self.name}"
+        """Names exactly one folder; "." is a skill in the repository's own root."""
+        return f"{self.repo}@{self.path or '.'}"
 
     @property
     def url(self) -> str:

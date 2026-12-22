@@ -396,6 +396,18 @@ class ExecutionRunner:
         )
         return self._execute(task.id, adapter, validated, on_event, cancel)
 
+    def stopped_before_work(self, task_id: str) -> bool:
+        """Whether DevFlow ended while the task was still being prepared: reading the
+        request, or waiting for an answer about skills. Then nothing is there to continue."""
+        self.tasks.recover_interrupted()
+        if self.tasks.get(task_id).state != TaskState.PLANNING:
+            return False
+        with self.db.read() as conn:
+            sessions = sessions_repo.list_for_task(conn, task_id)
+        return self.tasks.is_interrupted(task_id) and not any(
+            _resumable_session(s) for s in sessions
+        )
+
     def _resume_interrupted(
         self,
         task: Task,

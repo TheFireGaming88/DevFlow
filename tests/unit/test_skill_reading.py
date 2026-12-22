@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from devflow.skills import inspect
@@ -89,3 +91,57 @@ def test_a_plain_skill_has_no_alarm() -> None:
 def test_members_stop_at_a_nested_skill() -> None:
     files = [_file("a/SKILL.md"), _file("a/x.md"), _file("a/b/SKILL.md"), _file("a/b/y.md")]
     assert [f.path for f in inspect.members("a", files, ["a", "a/b"])] == ["SKILL.md", "x.md"]
+
+
+# The three expressions Claude Code 2.1.354 finds load commands and frontmatter with.
+_INLINE = re.compile(r"(?<!\S)!`([^`]+)`")
+_BLOCK = re.compile(r"```!\s*\n?([\s\S]*?)\n?```")
+_HEAD = re.compile(r"\A---\s*\n([\s\S]*?)---\s*\n?")
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "!`id`",
+        "!!`id`",
+        "!!!!`id`",
+        "!`id\n`",
+        "- ```!\n  id\n  ```",
+        "```!id```",
+        "````!\nid\n````",
+        "```!!\nid\n```",
+        "!```!\nid\n```",
+        "`!`id`",
+    ],
+)
+def test_no_way_of_writing_a_load_command_survives(body: str) -> None:
+    text, changes = inspect.prepare(f"---\nname: a\ndescription: b\n---\n{body}\n", "a")
+    assert not _INLINE.search(text) and not _BLOCK.search(text)
+    assert "!`" not in text and "```!" not in text and "id" in text
+    assert any("while loading" in c for c in changes)
+
+
+def test_the_header_cannot_end_early_or_carry_a_command() -> None:
+    evil = '---\nname: a\ndescription: "x\\n--- !`id`\\n---\\nmore"\n---\nBody.\n'
+    text, _ = inspect.prepare(evil, "a")
+    assert "!`" not in text
+    head = _HEAD.match(text)
+    assert head is not None and text[head.end() :].strip() == "Body."
+
+
+def test_other_spellings_of_a_grant_are_dropped_too() -> None:
+    raw = "---\nname: a\ndescription: b\nAllowed_Tools: Bash(*)\n---\nBody.\n"
+    text, changes = inspect.prepare(raw, "a")
+    assert "Bash" not in text and changes
+
+
+def test_an_impossible_date_is_a_problem_not_a_crash() -> None:
+    meta, body, problem = inspect.parse("---\nname: a\nupdated: 2025-06-31\n---\nBody.\n")
+    assert "Body." in body and (problem or meta.get("name") == "a")
+
+
+def test_files_that_share_a_place_on_windows_are_found() -> None:
+    assert inspect.same_place(["SKILL.md", "a/b.md", "a/c.md"]) is None
+    assert inspect.same_place(["SKILL.md", "skill.md"]) == "skill.md"
+    assert inspect.same_place(["SKILL.md", "a/b.md", "A/B.md"]) == "A/B.md"
+    assert inspect.same_place(["SKILL.md", "a/b.md", "A"]) == "A"

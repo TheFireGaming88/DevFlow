@@ -84,3 +84,31 @@ def test_what_the_block_does_in_maya(
 def test_the_folder_follows_mayas_own_setting(tmp_path: Path) -> None:
     assert maya_folder({"MAYA_APP_DIR": str(tmp_path)}) == tmp_path
     assert maya_folder({}, "darwin").parts[-3:] == ("Preferences", "Autodesk", "maya")
+
+
+def test_an_edited_block_never_costs_the_users_lines(maya: Path) -> None:
+    set_startup("2027", True, folder=maya)
+    file = maya / "2027" / "scripts" / "userSetup.py"
+    lines = file.read_text(encoding="utf-8").splitlines()
+    broken = [ln for ln in lines if not ln.startswith("# <<< DevFlow")] + ["import mine"]
+    file.write_text("\n".join(broken) + "\n", encoding="utf-8")
+    before = file.read_bytes()
+    for wanted in (False, True):
+        with pytest.raises(ValidationError, match="edited"):
+            set_startup("2027", wanted, folder=maya)
+        assert file.read_bytes() == before
+
+
+def test_the_first_change_keeps_a_copy(maya: Path) -> None:
+    file = maya / "2027" / "scripts" / "userSetup.py"
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_text("import mine\n", encoding="utf-8")
+    set_startup("2027", True, folder=maya)
+    assert file.with_name("userSetup.py.before-devflow").read_text("utf-8") == "import mine\n"
+
+
+def test_one_unreadable_file_does_not_hide_the_other_versions(maya: Path) -> None:
+    (maya / "2030" / "scripts").mkdir(parents=True)
+    (maya / "2030" / "prefs").mkdir()
+    (maya / "2030" / "scripts" / "userSetup.py").write_bytes("# à".encode("latin-1"))
+    assert {"2027", "2030"} <= {v.version for v in versions(maya)}

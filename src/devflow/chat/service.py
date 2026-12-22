@@ -712,8 +712,8 @@ class ChatService:
         task = self.tasks.get(task_id)
         try:
             proposals = self.assistant.suggest(task, intake, cancel=cancel)
-        except DevFlowError as exc:
-            log.warning("no skills for %s: %s", task_id, exc)
+        except Exception:  # skills are an extra: the work must start without them
+            log.warning("no skills for %s", task_id, exc_info=True)
             return ""
         if not proposals:
             return ""
@@ -730,9 +730,13 @@ class ChatService:
                 "installed; decide with `devflow skill proposals` or on the Skills page."
             )
         _notice(on_event, "waiting for your answer about the proposed skills")
-        offer = self.assistant.offer(
-            task, proposals, cancel=cancel, on_question=self.runner.on_question
-        )
+        try:
+            offer = self.assistant.offer(
+                task, proposals, cancel=cancel, on_question=self.runner.on_question
+            )
+        except Exception:
+            log.warning("the skills for %s could not be offered", task_id, exc_info=True)
+            return ""
         return offer_message(offer, italian=italian)
 
     def _interpret(
@@ -1068,6 +1072,11 @@ class ChatService:
                 task.conversation_id, task_id, render_workflow_reply(ws), workflow_metadata(ws)
             )
             return ChatTurn(ws.task, None, message, None, workflow=ws)
+        if task.conversation_id is not None and self.runner.stopped_before_work(task_id):
+            # Start it as it was sent, with its workflow or its step-by-step plan.
+            return self.execute(
+                self._again(task), on_event=on_event, cancel=cancel, timeout_seconds=timeout_seconds
+            )
         context_text = None
         if task.state != TaskState.AWAITING_APPROVAL and task.conversation_id:
             # Used only if an interrupted run has to start over.
@@ -1093,6 +1102,19 @@ class ChatService:
             conversation_id, task_id, render_reply(summary), reply_metadata(summary)
         )
         return ChatTurn(summary.task, None, message, summary)
+
+    def _again(self, task: Task) -> PreparedTurn:
+        assert task.conversation_id is not None
+        with self.db.read() as conn:
+            conversation = conversations_repo.get(conn, task.conversation_id)
+            user_message = next(
+                m
+                for m in conversations_repo.messages_for_task(conn, task.id)
+                if m.role == MessageRole.USER
+            )
+        return self._prepared(
+            conversation, task, user_message, None, workflow=user_message.metadata.get("workflow")
+        )
 
     def collect(
         self, task_id: str, *, remote: str = "origin", base_branch: str | None = None

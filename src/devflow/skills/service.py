@@ -23,7 +23,7 @@ from devflow.core.clock import utcnow_iso
 from devflow.core.ids import new_id
 from devflow.core.logging_setup import get_logger
 from devflow.domain.models import Task
-from devflow.errors import InvalidTransitionError, NotFoundError, ValidationError
+from devflow.errors import DevFlowError, InvalidTransitionError, NotFoundError, ValidationError
 from devflow.skills import inspect
 from devflow.skills.models import (
     Flag,
@@ -54,6 +54,7 @@ MAX_REPOS = 12
 MAX_PER_REPO = 5
 MAX_READ = 48
 KEEP_VERSIONS = 5
+MAX_DIFF = 200_000  # characters of an update shown to the user
 RUN_FOLDER = "devflow-skills"  # Claude Code uses it as a prefix when two names clash
 # The makers of the products DevFlow connects to, and of the skill format.
 MAKERS = ("anthropics", "roblox", "autodesk")
@@ -142,18 +143,25 @@ class SkillService:
     # --- finding -------------------------------------------------------------------
 
     def find(
-        self, queries: list[str], *, limit: int = 12, progress: Progress | None = None
+        self,
+        queries: list[str],
+        *,
+        limit: int = 12,
+        progress: Progress | None = None,
+        stop: Callable[[], bool] = lambda: False,
     ) -> SearchResult:
-        """Search the public sources and read what they point at. Installs nothing."""
+        """Search the public sources and read what they point at. Installs nothing.
+
+        ``stop`` is asked between requests; the result is then incomplete."""
         tell = progress or (lambda _: None)
         wanted = list(dict.fromkeys(q.strip() for q in queries if q.strip()))[:MAX_QUERIES]
         if not wanted:
             raise ValidationError("say what the skill should help with")
         result = SearchResult(wanted)
         tell("searching skills.sh and GitHub")
-        hits, infos = self._search(wanted, result)
+        hits, infos = self._search(wanted, result, stop)
         repos = _rank_repos(hits, infos)
-        if not repos:
+        if not repos or stop():
             return result
         missing = [r for r in repos if r.lower() not in infos]
         try:
@@ -180,7 +188,7 @@ class SkillService:
         return result
 
     def _search(
-        self, queries: list[str], result: SearchResult
+        self, queries: list[str], result: SearchResult, stop: Callable[[], bool]
     ) -> tuple[list[Hit], dict[str, RepoInfo]]:
         hits: list[Hit] = []
         infos: dict[str, RepoInfo] = {}
@@ -193,7 +201,9 @@ class SkillService:
         result.sources.append("GitHub")
         with ThreadPoolExecutor(4) as pool:
             # npm unpacks the command on its first use, which must not happen twice at once.
-            listed = pool.submit(lambda: [self._directory(q, result) for q in queries])
+            listed = pool.submit(
+                lambda: [self._directory(q, result) for q in queries if not stop()]
+            )
             searched = list(pool.map(lambda q: self._github(q, result), queries))
             for some in listed.result():
                 hits += some
@@ -263,7 +273,10 @@ class SkillService:
             raise NotFoundError(f"{repo} holds no skill (no SKILL.md)")
         wanted = wanted.strip().strip("/").removesuffix(f"/{SKILL_FILE}")
         if wanted:
-            matching = [f for f in folders if wanted in (f, _last(f))]
+            # The exact folder first: another one may end in the same name.
+            matching = [f for f in folders if (f or ".") == wanted]
+            if not matching:
+                matching = [f for f in folders if _last(f) == wanted]
             if not matching:
                 matching = [f for f in folders if inspect.folder_name(wanted) == _last(f)]
             if not matching:
@@ -323,6 +336,11 @@ class SkillService:
         unsafe = [f.path for f in candidate.files if not inspect.safe_path(f.path)]
         if unsafe:
             raise ValidationError(f"{candidate.ref} has a file name DevFlow refuses: {unsafe[0]!r}")
+        twin = inspect.same_place([f.path for f in candidate.files])
+        if twin is not None:
+            raise ValidationError(
+                f"{candidate.ref} has a file that would replace another one on Windows: {twin!r}"
+            )
         with ThreadPoolExecutor(8) as pool:
             data = list(pool.map(lambda f: self._blob(candidate, f), candidate.files))
         if sum(len(d) for d in data) > inspect.MAX_SKILL_BYTES:
@@ -411,10 +429,12 @@ class SkillService:
             existing = skills_repo.find(conn, project_id, name)
         if existing is not None:
             same = (existing.repo, existing.path) == (candidate.repo, candidate.path)
-            if same and existing.current.commit == candidate.commit:
-                return self.set_enabled(existing.id, True)
             if same:
-                return self._add_version(existing, checked)
+                kept = self._folder(existing.id, existing.version, existing.name)
+                sound = kept.is_dir() and fingerprint(kept) == existing.current.fingerprint
+                if existing.current.commit != candidate.commit or not sound:
+                    self._add_version(existing, checked, replaces=not sound)
+                return self.set_enabled(existing.id, True)
             raise ValidationError(
                 f"a skill named {name} is already installed from {existing.repo}; remove it first"
             )
@@ -454,38 +474,48 @@ class SkillService:
             raise ValidationError(f"{candidate.ref}: its SKILL.md is not text")
         ready, changes = inspect.prepare(text, name)
         target = self._folder(skill_id, version, name)
-        shutil.rmtree(target.parent, ignore_errors=True)
-        for relative, data in contents.items():
-            path = target / relative
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(ready.encode("utf-8") if relative == SKILL_FILE else data)
-        for file in candidate.files:
-            if file.executable:
-                (target / file.path).chmod(0o755)
+        contents[SKILL_FILE] = ready.encode("utf-8")
+        try:
+            shutil.rmtree(target.parent, ignore_errors=True)
+            for relative, data in contents.items():
+                path = target / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(data)
+            for file in candidate.files:
+                if file.executable:
+                    (target / file.path).chmod(0o755)
+            written = fingerprint(target)
+        except OSError as exc:  # a full disk, or a path too long for Windows
+            shutil.rmtree(target.parent, ignore_errors=True)
+            raise DevFlowError(f"{candidate.ref} could not be written: {exc}") from exc
         return SkillVersion(
             version=version,
             commit=candidate.commit,
             files=candidate.files,
             flags=candidate.flags,
             changes=changes,
-            fingerprint=fingerprint(target),
+            fingerprint=written,
             installed_at=utcnow_iso(),
         )
 
     def _folder(self, skill_id: str, version: int, name: str) -> Path:
         return self.root / skill_id / f"v{version}" / name
 
-    def _add_version(self, skill: InstalledSkill, candidate: SkillCandidate) -> InstalledSkill:
+    def _add_version(
+        self, skill: InstalledSkill, candidate: SkillCandidate, *, replaces: bool = False
+    ) -> InstalledSkill:
+        """``replaces``: the version in use is damaged, so it is not kept to go back to."""
         number = max(v.version for v in skill.versions) + 1
         version = self._write(skill.id, skill.name, number, candidate)
-        old = [v.version for v in skill.versions][: -(KEEP_VERSIONS - 1)]
+        good = [v.version for v in skill.versions if not (replaces and v.version == skill.version)]
+        kept = good[-(KEEP_VERSIONS - 1) :]
+        old = [v.version for v in skill.versions if v.version not in kept]
         with self.db.transaction() as conn:
             skills_repo.add_version(conn, skill.id, version)
             skills_repo.update(
                 conn,
                 skill.id,
                 version=number,
-                enabled=1,
                 description=candidate.description,
                 license=candidate.license,
                 latest_commit=None,
@@ -594,14 +624,14 @@ class SkillService:
     def preview_update(self, skill_id: str) -> UpdatePreview:
         """What an update would change, to show before the user agrees."""
         skill = self.get(skill_id)
-        candidate = self.look_up(f"{skill.repo}@{skill.path or skill.name}", fresh=True)
+        candidate = self.look_up(f"{skill.repo}@{skill.path or '.'}", fresh=True)
         if _ids(candidate.files) == _ids(skill.current.files):
             raise ValidationError(f"{skill.name} is up to date")
         old = {f.path: f for f in skill.current.files}
         new = {f.path: f for f in candidate.files}
         parts: list[str] = []
         installed = candidate.model_copy(update={"commit": skill.current.commit})
-        for path in sorted({*old, *new}):
+        for path in sorted({*old, *new}, key=lambda p: (p != SKILL_FILE, p)):
             before, after = old.get(path), new.get(path)
             if before and after and before.sha == after.sha:
                 continue
@@ -614,14 +644,20 @@ class SkillService:
                 a.splitlines(), b.splitlines(), f"{path} (installed)", f"{path} (new)", lineterm=""
             )
             parts.append("\n".join(lines))
-        return UpdatePreview(skill, candidate, "\n\n".join(parts)[:200_000])
+        diff = "\n\n".join(parts)
+        if len(diff) > MAX_DIFF:
+            diff = (
+                f"{diff[:MAX_DIFF]}\n\n[Cut here: the rest of this change is too long to show. "
+                f"See {candidate.url}]"
+            )
+        return UpdatePreview(skill, candidate, diff)
 
     def update(
         self, skill_id: str, commit: str | None = None, *, accept_danger: bool = False
     ) -> InstalledSkill:
         """Install the newest version; ``commit`` is the one the user looked at."""
         skill = self.get(skill_id)
-        candidate = self.look_up(f"{skill.repo}@{skill.path or skill.name}", fresh=commit is None)
+        candidate = self.look_up(f"{skill.repo}@{skill.path or '.'}", fresh=commit is None)
         if commit is not None and candidate.commit != commit:
             raise ValidationError(
                 f"{skill.name} changed again after you looked at it; look at the update again"
@@ -670,7 +706,14 @@ class SkillService:
                     f"skill {skill.name}: left out, its files changed since you installed it"
                 )
                 continue
-            shutil.copytree(source, base / ".claude" / "skills" / skill.name)
+            copy = base / ".claude" / "skills" / skill.name
+            try:
+                shutil.copytree(source, copy)
+            except OSError as exc:  # shutil.Error is one
+                shutil.rmtree(copy, ignore_errors=True)
+                log.warning("skill %s could not be copied: %s", skill.name, exc)
+                out.notes.append(f"skill {skill.name}: left out, it could not be copied")
+                continue
             out.names.append(skill.name)
         if out.names:
             out.folder = base
