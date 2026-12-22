@@ -73,6 +73,8 @@ function icon(name, cls = "") {
   return svg;
 }
 
+const logo = () => el("img", { class: "logo", src: "/static/icon.svg", alt: "", width: 48, height: 48 });
+
 // A button that cannot be pressed twice while its work runs.
 function button(label, onclick, { kind = "", icon: name, title, small = true, disabled, attrs } = {}) {
   const node = el("button", {

@@ -5,6 +5,17 @@
 First downloadable release. It is a candidate because the Roblox Studio and Maya
 connections have not met the real applications yet.
 
+- **Skill manager**: for each new task DevFlow looks for published skills that fit, compares
+  them, explains why one would help and installs it only after your yes. Updates show the
+  difference first; every skill can be switched off, rolled back or removed.
+- **Areas**: each request is recognized as programming, 3D modelling, UI, VFX, sound and so
+  on, and gets that area's working and checking instructions. Requests can be written in any
+  language; the model works from an English version with your own words beside it.
+- **Desktop program**: `DevFlow.exe` with its own window, icon and Windows setup program.
+  Claude Code can be installed and connected from the first screen.
+- **New interface**: light and dark theme, Italian and English.
+- Questions are answered in the chat while the task waits, once or for the whole task.
+- Maya can open DevFlow's connection by itself at startup.
 - Connect Roblox Studio, Maya's own MCP server and Maya scripting to a project from the
   web chat or with `devflow connect`, with a real connection test.
 - Tool policy per MCP server: ask for every tool, run those that only read, or run all.

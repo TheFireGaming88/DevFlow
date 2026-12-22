@@ -19,6 +19,7 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
+from devflow.core.processes import no_window
 from devflow.core.redaction import redact_text
 from devflow.errors import GitError, RuntimeUnavailableError, ValidationError
 
@@ -95,6 +96,7 @@ class GitRepo:
                 env=env,
                 timeout=self.timeout,
                 check=False,
+                creationflags=no_window(),
             )
         except subprocess.TimeoutExpired as exc:
             raise GitError(f"git {args[0]} timed out after {self.timeout:.0f}s") from exc

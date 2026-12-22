@@ -94,6 +94,11 @@ def _fingerprint(root: Path, files: list[Path]) -> str:
     return digest.hexdigest()
 
 
+def fingerprint(folder: Path) -> str:
+    """A digest of a skill folder's file names and contents."""
+    return _fingerprint(folder, _files(folder))
+
+
 def _is_script(path: Path) -> bool:
     if path.is_symlink() or not path.is_file():
         return False

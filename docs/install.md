@@ -1,24 +1,21 @@
 # Installing DevFlow and connecting Roblox Studio and Maya
 
-## Requirements
-
-- 64-bit Python 3.11 or newer (on Windows the installer offers it through winget).
-- [Claude Code](https://code.claude.com/docs/en/setup), signed in with `claude auth login`.
-  DevFlow uses that login and stores no Claude credentials.
-- Git, recommended: reviewing and reverting a task's changes needs it.
-
 ## Windows
 
-1. Extract the whole ZIP, then double-click **Install DevFlow.cmd**. No administrator
-   rights are needed. Programs go to `%LOCALAPPDATA%\Programs\DevFlow`, data to
-   `%LOCALAPPDATA%\DevFlow`. Run a newer ZIP's installer to update; data is kept.
-2. Start **DevFlow** from the Start menu, or run `devflow serve --open`.
-3. To remove it:
-   `powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Programs\DevFlow\uninstall.ps1"`
+1. Open **DevFlow-Setup-<version>.exe**. No administrator rights are needed. It is not signed:
+   if SmartScreen warns, choose **More info > Run anyway**.
+2. Start **DevFlow**. The first screen opens Claude Code's own installer and sign-in for you.
+   DevFlow uses that sign-in and stores no Claude credentials.
+3. Programs go to `%LOCALAPPDATA%\Programs\DevFlow`, data to `%LOCALAPPDATA%\DevFlow`. Run a
+   newer setup program to update. Remove it in Windows' settings; the data stays.
+
+Recommended: Git (reviewing and undoing a task's changes) and Node.js (searching skills.sh).
 
 ## macOS and Linux
 
-Run `sh install.sh` in the extracted folder, then `devflow serve --open`.
+You need Python 3.11 or newer and [Claude Code](https://code.claude.com/docs/en/setup), signed
+in with `claude auth login`. Extract the ZIP, run `sh install.sh` in its folder, then
+`devflow app`.
 
 ## Roblox Studio (Windows and macOS)
 
@@ -31,12 +28,14 @@ the others ask you first.
 
 Two separate connections; use either or both.
 
-- **Changing the scene, `maya-scripts`.** On a Python tab of Maya's Script Editor run
-  `import maya.cmds as cmds; cmds.commandPort(name="127.0.0.1:7002", sourceType="python")`,
-  then **Projects > Connect Maya scripting (DevFlow)** or
-  `devflow connect maya-scripts --project NAME`. Each script waits for your approval and
-  is one undo step in Maya. The port has no password: while it is open, any program on
-  the computer can run code in Maya. Close it with
+- **Changing the scene, `maya-scripts`.** **Projects > Maya scripting > Connect**, turn on
+  **Open the connection when Maya starts** and restart Maya, or
+  `devflow connect maya-scripts --project NAME --at-startup`. Each script waits for your
+  approval and is one undo step in Maya. The port has no password: while it is open, any
+  program on the computer can run code in Maya. To open it only when needed, leave the option
+  off and run this on a Python tab of the Script Editor:
+  `import maya.cmds as cmds; cmds.commandPort(name="127.0.0.1:7002", sourceType="python")`.
+  Close it with
   `import maya.cmds as cmds; cmds.commandPort(name="127.0.0.1:7002", close=True)`.
 - **Reading the scene, `maya`.** Autodesk's own server in Maya 2027.3 and later: enable it
   in **Preferences > MCP**, copy the **mcp.json entry**, then

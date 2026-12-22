@@ -8,13 +8,20 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import signal
+import subprocess
 import sys
+import threading
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
 # The last line of an npm command shim: "%dp0%\\node_modules\\pkg\\cli.js" %*
 _SHIM_TARGET = re.compile(r'"%(?:~dp0|dp0%)[\\/]?([^"%]+)"\s+%\*')
+
+# The console program of the packaged build, beside the windowed ``DevFlow``. Windows file
+# names ignore case, so it cannot be called ``devflow``.
+CONSOLE_PROGRAM = "devflow-cli"
 
 
 def launch_command(exe: str, *, platform: str = sys.platform) -> list[str]:
@@ -121,8 +128,74 @@ def own_command(*args: str) -> dict[str, Any]:
 
     ``-P`` keeps Python from importing modules out of the folder it starts in, which is
     the user's project and may hold a ``json.py`` or a ``devflow`` folder of its own.
+
+    The packaged program has no Python to pass ``-m`` to, and its windowed ``DevFlow``
+    has no standard input or output, so there it is the console program beside it.
     """
+    if getattr(sys, "frozen", False):
+        name = CONSOLE_PROGRAM + (".exe" if sys.platform == "win32" else "")
+        return {"command": str(Path(sys.executable).with_name(name)), "args": list(args)}
     return {"command": sys.executable, "args": ["-P", "-m", "devflow", *args]}
+
+
+def no_window() -> int:
+    """``creationflags`` for every child process, so none opens a black console window.
+
+    Windows gives a console program its own window when the program that starts it has no
+    console, as the desktop program has none. With a console (a terminal, or the hidden
+    one of a child started this way) the child shares it, and Ctrl+Break still reaches it.
+    Always 0 outside Windows, where ``subprocess`` accepts nothing else.
+    """
+    if sys.platform != "win32" or _has_console():
+        return 0
+    return subprocess.CREATE_NO_WINDOW
+
+
+def _has_console() -> bool:
+    if sys.platform != "win32":  # pragma: no cover - keeps the type checker on one branch
+        return True
+    import ctypes
+    from ctypes import wintypes
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    first = (wintypes.DWORD * 1)()
+    return bool(kernel32.GetConsoleProcessList(first, 1))
+
+
+_console_lock = threading.Lock()
+
+
+def interrupt(proc: subprocess.Popen[Any]) -> None:
+    """Ask a child that leads its own process group to stop (SIGINT; CTRL_BREAK on Windows).
+
+    Does nothing if the child is gone. The caller waits, then kills a child that stays.
+    """
+    try:
+        if sys.platform != "win32":
+            os.killpg(proc.pid, signal.SIGINT)
+        elif _has_console():
+            proc.send_signal(signal.CTRL_BREAK_EVENT)
+        else:
+            _break_in_its_console(proc)
+    except OSError:
+        pass
+
+
+def _break_in_its_console(proc: subprocess.Popen[Any]) -> None:
+    # A console event only reaches processes on the sender's console. The desktop program
+    # has none, so it joins the child's hidden one for a moment.
+    if sys.platform != "win32":  # pragma: no cover - keeps the type checker on one branch
+        return
+    import ctypes
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    with _console_lock:
+        if not kernel32.AttachConsole(proc.pid):
+            raise ctypes.WinError(ctypes.get_last_error())
+        try:
+            proc.send_signal(signal.CTRL_BREAK_EVENT)
+        finally:
+            kernel32.FreeConsole()
 
 
 def which(command: str, env: Mapping[str, str]) -> str | None:

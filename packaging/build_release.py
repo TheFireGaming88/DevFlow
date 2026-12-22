@@ -78,7 +78,7 @@ def check(target: Path, wheel: Path) -> None:
     wanted = {
         f"devflow/{p.relative_to(source).as_posix()}"
         for p in source.rglob("*")
-        if p.is_file() and p.suffix in {".py", ".sql", ".js", ".css", ".html"}
+        if p.is_file() and p.suffix != ".pyc"
     }
     missing = sorted(wanted - inside)
     if missing:

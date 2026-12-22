@@ -12,12 +12,15 @@ from devflow.config.settings import Settings, load_settings, write_default_confi
 from devflow.context.builder import ContextBuilder
 from devflow.core.logging_setup import configure_logging
 from devflow.experience.service import ExperienceService
+from devflow.orchestrator.assistant import Assistant
 from devflow.orchestrator.runner import ExecutionRunner
 from devflow.orchestrator.task_service import TaskService
 from devflow.orchestrator.workflow_runner import WorkflowExecutor
 from devflow.policy.approvals import ApprovalService
 from devflow.research.service import ResearchService
 from devflow.runtimes.registry import RuntimeRegistry
+from devflow.skills.service import SkillService
+from devflow.skills.sources import Catalog
 from devflow.storage.db import Database
 
 
@@ -36,6 +39,8 @@ class AppContext:
     workflows: WorkflowExecutor
     research: ResearchService
     attachments: AttachmentService
+    skills: SkillService
+    assistant: Assistant
 
 
 def initialize(home: str | Path | None = None) -> tuple[AppContext, list[int], bool]:
@@ -68,6 +73,11 @@ def _context(settings: Settings, db: Database) -> AppContext:
     capabilities = CapabilityService(
         db, activation=settings.capabilities.mcp_activation, home=settings.home
     )
+    skills = SkillService(
+        db,
+        settings.home,
+        Catalog(settings.home / "cache" / "skills", directory=settings.skills.directory),
+    )
     runner = ExecutionRunner(
         db,
         tasks,
@@ -78,6 +88,17 @@ def _context(settings: Settings, db: Database) -> AppContext:
         capabilities=capabilities,
         max_parallel=settings.execution.max_parallel,
         wait_seconds=settings.execution.wait_seconds,
+        skills=skills,
+    )
+    assistant = Assistant(
+        db,
+        tasks,
+        approvals,
+        runtimes,
+        skills,
+        intake=settings.intake,
+        settings=settings.skills,
+        work=settings.home / "empty",
     )
     context = ContextBuilder(db, settings.context)
     research = ResearchService(db, tasks, runner, settings.research)
@@ -109,9 +130,12 @@ def _context(settings: Settings, db: Database) -> AppContext:
             workflows,
             research,
             settings.planning,
+            assistant,
         ),
         capabilities=capabilities,
         workflows=workflows,
         research=research,
         attachments=AttachmentService(db),
+        skills=skills,
+        assistant=assistant,
     )

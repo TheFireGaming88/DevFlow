@@ -1,5 +1,48 @@
 # Known limitations
 
+## Applications (Roblox Studio, Maya)
+
+- **Never tried with the real applications.** Both connections follow the official
+  documentation and pass tests against stand-ins. The first real test is yours.
+- **Maya's command port has no sign-in.** While it is open, any program on your computer
+  can run code in Maya. DevFlow opens it at Maya's start only if you turn that on.
+- **Autodesk's own Maya server only reads** when Claude Code uses it; changes go through
+  DevFlow's Maya connection.
+- **Undo does not cover files.** One Undo in Maya takes back a script's changes to the
+  scene, not files the script wrote.
+
+## Areas of work
+
+- **No sound is made or heard.** For audio DevFlow can place, tune and list sounds, not
+  create them.
+- **Sculpting means shaping geometry with scripts.** Expect a base mesh with broad forms,
+  not finished artistic detail.
+- **No image generation.** Textures come from procedural nodes, code or your own files.
+- **Visual checks need a connected application** (or a picture you attach): Claude looks at
+  viewport captures from Roblox Studio or Maya; otherwise nobody has looked at the result.
+- The area comes from a small model's reading and can be wrong; you can set it yourself.
+
+## Published skills
+
+- **Quality is judged from the outside**: the text, stars, installs and age. Nobody has
+  measured whether a skill improves results, and DevFlow says so.
+- **The danger check looks for known signs** in text files. It is not a security audit;
+  read a skill before you accept it.
+- **skills.sh is searched only when Node.js is installed**, by running its own published
+  command (`npx skills`, a fixed version). `[skills] directory = false` turns that off.
+  GitHub is always searched, with its limit of about ten searches a minute without an account.
+- **`devflow run` and `devflow workflow run` take the request as it is**: areas, the English
+  version and skill proposals belong to the chat. Installed skills are used by both.
+- **Only public GitHub repositories**, up to 200 files per skill.
+- Skills are given to the Claude Code runtime on this computer, not to cloud routines.
+
+## Desktop program (Windows)
+
+- **The setup program is not signed**, so Windows SmartScreen warns at the first start.
+- It needs Microsoft Edge or Chrome for its window; without them the chat opens in the
+  default browser.
+- Updates are not automatic: run a newer setup program over the old one.
+
 ## Claude Code integration
 
 - **No programmatic access to Claude Code on the web sessions.** There is no
@@ -24,9 +67,9 @@
 - **Model options come from documentation, not the account.** Claude Code has no
   command that lists the models an account may use. An unavailable model fails at
   run time with the CLI's error.
-- **Approvals are deny-and-resume, not inline.** A blocked action ends the turn; the
-  task continues only after the user decides and resumes. Approving a non-Bash tool
-  allows all calls of that tool for the resumed session.
+- **A question waits 20 minutes.** Then the action is refused and the run goes on
+  without it. Without a web chat or a terminal to ask in, a blocked action ends the turn
+  and the task continues after you decide and resume.
 - **MCP servers run only when approved in DevFlow.** With the default
   `mcp = "approved"`, runs use `--strict-mcp-config`, which also skips MCP servers you
   added to Claude Code itself (user or local scope in `~/.claude.json`). DevFlow does
@@ -35,7 +78,7 @@
   Claude Code's behaviour of starting project servers in print mode without asking.
   Only `.mcp.json` servers are registered; skills, plugins and hooks that Claude Code
   loads from the project are not controlled by DevFlow. Tool calls of an approved
-  server still go through Claude Code's permissions (deny-and-resume).
+  server follow the tool policy you chose for it.
 - **`acceptEdits` lets Claude edit files inside the project folder without asking.**
   That is Claude Code's own permission mode; anything else that would prompt is
   blocked and becomes an approval request.
@@ -293,11 +336,9 @@
 
 ## Capability registry
 
-- **Skills are listed, not controlled.** Claude Code loads a project's skills itself
-  when it runs in the project; DevFlow shows them and what in them can run, but
-  cannot choose which ones load, so they have no approve or disable. The official
-  skills page names settings for this; DevFlow does not use them because their
-  exact behavior in `claude -p` was not verified.
+- **A project's own skills are listed, not controlled.** Claude Code loads the skills in
+  the project's `.claude/skills` itself; DevFlow cannot switch those off. The ones DevFlow
+  installs are switched per project (see "Published skills").
 - **Only project skills.** Personal skills (`~/.claude/skills`), plugin skills,
   nested `.claude/skills` folders below the project root and subfolders of
   `.claude/commands` are not read.

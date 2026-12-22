@@ -146,6 +146,26 @@ class InterpretationSettings(_Strict):
     timeout_seconds: int = Field(default=300, ge=10, le=3600)
 
 
+class IntakeSettings(_Strict):
+    """The short call that reads each new request: its area, language, English version
+    and the skills to look for. Without it the area is guessed from words."""
+
+    enabled: bool = True
+    runtime: str = "claude-cli"
+    model: str | None = "haiku"
+    effort: str | None = "low"
+    timeout_seconds: int = Field(default=90, ge=10, le=600)
+
+
+class SkillSettings(_Strict):
+    """Published skills: searching for them and proposing them (spec 5.7)."""
+
+    suggest: bool = True  # propose skills for new tasks that build or change something
+    max_proposals: int = Field(default=2, ge=1, le=5)
+    wait_minutes: int = Field(default=20, ge=1, le=240)  # then the task goes on without
+    directory: bool = True  # search skills.sh with its own command (needs Node.js)
+
+
 class ResearchSettings(_Strict):
     """The read-only research call (spec 5.3): web search and fetch, project reads.
 
@@ -246,6 +266,8 @@ class Settings(_Strict):
     retention: RetentionSettings = Field(default_factory=RetentionSettings)
     context: ContextSettings = Field(default_factory=ContextSettings)
     interpretation: InterpretationSettings = Field(default_factory=InterpretationSettings)
+    intake: IntakeSettings = Field(default_factory=IntakeSettings)
+    skills: SkillSettings = Field(default_factory=SkillSettings)
     research: ResearchSettings = Field(default_factory=ResearchSettings)
     planning: PlanningSettings = Field(default_factory=PlanningSettings)
     execution: ExecutionSettings = Field(default_factory=ExecutionSettings)
@@ -382,6 +404,21 @@ runtime = "claude-cli"
 # model = "haiku"              # unset: the runtime's default model
 # effort = "low"
 timeout_seconds = 300
+
+[intake]
+# A short call that reads each new request: which area it belongs to, an English version
+# for the model (your own words go along with it), and which skills to look for.
+enabled = true
+runtime = "claude-cli"
+model = "haiku"
+effort = "low"
+timeout_seconds = 90
+
+[skills]
+suggest = true                 # propose published skills that fit a new task
+max_proposals = 2
+wait_minutes = 20              # how long a task waits for your answer before it goes on
+directory = true               # also search skills.sh (needs Node.js); GitHub always
 
 [research]
 # One read-only call with WebSearch and WebFetch (no file changes, no commands).

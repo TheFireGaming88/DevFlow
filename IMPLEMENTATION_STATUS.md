@@ -138,9 +138,9 @@ does the understanding, so the quality of a brief is not something DevFlow verif
 | INT-003 | done | blocking questions pause the task; the next chat message (or `task answer`) is the answer (`test_chat_plan.py`, `test_cli_plan.py`). Plan review (`--review`, the composer's "Review plan") uses the same pause: a plain approval runs the plan; any other answer revises the brief with one read-only call and shows the revised plan again, at most `[planning] max_revisions` (3) times; answered questions are reviewed before running (`test_plan_review.py`, `test_plan_stepwise.py`) |
 | INT-004 | partial | the interpreter is told to put questions documentation can answer in `research_questions` (at most 3) and keep `blocking_questions` for what only the user knows; with "plan first", DevFlow researches those questions before asking or running (`run --plan`, chat, `test_research.py`, `test_cli_research.py`). Whether the model sorts a question correctly is not checked |
 | INT-005 | done | subtasks with keys and acceptance criteria; bad keys dropped with warnings |
-| INT-006 | partial | dependencies by key between subtasks; with step by step each subtask runs as its own step after the ones it depends on. Art, code, UI and other kinds of work are not told apart |
+| INT-006 | done | dependencies by key between subtasks; with step by step each subtask runs as its own step after the ones it depends on. Each request is sorted into areas (programming, 3D modelling, sculpting, materials, animation, UI, VFX, audio, level design, game design, writing), which choose instructions, skill searches and application hints (`test_intake.py`, `test_skill_manager.py`, live on 8 requests in two languages) |
 | INT-007 | done | brief and acceptance criteria added to the run prompt; criteria listed as unverified in the outcome |
-| INT-008 | partial | the instructions ask the model to keep the user's terms; not checked by DevFlow |
+| INT-008 | done | the working model gets the English version and the user's own words, which count where they differ; answers come in the user's language (`test_intake.py`, live run in Italian) |
 
 ## Research engine (5.3)
 
@@ -193,18 +193,31 @@ untrusted, capped context section.
 | SKL-002, SKL-003 | partial | the brief lists `capability_needs` (program, MCP server, application, modality; why; required or recommended); DevFlow checks each with code: a program on this host's PATH when the runtime runs here, an MCP server against the project's registry (approved, needs approval, disabled, rejected, gone), a modality against the runtime; an application is never marked available. Missing ones, with what they are needed for, are shown in the plan message and `task interpret`, recorded as `capability.needs`, checked again before the run and listed in the run prompt; `devflow task needs` checks again on demand (`test_capability_needs.py` x2, live). The needs are the model's inference; nothing is installed or enabled from them |
 | SKL-004 | partial | MCP servers: transport, command and arguments or URL, resolved executable, package and whether it is pinned, env/header names (never values), source file, fingerprint; skills: description, file count, scripts, `allowed-tools`, hooks, `!` shell commands in the text, whether Claude may load it on its own, fingerprint over all its files. No publisher or signature data (none in either format) |
 | SKL-005 | done | nothing runs until approved; the CLI runs with `--strict-mcp-config` by default; approvals are pinned to the definition's fingerprint; a run that still loads an unapproved configured server is stopped (`test_capabilities.py`, `test_claude_cli_mcp.py`, live) |
+| Published skills (SKL-004, 005, 006, 008) | done | search on skills.sh and GitHub, comparison by a small model, full check of the picked ones, question to the user with source, contents and reason, pinned install, update with a diff, rollback, switch, removal, use counted per run (`test_skill_manager.py`, `test_skill_reading.py`; live: two skills found, installed and used by a real Claude Code run) |
 | SKL-006 | partial | approve, disable, reject per project; per task: `devflow run --mcp NAME` (repeatable) or `--no-mcp` passes only those approved servers (an unknown or unapproved name is refused before the task is created), and `[capabilities] mcp_activation = "needed"` passes only the approved servers the brief lists as needs; what was left out is recorded in `mcp.config` (`test_capabilities.py` x3). The chat takes the same choice: `chat send --mcp`/`--no-mcp`, `mcp_servers` on the messages API, and a composer menu (approved servers, none, or only one) shown when the conversation's project has approved servers (`test_capabilities.py`, `test_web.py`; checked in Chromium with Playwright against the fake CLI: the run got only the chosen server) |
 | SKL-007 | partial | `capability scan` warns when servers run the same command and arguments or the same URL under different names, and when one package is used in two versions (or pinned and unpinned); two approved servers that conflict are noted in `mcp.config` at run time (`test_capabilities.py`). Nothing is disabled automatically; compatibility with a runtime (a local server and the cloud routine) is not checked |
 | SKL-009 | partial | `devflow capability map [--project] [--json]` and `GET /api/capabilities/map`: per MCP server, the tasks in which Claude Code reported it connected (or not), the tasks that called its tools, how those tasks ended (state, validation status), their brief's domain and each tool's calls. A session writes a `session.tools` summary when it ends, so the map survives retention; older sessions are read from their raw tool events while kept. A tool counts for a server when its name starts with `mcp__<server>__` (the documented form; a hyphen in the server name is kept, seen live), the longest matching server wins, others are listed as unattributed (`test_capability_map.py`, on a live recording). Skills are not mapped: which skill a run used is not read |
 | SKL-008 | partial | pinning: an MCP server's approval holds only for the definition approved (fingerprint of command, arguments or URL, env/header names); an edit to `.mcp.json` drops it back to discovered at the next run, even without a scan, and a scan reports it as changed; packages without a version are flagged (`test_capabilities.py::test_approval_is_pinned_to_the_definition`). Rollback: DevFlow does not keep or pass an earlier definition (the file is the user's, and a stored copy would need env values); reverting the file and approving again is the way back. Skills have no versions in DevFlow |
 | SKL-010 | partial | records carry a kind (`mcp_server`, `skill`); a skill is "instructions only" unless it has scripts, hooks, `!` shell commands or a `Bash` entry in `allowed-tools`, and the scan warns about those. Skills cannot be approved, disabled or rejected in DevFlow: Claude Code loads them itself |
 
+## Applications and release
+
+| Item | Status | Evidence |
+|---|---|---|
+| Connect Roblox Studio, Maya's own server and Maya scripting | done, not tried with the real applications | documented entries, real MCP handshake against stand-ins (`test_app_connections.py`) |
+| Tool policy per server (ask, read, all) | done | `test_app_connections.py`, live permission check with a real CLI |
+| Scripts in Maya, one approval and one undo step each; viewport pictures | done against a stand-in for Maya's command port | `test_app_connections.py` |
+| Connection opened at Maya's start (opt-in) | done against stand-ins | `test_maya_startup.py` |
+| Approvals answered while the run waits | done | `test_inline_approvals.py`, live: one command allowed, one refused, same session |
+| `devflow doctor` | done | `test_doctor_and_start.py`, Windows CI |
+| Windows, macOS and Linux | done | CI: the whole suite on windows-latest (3.11, 3.13), macos-latest, ubuntu-latest |
+
 ## Not started
 
-Research beyond the parts above, skills beyond MCP servers,
-quality engine beyond deterministic checks, DevFlow's own MCP client and server, Roblox Studio and Maya integrations, mobile companion
-(MOB), benchmarks. The architecture keeps room for mobile: approvals record a
-channel, and the event log can be replayed by any client.
+Research beyond the parts above, the quality engine beyond deterministic checks and viewport
+pictures, DevFlow as an MCP server for other clients, the mobile companion (MOB), benchmarks
+of skills and models. The architecture keeps room for mobile: approvals record a channel, and
+the event log can be replayed by any client.
 
 ## Acceptance (16.1A)
 

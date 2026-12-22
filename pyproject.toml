@@ -25,6 +25,8 @@ dependencies = [
 keyring = ["keyring>=24"]
 # Builds the downloadable release (packaging/build_release.py).
 release = ["build>=1", "markdown>=3"]
+# Builds the Windows programs and setup (packaging/build_setup.ps1).
+windows-setup = ["pyinstaller>=6.10,<7"]
 # Local web UI and API (`devflow serve`).
 web = [
     "fastapi>=0.110",

@@ -15,6 +15,7 @@ from devflow.cli.output import emit_json, table
 from devflow.config.secrets import SecretStore
 from devflow.domain.models import Capability
 from devflow.errors import ValidationError
+from devflow.mcp import maya_startup
 from devflow.mcp.client import ProbeResult
 from devflow.mcp.maya_port import DEFAULT_PORT
 
@@ -38,6 +39,11 @@ def register(sub: Any) -> None:
         "--allow",
         choices=sorted(POLICY_TEXT),
         help="what tasks may do without asking (default depends on the application)",
+    )
+    p.add_argument(
+        "--at-startup",
+        action="store_true",
+        help="maya-scripts: open the connection each time Maya starts (edits userSetup.py)",
     )
     p.add_argument("--replace", action="store_true", help="overwrite an entry you wrote yourself")
     p.add_argument("--no-test", action="store_true", help="do not try the connection now")
@@ -66,6 +72,16 @@ def cmd_connect(args: argparse.Namespace) -> int:
         raise ValidationError("name the project: --project NAME (see `devflow project list`)")
     ctx = open_app(args.home)
     app = get_app(args.app)
+    if args.at_startup:
+        if app.id != "maya-scripts":
+            raise ValidationError("--at-startup is for maya-scripts")
+        known = maya_startup.versions()
+        if not known:
+            raise ValidationError("no Maya was started on this computer yet; open it once")
+        port = args.port or DEFAULT_PORT
+        for version in known:
+            maya_startup.set_startup(version.version, True, port=port)
+            print(f"Maya {version.version} opens the connection from its next start on")
     done = ctx.capabilities.connect_app(
         args.project,
         app.id,

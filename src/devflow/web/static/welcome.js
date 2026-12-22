@@ -24,7 +24,7 @@ function exampleButtons() {
 function renderStart() {
   const project = projectName(currentProject());
   return el("div", { class: "start-page" },
-    icon("logo", "logo"),
+    logo(),
     el("h2", {}, project ? t("start.title_project", { name: project }) : t("start.title")),
     muted(t("start.text")),
     exampleButtons());
@@ -118,7 +118,7 @@ function renderWelcome() {
   const connections = el("div", {});
   const connect = () => step(3, t("welcome.connect"), Boolean(state.connected), muted(project?.root_path || !project ? t("welcome.connect_text") : t("caps.need_folder")), connections);
   const draw = () => box.replaceChildren(
-    el("div", { class: "welcome-head" }, icon("logo", "logo"), el("div", {}, el("h2", {}, t("welcome.title")), muted(t("welcome.text")))),
+    el("div", { class: "welcome-head" }, logo(), el("div", {}, el("h2", {}, t("welcome.title")), muted(t("welcome.text")))),
     claude(), add(), connect(),
     step(4, t("welcome.try"), false, muted(t("welcome.try_text")), exampleButtons()));
   draw();

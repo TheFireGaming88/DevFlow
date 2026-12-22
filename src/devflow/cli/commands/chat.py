@@ -22,6 +22,7 @@ from devflow.cli.live import (
 from devflow.cli.output import emit_json, kv, table
 from devflow.cli.plan import add_plan_flags
 from devflow.domain.enums import KnowledgeStatus, Scope
+from devflow.orchestrator.areas import AREAS
 from devflow.runtimes import model_catalog
 from devflow.runtimes.base import CancelToken
 from devflow.runtimes.claude_cli import NAME as CLAUDE_CLI
@@ -89,6 +90,18 @@ def register(sub: Any) -> None:
         help="give the task only this approved MCP server of the project (repeatable)",
     )
     scope.add_argument("--no-mcp", action="store_true", help="give the task no MCP servers")
+    s.add_argument(
+        "--area",
+        action="append",
+        choices=[a.id for a in AREAS],
+        help="the area of the work (repeatable; default: DevFlow recognizes it)",
+    )
+    s.add_argument(
+        "--skills",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="look for published skills that fit the task (default: the [skills] setting)",
+    )
     s.add_argument(
         "--after",
         action="append",
@@ -229,6 +242,8 @@ def cmd_send(args: argparse.Namespace) -> int:
             attachments=[a.id for a in uploaded],
             mcp_servers=args.mcp or ([] if args.no_mcp else None),
             after=args.after,
+            areas=args.area,
+            skills=args.skills,
         )
     except Exception:
         for a in uploaded:  # not sent: do not keep a copy

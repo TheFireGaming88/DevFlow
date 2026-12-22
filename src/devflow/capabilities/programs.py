@@ -8,6 +8,8 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from devflow.core.processes import no_window
+
 VERSION_TIMEOUT = 5
 # Programs whose ``--version`` only prints their version: the Roblox tools inspection
 # reports, and common ones seen to do so. DevFlow asks no other program, so a
@@ -61,6 +63,7 @@ def tool_version(path: str, cwd: Path) -> str | None:
             text=True,
             timeout=VERSION_TIMEOUT,
             check=False,
+            creationflags=no_window(),
         )
     except (OSError, subprocess.SubprocessError):
         return None
