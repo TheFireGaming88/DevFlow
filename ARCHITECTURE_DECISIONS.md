@@ -891,8 +891,8 @@ Status: accepted (SKL-004, 005, 006, 008).
 
 - **Sources with documented access.** skills.sh through its own command (`npx skills find`,
   needs Node.js) and GitHub's repository search. The web API of skills.sh is off limits to
-  robots, so it is not used. Repositories are read with a shallow git fetch; every file is
-  checked against git's own hash.
+  robots, so it is not used. Repositories are read with a shallow git fetch, or through
+  GitHub's REST API where Git is missing; every file is checked against git's own hash.
 - **Judged, then asked.** A small model compares candidates as untrusted text and may only
   pick from the list, at most two. DevFlow then reads every file of the picked ones and
   drops those with signs of danger. The user sees source, licence, stars, contents and the

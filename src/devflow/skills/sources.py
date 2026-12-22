@@ -36,7 +36,7 @@ from pathlib import Path
 from typing import Any
 
 from devflow.core.logging_setup import get_logger
-from devflow.core.processes import launch_command, which
+from devflow.core.processes import launch_command, no_window, which
 from devflow.errors import DevFlowError, ValidationError
 from devflow.skills.models import SkillFile
 
@@ -178,6 +178,7 @@ def run_program(cmd: list[str], env: Mapping[str, str], timeout: float) -> str:
                 cwd=empty,
                 timeout=timeout,
                 check=False,
+                creationflags=no_window(),
             )
         except subprocess.TimeoutExpired as exc:
             raise SourceError(f"{Path(cmd[0]).stem} did not finish in {timeout:.0f}s") from exc
