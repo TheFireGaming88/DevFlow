@@ -52,11 +52,12 @@ What DevFlow does on each run:
    It never passes `--bare` (bare mode authenticates only with an API key).
 4. Runs `claude --print --output-format stream-json --verbose --strict-mcp-config
    [--mcp-config <private file>] --model ... [--fallback-model a,b] --effort ...
-   [--add-dir <attachment folder>...] --permission-mode acceptEdits
-   --permission-prompts none [--resume ID] --json-schema <DevFlow outcome schema>
+   [--add-dir <folder>...] --permission-mode acceptEdits
+   (--permission-prompts host --permission-prompt-tool <DevFlow's tool> |
+   --permission-prompts none) [--resume ID] --json-schema <DevFlow outcome schema>
    --append-system-prompt <worker note> [--allowedTools ...]` in the project folder,
-   with the prompt on stdin. `--add-dir` is passed only for the folders of files
-   attached to the task's chat message: verified with 2.1.353, a Read of a file
+   with the prompt on stdin. `--add-dir` is passed for the folders of files
+   attached to the task's chat message and for the task's copy of the installed skills: verified with 2.1.353, a Read of a file
    outside the working directory was denied without it ("outside the allowed working
    directories") and an image in the added folder was read and described with it.
 5. Streams events into the DevFlow event log. If the `init` event reports an
@@ -73,7 +74,12 @@ What DevFlow does on each run:
    listed as "ran as fallback", not as a model mismatch. Older CLIs without the flag
    get a warning and run without a fallback. Token counts per model are kept from
    `modelUsage`.
-7. Turns `permission_denials` into DevFlow approval requests. Approving one resumes
+7. Asks while the run waits: with a web chat or a terminal to ask in, Claude Code calls
+   DevFlow's own MCP tool (`devflow mcp-server approvals`) for each permission. The tool
+   creates an approval record, waits for the decision and answers allow or deny, so the
+   same turn goes on (ADR-044). The wait does not count as run time; after 20 minutes the
+   action is refused.
+   Without anyone to ask, `permission_denials` become approval requests. Approving one resumes
    the same Claude session with `--resume <session-id>` and a narrow allow rule
    (`Bash(<exact command>)`; other tools are allowed by name, and the approval text
    says so).
@@ -134,6 +140,20 @@ DevFlow uses that form to count, per server, the tasks that called its tools
 configuration, including the unapproved loading described above. Cloud routines use
 the MCP connectors configured for their environment on claude.ai; DevFlow passes
 nothing to them.
+
+### Skills
+
+Claude Code loads the skills in `.claude/skills/` of a folder passed with `--add-dir`.
+DevFlow uses that to give a run the skills installed for its project without writing into
+the project: a temporary copy outside it, removed after the run. The `Skill` tool calls in
+the event stream show which ones were used. Verified live with 2.1.354: two installed skills
+were listed, loaded and followed by a run.
+
+### Helper calls
+
+Reading a request and comparing skills are separate short `claude -p` calls on the model of
+`[intake]` (`haiku`, effort `low`), in an empty folder, without tools, with a JSON schema for
+the answer. They use the same subscription sign-in as the work itself.
 
 Cleanup: DevFlow records that the CLI process exited and that Claude Code's own
 transcript is retained in the CLI's local data (retention policy `retain`). It does
