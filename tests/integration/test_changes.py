@@ -10,7 +10,8 @@ from pathlib import Path
 import pytest
 
 from devflow.app_context import initialize
-from devflow.orchestrator.changes import SNAPSHOT_EVENT
+from devflow.errors import GitError
+from devflow.orchestrator.changes import SNAPSHOT_EVENT, revert_task, snapshot, task_changes
 from tests.conftest import FakeClaude
 from tests.integration.test_chat_service import GOOD
 from tests.integration.test_cli_runtimes import _use, configured, run  # noqa: F401
@@ -220,3 +221,52 @@ def test_a_revert_keeps_windows_line_endings(tmp_path: Path) -> None:
     assert repo.restore(first, repo.tree_changes(first, second)) == ["existing.txt"]
     assert (work / "existing.txt").read_bytes() == b"one\r\ntwo\r\n"
     assert _git(work, "status", "--porcelain") == before
+
+
+@pytest.mark.parametrize("git", [False, True])
+def test_an_undo_that_stopped_half_way_can_be_finished(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, git: bool
+) -> None:
+    ctx = initialize(home)[0]
+    work = _repo(tmp_path / "work") if git else tmp_path / "work"
+    work.mkdir(exist_ok=True)
+    for name in ("a.lua", "b.lua"):
+        (work / name).write_text("old\n")
+    task = ctx.tasks.submit("change both")
+    snapshot(ctx.tasks, task.id, work, "before")
+    for name in ("a.lua", "b.lua", "place.lock"):
+        (work / name).write_text("new\n")
+    snapshot(ctx.tasks, task.id, work, "after")
+    ctx.tasks.cancel(task.id)
+    (work / "place.lock").unlink()  # a program's temporary file, gone by itself
+
+    write = Path.write_bytes
+
+    def held(self: Path, data: bytes) -> int:
+        if self.name == "b.lua":
+            raise OSError(5, "used by another program")
+        return write(self, data)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "write_bytes", held)
+        with pytest.raises(GitError, match="not every file could be put back"):
+            revert_task(ctx.tasks, task.id)
+    assert (work / "a.lua").read_text() == "old\n" and (work / "b.lua").read_text() == "new\n"
+    assert revert_task(ctx.tasks, task.id) == ["b.lua"]
+    assert (work / "b.lua").read_text() == "old\n"
+
+
+def test_a_task_that_makes_a_repository_can_be_undone(home: Path, tmp_path: Path) -> None:
+    ctx = initialize(home)[0]
+    work = tmp_path / "work"
+    work.mkdir()
+    (work / "a.lua").write_text("old\n")
+    task = ctx.tasks.submit("put this under git")
+    snapshot(ctx.tasks, task.id, work, "before")
+    _git(work, "init", "-q")
+    (work / "a.lua").write_text("new\n")
+    snapshot(ctx.tasks, task.id, work, "after")
+    ctx.tasks.cancel(task.id)
+    assert [f.path for f in task_changes(ctx.tasks, task.id).files] == ["a.lua"]
+    revert_task(ctx.tasks, task.id)
+    assert (work / "a.lua").read_text() == "old\n"

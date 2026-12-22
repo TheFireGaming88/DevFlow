@@ -69,4 +69,8 @@ def remove_project(db: Database, project_id: str) -> None:
             (project_id,),
         )
         conn.execute("DELETE FROM research_fts WHERE project_id = ?", (project_id,))
+        rows = conn.execute("SELECT id FROM skills WHERE project_id = ?", (project_id,))
+        skills = [db.path.parent / "skills" / row["id"] for row in rows]
         conn.execute("DELETE FROM projects WHERE id = ?", (project_id,))
+    for folder in skills:
+        shutil.rmtree(folder, ignore_errors=True)

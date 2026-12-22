@@ -119,6 +119,11 @@ def words(query: str) -> list[str]:
     return _WORD.findall(query)[:8]
 
 
+def _shorter(terms: list[str]) -> list[list[str]]:
+    """The query, then fewer of its words: the sources find nothing for a long one."""
+    return [terms, *(terms[:n] for n in (3, 2) if n < len(terms))]
+
+
 def blob_sha(data: bytes) -> str:
     return hashlib.sha1(b"blob %d\0" % len(data) + data, usedforsecurity=False).hexdigest()
 
@@ -236,8 +241,12 @@ class Catalog:
         if not terms or npx is None:
             return []
         env = {**self.env, "DISABLE_TELEMETRY": "1", "DO_NOT_TRACK": "1", "NO_COLOR": "1"}
-        cmd = [*npx_command(npx), "--yes", SKILLS_CLI, "find", *terms]
-        return parse_directory(self.run(cmd, env, NPX_TIMEOUT))
+        for some in _shorter(terms):
+            cmd = [*npx_command(npx), "--yes", SKILLS_CLI, "find", *some]
+            hits = parse_directory(self.run(cmd, env, NPX_TIMEOUT))
+            if hits:
+                return hits
+        return []
 
     @property
     def directory_ready(self) -> bool:
@@ -247,7 +256,7 @@ class Catalog:
         terms = words(query)
         if not terms:
             return [], []
-        for some in (terms, terms[:2]) if len(terms) > 2 else (terms,):
+        for some in _shorter(terms):
             text = f"{' '.join(some)} skill in:name,description,topics,readme"
             infos = self._repositories(text, 10)
             if infos:

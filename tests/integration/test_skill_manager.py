@@ -422,6 +422,41 @@ def test_the_reader_knows_the_connected_applications(ctx: AppContext, tmp_path: 
     assert "Connected applications: Maya scripting" in ctx.assistant._prompt(task)
 
 
+def test_an_empty_project_is_taken_for_what_the_user_works_with(
+    ctx: AppContext, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from devflow.capabilities.apps import installed_programs
+
+    local, programs = tmp_path / "Local", tmp_path / "Programs"
+    (local / "Roblox" / "Versions" / "version-1").mkdir(parents=True)
+    env = {"LOCALAPPDATA": str(local), "ProgramFiles": str(programs)}
+    assert installed_programs(env, "win32") == set()
+    (local / "Roblox" / "Versions" / "version-1" / "RobloxStudioBeta.exe").touch()
+    (programs / "Autodesk" / "Maya2027" / "bin").mkdir(parents=True)
+    (programs / "Autodesk" / "Maya2027" / "bin" / "maya.exe").touch()
+    assert installed_programs(env, "win32") == {"Roblox Studio", "Maya"}
+    assert installed_programs(env, "linux") == set()
+
+    monkeypatch.setattr(
+        "devflow.orchestrator.assistant.installed_programs", lambda _: {"Roblox Studio"}
+    )
+    project = _project(ctx, tmp_path / "game")
+    task = ctx.tasks.submit(REQUEST, project=project)
+    assert "take it to be a Roblox game" in ctx.assistant._prompt(task)
+    assert ctx.assistant.read(task).programs == ["Roblox Studio"]
+
+
+def test_removing_a_project_removes_its_skills_files(ctx: AppContext, tmp_path: Path) -> None:
+    from devflow.storage.deletion import remove_project
+
+    project = _project(ctx, tmp_path / "game")
+    skill = ctx.skills.install(ctx.skills.look_up(f"{REPO}@roblox-data"), project_id=project)
+    assert (ctx.skills.root / skill.id).is_dir()
+    remove_project(ctx.db, project)
+    assert ctx.skills.installed() == []
+    assert not (ctx.skills.root / skill.id).exists()
+
+
 def test_no_folder_dialog_without_a_screen(monkeypatch: pytest.MonkeyPatch) -> None:
     from devflow.desktop_help import pick_folder
 

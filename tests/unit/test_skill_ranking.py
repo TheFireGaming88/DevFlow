@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import os
+from pathlib import Path
+
 from devflow.orchestrator.intake import Intake, SkillSearch
 from devflow.skills import advisor
 from devflow.skills.models import SkillCandidate, SkillFile
 from devflow.skills.service import _best, _score, _without_copies
+from devflow.skills.sources import Catalog
 
 
 def _found(repo: str, name: str, about: str, *, sha: str = "", stars: int = 0) -> SkillCandidate:
@@ -50,3 +54,40 @@ def test_reasons_are_asked_for_in_the_users_language() -> None:
     intake = Intake(language="it", searches=[SkillSearch(query="roblox shop", part="negozio")])
     text = advisor.prompt("Fai un negozio", intake, [(_found("a/b", "shop", "x"), "body")])
     assert "in Italian" in text and "negozio" in text
+
+
+def test_skills_hardly_anyone_uses_are_compared_only_when_there_is_little_else() -> None:
+    known = [_found(f"a/r{n}", f"roblox-{n}", "roblox", stars=300) for n in range(4)]
+    new = _found("someone/new", "roblox-new", "roblox")
+    assert advisor.shortlist([new, *known]) == known
+    assert advisor.shortlist([new, *known[:2]]) == [new, *known[:2]]
+
+
+def test_the_chooser_knows_the_users_programs_and_the_searches() -> None:
+    intake = Intake(
+        language="it",
+        searches=[SkillSearch(query="maya prop modeling", part="forziere")],
+        programs=["Maya", "Roblox Studio"],
+    )
+    text = advisor.prompt("modella un forziere", intake, [])
+    assert "- forziere (technology and work: maya prop modeling)" in text
+    assert "3D models in Maya" in text and "Roblox game" in text
+
+
+def test_a_search_that_finds_nothing_is_tried_with_fewer_words(tmp_path: Path) -> None:
+    asked: list[str] = []
+
+    def run(cmd: list[str], env: object, timeout: float) -> str:
+        words = cmd[cmd.index("find") + 1 :]
+        asked.append(" ".join(words))
+        return "" if len(words) > 3 else "a/b@coin 24 installs\n"
+
+    programs = tmp_path / "bin"
+    programs.mkdir()
+    npx = programs / ("npx.cmd" if os.name == "nt" else "npx")
+    npx.write_text("")
+    npx.chmod(0o755)
+    catalog = Catalog(tmp_path / "cache", run=run, env={"PATH": str(programs), "PATHEXT": ".CMD"})
+    hits = catalog.search_directory("game collectible coin scoring leaderboard")
+    assert [h.skill for h in hits] == ["coin"]
+    assert asked == ["game collectible coin scoring leaderboard", "game collectible coin"]

@@ -140,3 +140,65 @@ def test_links_and_the_executable_mark_go_back(work: Path) -> None:
     snaps.restore(before, changes)
     assert (work / "link").is_symlink() and os.readlink(work / "link") == "run.sh"
     assert os.access(script, os.X_OK)
+
+
+def test_a_rename_that_changes_only_the_case_goes_back(work: Path) -> None:
+    """On Windows and macOS both names are the same file."""
+    snaps = _snaps(work)
+    before = snaps.snapshot_tree()
+    (work / "src" / "a.luau").rename(work / "src" / "A.luau")
+    after = snaps.snapshot_tree()
+    changes = snaps.tree_changes(before, after)
+    assert sorted((c.status, c.path) for c in changes) == [("A", "src/A.luau"), ("D", "src/a.luau")]
+    snaps.restore(before, changes)
+    assert [p.name for p in (work / "src").iterdir()] == ["a.luau"]
+    assert (work / "src" / "a.luau").read_bytes() == b"one\r\ntwo\r\n"
+
+
+def test_a_file_replaced_by_a_folder_and_a_read_only_one_go_back(work: Path) -> None:
+    (work / "config").write_text("old")
+    snaps = _snaps(work)
+    before = snaps.snapshot_tree()
+    (work / "config").unlink()
+    (work / "config" / "deep").mkdir(parents=True)
+    (work / "config" / "deep" / "a.json").write_text("{}")
+    (work / "model.mb").write_bytes(b"new")
+    (work / "model.mb").chmod(0o444)
+    snaps.restore(before, snaps.tree_changes(before, snaps.snapshot_tree()))
+    assert (work / "config").read_text() == "old"
+    assert (work / "model.mb").read_bytes() == b"\0binary"
+
+
+def test_a_file_that_is_being_saved_is_never_kept_by_half(
+    work: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(folder.time, "sleep", lambda _: None)
+    place = work / "place.rbxl"
+    place.write_bytes(b"x" * 100)
+    read = Path.read_bytes
+    saves = [b"x" * 40, b"x" * 300]  # another program writes while the snapshot reads
+
+    def reading(self: Path) -> bytes:
+        data = read(self)
+        if self == place and saves:
+            place.write_bytes(saves.pop(0))
+        return data
+
+    snaps = _snaps(work)
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "read_bytes", reading)
+        before = snaps.snapshot_tree()
+    place.write_bytes(b"changed by the task")
+    snaps.restore(before, snaps.tree_changes(before, snaps.snapshot_tree()))
+    assert place.read_bytes() == b"x" * 300
+
+
+def test_a_stored_copy_that_a_power_cut_emptied_is_written_again(work: Path) -> None:
+    snaps = _snaps(work)
+    before = snaps.snapshot_tree()
+    for path in (snaps.store / "objects").glob("*/*"):
+        path.write_bytes(b"")
+    assert snaps.snapshot_tree() == before
+    (work / "model.mb").unlink()
+    snaps.restore(before, snaps.tree_changes(before, snaps.snapshot_tree()))
+    assert (work / "model.mb").read_bytes() == b"\0binary"

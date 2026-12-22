@@ -1448,7 +1448,9 @@ class ExecutionRunner:
         brief = brief_section(task.brief) if task.brief else None
         needs = needs_section(self.check_needs(task, task.brief, adapter)) if task.brief else None
         attached = self._attachment_text(task)
-        how = area_section(known_areas(intake.areas)) if intake and intake.builds else None
+        how = None
+        if intake and intake.builds:
+            how = area_section(known_areas(intake.areas), intake.programs)
         parts = [p for p in (context_text, brief, needs, research, how, attached) if p]
         translated = intake is not None and intake.language != "en"
         if not parts and not translated:

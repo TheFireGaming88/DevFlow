@@ -322,11 +322,13 @@
 
 - **Without git, DevFlow keeps its own copies.** They are in the `undo` folder of the
   DevFlow home for 30 days, readable by your user only, and hold whatever the project
-  folder holds, passwords in a settings file included. Files over 50 MB, and what goes
-  beyond 500 MB in one folder, are listed without a copy: a change to them is shown but
-  a task that changed one cannot be undone. A folder with more than 20,000 files is not
+  folder holds, passwords in a settings file included. Files over 50 MB, what goes
+  beyond 500 MB in one folder, and OneDrive files that are not downloaded are listed
+  without a copy: a change to them is shown but a task that changed one cannot be undone. A folder with more than 20,000 files is not
   tracked, and its list of changed files says so. The first snapshot of a large folder takes seconds
   (4,000 files and 180 MB: 4 s here), the next ones a fraction.
+- **What you save while a task runs counts as the task's.** Undo takes back a place or a
+  scene saved in that folder meanwhile, too; the list of files shows it first.
 - **In a git work tree ignored files are never part of a task's changes,** so a task
   that writes only ignored files (build output, logs) shows nothing.
 - **Snapshots can be pruned.** In a git work tree they are unreferenced git objects, so

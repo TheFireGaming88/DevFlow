@@ -14,6 +14,7 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import stat
 import subprocess
 import tempfile
 from dataclasses import dataclass
@@ -46,6 +47,43 @@ class FileChange:
     status: str  # git's name-status letter: A, M, D, R, C, T, U
     path: str
     old_path: str | None = None
+
+
+def removals_first(changes: list[FileChange]) -> list[FileChange]:
+    """The order to undo changes in. Where names differ only in case they are one file (on
+    Windows), so removing the new name after writing the old one would delete it."""
+    return sorted(changes, key=lambda c: c.status != "A")
+
+
+def remove_file(path: Path) -> None:
+    """Remove a file or link, also one marked read-only."""
+    if not (path.is_file() or path.is_symlink()):
+        return
+    try:
+        path.unlink()
+    except PermissionError:
+        if path.is_symlink():
+            raise
+        path.chmod(path.stat().st_mode | stat.S_IWRITE)
+        path.unlink()
+
+
+def write_file(path: Path, data: bytes) -> None:
+    """Write a file where a link or emptied folders may stand, also over one that is
+    read-only or hidden."""
+    if path.is_symlink():
+        path.unlink()
+    elif path.is_dir():
+        for folder, _, _ in os.walk(path, topdown=False):
+            os.rmdir(folder)  # fails, as it should, on one that still holds something
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        path.write_bytes(data)
+    except PermissionError:
+        path.chmod(path.stat().st_mode | stat.S_IWRITE)
+        with path.open("r+b") as fh:  # Windows does not let a hidden file be created anew
+            fh.write(data)
+            fh.truncate()
 
 
 def check_remote_name(remote: str) -> str:
@@ -230,12 +268,14 @@ class GitRepo:
         self, before: str, after: str, paths: list[str] | None = None
     ) -> list[FileChange]:
         """Added, modified, deleted and type-changed files between two trees (no renames)."""
-        out = self._run(
-            "diff", "--name-status", "-z", "--no-renames", before, after, "--", *(paths or [])
-        )
+        out = self._run("diff", "--name-status", "-z", "--no-renames", before, after, "--")
         parts = out.stdout.decode("utf-8", errors="replace").split("\0")
+        # Chosen here: many paths would not fit in one command line on Windows.
+        only = set(paths) if paths is not None else None
         return [
-            FileChange(parts[i][0], parts[i + 1]) for i in range(0, len(parts) - 1, 2) if parts[i]
+            FileChange(parts[i][0], parts[i + 1])
+            for i in range(0, len(parts) - 1, 2)
+            if parts[i] and (only is None or parts[i + 1] in only)
         ]
 
     def tree_patch(self, before: str, after: str, *, max_bytes: int) -> tuple[str, bool]:
@@ -252,13 +292,12 @@ class GitRepo:
         are removed, the others are written from the tree with their mode."""
         top = self.toplevel()
         restored: list[str] = []
-        for change in changes:
+        for change in removals_first(changes):
             if change.path.startswith(("-", "/")) or ".." in change.path.split("/"):
                 raise ValidationError(f"invalid repository path: {change.path!r}")
             target = top / change.path
             if change.status == "A":
-                if target.is_file() or target.is_symlink():
-                    target.unlink()
+                remove_file(target)
                 restored.append(change.path)
                 continue
             listing = self._run("ls-tree", "-z", tree, "--", change.path).stdout.decode()
@@ -271,15 +310,11 @@ class GitRepo:
             how = "blob" if mode == "120000" else "--filters"
             blob = self._run("cat-file", how, f"{tree}:{change.path}").stdout
             if mode == "120000":  # a symlink: the blob is its target
-                if target.is_symlink() or target.exists():
-                    target.unlink()
+                remove_file(target)
                 target.parent.mkdir(parents=True, exist_ok=True)
                 os.symlink(blob.decode(), target)
             else:
-                if target.is_symlink():
-                    target.unlink()
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_bytes(blob)
+                write_file(target, blob)
                 target.chmod(0o755 if mode == "100755" else 0o644)
             restored.append(change.path)
         return restored

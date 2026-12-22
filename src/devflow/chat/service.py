@@ -448,7 +448,9 @@ class ChatService:
         return turn
 
     def start_queued(self, conversation_id: str) -> PreparedTurn | None:
-        """Take the next queued request if nothing holds the conversation; else None."""
+        """Take the next queued request if nothing holds the conversation; else None.
+
+        One that cannot be prepared ends here and says why under it."""
         with self.db.transaction() as conn:
             if _busy_task(conn, conversation_id) is not None:
                 return None
@@ -466,14 +468,20 @@ class ChatService:
                 for m in conversations_repo.messages_for_task(conn, task_id)
                 if m.role == MessageRole.USER
             )
-        return self._prepared(
-            conversation,
-            task,
-            user_message,
-            Path(cwd) if cwd else None,
-            plan=bool(user_message.metadata.get("plan")),
-            workflow=user_message.metadata.get("workflow"),
-        )
+        try:
+            return self._prepared(
+                conversation,
+                task,
+                user_message,
+                Path(cwd) if cwd else None,
+                plan=bool(user_message.metadata.get("plan")),
+                workflow=user_message.metadata.get("workflow"),
+            )
+        except Exception as exc:  # nobody else knows that it left the queue
+            log.exception("queued task %s could not be prepared", task_id)
+            self._ended(task_id, exc)
+            self.could_not_run(task_id, exc)
+            return None
 
     def run_queued(
         self,

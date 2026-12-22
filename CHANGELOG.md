@@ -14,7 +14,12 @@ Corrections from two independent reviews of the first candidate.
   prefer the original of a copied skill, and run for more kinds of requests.
 - The chosen project is remembered. A request without a project works in a folder of its
   own, which the reply can open, never in the program's folder.
-- What a task changed can be seen and undone in any folder, also without Git.
+- What a task changed can be seen and undone in any folder, also without Git. An undo that
+  stopped half way can be finished, and files renamed only in case come back.
+- An empty project is taken for a Roblox game when Roblox Studio is on the computer, and
+  models for Maya. Skills are proposed for short requests too, with the programs you use in
+  mind; ones that hardly anyone uses are proposed only when there is little else.
+- A task survives a computer that goes to sleep.
 - Conversations can be renamed and deleted; projects can be edited (also when their folder
   moved), opened and removed from DevFlow without touching their files.
 - A task that cannot start ends and says why; a crash is noticed while the page is open; a

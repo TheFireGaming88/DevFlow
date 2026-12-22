@@ -46,7 +46,7 @@ async function openConversation(id, thread = null) {
   renderMessages(data.messages);
   show("chat");
   loadConversations().catch(report);
-  if (state.source) state.source.close();
+  closeStream();
   if (data.active_task) await replayActivity(data.active_task.id, data.last_event_id);
   if (state.conversation?.id !== data.conversation.id) return;
   connectStream(data.last_event_id);
@@ -59,7 +59,7 @@ function newConversation() {
   state.queued = [];
   state.guided = null;
   loadMcpChoices().catch(report);
-  if (state.source) state.source.close();
+  closeStream();
   setConnection("");
   setActivity(null);
   $("queue-bar").hidden = true;
@@ -434,8 +434,13 @@ const REFRESH_ON = ["task.state_changed", "approval.requested", "task.response",
   "task.resume", "task.queued", "task.dequeued", "task.brief", "task.awaiting_input", "task.input_received",
   "research.bundle", "research.failed", "plan.revised", "chat.reply"];
 
-function connectStream(after) {
+function closeStream() {
   if (state.source) state.source.close();
+  state.source = null;
+}
+
+function connectStream(after) {
+  closeStream();
   if (!state.conversation) return;
   state.lastEventId = after || 0;
   if (document.hidden) return; // opened when someone looks at the page again
@@ -468,8 +473,7 @@ function watchVisibility() {
   document.addEventListener("visibilitychange", () => {
     if (!state.conversation) return;
     if (document.hidden) {
-      if (state.source) state.source.close();
-      state.source = null;
+      closeStream();
     } else if (!state.source) {
       connectStream(state.lastEventId);
       refreshConversation();

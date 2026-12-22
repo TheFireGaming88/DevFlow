@@ -26,7 +26,7 @@ from typing import Any
 
 from devflow.core.logging_setup import get_logger
 from devflow.errors import GitError, ValidationError
-from devflow.vcs.git import FileChange
+from devflow.vcs.git import FileChange, removals_first, remove_file, write_file
 
 log = get_logger("vcs.folder")
 
@@ -38,6 +38,9 @@ MAX_DIFF_BYTES = 400_000  # a longer text is named, not compared line by line
 KEEP_DAYS = 30.0
 # A file written this shortly before a snapshot may change again with the same time.
 RACY_NS = 2_000_000_000
+# Windows: a file of OneDrive and the like whose contents are not on this computer yet.
+# Reading it would download it. FILE_ATTRIBUTE_OFFLINE and ..._RECALL_ON_DATA_ACCESS.
+IN_THE_CLOUD = 0x1000 | 0x400000
 _TREE = re.compile(r"^folder-[0-9a-f]{64}$")
 
 
@@ -87,7 +90,8 @@ class FolderSnapshots:
                 continue
             kind = "exec" if info.st_mode & stat.S_IXUSR and os.name != "nt" else "file"
             size = info.st_size
-            fits = size <= MAX_FILE_BYTES and stored + size <= MAX_TOTAL_BYTES
+            here = not getattr(info, "st_file_attributes", 0) & IN_THE_CLOUD
+            fits = here and size <= MAX_FILE_BYTES and stored + size <= MAX_TOTAL_BYTES
             content = None
             if fits:
                 stored += size
@@ -99,10 +103,12 @@ class FolderSnapshots:
                     content = before.content
                 else:
                     try:
-                        content = self._put(path.read_bytes())
+                        info, data = _read_whole(path, info)
                     except OSError as exc:  # held by another program, or gone meanwhile
                         log.debug("no copy of %s: %s", path, exc)
-            entries[relative] = Entry(size, info.st_mtime_ns, content, kind)
+                    else:
+                        content = self._put(data) if data is not None else None
+            entries[relative] = Entry(info.st_size, info.st_mtime_ns, content, kind)
         return self._save(entries, taken)
 
     def _walk(self) -> list[tuple[Path, os.stat_result]]:
@@ -137,8 +143,11 @@ class FolderSnapshots:
 
     def _has(self, content: str) -> bool:
         """Whether the content is stored; if so it counts as used now (see clean_up)."""
+        path = self._object(content)
         try:
-            os.utime(self._object(content))
+            if path.stat().st_size == 0:  # a power cut can leave this
+                return False
+            os.utime(path)
         except OSError:
             return False
         return True
@@ -264,9 +273,12 @@ class FolderSnapshots:
             if c.status != "A" and (c.path not in entries or entries[c.path].content is None)
         ]
         if missing:
-            raise GitError(f"no copy was kept of these files, too big for it: {_some(missing)}")
+            raise GitError(
+                f"no copy was kept of these files, too big for it or not on this computer: "
+                f"{_some(missing)}"
+            )
         todo: list[tuple[Path, Entry | None, bytes]] = []
-        for change in changes:
+        for change in removals_first(changes):
             target = self.root / change.path
             if ".." in Path(change.path).parts or self.root not in target.parents:
                 raise ValidationError(f"invalid path in the snapshot: {change.path!r}")
@@ -276,21 +288,32 @@ class FolderSnapshots:
             )
         for target, entry, data in todo:
             if entry is None:
-                if target.is_file() or target.is_symlink():
-                    target.unlink()
+                remove_file(target)
                 continue
-            if target.is_symlink():
-                target.unlink()
-            target.parent.mkdir(parents=True, exist_ok=True)
             if entry.kind == "link":
-                target.unlink(missing_ok=True)
+                remove_file(target)
+                target.parent.mkdir(parents=True, exist_ok=True)
                 os.symlink(data.decode("utf-8", "surrogateescape"), target)
                 continue
-            target.write_bytes(data)
+            write_file(target, data)
             if os.name != "nt":
                 mode = target.stat().st_mode
                 target.chmod(mode | 0o111 if entry.kind == "exec" else mode & ~0o111)
         return [c.path for c in changes]
+
+
+def _read_whole(path: Path, info: os.stat_result) -> tuple[os.stat_result, bytes | None]:
+    """The file and what is known about it, read again while another program is saving it.
+    One that does not come to rest has no copy: half a file must never be put back."""
+    for wait in (0.1, 0.3, 0.6, 0.0):
+        data = path.read_bytes()
+        now = path.lstat()
+        same = (now.st_size, now.st_mtime_ns) == (info.st_size, info.st_mtime_ns)
+        if same and len(data) == now.st_size:
+            return now, data
+        info = now
+        time.sleep(wait)
+    return info, None
 
 
 def _some(paths: list[str]) -> str:

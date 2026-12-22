@@ -208,11 +208,26 @@ def guess(text: str) -> list[str]:
     return best[:2]
 
 
-def section(areas: list[Area]) -> str | None:
+def programs_note(programs: list[str]) -> str:
+    """What an unnamed game or model is most likely for, on this user's computer."""
+    note = f"This user works with {' and '.join(programs)}."
+    if "Roblox Studio" in programs:
+        note += (
+            " Where neither the request nor the project says which engine a game is for, "
+            "take it to be a Roblox game."
+        )
+    if "Maya" in programs:
+        note += " They make 3D models in Maya, unless the request names another program."
+    return f"{note} Work that is neither a game nor a model, such as a web site, needs neither."
+
+
+def section(areas: list[Area], programs: list[str] | None = None) -> str | None:
     """What the model that does the work is told about working in these areas."""
     if not areas:
         return None
     parts = [f"## {a.title}\n\n{a.how}" for a in areas]
+    if programs:
+        parts.insert(0, programs_note(programs))
     return "\n\n".join(["# How to work on this", *parts])
 
 

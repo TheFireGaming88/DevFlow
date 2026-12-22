@@ -8,6 +8,7 @@ part may fail without stopping the task: the request then runs as it was written
 from __future__ import annotations
 
 import contextlib
+import os
 import threading
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -15,7 +16,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from devflow.capabilities.apps import BY_SERVER
+from devflow.capabilities.apps import BY_SERVER, PROGRAMS, installed_programs
 from devflow.capabilities.service import MCP
 from devflow.config.settings import IntakeSettings, SkillSettings
 from devflow.core.logging_setup import get_logger
@@ -155,6 +156,7 @@ class Assistant:
             found = intake_mod.fallback(task.request_text)
         if areas:
             found = found.model_copy(update={"areas": [a.id for a in areas_mod.known(areas)]})
+        found = found.model_copy(update={"programs": self._programs()})
         notices = self._notices(task, found)
         self.tasks.add_event(
             task.id,
@@ -181,6 +183,8 @@ class Assistant:
                 ][-3:]
         if project is not None:
             lines = profile_lines(project.profile) if project.profile else []
+            if project.instructions.strip():
+                lines.append(f"The user's instructions: {project.instructions.strip()[:600]}")
             profile = "\n".join([f"Name: {project.name}", *lines[:12]])
             apps = [BY_SERVER[n].title for n in sorted(self._connected(task)) if n in BY_SERVER]
             if apps:
@@ -191,7 +195,16 @@ class Assistant:
             profile=profile,
             earlier=earlier,
             installed=[s.name for s in self.skills.installed(task.project_id, everywhere=False)],
+            programs=self._programs(),
         )
+
+    def _programs(self) -> list[str]:
+        """Roblox Studio and Maya, when this user has or connected them: what an empty
+        project cannot tell."""
+        with self.db.read() as conn:
+            caps = capabilities_repo.list_all(conn)
+        connected = {PROGRAMS[c.name] for c in caps if c.kind == MCP and c.name in PROGRAMS}
+        return sorted(connected | installed_programs(os.environ))
 
     def _notices(self, task: Task, found: Intake) -> list[str]:
         if not found.builds:
@@ -224,25 +237,20 @@ class Assistant:
         chosen: list[tuple[SkillCandidate, str, str]] = []
         problem = ""
         unwanted = self.skills.unwanted(task.project_id)
-        usable = [
-            c
-            for c in found.candidates
-            if not c.dangerous
-            and c.automatic
-            and not c.archived
-            and (c.repo, c.path) not in unwanted
-        ][: advisor.SHORTLIST]
+        usable = advisor.shortlist(
+            [c for c in found.candidates if (c.repo, c.path) not in unwanted]
+        )
         if usable and not (cancel and cancel.cancelled):
-            shortlist = [(c, self.skills.read_file(c)) for c in usable]
+            texts = [(c, self.skills.read_file(c)) for c in usable]
             limit = self.settings.max_proposals
             try:
                 answer, _ = self.ask_model(
-                    advisor.prompt(task.request_text, intake, shortlist),
+                    advisor.prompt(task.request_text, intake, texts),
                     schema=advisor.schema(limit),
                     note=advisor.NOTE,
                     cancel=cancel,
                 )
-                chosen = advisor.picks(answer, shortlist, limit)
+                chosen = advisor.picks(answer, texts, limit)
             except DevFlowError as exc:
                 problem = f"the candidates could not be compared: {exc}"
                 log.warning("skill comparison for %s failed: %s", task.id, exc)
@@ -280,14 +288,15 @@ class Assistant:
     def _find(self, queries: list[str], cancel: CancelToken | None) -> SearchResult | None:
         """Search on a thread of its own, so that a cancel need not wait for a slow source."""
         if cancel is None:
-            return self.skills.find(queries)
+            return self.skills.find(queries, limit=2 * advisor.SHORTLIST)
         out: list[SearchResult] = []
         failed: list[Exception] = []
         done = threading.Event()
 
         def work() -> None:
             try:
-                out.append(self.skills.find(queries, stop=lambda: cancel.cancelled))
+                limit = 2 * advisor.SHORTLIST
+                out.append(self.skills.find(queries, limit=limit, stop=lambda: cancel.cancelled))
             except Exception as exc:  # raised again below, on the task's own thread
                 failed.append(exc)
             finally:

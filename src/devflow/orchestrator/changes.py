@@ -75,8 +75,14 @@ def snapshot(tasks: TaskService, task_id: str, cwd: Path | None, phase: str) -> 
     events = [e for e in tasks.events(task_id) if e.kind == SNAPSHOT_EVENT]
     if phase == "before" and any(e.payload.get("phase") == "before" for e in events):
         return
+    first = next((e.payload for e in events if e.payload.get("phase") == "before"), None)
+    if first is not None and first.get("skipped"):
+        return  # nothing to compare with
     try:
-        repo, kind = _open(tasks, cwd)
+        if first is None:
+            repo, kind = _open(tasks, cwd)
+        else:  # as it was opened then: the task may have run ``git init`` meanwhile
+            repo, kind = work_tree_of(tasks, first), first.get("kind", "git")
         tree = repo.snapshot_tree()
         payload = {
             "phase": phase,
@@ -142,18 +148,24 @@ def revert_task(tasks: TaskService, task_id: str, *, force: bool = False) -> lis
     repo = changes.repo
     now = repo.snapshot_tree()
     paths = [f.path for f in changes.files]
-    drift = repo.tree_changes(changes.after, now, paths)
+    # A file that is as it was before the task needs nothing: a temporary one that is gone,
+    # or one an undo that stopped half way has put back.
+    different = {f.path for f in repo.tree_changes(changes.before, now, paths)}
+    drift = [f for f in repo.tree_changes(changes.after, now, paths) if f.path in different]
     if drift and not force:
         listed = ", ".join(f.path for f in drift[:10])
         raise PolicyError(
             f"these files changed again after the task: {listed}. Undoing would lose that work"
         )
     try:
-        restored = repo.restore(changes.before, changes.files)
+        restored = repo.restore(changes.before, [f for f in changes.files if f.path in different])
     except DevFlowError:
         raise
     except OSError as exc:
-        raise GitError(f"could not restore the files: {exc}") from exc
+        raise GitError(
+            f"not every file could be put back: {exc}. Close the programs that use them, "
+            "then undo again"
+        ) from exc
     tasks.add_event(
         task_id,
         REVERTED_EVENT,

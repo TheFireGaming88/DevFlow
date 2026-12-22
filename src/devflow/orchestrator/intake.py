@@ -99,6 +99,7 @@ class Intake(Record):
     english: str = ""
     areas: list[str] = Field(default_factory=list)
     searches: list[SkillSearch] = Field(default_factory=list)
+    programs: list[str] = Field(default_factory=list)  # what this user works with
     source: str = ""  # who read it: the model, or "words" for the fallback
 
     @property
@@ -117,10 +118,13 @@ def prompt(
     profile: str | None = None,
     earlier: list[str] | None = None,
     installed: list[str] | None = None,
+    programs: list[str] | None = None,
 ) -> str:
     parts = ["# The areas", "\n".join(f"- {a.id}: {a.about}" for a in areas_mod.AREAS)]
     if profile:
         parts += ["# The project", profile]
+    if programs:
+        parts += ["# The user's programs", areas_mod.programs_note(programs)]
     if earlier:
         parts += [
             "# What the user asked before in this conversation",

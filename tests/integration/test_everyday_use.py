@@ -377,3 +377,56 @@ def test_only_known_folders_are_opened(
     assert client.post("/api/folders/open", json={}, headers=H).status_code == 422
     r = client.post("/api/folders/open", json={"project_id": "prj_nope"}, headers=H)
     assert r.status_code == 404
+
+
+def test_a_computer_that_slept_does_not_lose_the_running_task(
+    client_factory,  # type: ignore[no-untyped-def]  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    gate = tmp_path / "gate"
+    client, runs, ctx = client_factory(DONE, FAKE_CLAUDE_GATE=str(gate))
+    conv = client.post("/api/conversations", json={}, headers=H).json()
+    task_id = _task_id(_send(client, conv["id"], "write a menu"))
+    deadline = time.time() + 20
+    while not ctx.tasks.has_event(task_id, "session.started"):
+        assert time.time() < deadline
+        time.sleep(0.05)
+    # Awake again: the lease ran out during the sleep and is not renewed yet.
+    with ctx.db.transaction() as conn:
+        conn.execute(
+            "UPDATE tasks SET lease_expires_at = '2020-01-01T00:00:00.000+00:00' WHERE id = ?",
+            (task_id,),
+        )
+    assert ctx.tasks.recover_interrupted(crashed_only=True) == []
+    gate.write_text("go")
+    assert _wait_task(client, runs, task_id)["task"]["state"] == "completed"
+
+
+def test_a_queued_request_that_cannot_start_says_so_under_itself(
+    client_factory,  # type: ignore[no-untyped-def]  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    gate = tmp_path / "gate"
+    client, runs, ctx = client_factory(DONE, FAKE_CLAUDE_GATE=str(gate))
+    conv = client.post("/api/conversations", json={}, headers=H).json()
+    first = _task_id(_send(client, conv["id"], "first"))
+    second = _task_id(_send(client, conv["id"], "second"))
+    build = ctx.chat.context.build
+
+    def broken(text: str, **options: object) -> object:
+        if text == "second":
+            raise PermissionError(13, "Permission denied")
+        return build(text, **options)
+
+    monkeypatch.setattr(ctx.chat.context, "build", broken)
+    gate.write_text("go")
+    _wait_task(client, runs, first)
+    deadline = time.time() + 20
+    while ctx.tasks.get(second).state != TaskState.FAILED:
+        assert time.time() < deadline
+        time.sleep(0.05)
+    runs.wait(first, 20)
+    messages = _open(client, conv["id"])["messages"]
+    said = [(m["task_id"], m["content"]) for m in messages if "could not run" in m["content"]]  # type: ignore[attr-defined]
+    assert [t for t, _ in said] == [second] and "Permission denied" in said[0][1]

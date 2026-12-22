@@ -62,6 +62,13 @@ def _runner_gone(owner: str) -> bool:
     return process_running(int(pid)) is False
 
 
+def _runner_alive(owner: str) -> bool:
+    """Whether it runs on this computer and has not ended. Its lease can still have run out:
+    a computer that slept renews it only some seconds after it wakes up."""
+    host, _, pid = owner.rpartition(":")
+    return host == socket.gethostname() and pid.isdigit() and not _runner_gone(owner)
+
+
 def _a_moment_ago() -> str:
     return (utcnow() - timedelta(seconds=1)).isoformat(timespec="milliseconds")
 
@@ -489,12 +496,15 @@ class TaskService:
         """
         recovered: list[Task] = []
         with self.db.transaction() as conn:
-            for task_id, owner in tasks_repo.leased(conn):
+            owners = dict(tasks_repo.leased(conn))
+            for task_id, owner in owners.items():
                 if _runner_gone(owner):  # no need to wait for its lease to run out
                     tasks_repo.expire_lease(conn, task_id, owner, _a_moment_ago())
             for task in tasks_repo.list_unleased_active(
                 conn, ACTIVE_STATES, crashed_only=crashed_only
             ):
+                if crashed_only and _runner_alive(owners.get(task.id, "")):
+                    continue
                 last = conn.execute(
                     "SELECT kind FROM events WHERE task_id = ? ORDER BY id DESC LIMIT 1",
                     (task.id,),

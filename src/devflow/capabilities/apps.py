@@ -16,6 +16,7 @@ import json
 import os
 import sys
 import tempfile
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -155,6 +156,7 @@ MAYA_SCRIPTS = App(
 # In the order they are offered: of the two for Maya, only the first can change the scene.
 APPS: dict[str, App] = {a.id: a for a in (ROBLOX, MAYA_SCRIPTS, MAYA)}
 BY_SERVER: dict[str, App] = {a.server: a for a in APPS.values()}
+PROGRAMS = {ROBLOX.server: "Roblox Studio", MAYA.server: "Maya", MAYA_SCRIPTS.server: "Maya"}
 
 
 # As documented for Windows; the variable is expanded by cmd.exe.
@@ -182,6 +184,26 @@ def roblox_missing(definition: dict[str, Any], local_app_data: str) -> str | Non
         "Roblox Studio's MCP server is not on this computer yet. Update and open Roblox Studio, "
         f"turn on 'Enable Studio as MCP server', then test again (looked for {launcher})"
     )
+
+
+def installed_programs(env: Mapping[str, str], platform: str = sys.platform) -> set[str]:
+    """Which of these programs are on this computer, by their usual folders on Windows.
+    One that is not found may still be there: this is a hint, never a reason to refuse."""
+    if platform != "win32":
+        return set()
+    found = set()
+    local, programs = env.get("LOCALAPPDATA"), env.get("ProgramFiles")
+    try:
+        if local:
+            roblox = Path(local) / "Roblox"
+            studio = any((roblox / "Versions").glob("*/RobloxStudioBeta.exe"))
+            if studio or (roblox / "mcp.bat").is_file():
+                found.add(PROGRAMS[ROBLOX.server])
+        if programs and any((Path(programs) / "Autodesk").glob("Maya20*/bin/maya.exe")):
+            found.add(PROGRAMS[MAYA.server])
+    except OSError:  # a folder this user may not read
+        pass
+    return found
 
 
 def nothing_open(app: App | None, said: str | None) -> str | None:
