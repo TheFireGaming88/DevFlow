@@ -339,7 +339,11 @@ class ExecutionRunner:
         adapter = self.registry.get(task.runtime)
         if not adapter.capabilities().resume:
             raise ValidationError(f"runtime {task.runtime} cannot resume sessions")
-        latest = [a for a in task_approvals if a.session_id == previous.id]
+        latest = [
+            a
+            for a in task_approvals
+            if a.session_id == previous.id and not a.resolution_hint.get("inline")
+        ]
         approved_rules = _unique(
             str(a.resolution_hint["allow_rule"])
             for a in task_approvals

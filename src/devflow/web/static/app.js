@@ -729,9 +729,17 @@ async function renderExperience() {
 
 // --- projects and runtimes -------------------------------------------------------------
 
+const POLICY_LABELS = {
+  ask: "ask before every tool",
+  read: "run tools that only read, ask for the rest",
+  all: "run every tool without asking",
+};
+const SCRIPT_POLICY_LABELS = { ask: "ask before every script", all: "run scripts without asking" };
+
 async function renderProjects() {
   const view = $("view-projects");
   const projects = await loadProjects();
+  const apps = await api("/api/apps");
   const name = el("input", { type: "text", placeholder: "name", required: "required" });
   const path = el("input", { type: "text", placeholder: "folder path on this computer" });
   const instructions = el("textarea", { rows: 3, placeholder: "project instructions (optional)" });
@@ -749,7 +757,54 @@ async function renderProjects() {
     ...p.checks.map((c) => el("div", { class: "muted", title: "DevFlow runs this itself after work in this project (set with devflow project set-check)" },
       `check ${c.name}: ${c.command.join(" ")} (timeout ${c.timeout_seconds}s)`)),
     renderProfile(p),
-    renderCapabilities(p, caps.filter((c) => c.project_id === p.id)))));
+    renderCapabilities(p, caps.filter((c) => c.project_id === p.id), apps))));
+}
+
+// Roblox Studio and Maya: what to do in the application, then one button that writes the
+// project's .mcp.json, approves the server and tries the connection.
+function renderConnect(project, apps) {
+  const body = el("div", { class: "connect", hidden: "hidden" });
+  const show = (app) => {
+    body.hidden = false;
+    const entry = el("textarea", { rows: 6, placeholder: "the mcp.json entry copied in Maya", spellcheck: "false" });
+    const port = el("input", { type: "number", placeholder: "port (7002)", min: "1024", max: "65535" });
+    const replace = el("input", { type: "checkbox" });
+    const result = el("div", { class: "muted", role: "status" });
+    const go = el("button", { class: "small primary", type: "button", onclick: async () => {
+      go.disabled = true;
+      result.textContent = "Connecting...";
+      try {
+        const done = await api(`/api/projects/${project.id}/connect`, { method: "POST", body: {
+          app: app.id, entry: app.needs_entry ? entry.value : null, port: Number(port.value) || null, replace: replace.checked,
+        } });
+        toast(done.test?.ready ? `${app.title} connected` : `${app.title} saved, but not connected yet`);
+        renderProjects();
+      } catch (err) { result.textContent = err.message; go.disabled = false; }
+    } }, "Connect");
+    body.replaceChildren(
+      el("strong", {}, app.title), el("div", { class: "muted" }, app.summary),
+      el("ol", { class: "facts" }, ...app.steps.map((s) => el("li", {}, s))),
+      app.needs_entry ? entry : null,
+      app.id === "maya-scripts" ? port : null,
+      el("label", { class: "muted" }, replace, ` replace an entry named ${app.server} that I wrote myself`),
+      el("div", { class: "actions" }, go, el("a", { href: app.docs, target: "_blank", rel: "noreferrer noopener" }, "documentation")),
+      result);
+  };
+  return [el("div", { class: "actions" }, ...apps.map((a) => el("button", {
+    class: "small", type: "button", onclick: () => show(a),
+    ...(a.supported_here ? {} : { disabled: "disabled", title: "not available on this operating system" }),
+  }, `Connect ${a.title}`))), body];
+}
+
+function renderProbe(c) {
+  if (!c.enabled) return null;
+  if (!c.probe) return el("div", { class: "muted" }, "never tested");
+  const when = c.probed_at.slice(0, 16).replace("T", " ");
+  const p = c.probe;
+  if (!p.ok) return el("div", { class: "err" }, `not connected (${when}): ${p.error}`);
+  if (p.call_failed) return el("div", { class: "err" }, `the application is not ready (${when}): ${p.call_text || "no details"}`);
+  const names = p.tools.map((t) => `${t.name}${t.read_only === true ? " (reads)" : ""}`).join(", ");
+  return el("details", {}, el("summary", {}, `connected (${when}), ${p.tools.length} tools`), el("div", { class: "muted" }, names || "none"));
 }
 
 // What DevFlow read from the project's files; it goes into the context of runs here.
@@ -781,12 +836,13 @@ function renderProfile(project) {
 
 // MCP servers from the project's .mcp.json. Nothing runs until approved here or
 // with `devflow capability approve`; an edited definition needs approval again.
-function renderCapabilities(project, caps) {
+function renderCapabilities(project, caps, apps) {
   const act = (path, body) => async () => {
     try { await api(path, { method: "POST", body }); renderProjects(); } catch (err) { toast(err.message); }
   };
   const box = el("div", { class: "caps" }, el("h4", {}, "MCP servers"));
   if (project.root_path) {
+    box.append(...renderConnect(project, apps));
     box.append(el("button", { class: "small", onclick: act(`/api/projects/${project.id}/capabilities/scan`) }, "Scan .mcp.json"));
   }
   if (!caps.length) box.append(el("div", { class: "muted" }, "none recorded"));
@@ -801,12 +857,28 @@ function renderCapabilities(project, caps) {
     if (c.status_reason) details.push(c.status_reason);
     const buttons = [];
     if (c.present && !c.enabled) buttons.push(el("button", { class: "small primary", onclick: act(`/api/capabilities/${c.id}/approve`, {}) }, "Approve"));
-    if (c.enabled) buttons.push(el("button", { class: "small", onclick: act(`/api/capabilities/${c.id}/disable`, {}) }, "Disable"));
+    if (c.enabled) {
+      const test = el("button", { class: "small", onclick: async () => {
+        test.disabled = true;
+        test.textContent = "Testing...";
+        await act(`/api/capabilities/${c.id}/test`)();
+        test.disabled = false;
+        test.textContent = "Test";
+      } }, "Test");
+      buttons.push(test);
+      const labels = c.name === "devflow_maya" ? SCRIPT_POLICY_LABELS : POLICY_LABELS;
+      const policy = el("select", { "aria-label": `What tasks may do with ${c.name}` },
+        ...Object.entries(labels).map(([value, label]) => el("option", { value, ...(value === c.tool_policy ? { selected: "selected" } : {}) }, label)));
+      policy.addEventListener("change", () => act(`/api/capabilities/${c.id}/policy`, { policy: policy.value })());
+      buttons.push(policy);
+      buttons.push(el("button", { class: "small", onclick: act(`/api/capabilities/${c.id}/disable`, {}) }, "Disable"));
+    }
     if (c.status !== "rejected") buttons.push(el("button", { class: "small danger", onclick: act(`/api/capabilities/${c.id}/reject`, { reason: "rejected in the web UI" }) }, "Reject"));
     box.append(el("div", { class: "cap" },
       el("div", {}, el("strong", {}, c.name), ` - ${state}`),
       el("code", {}, what),
       el("div", { class: "muted" }, details.join("; ")),
+      renderProbe(c),
       el("div", { class: "actions" }, ...buttons)));
   }
   return box;
@@ -815,9 +887,12 @@ function renderCapabilities(project, caps) {
 async function renderRuntimes() {
   const view = $("view-runtimes");
   view.replaceChildren(el("p", { class: "muted" }, "Probing runtimes..."));
-  const status = await api("/api/status?refresh=true");
+  const [status, checks] = await Promise.all([api("/api/status?refresh=true"), api("/api/doctor")]);
   state.status = status;
-  view.replaceChildren(...status.runtimes.map((r) => el("div", { class: "card" },
+  view.replaceChildren(el("div", { class: "card" }, el("h3", {}, "Setup check"),
+    ...checks.map((c) => el("div", { class: c.level === "ok" ? "muted" : "err" },
+      `${c.level === "ok" ? "OK" : c.level === "warning" ? "Warning" : "Problem"} - ${c.name}: ${c.detail}${c.fix ? ` Fix: ${c.fix}` : ""}`))),
+    ...status.runtimes.map((r) => el("div", { class: "card" },
     el("h3", {}, `${r.name} - ${r.available ? "available" : "unavailable"}`),
     el("div", {}, r.detail),
     el("div", { class: "muted" }, `version ${r.version || "-"}; billing: ${r.capabilities.billing}`),

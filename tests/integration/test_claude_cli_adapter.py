@@ -85,7 +85,7 @@ def test_successful_structured_run(fake_claude: FakeClaude, tmp_path: Path) -> N
     assert result.metrics["claude_code_version"] == "2.1.353"
     assert result.warnings == []
     assert events[0].kind == EventKind.PROCESS and isinstance(events[0].data["pid"], int)
-    assert events[0].data["command"] == "claude"
+    assert events[0].data["command"] == fake_claude.path.name
     assert events[1].kind == EventKind.STARTED and events[-1].kind == EventKind.RESULT
 
     call = fake_claude.calls()[0]

@@ -8,6 +8,7 @@ real CLI adapter driving the fake `claude` executable.
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 import pytest
@@ -175,18 +176,19 @@ def test_web_shows_and_resumes_an_interrupted_task(home: Path, fake_claude: Fake
 
 def test_resume_refused_while_the_old_process_is_alive(home: Path, fake_claude: FakeClaude) -> None:
     import subprocess
-    import sys
 
     from devflow.errors import ValidationError
 
     ctx, task_id = _crash(home, fake_claude, started=True)
     ctx.tasks.recover_interrupted()
     orphan = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)", "claude"])
+    # Windows tells the program's path only, not its arguments.
+    known_as = Path(sys.executable).name if sys.platform == "win32" else "claude"
     try:
         with ctx.db.transaction() as conn:
             (session,) = sessions_repo.list_for_task(conn, task_id)
             sessions_repo.update_runtime_info(
-                conn, session.id, metadata={"pid": orphan.pid, "command": "claude"}
+                conn, session.id, metadata={"pid": orphan.pid, "command": known_as}
             )
         with pytest.raises(ValidationError, match=f"pid {orphan.pid}"):
             ctx.runner.resume_task(task_id)
@@ -205,4 +207,4 @@ def test_runs_record_the_child_pid(home: Path, fake_claude: FakeClaude) -> None:
     runner = ExecutionRunner(ctx.db, ctx.tasks, ctx.approvals, RuntimeRegistry([adapter]))
     summary = runner.run_task(ctx.tasks.submit("x").id, runtime="claude-cli")
     assert isinstance(summary.session.metadata["pid"], int)
-    assert summary.session.metadata["command"] == "claude"
+    assert summary.session.metadata["command"] == fake_claude.path.name

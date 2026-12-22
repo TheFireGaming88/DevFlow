@@ -9,6 +9,7 @@ from devflow import __version__
 from devflow.app_context import initialize, open_app
 from devflow.cli.output import emit_json, kv
 from devflow.config.settings import load_settings
+from devflow.doctor import run_checks
 from devflow.domain.enums import ApprovalState
 from devflow.runtimes.usage import last_reading, usage_line
 from devflow.storage.db import Database
@@ -18,6 +19,11 @@ from devflow.storage.repositories import approvals as approvals_repo
 def register(sub: Any) -> None:
     p = sub.add_parser("init", help="create the data directory, config, and database")
     p.set_defaults(handler=cmd_init)
+
+    p = sub.add_parser("doctor", help="check that everything DevFlow needs is here")
+    p.add_argument("--connect", action="store_true", help="also contact approved MCP servers")
+    p.add_argument("--json", action="store_true", help="machine-readable output")
+    p.set_defaults(handler=cmd_doctor)
 
     p = sub.add_parser("status", help="report configuration, storage, and runtime status")
     p.add_argument("--json", action="store_true", help="machine-readable output")
@@ -32,6 +38,18 @@ def cmd_init(args: argparse.Namespace) -> int:
     if applied:
         print(f"applied migrations: {', '.join(str(v) for v in applied)}")
     return 0
+
+
+def cmd_doctor(args: argparse.Namespace) -> int:
+    checks = run_checks(args.home, connect=args.connect)
+    if args.json:
+        emit_json([c.as_dict() for c in checks])
+    else:
+        for check in checks:
+            print(f"[{check.level}] {check.name}: {check.detail}")
+            if check.fix:
+                print(f"    fix: {check.fix}")
+    return 1 if any(c.level == "problem" for c in checks) else 0
 
 
 def collect_status(home: str | None) -> dict[str, Any]:

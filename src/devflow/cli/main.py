@@ -56,9 +56,25 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def parse_arguments(
+    parser: argparse.ArgumentParser, argv: Sequence[str] | None
+) -> argparse.Namespace:
+    """Parse, giving everything after ``--`` to ``project set-check`` as its command.
+
+    argparse before Python 3.13 rejects a command that follows both a name and options.
+    """
+    given = list(sys.argv[1:] if argv is None else argv)
+    if "--" in given and "set-check" in given[: given.index("--")]:
+        at = given.index("--")
+        args = parser.parse_args(given[:at])
+        args.check_command = given[at + 1 :]
+        return args
+    return parser.parse_args(given)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
-    args = parser.parse_args(argv)
+    args = parse_arguments(parser, argv)
     handler = getattr(args, "handler", None)
     if handler is None:
         parser.print_help()

@@ -25,11 +25,13 @@ from pydantic import BaseModel, Field
 
 from devflow import __version__
 from devflow.app_context import AppContext
+from devflow.capabilities.apps import APPS
 from devflow.capabilities.usage import capability_map
 from devflow.chat.attachments import MAX_BYTES as MAX_ATTACHMENT_BYTES
 from devflow.chat.attachments import MAX_PER_MESSAGE
 from devflow.chat.service import PreparedTurn, QueuedTurn
 from devflow.core.logging_setup import get_logger
+from devflow.doctor import run_checks
 from devflow.domain.enums import ApprovalState, KnowledgeStatus, Scope, TaskState
 from devflow.domain.lifecycle import is_terminal
 from devflow.domain.workflow import parse_workflow
@@ -191,6 +193,17 @@ class PromoteIn(BaseModel):
 
 class ReasonIn(BaseModel):
     reason: str = Field(min_length=1, max_length=2_000)
+
+
+class ConnectIn(BaseModel):
+    app: str = Field(min_length=1, max_length=100)
+    entry: str | None = Field(default=None, max_length=20_000)
+    port: int | None = None
+    replace: bool = False
+
+
+class PolicyIn(BaseModel):
+    policy: str = Field(min_length=1, max_length=20)
 
 
 class NoteIn(BaseModel):
@@ -357,6 +370,44 @@ def create_app(
     async def reject_capability(capability_id: str, body: ReasonIn) -> dict[str, Any]:
         cap = await call(ctx.capabilities.reject, capability_id, reason=body.reason)
         return {**cap.model_dump(mode="json"), "enabled": cap.enabled}
+
+    @app.post("/api/capabilities/{capability_id}/test")
+    async def test_capability(capability_id: str) -> dict[str, Any]:
+        """Connect to an approved server now and record its tools."""
+        return (await call(ctx.capabilities.test, capability_id)).as_dict()
+
+    @app.post("/api/capabilities/{capability_id}/policy")
+    async def set_tool_policy(capability_id: str, body: PolicyIn) -> dict[str, Any]:
+        cap = await call(ctx.capabilities.set_tool_policy, capability_id, body.policy)
+        return {**cap.model_dump(mode="json"), "enabled": cap.enabled}
+
+    @app.get("/api/apps")
+    async def list_apps() -> list[dict[str, Any]]:
+        """Applications DevFlow can connect to a project: Roblox Studio and Maya."""
+        return [a.as_dict() for a in APPS.values()]
+
+    @app.post("/api/projects/{project}/connect")
+    async def connect_app(project: str, body: ConnectIn) -> dict[str, Any]:
+        done = await call(
+            ctx.capabilities.connect_app,
+            project,
+            body.app,
+            entry=body.entry,
+            port=body.port,
+            replace=body.replace,
+        )
+        return {
+            "capability": {**done.capability.model_dump(mode="json"), "enabled": True},
+            "change": done.change,
+            "file": done.file,
+            "notes": done.notes,
+            "test": done.probe.as_dict() if done.probe else None,
+        }
+
+    @app.get("/api/doctor")
+    async def doctor(connect: bool = False) -> list[dict[str, Any]]:
+        checks = await call(run_checks, ctx.settings.home, connect=connect)
+        return [c.as_dict() for c in checks]
 
     # --- conversations ----------------------------------------------------------------
 

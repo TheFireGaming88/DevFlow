@@ -41,7 +41,7 @@ SERVERS = {"mcpServers": {"studio": {"command": "studio-mcp", "args": []}}}
 def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     tools = tmp_path / "tools"
     tools.mkdir()
-    rojo = tools / "rojo"
+    rojo = tools / ("rojo.exe" if os.name == "nt" else "rojo")
     rojo.write_text("#!/bin/sh\nexit 0\n")
     rojo.chmod(0o755)
     monkeypatch.setenv("PATH", f"{tools}{os.pathsep}{os.environ['PATH']}")

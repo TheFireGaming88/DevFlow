@@ -9,6 +9,7 @@ A task can narrow that further: to the servers it was given (``devflow run
 
 from __future__ import annotations
 
+import os
 import re
 import sys
 from dataclasses import dataclass, field
@@ -20,10 +21,13 @@ from devflow.capabilities.apps import (
     LOOPBACK,
     MAYA,
     MAYA_SCRIPTS,
+    ROBLOX,
+    ROBLOX_WINDOWS,
     SELF_COMMAND,
     App,
     get_app,
     prepare,
+    roblox_for_this_user,
     write_server,
 )
 from devflow.capabilities.mcp import McpServer, conflicts, read_servers, summarize
@@ -369,6 +373,8 @@ class CapabilityService:
     ) -> tuple[dict[str, Any], list[str]]:
         """The definition with stored secrets filled in and DevFlow's own server resolved."""
         ready, missing = self.secrets.fill(definition)
+        if cap.name == ROBLOX.server and ready == ROBLOX_WINDOWS:
+            ready = roblox_for_this_user(ready, os.environ.get("LOCALAPPDATA", ""))
         if cap.name == MAYA_SCRIPTS.server and ready.get("command") == SELF_COMMAND:
             env = {
                 "DEVFLOW_HOME": str(self.home),

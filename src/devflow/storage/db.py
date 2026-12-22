@@ -108,6 +108,28 @@ class Database:
         migrations = _migrations()
         return migrations[-1][0] if migrations else 0
 
+    def backup_before_migrating(self, folder: Path) -> Path | None:
+        """Copy an older database aside before its schema changes; None when not needed."""
+        if not self.path.exists():
+            return None
+        version = self.schema_version()
+        if not version or version >= self.latest_version():
+            return None
+        folder.mkdir(parents=True, exist_ok=True)
+        target = folder / f"devflow-schema-{version}.db"
+        conn = self._open()
+        try:
+            copy = sqlite3.connect(target)
+            try:
+                conn.backup(copy)
+            finally:
+                copy.close()
+        except sqlite3.Error as exc:
+            raise StorageError(f"cannot back up {self.path} to {target}: {exc}") from exc
+        finally:
+            conn.close()
+        return target
+
     def migrate(self, target: int | None = None) -> list[int]:
         """Apply pending migrations (up to ``target``). Returns the versions applied."""
         conn = self._open()

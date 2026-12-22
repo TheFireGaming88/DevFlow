@@ -169,3 +169,21 @@ def test_workflow_changes_span_every_call_of_the_task(
     changes = task_changes(env.ctx.tasks, summary.task.id)
     assert [(f.status, f.path) for f in changes.files] == [("A", "first.txt"), ("A", "ok.txt")]
     assert Path(changes.repo_root) == work.resolve()
+
+
+def test_a_revert_keeps_windows_line_endings(tmp_path: Path) -> None:
+    """With core.autocrlf the work tree has CRLF and the repository LF."""
+    from devflow.vcs.git import GitRepo
+
+    work = _repo(tmp_path / "work")
+    _git(work, "config", "core.autocrlf", "true")
+    (work / "existing.txt").write_bytes(b"one\r\ntwo\r\n")
+    _git(work, "commit", "-q", "-a", "-m", "crlf")
+    before = _git(work, "status", "--porcelain")
+    repo = GitRepo(work)
+    first = repo.snapshot_tree()
+    (work / "existing.txt").write_bytes(b"changed\r\n")
+    second = repo.snapshot_tree()
+    assert repo.restore(first, repo.tree_changes(first, second)) == ["existing.txt"]
+    assert (work / "existing.txt").read_bytes() == b"one\r\ntwo\r\n"
+    assert _git(work, "status", "--porcelain") == before

@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import argparse
 import ipaddress
+import socket
+import threading
+import time
 import webbrowser
 from typing import Any
 
-from devflow.app_context import open_app
+from devflow.app_context import initialize
 from devflow.errors import ConfigError
 from devflow.storage.retention import describe, prune
 
@@ -29,8 +32,29 @@ def is_loopback(host: str) -> bool:
         return False
 
 
+def _in_use(host: str, port: int) -> bool:
+    try:
+        with socket.create_connection((host.strip("[]"), port), timeout=1):
+            return True
+    except OSError:
+        return False
+
+
+def _open_when_ready(host: str, port: int, url: str) -> None:
+    for _ in range(100):
+        if _in_use(host, port):
+            webbrowser.open(url)
+            return
+        time.sleep(0.1)
+
+
 def cmd_serve(args: argparse.Namespace) -> int:
-    ctx = open_app(args.home)
+    # The first start creates the data folder and a start after an update migrates it.
+    ctx, applied, created = initialize(args.home)
+    if created:
+        print(f"DevFlow home: {ctx.settings.home}")
+    elif applied:
+        print(f"updated the database to schema v{ctx.db.schema_version()}")
     host = args.host or ctx.settings.web.host
     port = args.port or ctx.settings.web.port
     if not is_loopback(host):
@@ -49,10 +73,15 @@ def cmd_serve(args: argparse.Namespace) -> int:
     policy = ctx.settings.retention
     if policy.runtime_events_days is not None or policy.attachments_days is not None:
         print(f"retention: {describe(prune(ctx.db, policy))}")
+    if _in_use(host, port):
+        raise ConfigError(
+            f"port {port} is already in use, maybe by another DevFlow; open "
+            f"http://{host}:{port}/ or start with --port {port + 1}"
+        )
     app = create_app(ctx, allowed_hosts=allowed_hosts_for(host, port))
     url = f"http://{'[' + host + ']' if ':' in host else host}:{port}/"
     print(f"DevFlow chat on {url} (Ctrl+C stops)")
     if args.open:
-        webbrowser.open(url)
+        threading.Thread(target=_open_when_ready, args=(host, port, url), daemon=True).start()
     uvicorn.run(app, host=host, port=port, log_level="warning")
     return 0

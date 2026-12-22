@@ -152,7 +152,7 @@ def test_runner_passes_only_approved_servers(
     assert isinstance(seen, dict)
     assert seen["content"] == {"mcpServers": {"search": SERVERS["search"]}}
     config = [e.payload for e in ctx.tasks.events(task.id) if e.kind == "mcp.config"]
-    assert config == [{"servers": ["search"], "notes": []}]
+    assert config == [{"servers": ["search"], "notes": [], "allowed": []}]
     assert SECRET not in json.dumps([e.payload for e in ctx.tasks.events(task.id)])
 
 
@@ -213,6 +213,7 @@ def test_a_task_gets_only_the_servers_chosen_for_it(
     assert config == {
         "servers": ["search"],
         "notes": ["left out: files (not chosen for this task)"],
+        "allowed": [],
     }
     seen = fake_claude.calls()[-1]["mcp_config"]
     assert isinstance(seen, dict) and list(seen["content"]["mcpServers"]) == ["search"]

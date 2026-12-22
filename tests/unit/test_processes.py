@@ -19,7 +19,7 @@ def test_process_running() -> None:
         assert process_running(alive.pid) is True
         if sys.platform == "win32" or os.path.exists(f"/proc/{alive.pid}/cmdline"):
             # A reused pid running another program does not count.
-            assert process_running(alive.pid, name_hint="claude") is False
+            assert process_running(alive.pid, name_hint="no-such-program") is False
     finally:
         alive.kill()
         alive.wait()

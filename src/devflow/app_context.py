@@ -46,6 +46,7 @@ def initialize(home: str | Path | None = None) -> tuple[AppContext, list[int], b
     settings = load_settings(settings.home)
     configure_logging(settings.log_level, settings.log_dir)
     db = Database(settings.db_path)
+    db.backup_before_migrating(settings.home / "backups")
     applied = db.migrate()
     return _context(settings, db), applied, wrote_config
 

@@ -264,7 +264,10 @@ class GitRepo:
             if not entry:
                 raise GitError(f"{change.path} is not in the snapshot")
             mode = entry.split(" ", 1)[0]
-            blob = self._run("cat-file", "blob", f"{tree}:{change.path}").stdout
+            # With git's own filters, as a checkout does: line endings on Windows
+            # (core.autocrlf) and Git LFS files, whose blob is only a pointer.
+            how = "blob" if mode == "120000" else "--filters"
+            blob = self._run("cat-file", how, f"{tree}:{change.path}").stdout
             if mode == "120000":  # a symlink: the blob is its target
                 if target.is_symlink() or target.exists():
                     target.unlink()

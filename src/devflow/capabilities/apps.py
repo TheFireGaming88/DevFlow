@@ -145,6 +145,20 @@ APPS: dict[str, App] = {a.id: a for a in (ROBLOX, MAYA, MAYA_SCRIPTS)}
 BY_SERVER: dict[str, App] = {a.server: a for a in APPS.values()}
 
 
+# As documented for Windows; the variable is expanded by cmd.exe.
+ROBLOX_WINDOWS: dict[str, Any] = {
+    "command": "cmd.exe",
+    "args": ["/c", "%LOCALAPPDATA%\\Roblox\\mcp.bat"],
+}
+
+
+def roblox_for_this_user(definition: dict[str, Any], local_app_data: str) -> dict[str, Any]:
+    """The documented command splits at a space in the Windows user name; ``cd`` does not."""
+    if " " not in local_app_data:
+        return definition
+    return {**definition, "args": ["/c", "cd /d %LOCALAPPDATA%\\Roblox && mcp.bat"]}
+
+
 def get_app(app_id: str) -> App:
     app = APPS.get(app_id)
     if app is None:
@@ -171,9 +185,7 @@ def prepare(
         raise ValidationError(f"{app.title} has no MCP server for this operating system")
     if app is ROBLOX:
         if platform == "win32":
-            return Prepared(
-                {"command": "cmd.exe", "args": ["/c", "%LOCALAPPDATA%\\Roblox\\mcp.bat"]}
-            )
+            return Prepared(dict(ROBLOX_WINDOWS))
         return Prepared({"command": "/Applications/RobloxStudio.app/Contents/MacOS/StudioMCP"})
     if app is MAYA_SCRIPTS:
         args = ["mcp-server", "maya"]

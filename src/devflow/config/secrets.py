@@ -88,6 +88,11 @@ class SecretStore:
     def __init__(self, home: Path) -> None:
         self.path = home / SECRETS_FILE
 
+    @property
+    def where(self) -> str:
+        """Where a new value would go."""
+        return "the system's credential store" if _keyring() is not None else str(self.path)
+
     @staticmethod
     def placeholder(name: str) -> str:
         return "${DEVFLOW_SECRET_" + name + "}"

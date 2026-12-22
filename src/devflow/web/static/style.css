@@ -109,3 +109,8 @@ button.pill[aria-pressed="true"] { color: var(--ok); border-color: var(--ok); }
 .caps ul.facts { margin: 0; padding-left: 18px; font-size: 13px; display: grid; gap: 2px; }
 .changes ul.facts { margin: 4px 0; padding-left: 18px; font-size: 13px; }
 .changes pre { max-height: 360px; overflow: auto; font-size: 12px; }
+.connect { border: 1px solid var(--line); border-radius: 6px; padding: 10px; display: grid; gap: 8px; }
+.connect[hidden] { display: none; }
+.connect ol.facts { margin: 0; padding-left: 20px; font-size: 13px; display: grid; gap: 2px; }
+.connect textarea { font-family: ui-monospace, monospace; font-size: 12px; }
+.caps summary { cursor: pointer; font-size: 0.85rem; }

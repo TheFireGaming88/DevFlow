@@ -62,7 +62,8 @@ def test_approved_servers_go_through_a_private_file(fake_claude: FakeClaude) -> 
     seen = call["mcp_config"]
     assert isinstance(seen, dict)
     assert seen["content"] == {"mcpServers": APPROVED}
-    assert seen["mode"] == "0o600"
+    if os.name != "nt":  # Windows keeps a user's temporary folder private by its ACL
+        assert seen["mode"] == "0o600"
     assert not os.path.exists(seen["path"])  # removed after the run
     assert str(APPROVED["approved"]["command"]) not in " ".join(argv)
 
