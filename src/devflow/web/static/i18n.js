@@ -382,6 +382,7 @@ const TEXTS = {
   "connect.done": ["{name} is connected", "{name} è collegato"],
   "connect.saved": ["{name} is saved, but it does not answer yet. Open the program and press Test.", "{name} è salvato, ma non risponde ancora. Apri il programma e premi Prova."],
   "connect.maya_auto": ["Open the connection when Maya starts", "Apri la connessione quando Maya si avvia"],
+  "connect.maya_none": ["DevFlow found no Maya settings on this computer. Open Maya once and come back here, or use the command below.", "DevFlow non ha trovato impostazioni di Maya su questo computer. Apri Maya una volta e torna qui, oppure usa il comando qui sotto."],
   "connect.maya_auto_text": ["You will not have to paste anything in Maya. While Maya is open, any program on this computer can use that connection.", "Non dovrai incollare niente in Maya. Mentre Maya è aperto, qualsiasi programma su questo computer può usare quella connessione."],
   "connect.maya_on": ["Done: restart Maya if it is open.", "Fatto: riavvia Maya se è aperto."],
   "connect.maya_off": ["Maya no longer opens the connection by itself.", "Maya non apre più la connessione da solo."],
@@ -569,6 +570,7 @@ const TEXTS = {
   "skills.danger_title": ["{name} can be dangerous", "{name} può essere pericolosa"],
   "skills.danger_text": ["DevFlow found something in it that harmful skills often have. Install it only if you know who wrote it and why it is there.", "DevFlow ha trovato qualcosa che si vede spesso nelle skill dannose. Installala solo se sai chi l'ha scritta e perché c'è."],
   "skills.danger_check": ["I have read it and I accept the risk", "L'ho letta e accetto il rischio"],
+  "skills.already": ["Already installed", "Già installata"],
   "skills.installed_toast": ["{name} is installed", "{name} è installata"],
   "skills.no_thanks": ["No thanks", "No grazie"],
   "skills.for_project": ["It will be used in the tasks of {name}. You can switch it off or remove it in Skills.", "Verrà usata nelle attività di {name}. Puoi disattivarla o rimuoverla in Skill."],
@@ -656,9 +658,11 @@ const SERVER_TEXTS_IT = {
   "its frontmatter is not closed": "la sua intestazione non è chiusa",
   "its frontmatter is not valid YAML; DevFlow writes it anew": "la sua intestazione non è valida: DevFlow la riscrive",
   "skills.sh was not searched": "skills.sh non è stato consultato: serve Node.js (https://nodejs.org) su questo computer",
-  "stars and licenses are missing": "mancano stelle e licenze"
+  "stars and licenses are missing": "mancano stelle e licenze",
+  "the repository changed since you looked at it": "Il repository è cambiato da quando l'hai guardato: questo è il testo di adesso.",
+  "confirm the risk first": "C'è qualcosa di pericoloso: leggilo prima di decidere se installarla."
 };
-const WHOLE_IT = ["it gave itself permissions", "skills.sh was not searched"];
+const WHOLE_IT = ["it gave itself permissions", "skills.sh was not searched", "the repository changed", "confirm the risk first"];
 
 function t(key, values = {}) {
   const pair = TEXTS[key];
@@ -677,7 +681,7 @@ function serverText(text) {
   if (every) return `Consenti sempre ${every[1]} fino alla fine dell'attività`;
   for (const [english, italian] of Object.entries(SERVER_TEXTS_IT)) {
     if (!source.startsWith(english)) continue;
-    if (WHOLE_IT.includes(english)) return italian;
+    if (WHOLE_IT.some((start) => english.startsWith(start))) return italian;
     return italian + source.slice(english.length).replace(/ and (\d+) more\b/, " e altri $1");
   }
   return source;
