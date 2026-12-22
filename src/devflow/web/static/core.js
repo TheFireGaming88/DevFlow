@@ -182,7 +182,7 @@ function when(iso) {
   const date = new Date(iso);
   if (!iso || Number.isNaN(date.getTime())) return iso || "";
   const now = new Date();
-  const options = { hour: "2-digit", minute: "2-digit" };
+  const options = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
   if (date.toDateString() !== now.toDateString()) Object.assign(options, { day: "numeric", month: "short" });
   if (date.getFullYear() !== now.getFullYear()) options.year = "numeric";
   return new Intl.DateTimeFormat(Prefs.language(), options).format(date);

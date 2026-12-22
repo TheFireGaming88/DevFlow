@@ -113,7 +113,6 @@ function renderMessages(messages) {
   // page does not jump while a task reports.
   const before = state.drawn || new Map();
   const first = !state.drawn;
-  const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
   const drawn = new Map();
   const last = messages[messages.length - 1].id;
   const nodes = shown.map((m) => {
@@ -137,7 +136,20 @@ function renderMessages(messages) {
   const same = nodes.length === box.children.length && nodes.every((n, i) => n === box.children[i]);
   if (!same) box.replaceChildren(...nodes);
   if (state.thread) box.scrollTop = 0;
-  else if (first || (atEnd && !same)) box.scrollTop = box.scrollHeight;
+  else if (first || (state.atEnd && !same)) toEnd();
+}
+
+function toEnd() {
+  const box = $("messages");
+  state.atEnd = true;
+  box.scrollTop = box.scrollHeight;
+}
+
+// Someone reading the last message keeps seeing it when the panels below grow.
+function followEnd() {
+  const box = $("messages");
+  box.addEventListener("scroll", () => { state.atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 80; }, { passive: true });
+  new ResizeObserver(() => { if (state.atEnd && state.drawn && !state.thread) box.scrollTop = box.scrollHeight; }).observe(box);
 }
 
 function messageNode(m, context) {

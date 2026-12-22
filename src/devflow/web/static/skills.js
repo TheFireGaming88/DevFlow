@@ -93,9 +93,10 @@ async function installSkill(candidate, project) {
 function installButtons(candidate, after) {
   const project = currentProject();
   const run = (target) => async () => { if (await installSkill(candidate, target)) after?.(); };
-  const all = button(t("skills.install_all"), run(null), { kind: project ? "" : "primary", icon: project ? undefined : "download" });
-  if (!project) return [all];
-  return [button(t("skills.install_project", { name: projectName(project) }), run(project), { kind: "primary", icon: "download" }), all];
+  const kind = HAS_DANGER(candidate) ? "danger" : "primary";
+  if (!project) return [button(t("skills.install_all"), run(null), { kind, icon: "download" })];
+  return [button(t("skills.install_project", { name: projectName(project) }), run(project), { kind, icon: "download" }),
+    button(t("skills.install_also"), run(null))];
 }
 
 async function readSkill(candidate, actions) {

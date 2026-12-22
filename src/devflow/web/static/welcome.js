@@ -65,7 +65,7 @@ function claudeCard(again) {
   const ready = now === "ready";
   return el("div", { class: `card claude ${ready ? "" : "attention"}` },
     el("div", { class: "card-head" }, icon(ready ? "check" : "warn"), el("h3", {}, "Claude Code"), chip(t(`setup.state_${now}`), ready ? "good" : "bad")),
-    muted(ready ? t("setup.ready_text", { v: claudeRuntime()?.version || "" }) : t("setup.missing_text")),
+    muted(ready ? t("setup.ready_text", { v: claudeRuntime()?.version || "" }) : now === "login" ? t("setup.login_text") : t("setup.missing_text")),
     ready ? null : setupButtons(again));
 }
 

@@ -205,6 +205,7 @@ function init() {
   updateSendHint();
   updateTitle();
   setActivityOpen(local.get("activity") === "open");
+  followEnd();
   wireComposer();
   wireOptions();
   wireSidebar();

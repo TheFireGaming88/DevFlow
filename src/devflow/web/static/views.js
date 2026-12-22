@@ -173,7 +173,7 @@ function projectCard(p, caps, apps) {
 
 // The steps of the known applications in the page's language; anything else is the server's text.
 function appTexts(app) {
-  const command = /run: (.+)$/.exec(app.steps[app.steps.length - 1] || "")?.[1];
+  const command = /: (import maya[\s\S]+)$/.exec(app.steps[app.steps.length - 1] || "")?.[1];
   const steps = app.steps.map((s, i) => (has(`app.${app.id}.${i + 1}`) ? t(`app.${app.id}.${i + 1}`, { command: command || "" }) : s));
   const complete = !has(`app.${app.id}.${app.steps.length + 1}`);
   return {
@@ -223,8 +223,8 @@ function renderConnect(project, apps, ondone = renderProjects) {
       el("div", { class: "card-head" }, el("strong", {}, app.title), el("span", { class: "spacer" }),
         button("", () => { body.hidden = true; }, { kind: "icon-btn", icon: "close", attrs: { "aria-label": t("common.close") } })),
       muted(texts.summary),
-      app.id === "maya-scripts" ? mayaStartup() : null,
       el("ol", { class: "steps" }, texts.steps.map((s) => el("li", {}, s))),
+      app.id === "maya-scripts" ? mayaStartup() : null,
       texts.command ? el("div", { class: "command" }, el("code", {}, texts.command),
         button(t("common.copy"), () => copyText(texts.command), { icon: "copy" })) : null,
       app.needs_entry ? entry : null,
