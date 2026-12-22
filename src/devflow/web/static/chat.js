@@ -566,6 +566,9 @@ async function send(event) {
   state.sending = true;
   $("send").disabled = true;
   try {
+    // Claude Code may have been installed since the page was opened: look once more.
+    if (!selectedRuntime()?.available) await checkClaude();
+    if (!selectedRuntime()?.available) throw new Error(t("setup.note"));
     if (!state.conversation) {
       state.conversation = await api("/api/conversations", { method: "POST", body: { project: state.project || null } });
       state.drawn = null;
