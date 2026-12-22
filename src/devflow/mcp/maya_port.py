@@ -98,8 +98,9 @@ def run(
         (folder / "job.py").write_text(_JOB, encoding="utf-8")
         where = folder.as_posix()
         line = (
-            f"exec(compile(open({where + '/job.py'!r}, encoding='utf-8').read(), 'devflow', "
-            f"'exec'), {{'DEVFLOW_FOLDER': {where!r}}})"
+            # ASCII only: a user name with an accent must not depend on Maya's code page.
+            f"exec(compile(open({where + '/job.py'!a}, encoding='utf-8').read(), "
+            f"'devflow', 'exec'), {{'DEVFLOW_FOLDER': {where!a}}})"
         )
         answer = _exchange(line, folder / "answer.json", port, timeout)
     for key in ("stdout", "error"):
@@ -126,6 +127,7 @@ def _exchange(line: str, answer: Path, port: int, timeout: float) -> dict[str, A
         while time.monotonic() < deadline:
             found = _read(answer)
             if found is not None:
+                _drain(conn)
                 return found
             if grace is not None:
                 if time.monotonic() > grace:
@@ -151,6 +153,16 @@ def _exchange(line: str, answer: Path, port: int, timeout: float) -> dict[str, A
         f"Maya answered without running the script{': ' + said[:500] if said else ''}. The port "
         'must be opened for Python (sourceType="python"): ' + open_command(port)
     )
+
+
+def _drain(conn: socket.socket) -> None:
+    """Take Maya's reply before closing, so that it does not write to a closed port."""
+    conn.settimeout(0.5)
+    try:
+        while (chunk := conn.recv(4096)) and not chunk.endswith(b"\0"):
+            pass
+    except OSError:
+        pass
 
 
 def _read(path: Path) -> dict[str, Any] | None:

@@ -9,6 +9,7 @@ from typing import Any
 
 from devflow.app_context import open_app
 from devflow.capabilities.needs import need_line
+from devflow.cli.answering import answer_here
 from devflow.cli.commands.workflows import resume_workflow
 from devflow.cli.live import (
     EXIT_AWAITING_INPUT,
@@ -223,6 +224,7 @@ def cmd_cancel(args: argparse.Namespace) -> int:
 
 def cmd_resume(args: argparse.Namespace) -> int:
     ctx = open_app(args.home)
+    answer_here(ctx)
     printer = None if args.quiet else EventPrinter()
     cancel = CancelToken()
     if ctx.tasks.has_event(args.task_id, WORKFLOW_STARTED):
@@ -267,6 +269,7 @@ def cmd_collect(args: argparse.Namespace) -> int:
 
 def cmd_interpret(args: argparse.Namespace) -> int:
     ctx = open_app(args.home)
+    answer_here(ctx)
     settings = ctx.settings.interpretation
     interpreted = ctx.runner.interpret_task(
         args.task_id,
@@ -298,6 +301,7 @@ def cmd_interpret(args: argparse.Namespace) -> int:
 
 def cmd_answer(args: argparse.Namespace) -> int:
     ctx = open_app(args.home)
+    answer_here(ctx)
     task = ctx.tasks.get(args.task_id)
     if task.conversation_id:
         raise ValidationError(

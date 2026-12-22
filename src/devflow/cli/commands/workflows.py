@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from devflow.app_context import AppContext, open_app
+from devflow.cli.answering import answer_here
 from devflow.cli.live import (
     EXIT_AWAITING_APPROVAL,
     EXIT_CANCELLED,
@@ -269,6 +270,7 @@ def cmd_check(args: argparse.Namespace) -> int:
 
 def cmd_run(args: argparse.Namespace) -> int:
     ctx = open_app(args.home)
+    answer_here(ctx)
     cwd = Path(args.cwd).expanduser().resolve() if args.cwd else None
     printer = None if args.quiet else EventPrinter()
     if not args.quiet:
@@ -293,6 +295,7 @@ def cmd_run(args: argparse.Namespace) -> int:
 
 def cmd_resume(args: argparse.Namespace) -> int:
     ctx = open_app(args.home)
+    answer_here(ctx)
     printer = None if args.quiet else EventPrinter()
     return resume_workflow(ctx, args.task_id, printer, force=args.force)
 

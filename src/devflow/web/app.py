@@ -182,6 +182,7 @@ class CollectIn(BaseModel):
 
 class DecisionIn(BaseModel):
     approve: bool
+    for_task: bool = False  # also the same kind of call for the rest of the task
     note: str | None = None
 
 
@@ -236,6 +237,8 @@ def create_app(
     )
     app.add_middleware(_Guard, allowed_hosts=allowed_hosts)
     app.state.ctx = ctx
+    # Someone is at the web chat, so a run may wait there for an answer.
+    ctx.runner.inline_approvals = True
     app.state.runs = runs
 
     @app.exception_handler(DevFlowError)
@@ -780,6 +783,7 @@ def create_app(
             decided_by="user",
             channel="web",
             note=body.note,
+            for_task=body.for_task,
         )
         return dict(approval.model_dump(mode="json"))
 

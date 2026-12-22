@@ -65,7 +65,6 @@ from devflow.orchestrator.outcome_schema import OUTCOME_SCHEMA
 from devflow.orchestrator.runner import (
     INTERRUPTED_RESTART_NOTE,
     INTERRUPTED_RESUME_PROMPT,
-    WORKER_NOTE,
     EventCallback,
     ExecutionRunner,
     build_outcome,
@@ -1007,9 +1006,7 @@ class _Run:
             output_schema=OUTCOME_SCHEMA if caps.structured_output else None,
             resume_session_id=session,
             timeout_seconds=timeout,
-            **self.x.runner.mcp_options(
-                task, self.adapter, WORKER_NOTE.format(task_id=self.task_id)
-            ),
+            **self.x.runner.launch_options(task, self.adapter),
             extra_allowed_tools=self._approved_rules(),
             add_dirs=self.x.runner.attachment_dirs(task),
         )

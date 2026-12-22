@@ -24,6 +24,12 @@ def register(sub: Any) -> None:
         d = asub.add_parser(name, help=f"{name} a pending request")
         d.add_argument("approval_id")
         d.add_argument("--note")
+        if approve:
+            d.add_argument(
+                "--for-task",
+                action="store_true",
+                help="also allow the same kind of call for the rest of the task",
+            )
         d.set_defaults(handler=cmd_decide, approve=approve)
 
 
@@ -47,7 +53,11 @@ def cmd_list(args: argparse.Namespace) -> int:
 def cmd_decide(args: argparse.Namespace) -> int:
     ctx = open_app(args.home)
     approval = ctx.approvals.decide(
-        args.approval_id, approve=args.approve, channel="cli", note=args.note
+        args.approval_id,
+        approve=args.approve,
+        channel="cli",
+        note=args.note,
+        for_task=getattr(args, "for_task", False),
     )
     print(f"approval {approval.id} {approval.state.value}")
     if approval.resolution_hint.get("inline"):

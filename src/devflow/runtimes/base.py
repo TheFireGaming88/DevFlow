@@ -58,6 +58,8 @@ class Capabilities(_Model):
     effort_selection: Literal["per_run", "fixed_by_profile", "none"]
     structured_output: bool
     approvals: Literal["deny_and_resume", "none"]
+    # Whether a run can also wait for the user's answer and go on in the same turn.
+    inline_approvals: bool = False
     resume: bool
     cancel: bool
     result_retrieval: Literal["inline", "external"]
@@ -106,6 +108,9 @@ class RunRequest(_Model):
     # Permission rules from each server's tool policy.
     mcp_allowed_tools: list[str] = Field(default_factory=list)
     mcp_denied_tools: list[str] = Field(default_factory=list)
+    # The MCP server that asks the user about calls needing permission while the run
+    # waits. None: such calls are denied and become approvals after the run.
+    approval_server: dict[str, Any] | None = None
     # Folders outside ``cwd`` the runtime may read: the task's attachments (CHAT-010).
     add_dirs: list[Path] = Field(default_factory=list)
 
@@ -170,6 +175,7 @@ class CancelToken:
     def __init__(self) -> None:
         self._event = threading.Event()
         self.reason: str | None = None
+        self.paused_seconds = 0.0  # time spent waiting for the user, not counted as run time
 
     def cancel(self, reason: str = "cancelled") -> None:
         self.reason = reason

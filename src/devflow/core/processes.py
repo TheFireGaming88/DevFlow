@@ -11,6 +11,7 @@ import shutil
 import sys
 from collections.abc import Mapping
 from pathlib import Path
+from typing import Any
 
 # The last line of an npm command shim: "%dp0%\\node_modules\\pkg\\cli.js" %*
 _SHIM_TARGET = re.compile(r'"%(?:~dp0|dp0%)[\\/]?([^"%]+)"\s+%\*')
@@ -113,6 +114,15 @@ def _windows_process_running(pid: int, name_hint: str | None) -> bool | None:
         return True
     finally:
         kernel32.CloseHandle(handle)
+
+
+def own_command(*args: str) -> dict[str, Any]:
+    """An MCP server entry that starts this same DevFlow installation.
+
+    ``-P`` keeps Python from importing modules out of the folder it starts in, which is
+    the user's project and may hold a ``json.py`` or a ``devflow`` folder of its own.
+    """
+    return {"command": sys.executable, "args": ["-P", "-m", "devflow", *args]}
 
 
 def which(command: str, env: Mapping[str, str]) -> str | None:

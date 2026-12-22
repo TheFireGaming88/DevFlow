@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import os
 import re
-import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
@@ -35,6 +34,7 @@ from devflow.capabilities.needs import names_match
 from devflow.capabilities.skills import Skill, executable_parts, read_skills
 from devflow.config.secrets import PLACEHOLDER, SecretStore
 from devflow.core.logging_setup import get_logger
+from devflow.core.processes import own_command
 from devflow.domain.enums import CapabilityKind, CapabilityStatus
 from devflow.domain.models import Capability, Project, TaskBrief
 from devflow.errors import InvalidTransitionError, NotFoundError, ValidationError
@@ -383,8 +383,7 @@ class CapabilityService:
             }
             ready = {
                 **ready,
-                "command": sys.executable,
-                "args": ["-m", "devflow", *ready.get("args", [])],
+                **own_command(*(str(a) for a in ready.get("args", []))),
                 "env": {**(ready.get("env") or {}), **env},
             }
         return ready, missing

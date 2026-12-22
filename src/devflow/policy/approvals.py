@@ -14,7 +14,7 @@ from devflow.core.logging_setup import get_logger
 from devflow.domain.enums import ActionCategory, ApprovalState, TaskState
 from devflow.domain.lifecycle import can_transition
 from devflow.domain.models import Approval
-from devflow.errors import InvalidTransitionError, PolicyError
+from devflow.errors import InvalidTransitionError, PolicyError, ValidationError
 from devflow.storage.db import Database
 from devflow.storage.repositories import approvals as approvals_repo
 from devflow.storage.repositories import events as events_repo
@@ -110,13 +110,24 @@ class ApprovalService:
         decided_by: str = "user",
         channel: str = "cli",
         note: str | None = None,
+        for_task: bool = False,
     ) -> Approval:
+        """``for_task`` also allows the same kind of call for the rest of the task, where
+        the request offers that (``remember_label`` in its hint)."""
         with self.db.transaction() as conn:
             current = approvals_repo.get(conn, approval_id)
             if current.state != ApprovalState.PENDING:
                 raise InvalidTransitionError(
                     f"approval {approval_id} is already {current.state.value}"
                 )
+            hint = current.resolution_hint
+            if approve and for_task:
+                if not hint.get("remember_label"):
+                    raise ValidationError("this request can only be approved on its own")
+                remembered = {**hint, "remember": True}
+                if hint.get("rule"):
+                    remembered["allow_rule"] = hint["rule"]  # also when the task is resumed
+                approvals_repo.set_hint(conn, approval_id, remembered)
             state = ApprovalState.APPROVED if approve else ApprovalState.DENIED
             decided = approvals_repo.decide(
                 conn, approval_id, state, decided_by=decided_by, channel=channel, note=note
@@ -124,7 +135,12 @@ class ApprovalService:
             events_repo.append(
                 conn,
                 "approval.decided",
-                {"approval_id": approval_id, "decision": state.value, "channel": channel},
+                {
+                    "approval_id": approval_id,
+                    "decision": state.value,
+                    "channel": channel,
+                    "for_task": approve and for_task,
+                },
                 task_id=current.task_id,
                 session_id=current.session_id,
             )

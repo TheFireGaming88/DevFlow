@@ -55,7 +55,7 @@ taskkill /PID $server.Id /T /F | Out-Null
 Start-Sleep -Seconds 2
 & (Join-Path $folder "Install DevFlow.cmd")
 Assert ($LASTEXITCODE -eq 0) "the same installer updates an installation"
-Assert ((& $command project list) -match "game") "an update keeps the data"
+Assert (((& $command project list) -join " ") -match "game") "an update keeps the data"
 
 powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $app "uninstall.ps1")
 Assert ($LASTEXITCODE -eq 0) "the uninstaller finishes"

@@ -319,6 +319,7 @@ function setActivity(task, interrupted = false, awaitingInput = false) {
   } else {
     $("activity-log").replaceChildren();
   }
+  renderChatApprovals().catch(() => {});
 }
 
 // The files a task changed (git work trees only) and a revert that refuses to
@@ -356,7 +357,7 @@ function describeEvent(event) {
       if (p.name === "StructuredOutput") return null;
       return `${p.name}: ${(p.input && (p.input.command || p.input.file_path || p.input.pattern || p.input.url || p.input.query || p.input.description)) || ""}`;
     case "runtime.text": return (p.text || "").slice(0, 300);
-    case "runtime.permission_denied": return ["err", `blocked, needs approval: ${p.tool_name}`];
+    case "runtime.permission_denied": return ["err", `not run without your approval: ${p.tool_name}`];
     case "runtime.warning": return ["err", `warning: ${p.message || p.code}`];
     case "runtime.error": return ["err", `error: ${p.message || p.error}`];
     case "runtime.api_retry": return `API retry ${p.attempt}`;
@@ -379,6 +380,8 @@ function describeEvent(event) {
     case "research.started": return `researching: ${(p.question || "").slice(0, 200)}`;
     case "research.bundle": return `research: ${p.sources} source(s), ${p.fetched} fetched, ${p.findings} finding(s)`;
     case "research.failed": return ["err", `research gave nothing usable: ${(p.reasons || []).join("; ")}`];
+    case "approval.requested": return ["err", `needs your approval: ${p.target}`];
+    case "approval.decided": return `approval: ${p.decision}${p.for_task ? " for the rest of this task" : ""}`;
     case "plan.created": return `plan: ${(p.steps || []).length} step(s) from the brief`;
     case "plan.revised": return p.revised ? "plan revised with your changes" : ["err", `could not revise the plan: ${(p.warnings || []).join("; ")}`];
     case "plan.approved": return "plan approved; running";
@@ -420,6 +423,7 @@ function connectStream(after) {
       $("activity-log").append(el("li", { class: cls }, text));
       $("activity").scrollTop = $("activity").scrollHeight;
     }
+    if (["approval.requested", "approval.decided"].includes(event.kind)) renderChatApprovals().catch(() => {});
     if (["task.state_changed", "approval.requested", "task.response", "workflow.paused", "task.interrupted", "task.resume", "task.queued", "task.dequeued", "task.brief", "task.awaiting_input", "task.input_received", "research.bundle", "research.failed", "plan.revised"].includes(event.kind)) {
       refreshConversation();
     }
@@ -633,28 +637,60 @@ async function updateApprovalCount() {
   return pending;
 }
 
+function approvalCard(a, done) {
+  const note = el("input", { type: "text", placeholder: "note (optional)", "aria-label": "Note" });
+  const label = a.resolution_hint?.remember_label;
+  const decide = (approve, forTask) => async () => {
+    try {
+      await api(`/api/approvals/${a.id}/decision`, { method: "POST", body: { approve, for_task: Boolean(forTask), note: note.value || null } });
+    } catch (err) { toast(err.message); }
+    done();
+  };
+  return el("div", { class: "card approval" },
+    el("h3", {}, a.resolution_hint?.inline ? `Claude is waiting: ${a.target}` : `${a.category}: ${a.target}`),
+    el("pre", {}, a.description),
+    el("div", { class: "muted" }, a.consequences),
+    el("div", { class: "muted" }, `task ${a.task_id} - requested ${a.requested_at.slice(0, 19).replace("T", " ")}`),
+    el("div", { class: "actions" }, note,
+      el("button", { class: "primary", type: "button", onclick: decide(true) }, "Approve"),
+      label ? el("button", { type: "button", onclick: decide(true, true) }, label) : null,
+      el("button", { class: "danger", type: "button", onclick: decide(false) }, "Deny")));
+}
+
+// The open conversation's questions, right where the work is followed.
+async function renderChatApprovals() {
+  const box = $("chat-approvals");
+  const taskId = state.activeTask?.id;
+  const items = taskId ? await api(`/api/approvals?state=pending&task_id=${encodeURIComponent(taskId)}`) : [];
+  if (taskId !== state.activeTask?.id) return;
+  const known = new Set([...box.children].map((n) => n.dataset.id));
+  const now = new Set(items.map((a) => a.id));
+  for (const node of [...box.children]) if (!now.has(node.dataset.id)) node.remove();
+  for (const a of items.reverse()) {
+    if (known.has(a.id)) continue; // keep a note the user is typing
+    const card = approvalCard(a, async () => {
+      updateApprovalCount();
+      await renderChatApprovals();
+      // A run that ended to ask goes on once its last question is answered.
+      if (!a.resolution_hint?.inline && box.hidden && state.activeTask?.id === taskId) {
+        api(`/api/tasks/${taskId}/resume`, { method: "POST" }).then(refreshConversation).catch((e) => toast(e.message));
+      }
+    });
+    card.dataset.id = a.id;
+    box.append(card);
+  }
+  box.hidden = items.length === 0;
+  if (items.some((a) => a.resolution_hint?.inline)) $("activity-label").textContent = "Waiting for your approval";
+  else if ($("activity-label").textContent === "Waiting for your approval") $("activity-label").textContent = "Running";
+  if (items.length) box.scrollIntoView({ block: "nearest" });
+}
+
 async function renderApprovals() {
   const view = $("view-approvals");
   const pending = await updateApprovalCount();
   const waiting = await api("/api/approvals?state=approved");
   const denied = await api("/api/approvals?state=denied");
-  const cards = pending.map((a) => {
-    const note = el("input", { type: "text", placeholder: "note (optional)" });
-    const decide = async (approve) => {
-      try {
-        await api(`/api/approvals/${a.id}/decision`, { method: "POST", body: { approve, note: note.value || null } });
-        renderApprovals();
-      } catch (err) { toast(err.message); }
-    };
-    return el("div", { class: "card" },
-      el("h3", {}, `${a.category}: ${a.target}`),
-      el("pre", {}, a.description),
-      el("div", { class: "muted" }, a.consequences),
-      el("div", { class: "muted" }, `task ${a.task_id} - requested ${a.requested_at.slice(0, 19)}`),
-      el("div", { class: "actions" }, note,
-        el("button", { class: "primary", onclick: () => decide(true) }, "Approve"),
-        el("button", { class: "danger", onclick: () => decide(false) }, "Deny")));
-  });
+  const cards = pending.map((a) => approvalCard(a, renderApprovals));
   const resumable = new Set([...waiting, ...denied].map((a) => a.task_id));
   const pendingTasks = new Set(pending.map((a) => a.task_id));
   const resumeCards = [];

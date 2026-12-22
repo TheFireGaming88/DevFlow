@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Any
@@ -436,7 +437,7 @@ def test_check_writes_into_a_folder_made_for_that_run(env: Env, tmp_path: Path) 
     assert written.name == "place.rbxl" and env.workdir not in written.parents
     assert not written.parent.exists()  # removed after the check
     output = env.steps(summary.task.id)["build_check"].output
-    assert "Built project to {tmp}/place.rbxl" in output["output"]  # stable, no temp path
+    assert f"Built project to {{tmp}}{os.sep}place.rbxl" in output["output"]  # stable, no temp path
     assert output["command"][3] == "{tmp}/place.rbxl"
 
 

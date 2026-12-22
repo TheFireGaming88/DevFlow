@@ -49,7 +49,7 @@ def register(sub: Any) -> None:
     s.set_defaults(handler=cmd_secret)
 
     m = sub.add_parser("mcp-server", help="run a DevFlow MCP server on stdio (started by tasks)")
-    m.add_argument("server", choices=["maya"])
+    m.add_argument("server", choices=["approvals", "maya"])
     m.add_argument("--port", type=int, default=DEFAULT_PORT)
     m.set_defaults(handler=cmd_mcp_server)
 
@@ -163,15 +163,20 @@ def cmd_secret(args: argparse.Namespace) -> int:
 
 
 def cmd_mcp_server(args: argparse.Namespace) -> int:
-    from devflow.mcp.maya_server import MayaTools, serve
+    from devflow.mcp.approval_server import ApprovalTools
+    from devflow.mcp.maya_server import MayaTools
+    from devflow.mcp.server import serve
+    from devflow.policy.inline import InlineApprovals
 
     ctx = open_app(args.home)
-    serve(
-        MayaTools(
-            ctx.approvals,
-            port=args.port,
-            task_id=os.environ.get("DEVFLOW_TASK_ID") or None,
-            ask=os.environ.get("DEVFLOW_MAYA_ASK") != "0",
-        )
+    asker = InlineApprovals(
+        ctx.approvals,
+        task_id=os.environ.get("DEVFLOW_TASK_ID") or None,
+        session_id=os.environ.get("DEVFLOW_SESSION_ID") or None,
     )
+    if args.server == "approvals":
+        serve(ApprovalTools(asker))
+    else:
+        ask = os.environ.get("DEVFLOW_MAYA_ASK") != "0"
+        serve(MayaTools(asker, port=args.port, ask=ask))
     return 0

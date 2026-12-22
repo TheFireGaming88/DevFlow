@@ -44,7 +44,11 @@ class ClaudeCliSettings(_Strict):
     permission_mode: PermissionMode = "acceptEdits"
     allowed_tools: list[str] = Field(default_factory=list)
     disallowed_tools: list[str] = Field(default_factory=list)
+    # Seconds a run may work; time it waits for your approval does not count.
     timeout_seconds: int = Field(default=1800, ge=10, le=24 * 3600)
+    # "inline": where someone can answer (the web chat, a terminal) a run waits for the
+    # answer and goes on. "deferred": blocked calls become approvals after the run.
+    approvals: Literal["inline", "deferred"] = "inline"
     # "approved": only MCP servers approved in DevFlow run (`--strict-mcp-config`);
     # in `claude -p` Claude Code would otherwise start a project's .mcp.json servers
     # without asking. "claude_config": leave MCP to Claude Code's own configuration.
@@ -328,7 +332,10 @@ executable = "claude"
 permission_mode = "acceptEdits"
 allowed_tools = []
 disallowed_tools = []
-timeout_seconds = 1800
+# "inline": a run waits (up to 20 minutes) while you approve a blocked action and then
+# goes on; "deferred": it ends, and you resume it after deciding.
+approvals = "inline"
+timeout_seconds = 1800         # waiting for your approval does not count
 # "subscription" removes ANTHROPIC_API_KEY / ANTHROPIC_AUTH_TOKEN from the CLI's
 # environment so runs use your Claude plan, never API billing by accident.
 billing_mode = "subscription"

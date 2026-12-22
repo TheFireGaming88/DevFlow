@@ -9,6 +9,7 @@ from typing import Any
 from devflow.app_context import AppContext, open_app
 from devflow.chat.attachments import check_count
 from devflow.chat.service import PreparedTurn, QueuedTurn
+from devflow.cli.answering import answer_here
 from devflow.cli.commands.workflows import parse_inputs, print_workflow_summary
 from devflow.cli.live import (
     EXIT_AWAITING_INPUT,
@@ -204,6 +205,7 @@ def cmd_show(args: argparse.Namespace) -> int:
 
 def cmd_send(args: argparse.Namespace) -> int:
     ctx = open_app(args.home)
+    answer_here(ctx)
     cwd = Path(args.cwd).expanduser().resolve() if args.cwd else None
     check_count(args.attach)
     uploaded = [
@@ -249,6 +251,7 @@ def cmd_send(args: argparse.Namespace) -> int:
 
 def cmd_run_queued(args: argparse.Namespace) -> int:
     ctx = open_app(args.home)
+    answer_here(ctx)
     active = ctx.chat.active_task(args.conversation_id)
     if active is not None:
         print(f"task {active.id} is still {active.state.value}; the queue runs after it")

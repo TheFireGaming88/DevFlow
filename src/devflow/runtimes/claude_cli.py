@@ -36,6 +36,8 @@ from devflow.core.logging_setup import get_logger
 from devflow.core.processes import launch_command
 from devflow.core.redaction import redact_text
 from devflow.errors import RuntimeUnavailableError, UnsupportedOptionError
+from devflow.mcp.approval_server import PROMPT_TOOL
+from devflow.mcp.approval_server import SERVER as APPROVAL_SERVER
 from devflow.runtimes import model_catalog
 from devflow.runtimes.base import (
     CancelToken,
@@ -73,6 +75,8 @@ REQUIRED_FLAGS = (
 )
 # Needed for the default MCP policy (mcp = "approved").
 MCP_FLAGS = ("--strict-mcp-config", "--mcp-config")
+# Tools that open a dialog; in a run nobody sees one.
+DIALOG_TOOLS = ("AskUserQuestion", "EnterPlanMode", "ExitPlanMode")
 # Used only when [claude_cli] fallback_models is set.
 FALLBACK_FLAG = "--fallback-model"
 # Claude Code's MCP configuration scopes (https://code.claude.com/docs/en/mcp).
@@ -130,6 +134,7 @@ class ClaudeCliAdapter:
             effort_selection="per_run",
             structured_output=True,
             approvals="deny_and_resume",
+            inline_approvals=self.settings.approvals == "inline",
             resume=True,
             cancel=True,
             result_retrieval="inline",
@@ -366,8 +371,8 @@ class ClaudeCliAdapter:
         cmd = [*launch_command(exe), "--print", "--output-format", "stream-json", "--verbose"]
         if self.settings.mcp == "approved":
             cmd.append("--strict-mcp-config")
-            if mcp_config_path is not None:
-                cmd += ["--mcp-config", str(mcp_config_path)]
+        if mcp_config_path is not None:
+            cmd += ["--mcp-config", str(mcp_config_path)]
         if run.model:
             cmd += ["--model", run.model]
         if run.fallback_models:
@@ -378,7 +383,11 @@ class ClaudeCliAdapter:
             # Verified with Claude Code 2.1.353: without it a Read outside the working
             # directory is denied; with it the image in that folder was read.
             cmd += ["--add-dir", *(str(d) for d in req.add_dirs)]
-        cmd += ["--permission-mode", self.settings.permission_mode, "--permission-prompts", "none"]
+        cmd += ["--permission-mode", self.settings.permission_mode]
+        if req.approval_server is None:
+            cmd += ["--permission-prompts", "none"]
+        else:
+            cmd += ["--permission-prompts", "host", "--permission-prompt-tool", PROMPT_TOOL]
         if req.resume_session_id:
             cmd += ["--resume", req.resume_session_id]
         if req.output_schema is not None:
@@ -394,6 +403,10 @@ class ClaudeCliAdapter:
             *req.extra_allowed_tools,
         ]
         denied = [*self.settings.disallowed_tools, *req.mcp_denied_tools]
+        if req.approval_server is not None:
+            # With a permission host Claude Code offers these; DevFlow asks its
+            # questions through the brief, and its plans are its own.
+            denied += [t for t in DIALOG_TOOLS if t not in denied]
         if denied:
             cmd += ["--disallowedTools", *denied]
         if allowed:
@@ -412,7 +425,10 @@ class ClaudeCliAdapter:
         timeout = req.timeout_seconds or self.settings.timeout_seconds
         for warning in run.warnings:
             on_event(RuntimeEvent(kind=EventKind.WARNING, data={"message": warning}))
-        if self.settings.mcp != "approved" or not req.mcp_servers:
+        servers = dict(req.mcp_servers) if self.settings.mcp == "approved" else {}
+        if req.approval_server is not None:
+            servers[APPROVAL_SERVER] = req.approval_server
+        if not servers:
             return self._execute(run, exe, None, on_event, cancel, timeout)
         # A private file, not a command-line argument: definitions may hold values
         # that must not show up in the process list.
@@ -420,7 +436,7 @@ class ClaudeCliAdapter:
             path = Path(tmp) / "mcp.json"
             fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
             with os.fdopen(fd, "w", encoding="utf-8") as fh:
-                json.dump({"mcpServers": req.mcp_servers}, fh)
+                json.dump({"mcpServers": servers}, fh)
             return self._execute(run, exe, path, on_event, cancel, timeout)
 
     def _execute(
@@ -489,7 +505,7 @@ class ClaudeCliAdapter:
                 if cancel.wait(0.2):
                     interrupt(cancel.reason or "cancelled")
                     return
-                if time.monotonic() > deadline:
+                if time.monotonic() > deadline + cancel.paused_seconds:
                     outcome["timed_out"] = True
                     interrupt("timeout")
                     return
@@ -524,7 +540,8 @@ class ClaudeCliAdapter:
                         outcome["billing_stop"] = True
                         cancel.cancel("CLI reported API-key authentication")
                     if event.kind == EventKind.STARTED and self.settings.mcp == "approved":
-                        stray = _unapproved_servers(state.mcp_servers, req.mcp_servers)
+                        known = {**req.mcp_servers, APPROVAL_SERVER: {}}
+                        stray = _unapproved_servers(state.mcp_servers, known)
                         if stray:
                             outcome["mcp_stop"] = True
                             cancel.cancel(f"unapproved MCP servers loaded: {', '.join(stray)}")

@@ -16,6 +16,7 @@ Responsibilities (spec ORC-003..006, CONV-003..007):
 from __future__ import annotations
 
 import threading
+import time
 from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass, field
@@ -31,7 +32,7 @@ from devflow.chat.attachments import prompt_section as attachment_section
 from devflow.config.settings import RoutingRule
 from devflow.core.clock import utcnow_iso
 from devflow.core.logging_setup import get_logger
-from devflow.core.processes import process_running
+from devflow.core.processes import own_command, process_running
 from devflow.core.redaction import redact, redact_text
 from devflow.domain.enums import (
     ActionCategory,
@@ -89,6 +90,8 @@ from devflow.orchestrator.outcome_schema import (
 from devflow.orchestrator.routing import RouteDecision, route
 from devflow.orchestrator.task_service import TaskService
 from devflow.policy.approvals import ApprovalService
+from devflow.policy.inline import INLINE
+from devflow.policy.rules import SHELLS, allow_rule
 from devflow.research.bundle import research_section
 from devflow.runtimes import model_catalog
 from devflow.runtimes.base import (
@@ -121,12 +124,21 @@ MAX_RESPONSE_EVENT_CHARS = 100_000
 WORKER_NOTE = (
     "You are running as an execution worker for DevFlow (task {task_id}). DevFlow keeps the "
     "conversation history and project memory; work only on the request you were given. "
-    "Actions that need approval are denied automatically in this session: when that "
-    "happens, say what was blocked and why it is needed, then continue with the rest. "
+    "{approvals} "
     "When you finish, return the structured outcome: put the full answer for the user in "
     "'response', list only checks you actually ran, and propose lessons only when this "
     "task produced evidence for them."
 )
+
+DEFERRED_NOTE = (
+    "Actions that need approval are denied automatically in this session: when that "
+    "happens, say what was blocked and why it is needed, then continue with the rest."
+)
+INLINE_NOTE = (
+    "Actions that need approval are shown to the user while you wait, and run once they "
+    "agree. If one is refused, do not work around it; continue with the rest and say so."
+)
+WATCH_SECONDS = 1.0
 
 INTERRUPTED_RESUME_PROMPT = (
     "DevFlow stopped while you were working on this task, before your previous turn "
@@ -185,6 +197,10 @@ class ExecutionRunner:
         self.max_parallel = max_parallel  # ORC-007; 0: no limit
         self.wait_seconds = wait_seconds
         self.poll_seconds = 1.0
+        # Set by an entry point where someone can answer while a run waits: the web chat
+        # or an interactive terminal. ``on_question`` is told about each open question.
+        self.inline_approvals = False
+        self.on_question: Callable[[Approval], None] | None = None
 
     # --- option checks ---------------------------------------------------------
 
@@ -264,7 +280,7 @@ class ExecutionRunner:
             effort=effort,
             output_schema=OUTCOME_SCHEMA if adapter.capabilities().structured_output else None,
             timeout_seconds=timeout_seconds,
-            **self.mcp_options(task, adapter, WORKER_NOTE.format(task_id=task.id)),
+            **self.launch_options(task, adapter),
             add_dirs=self.attachment_dirs(task),
         )
         validated = adapter.validate(request)
@@ -359,7 +375,7 @@ class ExecutionRunner:
             resume_session_id=previous.external_handle,
             extra_allowed_tools=approved_rules,
             timeout_seconds=timeout_seconds,
-            **self.mcp_options(task, adapter, WORKER_NOTE.format(task_id=task.id)),
+            **self.launch_options(task, adapter),
             add_dirs=self.attachment_dirs(task),
         )
         validated = adapter.validate(request)
@@ -435,7 +451,7 @@ class ExecutionRunner:
             resume_session_id=previous.external_handle if continue_session and previous else None,
             extra_allowed_tools=approved_rules,
             timeout_seconds=timeout_seconds,
-            **self.mcp_options(task, adapter, WORKER_NOTE.format(task_id=task.id)),
+            **self.launch_options(task, adapter),
             add_dirs=self.attachment_dirs(task),
         )
         validated = adapter.validate(request)
@@ -812,11 +828,9 @@ class ExecutionRunner:
                     task_id, TaskState.EXECUTING, reason=f"running on {adapter.name}"
                 )
             session_id = self._open_session(task_id, adapter, run)
-            sink = self._sink(task_id, session_id, on_event)
-
             snapshot(self.tasks, task_id, run.request.cwd, "before")
             try:
-                result = adapter.execute(run, sink, cancel)
+                result = self._run_adapter(adapter, run, task_id, session_id, on_event, cancel)
             except Exception as exc:
                 snapshot(self.tasks, task_id, run.request.cwd, "after")
                 self._finish_session(session_id, SessionState.FAILED, None)
@@ -881,7 +895,7 @@ class ExecutionRunner:
         tracked = request.cwd if purpose == "execute" else None
         snapshot(self.tasks, task_id, tracked, "before")
         try:
-            result = adapter.execute(validated, self._sink(task_id, session_id, on_event), cancel)
+            result = self._run_adapter(adapter, validated, task_id, session_id, on_event, cancel)
         except Exception:
             snapshot(self.tasks, task_id, tracked, "after")
             self._finish_session(session_id, SessionState.FAILED, None)
@@ -913,16 +927,108 @@ class ExecutionRunner:
     def learn(self, task_id: str, session_id: str, outcome: TaskOutcome) -> None:
         self._learn(task_id, session_id, outcome)
 
-    def mcp_options(self, task: Task, adapter: RuntimeAdapter, note: str) -> dict[str, Any]:
-        """The run request's MCP servers, their tool rules, and the system prompt with
-        what DevFlow knows about using the connected applications."""
+    def launch_options(self, task: Task, adapter: RuntimeAdapter) -> dict[str, Any]:
+        """What every run of a task's own work gets: the approved MCP servers with their
+        tool rules, how approvals work, and what DevFlow knows about the applications."""
         launch = self._mcp_servers(task, adapter)
+        inline = self.inline_approvals and adapter.capabilities().inline_approvals
+        note = WORKER_NOTE.format(
+            task_id=task.id, approvals=INLINE_NOTE if inline else DEFERRED_NOTE
+        )
+        env = {"DEVFLOW_HOME": str(self.db.path.parent), "DEVFLOW_TASK_ID": task.id}
         return {
             "mcp_servers": launch.servers,
             "mcp_allowed_tools": launch.allowed,
             "mcp_denied_tools": launch.denied,
             "append_system_prompt": "\n\n".join([note, *launch.guidance]),
+            "approval_server": {
+                **own_command("mcp-server", "approvals"),
+                "env": env,
+            }
+            if inline
+            else None,
         }
+
+    def _run_adapter(
+        self,
+        adapter: RuntimeAdapter,
+        run: ValidatedRun,
+        task_id: str,
+        session_id: str,
+        on_event: EventCallback | None,
+        cancel: CancelToken | None,
+    ) -> RunResult:
+        """Run one session of the task's own work, watching for questions to the user."""
+        cancel = cancel or CancelToken()
+        server = run.request.approval_server
+        if server is not None:
+            env = {**server["env"], "DEVFLOW_SESSION_ID": session_id}
+            request = run.request.model_copy(update={"approval_server": {**server, "env": env}})
+            run = run.model_copy(update={"request": request})
+        stop = threading.Event()
+        watch = threading.Thread(
+            target=self._watch_questions,
+            args=(task_id, cancel, stop),
+            name="devflow-questions",
+            daemon=True,
+        )
+        watch.start()
+        try:
+            result = adapter.execute(run, self._sink(task_id, session_id, on_event), cancel)
+        finally:
+            stop.set()
+            watch.join(timeout=5)
+        return self._without_refused(task_id, result)
+
+    def _watch_questions(self, task_id: str, cancel: CancelToken, stop: threading.Event) -> None:
+        """While a tool call waits for the user: stop the run's clock and tell the entry
+        point once per question, so that a terminal can ask it."""
+        seen: set[str] = set()
+        last = time.monotonic()
+        while not stop.wait(WATCH_SECONDS):
+            now = time.monotonic()
+            try:
+                waiting = [
+                    a
+                    for a in self.approvals.list_approvals(
+                        state=ApprovalState.PENDING, task_id=task_id
+                    )
+                    if a.resolution_hint.get(INLINE)
+                ]
+            except Exception:  # pragma: no cover - logged, never fatal to the run
+                log.exception("could not read the approvals of task %s", task_id)
+                waiting = []
+            if waiting:
+                cancel.paused_seconds += now - last
+            last = now
+            for approval in waiting:
+                if approval.id not in seen:
+                    seen.add(approval.id)
+                    if self.on_question is not None:
+                        self.on_question(approval)
+
+    def _without_refused(self, task_id: str, result: RunResult) -> RunResult:
+        """Drop denials the user decided during the run: they need no second question."""
+        if not result.permission_denials:
+            return result
+        refused = {
+            a.resolution_hint.get("tool_use_id"): a
+            for a in self.approvals.list_approvals(state=ApprovalState.DENIED, task_id=task_id)
+            if a.resolution_hint.get(INLINE) and a.resolution_hint.get("tool_use_id")
+        }
+        mine = [
+            refused[d.tool_use_id] for d in result.permission_denials if d.tool_use_id in refused
+        ]
+        if not mine:
+            return result
+        return result.model_copy(
+            update={
+                "permission_denials": [
+                    d for d in result.permission_denials if d.tool_use_id not in refused
+                ],
+                "warnings": [*result.warnings, *(f"you refused: {a.target}" for a in mine)],
+            }
+        )
 
     def _open_session(
         self, task_id: str, adapter: RuntimeAdapter, run: ValidatedRun, *, purpose: str = "execute"
@@ -1264,15 +1370,8 @@ class ExecutionRunner:
 
 
 def allow_rule_for(denial: PermissionDenial) -> str:
-    """The narrowest Claude Code permission rule that allows the denied call.
-
-    Bash calls get an exact-command rule. Other tools get the bare tool name, which
-    allows every call of that tool in the resumed session; the approval text says so.
-    """
-    command = denial.tool_input.get("command")
-    if denial.tool_name == "Bash" and isinstance(command, str) and command.strip():
-        return f"Bash({command.strip()})"
-    return denial.tool_name
+    """The narrowest Claude Code permission rule that allows the denied call."""
+    return allow_rule(denial.tool_name, denial.tool_input)
 
 
 def describe_denial(denial: PermissionDenial) -> str:
@@ -1284,7 +1383,7 @@ def describe_denial(denial: PermissionDenial) -> str:
         or tool_input.get("description")
     )
     text = f"{denial.tool_name}: {str(detail).strip()}" if detail else denial.tool_name
-    if denial.tool_name != "Bash" or not tool_input.get("command"):
+    if denial.tool_name not in SHELLS or not tool_input.get("command"):
         text += f" (approving allows all {denial.tool_name} calls in the resumed session)"
     return redact_text(text)[:500]
 

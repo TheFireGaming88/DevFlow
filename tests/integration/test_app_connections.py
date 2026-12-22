@@ -23,7 +23,9 @@ from devflow.errors import InvalidTransitionError, ValidationError
 from devflow.mcp.client import probe
 from devflow.mcp.maya_port import MayaError
 from devflow.mcp.maya_port import run as run_in_maya
-from devflow.mcp.maya_server import MayaTools, serve
+from devflow.mcp.maya_server import MayaTools
+from devflow.mcp.server import Toolset, serve
+from devflow.policy.inline import InlineApprovals
 from tests.fakes.fake_maya import FakeMaya
 from tests.integration.test_cli_runtimes import run
 
@@ -334,11 +336,12 @@ def test_a_port_that_cannot_run_python_is_explained() -> None:
 class _Client:
     """Talks to the server over in-memory pipes, as Claude Code does over stdio."""
 
-    def __init__(self, tools: MayaTools) -> None:
+    def __init__(self, tools: Toolset) -> None:
         import os
 
         read_in, self._write = os.pipe()
         read_out, write_out = os.pipe()
+        self.received: dict[Any, dict[str, Any]] = {}
         self.stdin = os.fdopen(self._write, "wb")
         self.stdout = os.fdopen(read_out, "rb")
         source, sink = os.fdopen(read_in, "rb"), os.fdopen(write_out, "wb")
@@ -353,10 +356,11 @@ class _Client:
         self.stdin.flush()
 
     def answer(self, request_id: int) -> dict[str, Any]:
-        while True:
+        # Answers may come in another order than the calls.
+        while request_id not in self.received:
             message = json.loads(self.stdout.readline())
-            if message.get("id") == request_id:
-                return dict(message)
+            self.received[message.get("id")] = dict(message)
+        return self.received.pop(request_id)
 
     def call(self, request_id: int, name: str, **arguments: Any) -> None:
         self.send("tools/call", {"name": name, "arguments": arguments}, request_id)
@@ -374,7 +378,11 @@ def _pending(ctx: AppContext) -> Any:
 
 def test_the_maya_server_runs_a_script_only_after_approval(ctx: AppContext, maya: FakeMaya) -> None:
     task = ctx.tasks.submit("model a ball")
-    client = _Client(MayaTools(ctx.approvals, port=maya.port, task_id=task.id, poll_seconds=0.02))
+    client = _Client(
+        MayaTools(
+            InlineApprovals(ctx.approvals, task_id=task.id, poll_seconds=0.02), port=maya.port
+        )
+    )
     client.send("initialize", {"protocolVersion": "2025-06-18"}, 1)
     hello = client.answer(1)["result"]
     assert hello["protocolVersion"] == "2025-06-18" and "approval" in hello["instructions"]
@@ -421,12 +429,12 @@ def test_the_maya_server_runs_a_script_only_after_approval(ctx: AppContext, maya
 
 def test_waiting_ends_and_policy_all_does_not_ask(ctx: AppContext, maya: FakeMaya) -> None:
     said: list[str] = []
-    slow = MayaTools(ctx.approvals, port=maya.port, approval_wait=0.05, poll_seconds=0.01)
+    slow = MayaTools(InlineApprovals(ctx.approvals, wait=0.05, poll_seconds=0.01), port=maya.port)
     args = {"purpose": "p", "code": "cmds.polyCube()"}
     answer = slow.call("maya_run_script", args, threading.Event(), said.append)
     assert answer["isError"] and "nobody answered" in answer["content"][0]["text"]
     assert ctx.approvals.list_approvals(state=ApprovalState.PENDING) == []
-    free = MayaTools(ctx.approvals, port=maya.port, ask=False)
+    free = MayaTools(InlineApprovals(ctx.approvals), port=maya.port, ask=False)
     answer = free.call("maya_run_script", args, threading.Event(), said.append)
     assert not answer["isError"] and maya.calls[-2][0] == "polyCube"
     out = io.BytesIO()

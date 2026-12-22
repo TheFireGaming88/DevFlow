@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from devflow.app_context import open_app
+from devflow.cli.answering import answer_here
 from devflow.cli.commands.research import research_brief
 from devflow.cli.live import (
     EXIT_AWAITING_INPUT,
@@ -160,6 +161,7 @@ def cmd_models(args: argparse.Namespace) -> int:
 
 def cmd_run(args: argparse.Namespace) -> int:
     ctx = open_app(args.home)
+    answer_here(ctx)
     cwd = Path(args.cwd).expanduser().resolve() if args.cwd else None
     if not args.plan and (args.stepwise or args.review):
         raise ValidationError("--stepwise and --review need --plan")

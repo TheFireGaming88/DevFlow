@@ -86,6 +86,12 @@ def list_approvals(
     return [_row(r) for r in conn.execute(sql, params)]
 
 
+def set_hint(conn: sqlite3.Connection, approval_id: str, hint: dict[str, Any]) -> None:
+    conn.execute(
+        "UPDATE approvals SET resolution_hint_json = ? WHERE id = ?", (dumps(hint), approval_id)
+    )
+
+
 def decide(
     conn: sqlite3.Connection,
     approval_id: str,
