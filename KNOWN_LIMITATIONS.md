@@ -38,6 +38,9 @@
 
 ## Desktop program (Windows)
 
+- **In the Italian interface some details stay in English**: the exact reason of a rare error,
+  and what Claude Code, git or a check program says. Buttons, pages, questions and DevFlow's
+  usual messages are translated.
 - **The setup program is not signed**, so Windows SmartScreen warns at the first start.
 - It needs Microsoft Edge or Chrome for its window; without them the chat opens in the
   default browser.

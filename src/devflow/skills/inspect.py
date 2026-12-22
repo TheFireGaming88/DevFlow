@@ -159,7 +159,7 @@ def same_place(paths: list[str]) -> str | None:
     """A path that Windows or macOS would write over another one of these, if any.
 
     There ``SKILL.md`` and ``skill.md`` are one file, so what was reviewed could be
-    replaced by a file nobody looked at. A second SKILL.md further down is refused too."""
+    replaced by a file nobody looked at."""
     seen: dict[str, str] = {}
     folders = {
         str(parent) for p in paths for parent in PurePosixPath(_folded(p)).parents if parent.name
@@ -167,8 +167,6 @@ def same_place(paths: list[str]) -> str | None:
     for path in paths:
         key = _folded(path)
         if key in seen or key in folders:
-            return path
-        if key.rpartition("/")[2] == "skill.md" and path != "SKILL.md":
             return path
         seen[key] = path
     return None

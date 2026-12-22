@@ -189,6 +189,9 @@ def run_program(cmd: list[str], env: Mapping[str, str], timeout: float) -> str:
         except subprocess.TimeoutExpired as exc:
             end_tree(proc)
             raise SourceError(f"{Path(cmd[0]).stem} did not finish in {timeout:.0f}s") from exc
+        except BaseException:  # Ctrl+C reaches only DevFlow: the program has its own session
+            end_tree(proc)
+            raise
     if proc.returncode != 0:
         said = _ANSI.sub("", err.decode("utf-8", "replace")).strip().splitlines()
         raise SourceError(f"{Path(cmd[0]).stem} failed: {said[-1][:200] if said else 'no reason'}")
