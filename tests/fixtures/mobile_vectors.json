@@ -30,8 +30,8 @@
       "topic": "dfua8922b218a378e63543b867979d61ef5",
       "key": "b9b098995a787ffdea3a5a8d17119082dce6a45e51576736749fef4b14a5643e",
       "nonce": "222222222222222222222222",
-      "json": "{\"id\":\"00000000000000b1\",\"n\":1798000000002,\"t\":1798000000001,\"type\":\"send\",\"text\":\"Crea una spada più bella ⚔ e dimmi com'è andata\",\"conversation_id\":null,\"project_id\":null,\"delivery\":\"queue\",\"model\":\"opus\",\"permission_mode\":\"auto\"}",
-      "envelope": "1.IiIiIiIiIiIiIiIi5iY_iMQaRqgK3HnF2usnXtQW_SFCnbKLUke7jV0wRmFOo6EIYxDhwAVQvlBCcrkCmuQftvoXAlGyCusoNhaMyw1PG7CreHvBRrx_Q5VyF7CNIAvoUegSbiz3PfY8NQFGv-uTXwU8Pfw_xR74Vn-VR-OvPY89x0DuQOr5reHf3PU1kqhV9Y-WwW827qGbWeQQkgyvAKVQNSqf0FTIoIGnt2KoJZWodbKM8D-yUEAZyWt_bE8r8cl5saVM6w"
+      "json": "{\"id\":\"00000000000000b1\",\"n\":1798000000002,\"t\":1798000000001,\"type\":\"send\",\"text\":\"Crea una spada più bella 𝛼 e dimmi com'è andata\",\"conversation_id\":null,\"project_id\":null,\"delivery\":\"queue\",\"model\":\"opus\",\"permission_mode\":\"auto\"}",
+      "envelope": "1.IiIiIiIiIiIiIiIi5iY_iEQZRsgK3YEWf1pqPrnWCTsHSurDoVL4ijxeCgX2AHZdqUhta-eqdtAisiHYBpn30Fllq3K4S3OgM6am_gf2uzyiYjxnziuJoT0HbhpZTAAW0Uuftlmz-kIPyTkagpUKkj1CNE5laUOnflW3bWZl5TssfNvRMY2EyZIEzufO3QqQk7WsNBdhl9zoN9Z1bPDBUgiWMzBWbdUIo5W4iGggwRJ-A8urChDFO42ArCnSZsDfJYJKO7KPDDhk"
     },
     "down": {
       "topic": "dfd0f362fe2eff2c1467fc958e1e382ce65",
