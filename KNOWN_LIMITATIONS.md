@@ -336,7 +336,9 @@
 - **Undo is for files.** What a task did inside Roblox Studio or Maya through their
   connections is undone in that program.
 - **What you save while a task runs counts as the task's.** Undo takes back a place or a
-  scene saved in that folder meanwhile, too; the list of files shows it first.
+  scene saved in that folder meanwhile, too. The list of files shows it first, and what Undo
+  removes or replaces stays in `undo/taken` of the DevFlow home for 30 days (**Open the
+  folder** under the list), which takes as much disk space as those files.
 - **In a git work tree ignored files are never part of a task's changes,** so a task
   that writes only ignored files (build output, logs) shows nothing.
 - **Snapshots can be pruned.** In a git work tree they are unreferenced git objects, so

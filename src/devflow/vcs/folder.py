@@ -16,6 +16,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import stat
 import tempfile
 import time
@@ -36,6 +37,7 @@ MAX_FILE_BYTES = 50 * 1024 * 1024
 MAX_TOTAL_BYTES = 500 * 1024 * 1024  # of one folder; the smallest files come first
 MAX_DIFF_BYTES = 400_000  # a longer text is named, not compared line by line
 KEEP_DAYS = 30.0
+TAKEN = "taken"  # in the store: what an undo took away, one folder for each
 # A file written this shortly before a snapshot may change again with the same time.
 RACY_NS = 2_000_000_000
 # Windows: a file of OneDrive and the like whose contents are not on this computer yet.
@@ -279,8 +281,9 @@ class FolderSnapshots:
 
     # --- undoing -------------------------------------------------------------------------
 
-    def restore(self, tree: str, changes: list[FileChange]) -> list[str]:
-        """Put the listed files back as they are in ``tree``; added files are removed.
+    def restore(self, tree: str, changes: list[FileChange], aside: Path) -> list[str]:
+        """Put the listed files back as they are in ``tree``; added files are removed. What
+        was there goes to ``aside``.
 
         Everything needed is read first, so that nothing is touched when a copy is missing."""
         entries = self.entries(tree)
@@ -300,7 +303,7 @@ class FolderSnapshots:
             if change.status != "A":
                 entry = entries[change.path]
                 wanted[change.path] = Old(self._get(entry.content or ""), entry.kind)
-        put_back(self.root, wanted)
+        put_back(self.root, wanted, aside)
         return list(wanted)
 
     def on_disk(self, path: str, entry: Entry | None) -> bool:
@@ -360,10 +363,13 @@ def _write(path: Path, data: bytes) -> None:
 
 def clean_up(store: Path, *, days: float = KEEP_DAYS) -> int:
     """Remove snapshots older than ``days`` and the contents only they held; how many."""
+    limit = time.time() - days * 86400
+    for folder in (store / TAKEN).glob("*"):
+        if folder.stat().st_mtime < limit:
+            shutil.rmtree(folder, ignore_errors=True)
     trees = store / "trees"
     if not trees.is_dir():
         return 0
-    limit = time.time() - days * 86400
     used: set[str] = set()
     removed = 0
     for path in trees.iterdir():

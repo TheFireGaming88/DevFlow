@@ -380,6 +380,26 @@ def test_only_known_folders_are_opened(
     assert r.status_code == 404
 
 
+def test_the_page_opens_what_an_undo_took_away(
+    client_factory,  # type: ignore[no-untyped-def]  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    opened: list[Path] = []
+    monkeypatch.setattr(web, "open_folder", opened.append)
+    client, runs, _ = client_factory(DONE, FAKE_CLAUDE_WRITES=json.dumps({"1": {"menu.txt": "x"}}))
+    conv = client.post("/api/conversations", json={}, headers=H).json()
+    task_id = _task_id(_send(client, conv["id"], "write a menu"))
+    _wait_task(client, runs, task_id)
+    before = client.post("/api/folders/open", json={"undone_task_id": task_id}, headers=H)
+    assert before.status_code == 404
+    assert client.get(f"/api/tasks/{task_id}/changes").json()["taken_away"] is False
+    r = client.post(f"/api/tasks/{task_id}/revert", headers=H).json()
+    assert r["restored"] == ["menu.txt"] and r["kept"] == []
+    assert client.get(f"/api/tasks/{task_id}/changes").json()["taken_away"] is True
+    client.post("/api/folders/open", json={"undone_task_id": task_id}, headers=H)
+    assert (opened[0] / "menu.txt").read_text() == "x"
+
+
 def test_a_computer_that_slept_does_not_lose_the_running_task(
     client_factory,  # type: ignore[no-untyped-def]  # noqa: F811
     tmp_path: Path,

@@ -147,13 +147,13 @@ function openDialog({ title, body, actions = [], wide = false, onclose }) {
   return { close, content, foot, dialog };
 }
 
-function askConfirm({ title, text, ok, danger = false }) {
+function askConfirm({ title, text, ok, no = t("common.cancel"), danger = false }) {
   return new Promise((resolve) => {
     let answer = false;
     const box = openDialog({
       title, body: el("p", {}, text), onclose: () => resolve(answer),
       actions: [
-        button(t("common.cancel"), () => box.close(), { small: false }),
+        button(no, () => box.close(), { small: false }),
         button(ok, () => { answer = true; box.close(); }, { small: false, kind: danger ? "danger solid" : "primary" }),
       ],
     });

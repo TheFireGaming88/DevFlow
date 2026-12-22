@@ -98,10 +98,12 @@ const TEXTS = {
   "changes.cut": ["The rest is too long to show here.", "Il resto è troppo lungo per essere mostrato qui."],
   "changes.since_reverted": ["Undone since", "Annullate in seguito"],
   "changes.revert": ["Undo the changes", "Annulla le modifiche"],
+  "changes.keep": ["Leave them as they are", "Lasciale così"],
   "changes.revert_title": ["Undo what this task changed?", "Annullare le modifiche di questa attività?"],
-  "changes.revert_text.one": ["{n} file goes back to how it was before the task ran. If you saved something in it while the task was working, that goes too. Work done inside Roblox Studio or Maya is undone there.", "{n} file torna com'era prima dell'attività. Se ci hai salvato qualcosa mentre l'attività lavorava, va via anche quello. Ciò che è stato fatto dentro Roblox Studio o Maya si annulla lì."],
-  "changes.revert_text.other": ["{n} files go back to how they were before the task ran. If you saved something in them while the task was working, that goes too. Work done inside Roblox Studio or Maya is undone there.", "{n} file tornano com'erano prima dell'attività. Se ci hai salvato qualcosa mentre l'attività lavorava, va via anche quello. Ciò che è stato fatto dentro Roblox Studio o Maya si annulla lì."],
+  "changes.revert_text.one": ["{n} file goes back to how it was before the task ran. If you saved something in it while the task was working, that goes too; a copy is kept for 30 days. Work done inside Roblox Studio or Maya is undone there.", "{n} file torna com'era prima dell'attività. Se ci hai salvato qualcosa mentre l'attività lavorava, va via anche quello; ne resta una copia per 30 giorni. Ciò che è stato fatto dentro Roblox Studio o Maya si annulla lì."],
+  "changes.revert_text.other": ["{n} files go back to how they were before the task ran. If you saved something in them while the task was working, that goes too; a copy is kept for 30 days. Work done inside Roblox Studio or Maya is undone there.", "{n} file tornano com'erano prima dell'attività. Se ci hai salvato qualcosa mentre l'attività lavorava, va via anche quello; ne resta una copia per 30 giorni. Ciò che è stato fatto dentro Roblox Studio o Maya si annulla lì."],
   "changes.kept": ["Left in place, because they were there before the task or are Git repositories of their own: {files}", "Lasciati al loro posto, perché c'erano già prima dell'attività o sono repository Git a parte: {files}"],
+  "changes.taken_away": ["What was removed or replaced is kept for 30 days.", "Ciò che è stato tolto o sostituito resta conservato per 30 giorni."],
   "changes.reverted.one": ["{n} file restored", "{n} file ripristinato"],
   "changes.reverted.other": ["{n} files restored", "{n} file ripristinati"],
 
@@ -656,6 +658,7 @@ const TEXTS = {
 // Sentences the server always writes the same way. Their beginning is translated and the
 // rest (file names, tools) is kept; anything not listed stays as the server wrote it.
 const SERVER_TEXTS_IT = {
+  "the files this undo took away are no longer kept": "I file tolti da questo annullamento non sono più conservati.",
   "not found. It is optional: DevFlow keeps its own copies to undo what a task changed": "Non trovato. È facoltativo: DevFlow tiene copie sue per annullare le modifiche di un'attività.",
   "only if you want versions of your project: install Git (https://git-scm.com/downloads)": "solo se vuoi le versioni del tuo progetto: installa Git (https://git-scm.com/downloads)",
   "approved, never tested": "Approvata, mai provata.",

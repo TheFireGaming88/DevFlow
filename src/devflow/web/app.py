@@ -183,6 +183,7 @@ class ConversationChange(BaseModel):
 class FolderIn(BaseModel):
     project_id: str | None = None
     conversation_id: str | None = None
+    undone_task_id: str | None = None
 
 
 class MessageIn(BaseModel):
@@ -417,9 +418,15 @@ def create_app(
 
     @app.post("/api/folders/open")
     async def show_folder(body: FolderIn) -> dict[str, Any]:
-        """Open a project's folder, or the one a conversation without a project works in."""
+        """Open a project's folder, the one a conversation without a project works in, or
+        the one with what an undo took away."""
 
         def find() -> Path:
+            if body.undone_task_id:
+                taken = task_changes(ctx.tasks, body.undone_task_id).taken_away
+                if taken is None:
+                    raise NotFoundError("the files this undo took away are no longer kept")
+                return taken
             project_id = body.project_id
             if body.conversation_id:
                 project_id = ctx.chat.get_conversation(body.conversation_id).project_id
@@ -834,6 +841,7 @@ def create_app(
                 "stat": changes.stat,
                 "reverted": changes.reverted,
                 "kept": changes.kept,
+                "taken_away": changes.taken_away is not None,
                 "files": [{"status": f.status, "path": f.path} for f in changes.files],
                 "patch": patch,
                 "patch_cut": cut,

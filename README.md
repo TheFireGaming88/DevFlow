@@ -56,7 +56,8 @@ elimini la cartella.
    Vedi ogni passo mentre accade.
 5. **Ti chiede il permesso** per comandi, script e modifiche nelle applicazioni. Rispondi nella
    chat e il lavoro riprende da lì. I file nella cartella del progetto li modifica invece senza
-   chiedere: sotto la risposta trovi l'elenco, le differenze e il pulsante per annullare.
+   chiedere: sotto la risposta trovi l'elenco, le differenze e il pulsante per annullare, che
+   conserva per 30 giorni ciò che toglie.
 6. **Controlla il risultato** con i comandi del progetto (test, StyLua, selene, build Rojo) e, se
    qualcosa fallisce, fa correggere entro un limite.
 7. **Ti risponde nella tua lingua** dicendo cosa ha fatto, cosa ha verificato e cosa no. Le

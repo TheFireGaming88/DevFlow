@@ -230,7 +230,9 @@ def test_a_revert_keeps_windows_line_endings(tmp_path: Path) -> None:
     first = repo.snapshot_tree()
     (work / "existing.txt").write_bytes(b"changed\r\n")
     second = repo.snapshot_tree()
-    assert repo.restore(first, repo.tree_changes(first, second)) == ["existing.txt"]
+    assert repo.restore(first, repo.tree_changes(first, second), tmp_path / "aside") == [
+        "existing.txt"
+    ]
     assert (work / "existing.txt").read_bytes() == b"one\r\ntwo\r\n"
     assert _git(work, "status", "--porcelain") == before
 
@@ -572,3 +574,51 @@ def test_a_hidden_file_stays_hidden(work: _Work) -> None:
     work.undo()
     assert secret.read_text() == "old"
     assert getattr(secret.stat(), "st_file_attributes", 0) & files.HIDDEN
+
+
+@BOTH
+def test_a_file_saved_while_the_task_ran_can_be_found_again(work: _Work) -> None:
+    work.write("scene.ma", "old")
+    work.start()
+    work.write("maps/arena.rbxl", "saved by the user meanwhile")
+    work.write("scene.ma", "saved by the user too")
+    work.end()
+    assert task_changes(work.tasks, work.id).taken_away is None
+    work.undo()
+    assert not (work.work / "maps" / "arena.rbxl").exists()
+    taken = task_changes(work.tasks, work.id).taken_away
+    assert taken is not None
+    assert (taken / "maps" / "arena.rbxl").read_text() == "saved by the user meanwhile"
+    assert (taken / "scene.ma").read_text() == "saved by the user too"
+
+
+@PLAIN
+def test_no_empty_folder_is_left_when_nothing_was_taken_away(work: _Work) -> None:
+    work.write("a.lua", "old")
+    work.start()
+    (work.work / "a.lua").unlink()
+    work.end()
+    work.undo()
+    assert (work.work / "a.lua").read_text() == "old"
+    assert task_changes(work.tasks, work.id).taken_away is None
+
+
+@PLAIN
+def test_an_undo_works_from_one_drive_to_another(
+    work: _Work, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    made = work.write("a.lua", "old").with_name("b.lua")
+    work.start()
+    made.write_text("new")
+    work.end()
+    replace = os.replace
+
+    def other_drive(source: object, target: object) -> None:
+        if "taken" in str(target):
+            raise OSError(18, "Invalid cross-device link")
+        replace(source, target)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(files.os, "replace", other_drive)
+    work.undo()
+    taken = task_changes(work.tasks, work.id).taken_away
+    assert not made.exists() and taken and (taken / "b.lua").read_text() == "new"

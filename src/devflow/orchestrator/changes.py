@@ -18,6 +18,7 @@ disk before anything is written there.
 
 from __future__ import annotations
 
+import contextlib
 import os
 import time
 from dataclasses import dataclass, field
@@ -35,7 +36,7 @@ from devflow.errors import (
 )
 from devflow.orchestrator.task_service import ACTIVE_STATES, TaskService
 from devflow.vcs.files import Entry, is_link, link_above, older_than
-from devflow.vcs.folder import FolderSnapshots
+from devflow.vcs.folder import TAKEN, FolderSnapshots
 from devflow.vcs.git import FileChange, GitRepo
 
 log = get_logger("changes")
@@ -59,6 +60,7 @@ class TaskChanges:
     repo: WorkTree
     taken: float = 0.0  # when the first snapshot was begun
     kept: list[str] = field(default_factory=list)  # what the undo left in place
+    taken_away: Path | None = None  # the folder with what the undo removed and replaced
 
 
 @dataclass(frozen=True)
@@ -150,7 +152,17 @@ def task_changes(tasks: TaskService, task_id: str) -> TaskChanges:
         repo=repo,
         taken=float(before["taken"]),
         kept=list(undone[-1].get("kept", [])) if undone else [],
+        taken_away=_taken_away(tasks, undone),
     )
+
+
+def _taken_away(tasks: TaskService, undone: list[dict[str, Any]]) -> Path | None:
+    for payload in reversed(undone):
+        name = str(payload.get("taken_away") or "")
+        folder = store_dir(tasks) / TAKEN / name
+        if name and folder.is_dir():
+            return folder
+    return None
 
 
 def task_patch(tasks: TaskService, task_id: str) -> tuple[str, bool]:
@@ -182,8 +194,9 @@ def _undo(tasks: TaskService, task_id: str, changes: TaskChanges, *, force: bool
             f"these files changed again after the task: {', '.join(plan.drift[:10])}. "
             "Undoing would lose that work"
         )
+    aside = _new_folder(store_dir(tasks) / TAKEN, task_id)
     try:
-        restored = repo.restore(changes.before, plan.undo)
+        restored = repo.restore(changes.before, plan.undo, aside)
     except DevFlowError:
         raise
     except OSError as exc:
@@ -191,6 +204,9 @@ def _undo(tasks: TaskService, task_id: str, changes: TaskChanges, *, force: bool
             f"not every file could be put back: {exc}. Close the programs that use them, "
             "then undo again"
         ) from exc
+    finally:
+        with contextlib.suppress(OSError):  # it held nothing
+            aside.rmdir()
     tasks.add_event(
         task_id,
         REVERTED_EVENT,
@@ -199,10 +215,24 @@ def _undo(tasks: TaskService, task_id: str, changes: TaskChanges, *, force: bool
             "forced": bool(plan.drift) and force,
             "count": len(restored),
             "kept": plan.kept[:200],
-            "replaced": now,  # the snapshot that holds what the undo took away
+            "taken_away": aside.name,
         },
     )
     return Undone(restored, plan.kept)
+
+
+def _new_folder(where: Path, name: str) -> Path:
+    where.mkdir(parents=True, exist_ok=True)
+    for n in range(1, 1000):
+        folder = where / (name if n == 1 else f"{name}-{n}")
+        try:
+            folder.mkdir()
+        except FileExistsError:
+            if not any(folder.iterdir()):
+                return folder
+            continue
+        return folder
+    raise GitError(f"there are too many folders in {where}")
 
 
 @dataclass

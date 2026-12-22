@@ -12,6 +12,8 @@ files that were there before the task, in rare cases: use this version instead.
   ignores now, or whose name differs only in case, is not overwritten.
 - It never writes or removes anything through a link to another folder, Windows junctions
   included. A folder that could not be read is not taken for empty.
+- What it removes or replaces is kept for 30 days, in a folder the reply can open: something
+  you saved while the task ran may be among it.
 - Each file is replaced in one step: with a full disk it stays as it was, and the undo can
   be finished later. No task starts in the folder meanwhile. Line endings stay the same.
 - A crash is noticed also when Windows gave the old process number to another program.

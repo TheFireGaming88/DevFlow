@@ -24,6 +24,10 @@ def work(tmp_path: Path) -> Path:
     return root
 
 
+def _aside(snaps: FolderSnapshots) -> Path:
+    return snaps.store.parent / "aside"
+
+
 def _snaps(work: Path) -> FolderSnapshots:
     return FolderSnapshots(work, work.parent / "home" / "undo")
 
@@ -49,7 +53,7 @@ def test_changed_added_and_deleted_files_go_back_byte_for_byte(work: Path) -> No
     assert "+b\n\\ No newline at end of file" in patch
     assert snaps.tree_patch(before, after, max_bytes=20)[1]
 
-    assert len(snaps.restore(before, changes)) == 3
+    assert len(snaps.restore(before, changes, _aside(snaps))) == 3
     assert (work / "src" / "a.luau").read_bytes() == b"one\r\ntwo\r\n"
     assert (work / "model.mb").read_bytes() == b"\0binary"
     assert not (work / "new" / "deep" / "b.txt").exists()
@@ -94,7 +98,7 @@ def test_a_file_too_big_for_a_copy_stops_the_undo_before_it_starts(
     changes = snaps.tree_changes(before, snaps.snapshot_tree())
     assert {c.path for c in changes} == {"model.mb", "src/a.luau"}
     with pytest.raises(GitError, match=r"no copy was kept .*: src/a\.luau"):
-        snaps.restore(before, changes)
+        snaps.restore(before, changes, _aside(snaps))
     assert (work / "model.mb").read_bytes() == b"new"
 
 
@@ -137,7 +141,7 @@ def test_links_and_the_executable_mark_go_back(work: Path) -> None:
     (work / "link").unlink()
     (work / "link").write_text("a file now")
     changes = snaps.tree_changes(before, snaps.snapshot_tree())
-    snaps.restore(before, changes)
+    snaps.restore(before, changes, _aside(snaps))
     assert (work / "link").is_symlink() and os.readlink(work / "link") == "run.sh"
     assert os.access(script, os.X_OK)
 
@@ -150,7 +154,7 @@ def test_a_rename_that_changes_only_the_case_goes_back(work: Path) -> None:
     after = snaps.snapshot_tree()
     changes = snaps.tree_changes(before, after)
     assert sorted((c.status, c.path) for c in changes) == [("A", "src/A.luau"), ("D", "src/a.luau")]
-    snaps.restore(before, changes)
+    snaps.restore(before, changes, _aside(snaps))
     assert [p.name for p in (work / "src").iterdir()] == ["a.luau"]
     assert (work / "src" / "a.luau").read_bytes() == b"one\r\ntwo\r\n"
 
@@ -164,7 +168,7 @@ def test_a_file_replaced_by_a_folder_and_a_read_only_one_go_back(work: Path) -> 
     (work / "config" / "deep" / "a.json").write_text("{}")
     (work / "model.mb").write_bytes(b"new")
     (work / "model.mb").chmod(0o444)
-    snaps.restore(before, snaps.tree_changes(before, snaps.snapshot_tree()))
+    snaps.restore(before, snaps.tree_changes(before, snaps.snapshot_tree()), _aside(snaps))
     assert (work / "config").read_text() == "old"
     assert (work / "model.mb").read_bytes() == b"\0binary"
 
@@ -189,7 +193,7 @@ def test_a_file_that_is_being_saved_is_never_kept_by_half(
         patch.setattr(Path, "read_bytes", reading)
         before = snaps.snapshot_tree()
     place.write_bytes(b"changed by the task")
-    snaps.restore(before, snaps.tree_changes(before, snaps.snapshot_tree()))
+    snaps.restore(before, snaps.tree_changes(before, snaps.snapshot_tree()), _aside(snaps))
     assert place.read_bytes() == b"x" * 300
 
 
@@ -200,5 +204,23 @@ def test_a_stored_copy_that_a_power_cut_emptied_is_written_again(work: Path) -> 
         path.write_bytes(b"")
     assert snaps.snapshot_tree() == before
     (work / "model.mb").unlink()
-    snaps.restore(before, snaps.tree_changes(before, snaps.snapshot_tree()))
+    snaps.restore(before, snaps.tree_changes(before, snaps.snapshot_tree()), _aside(snaps))
     assert (work / "model.mb").read_bytes() == b"\0binary"
+
+
+def test_what_an_undo_took_away_is_kept_for_a_while(work: Path) -> None:
+    snaps = _snaps(work)
+    before = snaps.snapshot_tree()
+    (work / "new.rbxl").write_bytes(b"new")
+    (work / "model.mb").write_bytes(b"later")
+    taken = snaps.store / folder.TAKEN / "task_1"
+    snaps.restore(before, snaps.tree_changes(before, snaps.snapshot_tree()), taken)
+    assert not (work / "new.rbxl").exists()
+    kept = {p.name: p.read_bytes() for p in taken.rglob("*") if p.is_file()}
+    assert kept == {"new.rbxl": b"new", "model.mb": b"later"}
+    folder.clean_up(snaps.store)
+    assert taken.is_dir()
+    old = time.time() - 31 * 86400
+    os.utime(taken, (old, old))
+    folder.clean_up(snaps.store)
+    assert not taken.exists()

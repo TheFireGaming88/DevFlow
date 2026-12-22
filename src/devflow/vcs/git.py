@@ -282,9 +282,10 @@ class GitRepo:
         out = self._run("-C", str(self.toplevel()), "hash-object", "--", path, check=False)
         return out.returncode == 0 and out.stdout.decode().strip() == entry.content
 
-    def restore(self, tree: str, changes: list[FileChange]) -> list[str]:
+    def restore(self, tree: str, changes: list[FileChange], aside: Path) -> list[str]:
         """Put the listed files back as they are in ``tree``: files the change added
-        are removed, the others are written from the tree with their mode.
+        are removed, the others are written from the tree with their mode. What was
+        there goes to ``aside``.
 
         Everything is read first, so that nothing is touched when something is missing."""
         top = self.toplevel()
@@ -306,7 +307,7 @@ class GitRepo:
                 raw = self._run("cat-file", "blob", f"{tree}:{change.path}").stdout
                 data = raw if data.replace(b"\r\n", b"\n") == raw else data
             wanted[change.path] = Old(data, entry.kind)
-        put_back(top, wanted)
+        put_back(top, wanted, aside)
         return list(wanted)
 
     def read_file(self, ref: str, path: str, *, max_bytes: int) -> bytes | None:

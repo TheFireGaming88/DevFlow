@@ -116,7 +116,7 @@ Prima prova consigliata: *"Dimmi cosa c'è nella scena, poi crea una sfera chiam
 | Maya non risponde | riavvia Maya con l'opzione attiva, o esegui il comando della porta |
 | Maya ha rifiutato il token | copia l'entry aggiornata e collega di nuovo |
 | Nessuna skill da skills.sh | installa Node.js e riavvia DevFlow |
-| Un'attività ha rovinato dei file | sotto la risposta premi **File modificati**, poi **Annulla le modifiche** |
+| Un'attività ha rovinato dei file | sotto la risposta premi **File modificati**, poi **Annulla le modifiche**. Ciò che viene tolto resta per 30 giorni nella cartella che puoi aprire da lì |
 
 Se segnali un problema, allega l'uscita di `devflow doctor` e il file di log più recente in
 `%LOCALAPPDATA%\DevFlow\logs`.

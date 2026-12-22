@@ -953,8 +953,9 @@ Status: accepted.
 - **One place writes** (`vcs/files.py`), for both kinds: checks first, then removals, then
   files, each replaced in one step, never through a link. The task holds the folder like a
   running one meanwhile. What cannot be put back is said before anything is touched.
-- What an undo takes away stays in a snapshot named in its event (`replaced`); there is no
-  command for it yet.
+- **What an undo takes away is kept** for 30 days in a folder of its own under the DevFlow
+  home (`undo/taken`), as plain files the page can open. Nobody can tell a file the user saved
+  while the task ran from one the task made, so the undo must not be the end of it.
 
 Rejected: running `git init` in the user's folder, or a hidden repository elsewhere (git may
 not be installed, and it rewrites line endings according to settings that are not ours).

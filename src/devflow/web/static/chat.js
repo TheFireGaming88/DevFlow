@@ -235,7 +235,7 @@ async function showChanges(taskId, box) {
     const c = await api(`/api/tasks/${taskId}/changes`);
     if (!c.files.length) { box.replaceChildren(muted(t("changes.none"))); return; }
     const revert = async () => {
-      const ok = await askConfirm({ title: t("changes.revert_title"), danger: true, ok: t("changes.revert"),
+      const ok = await askConfirm({ title: t("changes.revert_title"), danger: true, ok: t("changes.revert"), no: t("changes.keep"),
         text: tn("changes.revert_text", c.files.length) });
       if (!ok) return;
       const r = await post(`/api/tasks/${taskId}/revert`);
@@ -251,7 +251,9 @@ async function showChanges(taskId, box) {
         el("span", { class: `file-state ${f.status}` }, label("file", f.status)), el("code", {}, f.path)))),
       el("details", {}, el("summary", {}, t("changes.diff")), renderDiff(c.patch),
         c.patch_cut ? muted(t("changes.cut")) : null),
-      c.kept?.length ? muted(t("changes.kept", { files: c.kept.join(", ") })) : null));
+      c.kept?.length ? muted(t("changes.kept", { files: c.kept.join(", ") })) : null,
+      c.taken_away ? el("div", { class: "actions" }, muted(t("changes.taken_away")),
+        button(t("projects.open_folder"), () => post("/api/folders/open", { undone_task_id: taskId }), { kind: "quiet", icon: "folder" })) : null));
   } catch (err) {
     box.replaceChildren(muted(err.message));
   }

@@ -2,8 +2,9 @@
 
 An undo must not make things worse. So everything that can be known before the first file
 is touched is checked then; a file is replaced in one step, never written in part; nothing
-is written or removed through a link to another folder; and a folder that still holds
-something is never removed.
+is written or removed through a link to another folder; a folder that still holds
+something is never removed; and what is taken away or replaced goes to a folder of
+DevFlow's own, since the user may have saved some of it.
 """
 
 from __future__ import annotations
@@ -11,6 +12,7 @@ from __future__ import annotations
 import contextlib
 import os
 import secrets
+import shutil
 import stat
 import sys
 from dataclasses import dataclass
@@ -84,8 +86,9 @@ def older_than(path: Path, moment: float) -> bool:
     return float(made) < moment - CLOCK_SLACK
 
 
-def put_back(root: Path, wanted: dict[str, Old | None]) -> None:
-    """Make the files under ``root`` as wanted; None: there is to be no such file.
+def put_back(root: Path, wanted: dict[str, Old | None], aside: Path) -> None:
+    """Make the files under ``root`` as wanted; None: there is to be no such file. What was
+    there goes to ``aside``, under the same names.
 
     Removals come first: where names differ only in case they are one file (on Windows), so
     removing the new name after writing the old one would delete it."""
@@ -102,7 +105,11 @@ def put_back(root: Path, wanted: dict[str, Old | None]) -> None:
             )
         if old is not None and target.is_dir() and not is_link(target):
             _check_emptied(root, target, gone)
+    for path, old in wanted.items():  # first of all, as this may fail for want of space
+        if old is not None:
+            _set_aside(root / path, aside / path, move=False)
     for path in gone:
+        _set_aside(root / path, aside / path, move=True)
         remove_file(root / path)
     links = [p for p, old in wanted.items() if old is not None and old.kind == "link"]
     for path, old in wanted.items():
@@ -116,6 +123,27 @@ def put_back(root: Path, wanted: dict[str, Old | None]) -> None:
         _clear(target)
         target.parent.mkdir(parents=True, exist_ok=True)
         os.symlink(old.data.decode("utf-8", "surrogateescape"), target)
+
+
+def _set_aside(path: Path, to: Path, *, move: bool) -> None:
+    """Keep a file that is about to be removed or replaced. A link holds nothing."""
+    if is_link(path) or not path.is_file():
+        return
+    place = _long(to)
+    os.makedirs(os.path.dirname(place), exist_ok=True)
+    if move:
+        try:
+            os.replace(path, place)
+        except OSError:  # another drive, or a read-only file: a copy, then it is removed
+            shutil.copy2(path, place)
+    else:
+        shutil.copy2(path, place)
+
+
+def _long(path: Path) -> str:
+    """A name that may be longer than the 260 characters Windows allows otherwise."""
+    name = str(path.resolve())
+    return name if os.name != "nt" or name.startswith("\\\\") else f"\\\\?\\{name}"
 
 
 def _check_emptied(root: Path, folder: Path, gone: set[str]) -> None:
