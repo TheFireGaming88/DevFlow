@@ -91,11 +91,14 @@ jobs:
         run: |
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
           image="system-images;android-${{ matrix.api }};google_apis;x86_64"
+          # avdmanager and the emulator look in different folders unless told.
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
           sdkmanager --install "platform-tools" "emulator" "$image" > /dev/null
           echo no | avdmanager create avd --force --name phone --package "$image" --device pixel_6
           nohup emulator -avd phone -no-window -gpu swiftshader_indirect -no-snapshot -noaudio \
             -no-boot-anim -camera-back none > emulator.log 2>&1 &
-          timeout 600 adb wait-for-device shell \
+          timeout 300 adb wait-for-device shell \
             'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
           for scale in window_animation_scale transition_animation_scale animator_duration_scale; do
             adb shell settings put global $scale 0
@@ -104,7 +107,7 @@ jobs:
       - if: failure()
         run: |
           tail -40 emulator.log || true
-          "$ANDROID_HOME/platform-tools/adb" logcat -d -t 400 '*:E' DevFlow:V || true
+          timeout 30 "$ANDROID_HOME/platform-tools/adb" logcat -d -t 400 '*:E' DevFlow:V || true
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

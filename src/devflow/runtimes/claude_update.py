@@ -230,6 +230,7 @@ class ClaudeUpdate:
         threading.Thread(target=self._update, name="devflow-claude-update", daemon=True).start()
 
     def _update(self) -> None:
+        ended: Phase = "failed"
         try:
             while True:
                 self.adapter.updating.set()  # from here on no run starts
@@ -237,20 +238,21 @@ class ClaudeUpdate:
                     break
                 self.adapter.updating.clear()
                 if self._stopped.wait(POLL_SECONDS):
-                    self.phase = "none"
+                    ended = "none"
                     return
             self.phase = "running"
             before = self.adapter.describe().version
             self.detail = self._run()
             now = self.adapter.describe(refresh=True).version
             # The version tells, not the exit code: "up to date" ends with 0 as well.
-            self.phase = "done" if newer(now, before) else "failed"
-            log.info("update of Claude Code %s: %s, now %s", before, self.phase, now)
+            ended = "done" if newer(now, before) else "failed"
+            log.info("update of Claude Code %s: %s, now %s", before, ended, now)
         except Exception as exc:
             log.exception("could not update Claude Code")
-            self.phase, self.detail = "failed", redact_text(str(exc))
+            self.detail = redact_text(str(exc))
         finally:
             self.adapter.updating.clear()
+            self.phase = ended  # last: who sees the end may start a task at once
 
     def _command_by_hand(self) -> str:
         exe = self.adapter.resolve_executable()

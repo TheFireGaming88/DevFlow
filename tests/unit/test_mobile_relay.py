@@ -184,7 +184,8 @@ def test_the_limit_is_said_and_not_run_against(
     ntfy.until(lambda: len(ntfy.posts) == 2)
     problem = client.relay.problem
     assert problem and problem.kind == "limit"
-    assert ntfy.posts[1][0] - ntfy.posts[0][0] >= 0.3
+    # A little less than 0.3: a clock step of Windows is 16 ms.
+    assert ntfy.posts[1][0] - ntfy.posts[0][0] >= 0.25
     time.sleep(0.1)
     assert len(ntfy.posts) == 2 and client.relay.waiting()
     client.relay.wake()
