@@ -66,6 +66,7 @@ from devflow.storage.repositories import events as events_repo
 from devflow.storage.repositories import projects as projects_repo
 from devflow.storage.repositories import sessions as sessions_repo
 from devflow.storage.repositories import workflows as workflows_repo
+from devflow.web import extras
 from devflow.web.runs import RunManager
 
 log = get_logger("web")
@@ -173,6 +174,8 @@ class MessageIn(BaseModel):
     # [capabilities] setting decides.
     mcp_servers: list[str] | None = Field(default=None, max_length=50)
     after: list[str] | None = Field(default=None, max_length=20)  # task ids (ORC-007)
+    areas: list[str] | None = Field(default=None, max_length=3)  # None: DevFlow decides
+    skills: bool | None = None  # look for skills that fit; None: the [skills] setting
 
 
 class CollectIn(BaseModel):
@@ -227,6 +230,8 @@ def create_app(
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         recovered = await asyncio.to_thread(ctx.tasks.recover_interrupted)
+        for task in recovered:  # nothing waits for these answers any more
+            await asyncio.to_thread(ctx.approvals.expire_inline, task.id)
         if recovered:
             log.warning("marked %d interrupted tasks on startup", len(recovered))
         yield
@@ -412,6 +417,8 @@ def create_app(
         checks = await call(run_checks, ctx.settings.home, connect=connect)
         return [c.as_dict() for c in checks]
 
+    extras.register(app, ctx)
+
     # --- conversations ----------------------------------------------------------------
 
     @app.get("/api/conversations")
@@ -489,6 +496,8 @@ def create_app(
             attachments=body.attachments,
             mcp_servers=body.mcp_servers,
             after=body.after,
+            areas=body.areas,
+            skills=body.skills,
         )
         out: dict[str, Any] = {
             "task": turn.task.model_dump(mode="json"),

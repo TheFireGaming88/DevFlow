@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from devflow.domain.enums import ActionCategory, ApprovalState
+from devflow.domain.models import Approval
 from devflow.errors import InvalidTransitionError
 from devflow.policy.approvals import ApprovalService
 
@@ -64,6 +65,7 @@ class InlineApprovals:
         stop: threading.Event,
         notify: Notify,
         hint: dict[str, Any] | None = None,
+        on_asked: Callable[[Approval], None] | None = None,
     ) -> Answer:
         """Wait for a decision. ``key`` names what "for the rest of this task" covers;
         without a ``remember_label`` the user can only decide on this one call."""
@@ -79,6 +81,8 @@ class InlineApprovals:
             resolution_hint={**(hint or {}), INLINE: key, "remember_label": remember_label},
             pause_task=False,
         )
+        if on_asked is not None:
+            on_asked(approval)
         started = time.monotonic()
         told = 0.0
         while True:

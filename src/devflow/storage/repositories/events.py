@@ -33,6 +33,14 @@ def append(
     return _row(row)
 
 
+def latest_payload(conn: sqlite3.Connection, task_id: str, kind: str) -> dict[str, Any] | None:
+    row = conn.execute(
+        "SELECT payload_json FROM events WHERE task_id = ? AND kind = ? ORDER BY id DESC LIMIT 1",
+        (task_id, kind),
+    ).fetchone()
+    return dict(loads(row["payload_json"])) if row else None
+
+
 def list_for_task(
     conn: sqlite3.Connection, task_id: str, *, after_id: int = 0, limit: int = 1000
 ) -> list[ExecutionEvent]:

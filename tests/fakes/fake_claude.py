@@ -46,6 +46,51 @@ def _mcp_config(args):
     return {"path": path, "mode": oct(os.stat(path).st_mode & 0o777), "content": content}
 
 
+# DevFlow's small calls before a task: reading the request and comparing skills. They are
+# answered from FAKE_CLAUDE_INTAKE and FAKE_CLAUDE_PICKS (JSON), and fail when unset, so
+# that tests about the work itself see only the calls that do the work.
+HELPERS = {
+    "You sort requests for DevFlow": "FAKE_CLAUDE_INTAKE",
+    "You help the user of DevFlow choose agent skills": "FAKE_CLAUDE_PICKS",
+}
+
+
+def _helper_call(args):
+    text = " ".join(args)
+    return next((env for start, env in HELPERS.items() if start in text), None)
+
+
+def _answer(env: str, stdin: str) -> int:
+    answer = os.environ.get(env)
+    if not answer:
+        print("no answer configured", file=sys.stderr)
+        return 1
+    log = os.environ.get("FAKE_CLAUDE_HELPER_RECORD")
+    if log:
+        with open(log, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps({"for": env, "argv": sys.argv[1:], "stdin": stdin}) + "\n")
+    init = {
+        "type": "system",
+        "subtype": "init",
+        "session_id": "helper",
+        "model": "claude-haiku-5-5",
+        "apiKeySource": "none",
+    }
+    result = {
+        "type": "result",
+        "subtype": "success",
+        "is_error": False,
+        "result": "",
+        "session_id": "helper",
+        "structured_output": json.loads(answer),
+        "modelUsage": {"claude-haiku-5-5": {"inputTokens": 1, "outputTokens": 1}},
+        "permission_denials": [],
+    }
+    print(json.dumps(init), flush=True)
+    print(json.dumps(result), flush=True)
+    return 0
+
+
 def main() -> int:
     args = sys.argv[1:]
     if args == ["--version"]:
@@ -68,6 +113,9 @@ def main() -> int:
         )
         return 0
     stdin = sys.stdin.read()
+    helper = _helper_call(args)
+    if helper is not None:
+        return _answer(helper, stdin)
     record = os.environ.get("FAKE_CLAUDE_RECORD")
     if record:
         with open(record, "a", encoding="utf-8") as fh:
