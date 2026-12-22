@@ -398,6 +398,13 @@ def test_setup_opens_only_the_official_commands() -> None:
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="needs a computer without a screen")
+def test_the_reader_knows_the_connected_applications(ctx: AppContext, tmp_path: Path) -> None:
+    project = _project(ctx, tmp_path / "game")
+    ctx.capabilities.connect_app(project, "maya-scripts", test=False)
+    task = ctx.tasks.submit(REQUEST, project=project)
+    assert "Connected applications: Maya scripting" in ctx.assistant._prompt(task)
+
+
 def test_no_folder_dialog_without_a_screen(monkeypatch: pytest.MonkeyPatch) -> None:
     from devflow.desktop_help import pick_folder
 

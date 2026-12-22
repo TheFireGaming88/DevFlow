@@ -55,15 +55,19 @@ SCHEMA: dict[str, Any] = {
             "type": "array",
             "description": "What to look up in a public directory of agent skills. A skill is "
             "a page of expert instructions for one kind of work. At most four, each for a "
-            "different part of the work. Empty for a question, talk, a small edit, or work a "
-            "good model does well without special instructions.",
+            "different part of the work. Search whenever an expert's instructions could make "
+            "the result better: anything people will look at, hear or play, game balance, "
+            "writing, a web page, a slow or unsafe system, work with known traps. Empty for a "
+            "question, talk, or a small edit such as a rename, a typo or one value.",
             "items": {
                 "type": "object",
                 "properties": {
                     "query": {
                         "type": "string",
                         "description": "Two to four English words: the technology and the kind "
-                        "of work, e.g. 'roblox datastore' or 'maya hard surface modeling'.",
+                        "of work, e.g. 'roblox datastore' or 'maya hard surface modeling'. Name "
+                        "the engine and the applications this project uses, never a different "
+                        "tool; if they are unknown, name only the kind of work.",
                     },
                     "part": {
                         "type": "string",

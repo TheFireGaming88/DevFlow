@@ -181,9 +181,7 @@ class SkillService:
             known = [installs.get((candidate.repo.lower(), n)) for n in names]
             candidate.installs = max((k for k in known if k is not None), default=None)
         found = _without_copies(found)
-        _score(found, wanted, self.catalog, infos)
-        found.sort(key=lambda c: -c.score)
-        result.candidates = [c for c in found if c.score > 0][:limit]
+        result.candidates = _best(found, _score(found, wanted), limit)
         self.catalog.prune()
         return result
 
@@ -824,26 +822,51 @@ def _choose(
 
 
 def _without_copies(found: list[SkillCandidate]) -> list[SkillCandidate]:
-    """One entry per text: skills get copied a lot, and the best known one is kept."""
-    groups: dict[str, list[SkillCandidate]] = {}
+    """One entry per skill: they get copied a lot. Kept is the one of the product's own
+    makers, else the best known one."""
+    groups: list[tuple[str, str, set[str], list[SkillCandidate]]] = []
     for candidate in found:
         sha = next(f.sha for f in candidate.files if f.path == SKILL_FILE)
-        groups.setdefault(sha, []).append(candidate)
+        name, about = inspect.folder_name(candidate.name), set(tokens(candidate.description))
+        for known, title, words, group in groups:
+            # An older or slightly changed copy still has the name and the description.
+            alike = name == title and len(words & about) >= 0.8 * len(words | about)
+            if sha == known or alike:
+                group.append(candidate)
+                break
+        else:
+            groups.append((sha, name, about, [candidate]))
     out: list[SkillCandidate] = []
-    for group in groups.values():
-        group.sort(key=lambda c: (-(c.stars or 0), -(c.installs or 0)))
+    for _, _, _, group in groups:
+        group.sort(key=lambda c: (not _by_maker(c.repo), -(c.stars or 0), -(c.installs or 0)))
         group[0].copies = [c.repo for c in group[1:]]
         out.append(group[0])
     return out
 
 
-def _score(
-    found: list[SkillCandidate],
-    queries: list[str],
-    catalog: Catalog,
-    infos: dict[str, RepoInfo],
-) -> None:
-    """Fit first, then how known, licensed and maintained the source is."""
+def _by_maker(repo: str) -> bool:
+    return repo.split("/")[0].lower() in MAKERS
+
+
+def _best(found: list[SkillCandidate], searches: list[int], limit: int) -> list[SkillCandidate]:
+    """The highest scores, but at least two for each search: one part of the work with many
+    published skills must not push out the others."""
+    rated = sorted(
+        ((c, s) for c, s in zip(found, searches, strict=True) if c.score > 0),
+        key=lambda r: -r[0].score,
+    )
+    kept: list[SkillCandidate] = []
+    for search in dict.fromkeys(s for _, s in rated):
+        kept += [c for c, s in rated if s == search][:2]
+    kept = kept[:limit]
+    kept += [c for c, _ in rated if not any(c is k for k in kept)][: limit - len(kept)]
+    return sorted(kept, key=lambda c: -c.score)
+
+
+def _score(found: list[SkillCandidate], queries: list[str]) -> list[int]:
+    """Fit first, then how known, licensed and maintained the source is. Returns the search
+    each one fits best."""
+    best: list[int] = []
     docs = [(set(tokens(c.name + " " + _last(c.path))), set(tokens(c.description))) for c in found]
     searches = [set(tokens(q)) for q in queries]
     rarity = {
@@ -857,16 +880,18 @@ def _score(
             got = sum(rarity[t] * (1.0 if t in name else 0.7 if t in about else 0) for t in terms)
             fits.append(got / whole)
         fit = max(fits, default=0.0)
+        best.append(fits.index(fit) if fits else 0)
         if fit == 0:
             candidate.score = 0.0
             continue
         known = math.log10(1 + (candidate.stars or 0)) / 10
         known += math.log10(1 + (candidate.installs or 0)) / 20
-        known += 0.2 if candidate.repo.split("/")[0].lower() in MAKERS else 0.0
+        known += 0.2 if _by_maker(candidate.repo) else 0.0
         known -= 0.05 if candidate.license is None else 0.0
         known -= 0.3 if candidate.archived else 0.0
         known -= 2.0 if candidate.dangerous else 0.0
         candidate.score = round(max(0.01, fit + known), 3)
+    return best
 
 
 def flag_lines(flags: list[Flag]) -> list[str]:

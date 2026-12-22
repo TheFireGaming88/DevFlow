@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from devflow.capabilities.apps import BY_SERVER
 from devflow.capabilities.service import MCP
 from devflow.config.settings import IntakeSettings, SkillSettings
 from devflow.core.logging_setup import get_logger
@@ -181,6 +182,9 @@ class Assistant:
         if project is not None:
             lines = profile_lines(project.profile) if project.profile else []
             profile = "\n".join([f"Name: {project.name}", *lines[:12]])
+            apps = [BY_SERVER[n].title for n in sorted(self._connected(task)) if n in BY_SERVER]
+            if apps:
+                profile += f"\nConnected applications: {', '.join(apps)}"
         return intake_mod.prompt(
             task.request_text,
             brief=task.brief,
@@ -192,14 +196,17 @@ class Assistant:
     def _notices(self, task: Task, found: Intake) -> list[str]:
         if not found.builds:
             return []
-        connected: set[str] = set()
-        if task.project_id:
-            with self.db.read() as conn:
-                caps = capabilities_repo.list_all(conn, project_id=task.project_id)
-            connected = {c.name for c in caps if c.kind == MCP and c.enabled}
         return areas_mod.notices(
-            areas_mod.known(found.areas), connected, italian=found.language == "it"
+            areas_mod.known(found.areas), self._connected(task), italian=found.language == "it"
         )
+
+    def _connected(self, task: Task) -> set[str]:
+        """The names of the MCP servers that are on in the task's project."""
+        if not task.project_id:
+            return set()
+        with self.db.read() as conn:
+            caps = capabilities_repo.list_all(conn, project_id=task.project_id)
+        return {c.name for c in caps if c.kind == MCP and c.enabled}
 
     # --- skills --------------------------------------------------------------------------
 

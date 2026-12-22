@@ -15,7 +15,7 @@ from devflow.skills.models import SkillCandidate, SkillProposal
 from devflow.skills.service import flag_lines
 
 EXCERPT = 1800
-SHORTLIST = 10
+SHORTLIST = 12
 
 NOTE = (
     "You help the user of DevFlow choose agent skills: pages of expert instructions that "
@@ -33,20 +33,22 @@ def schema(limit: int) -> dict[str, Any]:
                 "maxItems": limit,
                 "description": "The skills worth installing for this task, best first. Pick one "
                 "only if it is specific to the work and would clearly improve the result. Never "
-                "two for the same part. An empty list is a good answer.",
+                "two for the same part. If one says it needs another skill, prefer one that "
+                "stands on its own, or pick both. Of two that fit alike, take the better known "
+                "one. An empty list is a good answer.",
                 "items": {
                     "type": "object",
                     "properties": {
                         "number": {"type": "integer", "description": "The candidate's number."},
                         "reason": {
                             "type": "string",
-                            "description": "One or two plain sentences for the user, in the "
-                            "language of the request: what it adds to this task.",
+                            "description": "One or two plain sentences for the user: what it "
+                            "adds to this task. The user sees only this skill, so no numbers, "
+                            "no candidates and no comparison.",
                         },
                         "part": {
                             "type": "string",
-                            "description": "The part of the task it is for, in the language of "
-                            "the request, in a few words.",
+                            "description": "The part of the task it is for, in a few words.",
                         },
                     },
                     "required": ["number", "reason", "part"],
@@ -61,6 +63,7 @@ def prompt(request: str, intake: Intake, shortlist: list[tuple[SkillCandidate, s
     parts = [
         f"# The task\n\n<request>\n{request[:6000]}\n</request>",
         "Parts to cover: " + "; ".join(s.part or s.query for s in intake.searches),
+        f"Write every reason and part in {intake.language_name}.",
         "# Candidates",
     ]
     for number, (candidate, text) in enumerate(shortlist, start=1):
