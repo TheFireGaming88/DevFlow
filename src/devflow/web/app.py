@@ -29,7 +29,7 @@ from devflow.capabilities.apps import APPS
 from devflow.capabilities.usage import capability_map
 from devflow.chat.attachments import MAX_BYTES as MAX_ATTACHMENT_BYTES
 from devflow.chat.attachments import MAX_PER_MESSAGE
-from devflow.chat.service import PreparedTurn, QueuedTurn
+from devflow.chat.service import QueuedTurn
 from devflow.core.logging_setup import get_logger
 from devflow.desktop_help import open_folder
 from devflow.doctor import run_checks
@@ -59,9 +59,7 @@ from devflow.orchestrator.workflow_history import (
     workflow_runs,
 )
 from devflow.orchestrator.workflow_proposals import MIN_RUNS, propose
-from devflow.orchestrator.workflow_runner import STARTED_EVENT as WORKFLOW_STARTED
 from devflow.runtimes import model_catalog
-from devflow.runtimes.base import CancelToken
 from devflow.runtimes.claude_cli import NAME as CLAUDE_CLI
 from devflow.runtimes.usage import last_reading
 from devflow.storage.deletion import delete_conversation, remove_project
@@ -73,6 +71,7 @@ from devflow.storage.repositories import workflows as workflows_repo
 from devflow.vcs.folder import clean_up as clean_up_snapshots
 from devflow.web import extras
 from devflow.web.runs import RunManager
+from devflow.web.turns import Turns
 
 log = get_logger("web")
 
@@ -306,6 +305,8 @@ def create_app(
     # The program's own folder is no place for a request without a project.
     ctx.runner.own_folders = ctx.settings.home / "work"
     app.state.runs = runs
+    turns = Turns(ctx, runs)
+    app.state.turns = turns
 
     @app.exception_handler(DevFlowError)
     async def _devflow_error(_: Request, exc: DevFlowError) -> JSONResponse:
@@ -596,33 +597,10 @@ def create_app(
 
         return await call(q)
 
-    def start_run(task_id: str, job: Callable[[CancelToken], object]) -> None:
-        if task_id in runs.active():
-            raise InvalidTransitionError(f"task {task_id} is running already")
-        runs.start(task_id, job)
-
-    def start_turn(prepared: PreparedTurn) -> None:
-        conversation_id = prepared.conversation.id
-
-        def job(token: CancelToken) -> None:
-            turn = ctx.chat.execute(prepared, cancel=token)
-            if turn.task.state == TaskState.COMPLETED:
-                start_next(conversation_id)
-
-        runs.start(prepared.task.id, job)
-
-    def start_next(conversation_id: str) -> str | None:
-        """Start the conversation's next queued request, if it is free (CHAT-008)."""
-        prepared = ctx.chat.start_queued(conversation_id)
-        if prepared is None:
-            return None
-        start_turn(prepared)
-        return prepared.task.id
-
     @app.post("/api/conversations/{conversation_id}/messages", status_code=202)
     async def send_message(conversation_id: str, body: MessageIn) -> dict[str, Any]:
         turn = await call(
-            ctx.chat.submit,
+            turns.send,
             conversation_id,
             body.text,
             runtime=body.runtime,
@@ -648,7 +626,6 @@ def create_app(
         }
         if isinstance(turn, QueuedTurn):
             return {**out, "queued": True, "position": turn.position, "behind": turn.behind}
-        start_turn(turn)
         return {
             **out,
             "queued": False,
@@ -712,7 +689,7 @@ def create_app(
 
     @app.post("/api/conversations/{conversation_id}/queue/run")
     async def run_queue(conversation_id: str) -> dict[str, Any]:
-        started = await call(start_next, conversation_id)
+        started = await call(turns.start_next, conversation_id)
         if started is None:
             active = await call(ctx.chat.active_task, conversation_id)
             if active is not None:
@@ -863,40 +840,12 @@ def create_app(
 
     @app.post("/api/tasks/{task_id}/cancel")
     async def cancel_task(task_id: str) -> dict[str, Any]:
-        if runs.cancel(task_id):
-            waiting = await call(ctx.tasks.waiting_on, task_id)
-            return {"task_id": task_id, "cancel": "requested", "waiting": waiting}
-        task = await call(ctx.chat.cancel, task_id, "cancelled from the web UI")
-        waiting = await call(ctx.tasks.waiting_on, task_id)
-        return {"task_id": task_id, "cancel": "done", "state": task.state.value, "waiting": waiting}
+        return await call(turns.cancel, task_id)
 
     @app.post("/api/tasks/{task_id}/resume", status_code=202)
     async def resume_task(task_id: str) -> dict[str, Any]:
-        await start_again(task_id)
+        await call(turns.start_again, task_id)
         return {"task_id": task_id, "resume": "started"}
-
-    async def start_again(task_id: str) -> None:
-        task = await call(ctx.tasks.get, task_id)
-        if task.state != TaskState.AWAITING_APPROVAL:
-            await call(ctx.tasks.recover_interrupted)
-            if not await call(ctx.tasks.is_interrupted, task_id):
-                raise InvalidTransitionError(
-                    f"task {task_id} is {task.state.value}; only tasks awaiting approval or "
-                    "interrupted tasks resume"
-                )
-        if task.conversation_id:
-            conversation_id = task.conversation_id
-
-            def job(token: CancelToken) -> None:
-                turn = ctx.chat.resume(task_id, cancel=token)
-                if turn.task.state == TaskState.COMPLETED:
-                    start_next(conversation_id)
-
-            start_run(task_id, job)
-        elif await call(ctx.tasks.has_event, task_id, WORKFLOW_STARTED):
-            start_run(task_id, lambda token: ctx.workflows.resume(task_id, cancel=token))
-        else:
-            start_run(task_id, lambda token: ctx.runner.resume_task(task_id, cancel=token))
 
     @app.post("/api/tasks/{task_id}/collect")
     async def collect_task(task_id: str, body: CollectIn | None = None) -> dict[str, Any]:
@@ -908,7 +857,7 @@ def create_app(
                 turn = ctx.chat.collect(task_id, remote=options.remote, base_branch=options.base)
                 summary = turn.summary if turn else None
                 if summary is not None and summary.task.state == TaskState.COMPLETED:
-                    start_next(task.conversation_id)
+                    turns.start_next(task.conversation_id)
             else:
                 summary = ctx.runner.collect_result(
                     task_id, remote=options.remote, base_branch=options.base
@@ -935,24 +884,14 @@ def create_app(
 
     @app.post("/api/approvals/{approval_id}/decision")
     async def decide(approval_id: str, body: DecisionIn) -> dict[str, Any]:
-        approval = await call(
-            ctx.approvals.decide,
+        approval, resumed = await call(
+            turns.decide,
             approval_id,
             approve=body.approve,
-            decided_by="user",
-            channel="web",
-            note=body.note,
             for_task=body.for_task,
+            note=body.note,
+            resume=body.resume,
         )
-        resumed = False
-        if body.resume and approval.task_id and not approval.resolution_hint.get("inline"):
-            task = await call(ctx.tasks.get, approval.task_id)
-            open_questions = await call(
-                ctx.approvals.list_approvals, state=ApprovalState.PENDING, task_id=task.id
-            )
-            if task.state == TaskState.AWAITING_APPROVAL and not open_questions:
-                await start_again(task.id)
-                resumed = True
         return {**approval.model_dump(mode="json"), "resumed": resumed}
 
     # --- experience ----------------------------------------------------------------------
