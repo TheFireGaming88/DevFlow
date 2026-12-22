@@ -18,7 +18,7 @@ foreach ($folder in @([Environment]::GetFolderPath("Programs"), [Environment]::G
 $bin = Join-Path $InstallDir "bin"
 $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey("Environment", $true)
 $path = [string]$key.GetValue("Path", "", "DoNotExpandEnvironmentNames")
-$kept = ($path -split ";" | Where-Object { $_ -and $_ -ne $bin }) -join ";"
+$kept = ($path -split ";" | Where-Object { $_ -ne $bin }) -join ";"
 if ($kept -ne $path) { $key.SetValue("Path", $kept, "ExpandString") }
 $key.Close()
 # Only what the installer created, never the whole folder blindly.
