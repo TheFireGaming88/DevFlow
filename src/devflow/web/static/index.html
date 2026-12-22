@@ -8,98 +8,213 @@
   <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
   <link rel="icon" href="/static/icon-192.png" type="image/png" sizes="192x192">
   <link rel="manifest" href="/static/manifest.webmanifest">
+  <script src="/static/prefs.js"></script>
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
+  <!-- One symbol per icon: `<svg class="icon"><use href="#i-name">` here and icon("name") in core.js. -->
+  <svg class="sprite" aria-hidden="true" width="0" height="0">
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 7.5a2 2 0 0 1 2-2h3.8l2.2 2.5h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></symbol>
+    <symbol id="i-skill" viewBox="0 0 24 24"><path d="M12 3.5 14 10l6.5 2-6.5 2-2 6.5-2-6.5-6.5-2L10 10z"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3.5 5 6v5.5c0 4.3 2.9 7.6 7 9 4.1-1.4 7-4.7 7-9V6z"/><path d="m9 12 2.2 2.2L15.3 10"/></symbol>
+    <symbol id="i-bulb" viewBox="0 0 24 24"><path d="M9.5 18h5M10.5 21h3M12 3.5a6 6 0 0 0-3.8 10.6c.8.7 1.3 1.4 1.3 2.4h5c0-1 .5-1.7 1.3-2.4A6 6 0 0 0 12 3.5z"/></symbol>
+    <symbol id="i-system" viewBox="0 0 24 24"><path d="M3.5 12h4l2.5-6.5 4 13 2.5-6.5h4"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.2A8.2 8.2 0 0 1 9.8 4a8.2 8.2 0 1 0 10.2 10.2z"/></symbol>
+    <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="11.5" rx="2"/><path d="M9 20h6M12 16v4"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 10a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4S6 15 6 10zM10 19.5a2.2 2.2 0 0 0 4 0"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6.5 6.5 11 11M17.5 6.5l-11 11"/></symbol>
+    <symbol id="i-clip" viewBox="0 0 24 24"><path d="m19.5 11.5-7.7 7.7a4.7 4.7 0 0 1-6.7-6.7l8-8a3.1 3.1 0 0 1 4.5 4.5l-7.9 7.9a1.6 1.6 0 0 1-2.3-2.3l7.2-7.1"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5.5M6 11.5l6-6 6 6"/></symbol>
+    <symbol id="i-options" viewBox="0 0 24 24"><path d="M4 6.5h16M7 12h10M10 17.5h4"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 4 2.8 19.5h18.4zM12 10v4.5M12 17v.2"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8v.2"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></symbol>
+    <symbol id="i-external" viewBox="0 0 24 24"><path d="M13.5 5H19v5.5M19 5l-8 8M17 14.5V18a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 5 18V9a1.5 1.5 0 0 1 1.5-1.5H10"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4.5v10.5M7.5 11l4.5 4.5 4.5-4.5M5 19.5h14"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l.8 12.5h9.4L17.5 7M10.2 10.5v5.5M13.8 10.5v5.5"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3L19.5 9M19.5 4.5V9H15"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+    <symbol id="i-undo" viewBox="0 0 24 24"><path d="M8.5 5 4.5 9l4 4M4.5 9H14a5.5 5.5 0 0 1 0 11h-3"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5v-2a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/></symbol>
+    <symbol id="i-cube" viewBox="0 0 24 24"><path d="M12 3.5 4.5 7.5v9l7.5 4 7.5-4v-9zM4.5 7.5l7.5 4 7.5-4M12 11.5v9"/></symbol>
+    <symbol id="i-game" viewBox="0 0 24 24"><path d="M7.5 7.5h9a4 4 0 0 1 4 3.6l.4 4.2a2.5 2.5 0 0 1-4.4 1.8L15 15.5H9l-1.5 1.6a2.5 2.5 0 0 1-4.4-1.8l.4-4.2a4 4 0 0 1 4-3.6zM8 10v3M6.5 11.5h3M15.5 10.5v.2M17.5 12.3v.2"/></symbol>
+    <symbol id="i-code" viewBox="0 0 24 24"><path d="m8.5 7.5-5 4.5 5 4.5M15.5 7.5l5 4.5-5 4.5"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6.5C10 5 7 4.8 4 5.2v13c3-.4 6-.2 8 1.3 2-1.5 5-1.7 8-1.3v-13c-3-.4-6-.2-8 1.3zM12 6.5v13"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 4 2.5 5.1 5.6.8-4 4 .9 5.6-5-2.7-5 2.7.9-5.6-4-4 5.6-.8z"/></symbol>
+    <symbol id="i-layout" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M3.5 9.5h17M9.5 9.5V19"/></symbol>
+    <symbol id="i-thread" viewBox="0 0 24 24"><path d="M5 5.5h14v9.5h-7l-4 3.5V15H5z"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M13.5 4h-6A1.5 1.5 0 0 0 6 5.5v13A1.5 1.5 0 0 0 7.5 20h9a1.5 1.5 0 0 0 1.5-1.5V8.5zM13.5 4v4.5H18"/></symbol>
+  </svg>
+
   <div id="app">
-    <aside id="sidebar">
+    <aside id="sidebar" data-i18n-label="nav.sidebar">
       <div class="brand">
-        <span>DevFlow</span>
-        <button id="close-sidebar" class="icon only-mobile" aria-label="Close menu">&times;</button>
+        <img class="logo" src="/static/icon.svg" alt="" width="30" height="30">
+        <span class="brand-name">DevFlow</span>
+        <button id="theme-toggle" class="icon-btn" type="button"><svg class="icon" aria-hidden="true"><use id="theme-icon" href="#i-moon"></use></svg></button>
+        <button id="close-sidebar" class="icon-btn only-mobile" type="button" data-i18n-label="nav.close"><svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg></button>
       </div>
-      <label class="field">Project
-        <select id="project-filter"><option value="">All projects</option></select>
-      </label>
-      <button id="new-chat" class="primary">New conversation</button>
+      <div class="project-switch">
+        <label for="project-filter" data-i18n="nav.project">Project</label>
+        <div class="switch-row">
+          <select id="project-filter"><option value="" data-i18n="nav.all_projects">All projects</option></select>
+          <button id="add-project" class="icon-btn" type="button" data-i18n-label="nav.add_project" data-i18n-title="nav.add_project"><svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg></button>
+        </div>
+      </div>
+      <button id="new-chat" class="primary wide" type="button"><svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg><span data-i18n="nav.new_chat">New conversation</span></button>
       <form id="search-form" role="search">
-        <input id="search" type="search" placeholder="Search tasks and messages" aria-label="Search tasks and messages">
+        <svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg>
+        <input id="search" type="search" data-i18n-placeholder="nav.search" data-i18n-label="nav.search_label">
       </form>
-      <nav id="search-results" aria-label="Search results" hidden></nav>
-      <nav id="conversations" aria-label="Conversations"></nav>
-      <div class="nav-links">
-        <button data-view="approvals">Approvals <span id="approval-count" class="badge" hidden></span></button>
-        <button data-view="experience">Experience</button>
-        <button data-view="projects">Projects</button>
-        <button data-view="runtimes">Runtimes</button>
+      <div class="side-scroll">
+        <nav id="search-results" data-i18n-label="nav.search_results" hidden></nav>
+        <h2 class="side-label" data-i18n="nav.conversations">Conversations</h2>
+        <nav id="conversations" data-i18n-label="nav.conversations"></nav>
       </div>
+      <nav class="nav-links" data-i18n-label="nav.sections">
+        <button type="button" data-view="skills"><svg class="icon" aria-hidden="true"><use href="#i-skill"></use></svg><span data-i18n="view.skills">Skills</span><span id="skill-count" class="badge calm" hidden></span></button>
+        <button type="button" data-view="approvals"><svg class="icon" aria-hidden="true"><use href="#i-shield"></use></svg><span data-i18n="view.approvals">Approvals</span><span id="approval-count" class="badge" hidden></span></button>
+        <button type="button" data-view="projects"><svg class="icon" aria-hidden="true"><use href="#i-folder"></use></svg><span data-i18n="view.projects">Projects</span></button>
+        <button type="button" data-view="experience"><svg class="icon" aria-hidden="true"><use href="#i-bulb"></use></svg><span data-i18n="view.experience">Experience</span></button>
+        <button type="button" data-view="runtimes"><svg class="icon" aria-hidden="true"><use href="#i-system"></use></svg><span data-i18n="view.runtimes">System</span></button>
+        <button type="button" data-view="settings"><svg class="icon" aria-hidden="true"><use href="#i-gear"></use></svg><span data-i18n="view.settings">Settings</span></button>
+      </nav>
     </aside>
+    <div id="scrim" hidden></div>
 
     <main>
       <header id="topbar">
-        <button id="open-sidebar" class="icon only-mobile" aria-label="Open menu">&#9776;</button>
+        <button id="open-sidebar" class="icon-btn only-mobile" type="button" data-i18n-label="nav.open"><svg class="icon" aria-hidden="true"><use href="#i-menu"></use></svg></button>
         <h1 id="view-title">DevFlow</h1>
-        <button id="notify" class="pill" type="button" aria-pressed="false" title="Notify me when a task finishes, fails, pauses or needs approval, in any conversation">Notify</button>
-        <span id="connection" class="pill" title="Event stream">offline</span>
+        <span id="view-project" class="chip" hidden></span>
+        <span id="connection" class="connection" role="status" hidden></span>
+        <button id="notify" class="icon-btn toggle" type="button" aria-pressed="false" data-i18n-label="notify.label" data-i18n-title="notify.title"><svg class="icon" aria-hidden="true"><use href="#i-bell"></use></svg></button>
       </header>
 
       <section id="view-chat" class="view">
         <div id="messages" aria-live="polite"></div>
-        <div id="chat-approvals" class="chat-approvals" aria-live="assertive" hidden></div>
-        <div id="activity" hidden>
-          <div class="activity-head">
-            <strong id="activity-label">Running</strong> <span id="activity-task"></span>
-            <button id="resume-task" class="small" hidden>Resume</button>
-            <button id="cancel-task" class="danger small">Cancel</button>
-          </div>
-          <ol id="activity-log"></ol>
-        </div>
-        <div id="queue-bar" class="queue-bar" hidden>
-          <span id="queue-count"></span>
-          <button id="run-queue" class="small">Run queued</button>
-        </div>
-        <form id="composer">
-          <div class="options">
-            <select id="runtime" aria-label="Runtime"></select>
-            <select id="model" aria-label="Model"><option value="">default model</option></select>
-            <select id="effort" aria-label="Effort"><option value="">default effort</option></select>
-            <label class="check" title="DevFlow interprets the request into a brief first and asks if something blocks it">
-              <input type="checkbox" id="plan-first"> Plan first
-            </label>
-            <label class="check" title="With Plan first: run the brief's subtasks one checkpointed step at a time">
-              <input type="checkbox" id="stepwise" disabled> Step by step
-            </label>
-            <label class="check" title="With Plan first: show the plan and wait for your go-ahead before running">
-              <input type="checkbox" id="review-plan" disabled> Review plan
-            </label>
-            <select id="workflow" aria-label="Workflow"><option value="">no workflow</option></select>
-            <select id="mcp" aria-label="MCP servers" hidden title="Which of the project's approved MCP servers this task gets"></select>
-            <input id="workflow-inputs" class="inputs" hidden aria-label="Workflow inputs" placeholder="name=value; name=value">
-            <input id="after" class="inputs" aria-label="Run after tasks" placeholder="after task id(s)"
-              title="Start this message's task only after these tasks complete; separate several ids with spaces or commas">
-            <span id="option-note" class="note"></span>
-          </div>
-          <div id="plan-usage" class="usage" title="What Claude Code last reported during a run; DevFlow cannot ask for it between runs"></div>
-          <div id="run-slots" class="usage" hidden title="Tasks running now on this DevFlow home, from every process; one task per work tree"></div>
-          <div id="pending-files" class="attachments" hidden></div>
-          <div class="row">
-            <textarea id="prompt" rows="3" placeholder="Describe what you want..." required></textarea>
-            <div class="buttons">
-              <button type="button" id="attach" title="Attach files (images, logs, PDFs); the runtime reads them. You can also paste an image.">Attach</button>
-              <input type="file" id="attach-input" multiple hidden>
-              <button type="submit" class="primary" id="send">Send</button>
+        <div id="dock">
+          <div id="chat-approvals" class="chat-approvals" aria-live="assertive" hidden></div>
+          <div id="activity" hidden>
+            <div class="activity-head">
+              <span class="pulse" aria-hidden="true"></span>
+              <strong id="activity-label"></strong>
+              <span id="activity-task"></span>
+              <span class="spacer"></span>
+              <button id="activity-toggle" class="small quiet" type="button" aria-expanded="false" aria-controls="activity-log"></button>
+              <button id="resume-task" class="small primary" type="button" data-i18n="activity.resume" hidden>Resume</button>
+              <button id="cancel-task" class="small danger" type="button" data-i18n="activity.stop">Stop</button>
             </div>
+            <div id="activity-areas" class="chips" hidden></div>
+            <div id="activity-now"></div>
+            <div id="activity-notices" hidden></div>
+            <ol id="activity-log" hidden></ol>
           </div>
-        </form>
+          <div id="queue-bar" class="queue-bar" hidden>
+            <svg class="icon" aria-hidden="true"><use href="#i-clock"></use></svg>
+            <span id="queue-count"></span>
+            <button id="run-queue" class="small" type="button" data-i18n="queue.run">Run the queue</button>
+          </div>
+          <div id="setup-note" class="setup-note" hidden></div>
+          <form id="composer">
+            <div id="options" class="options" role="group" data-i18n-label="options.title" hidden>
+              <div class="options-head">
+                <strong data-i18n="options.title">Options for this message</strong>
+                <button id="options-close" class="icon-btn" type="button" data-i18n-label="common.close"><svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg></button>
+              </div>
+              <div class="options-body">
+                <fieldset>
+                  <legend data-i18n="options.about">What it is about</legend>
+                  <label class="field"><span data-i18n="options.area">Area</span>
+                    <select id="area"></select>
+                    <small data-i18n="options.area_hint"></small>
+                  </label>
+                  <label class="switch-field">
+                    <input type="checkbox" class="switch" role="switch" id="suggest-skills" checked>
+                    <span><span data-i18n="options.skills">Suggest skills</span><small data-i18n="options.skills_hint"></small></span>
+                  </label>
+                  <label class="field" id="mcp-field" hidden><span data-i18n="options.mcp">Connected programs</span>
+                    <select id="mcp" hidden></select>
+                    <small data-i18n="options.mcp_hint"></small>
+                  </label>
+                </fieldset>
+                <fieldset>
+                  <legend data-i18n="options.how">How to work on it</legend>
+                  <label class="switch-field">
+                    <input type="checkbox" class="switch" role="switch" id="plan-first">
+                    <span><span data-i18n="options.plan">Plan first</span><small data-i18n="options.plan_hint"></small></span>
+                  </label>
+                  <label class="switch-field nested">
+                    <input type="checkbox" class="switch" role="switch" id="review-plan" disabled>
+                    <span><span data-i18n="options.review">Show me the plan before starting</span></span>
+                  </label>
+                  <label class="switch-field nested">
+                    <input type="checkbox" class="switch" role="switch" id="stepwise" disabled>
+                    <span><span data-i18n="options.stepwise">One step at a time</span><small data-i18n="options.stepwise_hint"></small></span>
+                  </label>
+                  <label class="field"><span data-i18n="options.workflow">Workflow</span>
+                    <select id="workflow"></select>
+                  </label>
+                  <input id="workflow-inputs" type="text" hidden data-i18n-label="options.workflow_inputs">
+                </fieldset>
+                <fieldset class="full">
+                  <legend data-i18n="options.engine">Engine</legend>
+                  <div class="field-row">
+                    <label class="field"><span data-i18n="options.effort">Effort</span><select id="effort"></select></label>
+                    <label class="field"><span data-i18n="options.runtime">Where it runs</span><select id="runtime"></select></label>
+                    <label class="field"><span data-i18n="options.after">Start after</span>
+                      <input id="after" type="text" list="after-tasks" autocomplete="off" data-i18n-placeholder="options.after_placeholder" data-i18n-title="options.after_hint">
+                      <datalist id="after-tasks"></datalist>
+                    </label>
+                  </div>
+                  <small id="option-note" class="note" role="status"></small>
+                </fieldset>
+              </div>
+            </div>
+            <div class="composer-box">
+              <div id="pending-files" class="attachments" hidden></div>
+              <textarea id="prompt" rows="2" required data-i18n-label="composer.label"></textarea>
+              <div class="composer-bar">
+                <button type="button" id="attach" class="icon-btn" data-i18n-label="composer.attach" data-i18n-title="composer.attach_hint"><svg class="icon" aria-hidden="true"><use href="#i-clip"></use></svg></button>
+                <input type="file" id="attach-input" multiple hidden>
+                <button type="button" id="options-toggle" class="quiet" aria-expanded="false" aria-controls="options"><svg class="icon" aria-hidden="true"><use href="#i-options"></use></svg><span data-i18n="composer.options">Options</span><span id="options-count" class="count" hidden></span></button>
+                <select id="model" class="quiet" data-i18n-label="composer.model" data-i18n-title="composer.model"></select>
+                <span class="spacer"></span>
+                <span id="send-hint" class="hint"></span>
+                <button type="submit" class="primary" id="send"><span data-i18n="composer.send">Send</span><svg class="icon" aria-hidden="true"><use href="#i-send"></use></svg></button>
+              </div>
+            </div>
+          </form>
+          <div class="foot">
+            <span id="run-slots" class="usage" data-i18n-title="slots.title" hidden></span>
+            <span id="plan-usage" class="usage" data-i18n-title="usage.title" hidden></span>
+          </div>
+        </div>
       </section>
 
-      <section id="view-approvals" class="view" hidden></section>
-      <section id="view-experience" class="view" hidden></section>
-      <section id="view-projects" class="view" hidden></section>
-      <section id="view-runtimes" class="view" hidden></section>
+      <section id="view-skills" class="view page" hidden></section>
+      <section id="view-approvals" class="view page" hidden></section>
+      <section id="view-experience" class="view page" hidden></section>
+      <section id="view-projects" class="view page" hidden></section>
+      <section id="view-runtimes" class="view page" hidden></section>
+      <section id="view-settings" class="view page" hidden></section>
     </main>
   </div>
   <div id="toast" role="status" hidden></div>
+  <script src="/static/i18n.js"></script>
   <script src="/static/markdown.js"></script>
+  <script src="/static/core.js"></script>
+  <script src="/static/chat.js"></script>
+  <script src="/static/skills.js"></script>
+  <script src="/static/views.js"></script>
+  <script src="/static/welcome.js"></script>
   <script src="/static/app.js"></script>
 </body>
 </html>

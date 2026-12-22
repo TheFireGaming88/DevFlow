@@ -1,25 +1,114 @@
-"""The web UI's scripts: served, in order, and never parsing message text as HTML."""
+"""The web UI's scripts: served, in order, in two languages, and never parsing text as HTML."""
 
 from __future__ import annotations
 
+import json
+import re
+
+import pytest
+
+from devflow.domain import enums
 from devflow.web.app import STATIC_DIR
 from tests.integration.test_web import client_factory  # noqa: F401
 
-UNSAFE = ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(")
+UNSAFE = ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "new Function")
+SCRIPTS = sorted(p.name for p in STATIC_DIR.glob("*.js"))
+# Keys put together from a fixed start and a value of the server or a small list.
+BUILT = (
+    *("enum.", "tool.", "check.", "app.", "example.", "usage.", "nav.", "view.", "connection."),
+    *("setup.", "theme.to_", "system."),
+)
 
 
-def test_markdown_renderer_is_served_before_the_app(
+def _source(name: str) -> str:
+    return (STATIC_DIR / name).read_text(encoding="utf-8")
+
+
+def _texts() -> dict[str, list[str]]:
+    table = re.search(r"^const TEXTS = (\{.*?^\});", _source("i18n.js"), re.S | re.M)
+    assert table, "i18n.js keeps its texts in a JSON object named TEXTS"
+
+    def once(pairs: list[tuple[str, list[str]]]) -> dict[str, list[str]]:
+        keys = [k for k, _ in pairs]
+        assert len(keys) == len(set(keys)), [k for k in keys if keys.count(k) > 1]
+        return dict(pairs)
+
+    found: dict[str, list[str]] = json.loads(table[1], object_pairs_hook=once)
+    return found
+
+
+def test_page_loads_its_scripts_in_order(
     client_factory,  # type: ignore[no-untyped-def]  # noqa: F811
 ) -> None:
     client, _, _ = client_factory("")
     page = client.get("/").text
-    assert page.index("/static/markdown.js") < page.index("/static/app.js")
-    assert client.get("/static/markdown.js").status_code == 200
+    loaded = re.findall(r'<script src="/static/([\w.]+)"></script>', page)
+    assert sorted(loaded) == SCRIPTS
+    # The theme is set before the first paint: its script comes before the style sheet.
+    assert page.index("/static/prefs.js") < page.index("/static/style.css") < page.index("<body")
+    assert loaded.index("i18n.js") < loaded.index("core.js")
+    assert loaded.index("markdown.js") < loaded.index("chat.js")
+    assert loaded[-1] == "app.js"
+    for name in [*loaded, "style.css", "icon.svg"]:
+        assert client.get(f"/static/{name}").status_code == 200, name
 
 
-def test_scripts_build_dom_nodes_only() -> None:
-    for name in ("markdown.js", "app.js"):
-        source = (STATIC_DIR / name).read_text(encoding="utf-8")
-        assert not [u for u in UNSAFE if u in source], name
-    # Links are made only for http(s) URLs.
-    assert "https?:\\/\\/" in (STATIC_DIR / "markdown.js").read_text(encoding="utf-8")
+def test_page_needs_nothing_from_outside_and_no_inline_code() -> None:
+    page = _source("index.html")
+    assert not re.findall(r'(?:src|href)="https?://', page)
+    assert not re.findall(r"<script>|<style|\sstyle=|\son\w+=", page)
+    assert not re.findall(r"@import|url\(", _source("style.css"))
+
+
+@pytest.mark.parametrize("name", SCRIPTS)
+def test_scripts_build_dom_nodes_only(name: str) -> None:
+    source = _source(name)
+    assert not [u for u in UNSAFE if u in source]
+
+
+def test_message_links_are_made_only_for_web_addresses() -> None:
+    assert "https?:\\/\\/" in _source("markdown.js")
+
+
+def test_every_text_exists_in_both_languages() -> None:
+    texts = _texts()
+    for key, pair in texts.items():
+        assert len(pair) == 2 and all(isinstance(p, str) and p.strip() for p in pair), key
+        english, italian = pair
+        assert set(re.findall(r"\{(\w+)\}", english)) == set(re.findall(r"\{(\w+)\}", italian)), key
+        assert "\u2014" not in english + italian, key  # no em-dashes in the interface
+    for key in [k for k in texts if k.endswith(".one")]:
+        assert key.removesuffix(".one") + ".other" in texts
+
+
+def test_every_text_the_page_uses_exists_and_none_is_left_over() -> None:
+    texts = _texts()
+    page = _source("index.html")
+    code = "\n".join(_source(n) for n in SCRIPTS if n != "i18n.js")
+    used = set(re.findall(r'data-i18n(?:-\w+)?="([^"]+)"', page))
+    used |= set(re.findall(r'\bt\(\s*"([^"]+)"', code))
+    for choice in re.findall(r'\bt\([^"()]*\? "([^"]+)" : "([^"]+)"', code):
+        used |= set(choice)
+    for key in re.findall(r'\btn\(\s*"([^"]+)"', code):
+        used |= {f"{key}.one", f"{key}.other"}
+    assert not sorted(used - set(texts))
+    named = set(re.findall(r'"([a-z_]+\.[\w.]+)"', code))
+    unused = [k for k in texts if k not in used | named and not k.startswith(BUILT)]
+    assert not unused
+
+
+@pytest.mark.parametrize(
+    ("group", "values"),
+    [
+        ("task", enums.TaskState),
+        ("category", enums.ActionCategory),
+        ("scope", enums.Scope),
+        ("validation", enums.ValidationStatus),
+        ("cap", enums.CapabilityStatus),
+        ("policy", ["ask", "read", "all"]),
+        ("level", ["ok", "warning", "problem"]),
+    ],
+)
+def test_server_values_have_a_label(group: str, values: list[str]) -> None:
+    texts = _texts()
+    assert not [v for v in values if f"enum.{group}.{v}" not in texts]
