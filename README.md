@@ -85,6 +85,8 @@ buon esempio: come salvare i dati dei giocatori su Roblox senza perderli.
 
 - **Proposte**: per ogni nuova attività DevFlow cerca, scarta ciò che non c'entra e ti mostra
   cosa fa la skill, da dove viene, licenza, stelle, file contenuti e il motivo della proposta.
+  Tiene conto dei tuoi programmi: con Roblox Studio e Maya sul PC, "fammi un menu" o "modella
+  una spada" portano a skill per Roblox e per Maya, anche in un progetto ancora vuoto.
 - **Ricerca**: nella pagina **Skill** puoi cercarle tu, leggerle per intero e installarle per un
   progetto o per tutti.
 - **Sicurezza**: viene installata esattamente la versione che hai visto. DevFlow toglie permessi

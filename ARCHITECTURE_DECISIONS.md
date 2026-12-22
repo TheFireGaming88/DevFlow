@@ -897,6 +897,14 @@ Status: accepted (SKL-004, 005, 006, 008).
   pick from the list, at most two. DevFlow then reads every file of the picked ones and
   drops those with signs of danger. The user sees source, licence, stars, contents and the
   reason, and nothing is installed without a yes. A no is remembered for the project.
+- **Made for this user's programs.** The model that reads the request and the one that
+  compares candidates are told which of Roblox Studio and Maya are on the computer or
+  connected, so an empty folder does not lead to skills for another engine. Candidates
+  with fewer than 10 stars and 50 installs are compared only when fewer than four others
+  are left: nobody but the author has tried them. A search without results is repeated
+  with fewer words. Looked at with the real model on 24 requests, three choices each (the
+  rule on installs on 8 of them): the picks fit the engine and the work and mostly
+  repeat. Whether they improve the result was not measured.
 - **Exactly what was shown.** Installs are pinned to the commit; updates show the
   difference first; earlier versions stay for a rollback; a file edited afterwards stops
   the skill from being used.

@@ -429,8 +429,16 @@ def test_an_empty_project_is_taken_for_what_the_user_works_with(
 
     local, programs = tmp_path / "Local", tmp_path / "Programs"
     (local / "Roblox" / "Versions" / "version-1").mkdir(parents=True)
-    env = {"LOCALAPPDATA": str(local), "ProgramFiles": str(programs)}
+    scenes = tmp_path / "maya"
+    env = {
+        "LOCALAPPDATA": str(local),
+        "ProgramFiles": str(programs),
+        "MAYA_APP_DIR": str(scenes),
+    }
     assert installed_programs(env, "win32") == set()
+    (scenes / "2027").mkdir(parents=True)  # started once, wherever it is installed
+    assert installed_programs(env, "win32") == {"Maya"}
+    (scenes / "2027").rmdir()
     (local / "Roblox" / "Versions" / "version-1" / "RobloxStudioBeta.exe").touch()
     (programs / "Autodesk" / "Maya2027" / "bin").mkdir(parents=True)
     (programs / "Autodesk" / "Maya2027" / "bin" / "maya.exe").touch()

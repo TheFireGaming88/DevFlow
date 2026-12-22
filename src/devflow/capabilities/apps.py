@@ -25,6 +25,7 @@ from urllib.parse import urlsplit
 from devflow.capabilities.mcp import MCP_FILE, read_servers
 from devflow.config.secrets import SecretStore
 from devflow.errors import ValidationError
+from devflow.mcp import maya_startup
 from devflow.mcp.client import DEFAULT_TIMEOUT
 from devflow.mcp.maya_port import DEFAULT_PORT, open_command
 
@@ -199,7 +200,8 @@ def installed_programs(env: Mapping[str, str], platform: str = sys.platform) -> 
             studio = any((roblox / "Versions").glob("*/RobloxStudioBeta.exe"))
             if studio or (roblox / "mcp.bat").is_file():
                 found.add(PROGRAMS[ROBLOX.server])
-        if programs and any((Path(programs) / "Autodesk").glob("Maya20*/bin/maya.exe")):
+        maya = programs and any((Path(programs) / "Autodesk").glob("Maya20*/bin/maya.exe"))
+        if maya or maya_startup.versions(maya_startup.maya_folder(env, platform)):
             found.add(PROGRAMS[MAYA.server])
     except OSError:  # a folder this user may not read
         pass

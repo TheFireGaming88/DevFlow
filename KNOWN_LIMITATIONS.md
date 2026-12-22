@@ -327,6 +327,8 @@
   without a copy: a change to them is shown but a task that changed one cannot be undone. A folder with more than 20,000 files is not
   tracked, and its list of changed files says so. The first snapshot of a large folder takes seconds
   (4,000 files and 180 MB: 4 s here), the next ones a fraction.
+- **Undo is for files.** What a task did inside Roblox Studio or Maya through their
+  connections is undone in that program.
 - **What you save while a task runs counts as the task's.** Undo takes back a place or a
   scene saved in that folder meanwhile, too; the list of files shows it first.
 - **In a git work tree ignored files are never part of a task's changes,** so a task

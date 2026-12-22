@@ -99,8 +99,8 @@ const TEXTS = {
   "changes.since_reverted": ["Undone since", "Annullate in seguito"],
   "changes.revert": ["Undo the changes", "Annulla le modifiche"],
   "changes.revert_title": ["Undo what this task changed?", "Annullare le modifiche di questa attività?"],
-  "changes.revert_text.one": ["{n} file goes back to how it was before the task ran.", "{n} file torna com'era prima dell'attività."],
-  "changes.revert_text.other": ["{n} files go back to how they were before the task ran.", "{n} file tornano com'erano prima dell'attività."],
+  "changes.revert_text.one": ["{n} file goes back to how it was before the task ran. If you saved something in it while the task was working, that goes too. Work done inside Roblox Studio or Maya is undone there.", "{n} file torna com'era prima dell'attività. Se ci hai salvato qualcosa mentre l'attività lavorava, va via anche quello. Ciò che è stato fatto dentro Roblox Studio o Maya si annulla lì."],
+  "changes.revert_text.other": ["{n} files go back to how they were before the task ran. If you saved something in them while the task was working, that goes too. Work done inside Roblox Studio or Maya is undone there.", "{n} file tornano com'erano prima dell'attività. Se ci hai salvato qualcosa mentre l'attività lavorava, va via anche quello. Ciò che è stato fatto dentro Roblox Studio o Maya si annulla lì."],
   "changes.reverted.one": ["{n} file restored", "{n} file ripristinato"],
   "changes.reverted.other": ["{n} files restored", "{n} file ripristinati"],
 
