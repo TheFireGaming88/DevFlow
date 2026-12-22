@@ -1,0 +1,76 @@
+{
+  "format": [
+    "Test vectors of docs/mobile-protocol.md, made with an implementation of their own (Python, cryptography) that is not part of DevFlow. The PC tests and the phone tests read this same file.",
+    "All *_key values, topics' hex parts and nonces are lower case hex. device_key_b64 is device_key as it travels in the pair message.",
+    "code_typed is how a person may type the code and qr is the text of the QR code; both must give code and relay.",
+    "envelopes: opening `envelope` with `key` on `topic` must give `json` exactly. `nonce` is the fixed nonce inside. Sealing `json` again with that nonce may give other bytes, because zlib output is not fixed: compare what comes out of opening, not the text of the envelope.",
+    "refused: none of these may open with `key` on `topic`."
+  ],
+  "code": "7K3M9QX2ABCDEFGH0123",
+  "code_typed": " 7k3m-9qx2 abcd-efgh 0123 ",
+  "relay": "https://ntfy.sh",
+  "qr": "devflow://pair?v=1&c=7K3M9QX2ABCDEFGH0123&r=https%3A%2F%2Fntfy.sh",
+  "device_key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+  "device_key_b64": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+  "pair_topic": "dfpe7d390f942553ed567cfc3475f8764da",
+  "pair_key": "0fb7855fd6132286945a7712c192ab9a0999983e217adf63eaecdf34d6db5eb0",
+  "up_topic": "dfua8922b218a378e63543b867979d61ef5",
+  "up_key": "b9b098995a787ffdea3a5a8d17119082dce6a45e51576736749fef4b14a5643e",
+  "down_topic": "dfd0f362fe2eff2c1467fc958e1e382ce65",
+  "down_key": "01e9c21a8d7ece2ea77012fae8b8fcc13cf9c28e6e454b0533dd7aeadd37da8f",
+  "envelopes": {
+    "pair": {
+      "topic": "dfpe7d390f942553ed567cfc3475f8764da",
+      "key": "0fb7855fd6132286945a7712c192ab9a0999983e217adf63eaecdf34d6db5eb0",
+      "nonce": "111111111111111111111111",
+      "json": "{\"id\":\"00000000000000a1\",\"n\":1798000000001,\"t\":1798000000000,\"type\":\"pair\",\"device_key\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"name\":\"Galaxy S24 Ultra\",\"model\":\"SM-S928B\"}",
+      "envelope": "1.ERERERERERERERER7zClXP5QD1z0ufptRMJ_8eYalpBXo1qU0VnYzxgjV5sg3i4WZQt9In2OkPGdUkM7sd1K9QAazCUSATl3aKaheBV8TLBwmTM0GR-KYXIiTCRaEJwt7c-NbxyQRYDK8FkKwt4YxVn9nL8ym9NyIAuJaVs6EcNL_VzwQDPsZ5Aco-7V9mMXsnXiEr4xbI8eiQG0vsqU3nYR3yy4S6P3mspHb8vewA"
+    },
+    "up": {
+      "topic": "dfua8922b218a378e63543b867979d61ef5",
+      "key": "b9b098995a787ffdea3a5a8d17119082dce6a45e51576736749fef4b14a5643e",
+      "nonce": "222222222222222222222222",
+      "json": "{\"id\":\"00000000000000b1\",\"n\":1798000000002,\"t\":1798000000001,\"type\":\"send\",\"text\":\"Crea una spada più bella 𝛼 e dimmi com'è andata\",\"conversation_id\":null,\"project_id\":null,\"delivery\":\"queue\",\"model\":\"opus\",\"permission_mode\":\"auto\"}",
+      "envelope": "1.IiIiIiIiIiIiIiIi5iY_iEQZRsgK3YEWf1pqPrnWCTsHSurDoVL4ijxeCgX2AHZdqUhta-eqdtAisiHYBpn30Fllq3K4S3OgM6am_gf2uzyiYjxnziuJoT0HbhpZTAAW0Uuftlmz-kIPyTkagpUKkj1CNE5laUOnflW3bWZl5TssfNvRMY2EyZIEzufO3QqQk7WsNBdhl9zoN9Z1bPDBUgiWMzBWbdUIo5W4iGggwRJ-A8urChDFO42ArCnSZsDfJYJKO7KPDDhk"
+    },
+    "down": {
+      "topic": "dfd0f362fe2eff2c1467fc958e1e382ce65",
+      "key": "01e9c21a8d7ece2ea77012fae8b8fcc13cf9c28e6e454b0533dd7aeadd37da8f",
+      "nonce": "333333333333333333333333",
+      "json": "{\"id\":\"00000000000000c1\",\"n\":1798000000003,\"t\":1798000000002,\"type\":\"notify\",\"kind\":\"approval\",\"title\":\"Spada\",\"text\":\"Bash: git push\",\"task_id\":\"task_1\",\"conversation_id\":\"conv_1\",\"approval_id\":\"appr_1\"}",
+      "envelope": "1.MzMzMzMzMzMzMzMz2bK8_EwIdmmOq6ieCvmZGsnJ_oLglfqW-qmDJ-sfPS85SE9sgTYO6Dd-QkwTckkQ6TC2C_r2Vsy8lvc1YT339xB_gmxEyCD_Etw9k8Bu606aps1-km4J2RMIDZzs6JUmqQVlNGt4h-lE91531kgbups2Myd5MF7ma9elej92JOPYcpggMZouL9nGszS_V9m3pucffcPqQw"
+    }
+  },
+  "refused": [
+    {
+      "why": "one bit changed",
+      "topic": "dfd0f362fe2eff2c1467fc958e1e382ce65",
+      "key": "01e9c21a8d7ece2ea77012fae8b8fcc13cf9c28e6e454b0533dd7aeadd37da8f",
+      "envelope": "1.MzMzMzMzMzMzMzMz2bK8_EwIdmmOq6ieCvmZGsnJ_oLglfqW-qmDJ-sfPS85SE9sgTYO6Dd-QkwTckkQ6TC2C_r2Vsy8lvc1YT339xB_gmxEyCD_Etw9k8Bu606aps1-km4J2RMIDZzs6JUmqQVlNGt4h-lE91531kgbups2Myd5MF7ma9elej92JOPYcpggMZouL9nGszS_V9m3pucffcPqQg"
+    },
+    {
+      "why": "made for another topic",
+      "topic": "dfua8922b218a378e63543b867979d61ef5",
+      "key": "01e9c21a8d7ece2ea77012fae8b8fcc13cf9c28e6e454b0533dd7aeadd37da8f",
+      "envelope": "1.MzMzMzMzMzMzMzMz2bK8_EwIdmmOq6ieCvmZGsnJ_oLglfqW-qmDJ-sfPS85SE9sgTYO6Dd-QkwTckkQ6TC2C_r2Vsy8lvc1YT339xB_gmxEyCD_Etw9k8Bu606aps1-km4J2RMIDZzs6JUmqQVlNGt4h-lE91531kgbups2Myd5MF7ma9elej92JOPYcpggMZouL9nGszS_V9m3pucffcPqQw"
+    },
+    {
+      "why": "another key",
+      "topic": "dfd0f362fe2eff2c1467fc958e1e382ce65",
+      "key": "b9b098995a787ffdea3a5a8d17119082dce6a45e51576736749fef4b14a5643e",
+      "envelope": "1.MzMzMzMzMzMzMzMz2bK8_EwIdmmOq6ieCvmZGsnJ_oLglfqW-qmDJ-sfPS85SE9sgTYO6Dd-QkwTckkQ6TC2C_r2Vsy8lvc1YT339xB_gmxEyCD_Etw9k8Bu606aps1-km4J2RMIDZzs6JUmqQVlNGt4h-lE91531kgbups2Myd5MF7ma9elej92JOPYcpggMZouL9nGszS_V9m3pucffcPqQw"
+    },
+    {
+      "why": "unknown version",
+      "topic": "dfd0f362fe2eff2c1467fc958e1e382ce65",
+      "key": "01e9c21a8d7ece2ea77012fae8b8fcc13cf9c28e6e454b0533dd7aeadd37da8f",
+      "envelope": "2.MzMzMzMzMzMzMzMz2bK8_EwIdmmOq6ieCvmZGsnJ_oLglfqW-qmDJ-sfPS85SE9sgTYO6Dd-QkwTckkQ6TC2C_r2Vsy8lvc1YT339xB_gmxEyCD_Etw9k8Bu606aps1-km4J2RMIDZzs6JUmqQVlNGt4h-lE91531kgbups2Myd5MF7ma9elej92JOPYcpggMZouL9nGszS_V9m3pucffcPqQw"
+    },
+    {
+      "why": "too short",
+      "topic": "dfd0f362fe2eff2c1467fc958e1e382ce65",
+      "key": "01e9c21a8d7ece2ea77012fae8b8fcc13cf9c28e6e454b0533dd7aeadd37da8f",
+      "envelope": "1.AAAA"
+    }
+  ]
+}

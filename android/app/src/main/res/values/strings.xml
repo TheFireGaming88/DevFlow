@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">DevFlow</string>
+    <string name="channel_approvals">Approvals</string>
+    <string name="channel_finished">Finished work</string>
+    <string name="channel_attention">Failures and questions</string>
+    <string name="channel_connection">Connection with the PC</string>
+    <string name="channel_connection_about">Android asks for this notification while DevFlow keeps the connection that brings the others.</string>
+    <string name="kind_approval">Your approval is needed</string>
+    <string name="kind_all_done">DevFlow has finished</string>
+    <string name="kind_failed">A task failed</string>
+    <string name="kind_question">DevFlow has a question for you</string>
+    <string name="allow">Allow</string>
+    <string name="refuse">Refuse</string>
+    <string name="sending">Sending your answer...</string>
+    <string name="cut">The text is longer than what fits here. Read it on the PC to allow it. You can refuse it from the phone.</string>
+    <string name="unlock_first">Unlock the phone to allow it.</string>
+    <string name="not_allowed">The PC does not let this phone answer approvals.</string>
+    <string name="not_sent">The PC does not answer: nothing was decided yet. Check that it is on and DevFlow is open.</string>
+    <string name="relay_limit">The relay\'s message limit was reached, so nothing was decided. Answer on the PC, or try again later.</string>
+    <string name="listening">Listening for %s</string>
+    <string name="no_connection">No connection. DevFlow keeps trying.</string>
+    <string name="revoked">The PC disconnected this phone</string>
+    <string name="scan_hint">Point the camera at the code on the PC</string>
+    <string name="scan_other">This is not the code of DevFlow. On the PC, open the page that connects a phone.</string>
+    <string name="cancel">Cancel</string>
+</resources>
