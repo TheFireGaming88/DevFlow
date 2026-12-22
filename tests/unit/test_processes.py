@@ -75,13 +75,14 @@ def test_children_get_no_window_of_their_own() -> None:
     assert done.returncode == 0
 
 
+# os.write, not print: the signal may arrive while "ready" is still being printed.
 CHILD = """
-import signal, sys, time
+import os, signal, sys, time
 def stop(*_):
-    print("stopped cleanly", flush=True)
+    os.write(1, b"stopped cleanly")
     sys.exit(7)
 signal.signal(getattr(signal, "SIGBREAK", signal.SIGINT), stop)
-print("ready", flush=True)
+os.write(1, b"ready\\n")
 for _ in range(300):  # Ctrl+Break does not cut a sleep short
     time.sleep(0.1)
 """
