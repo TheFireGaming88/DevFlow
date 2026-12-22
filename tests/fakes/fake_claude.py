@@ -24,6 +24,13 @@ HELP = """Usage: claude [options] [command] [prompt]
   --fallback-model <model>
 """
 
+# DevFlow stops the CLI with SIGINT, or CTRL_BREAK on Windows.
+STOP_SIGNALS = [signal.SIGINT] + ([signal.SIGBREAK] if hasattr(signal, "SIGBREAK") else [])
+
+# The real CLI reads and writes UTF-8 whatever the console's code page is.
+for stream in (sys.stdin, sys.stdout, sys.stderr):
+    stream.reconfigure(encoding="utf-8")
+
 ENV_KEYS = [
     "ANTHROPIC_API_KEY",
     "ANTHROPIC_AUTH_TOKEN",
@@ -88,7 +95,8 @@ def main() -> int:
         def on_int(signum, frame):
             interrupted["flag"] = True
 
-        signal.signal(signal.SIGINT, on_int)
+        for name in STOP_SIGNALS:
+            signal.signal(name, on_int)
         print(
             json.dumps(
                 {
@@ -120,7 +128,8 @@ def main() -> int:
         )
         return 0
     if mode == "ignore_int":
-        signal.signal(signal.SIGINT, signal.SIG_IGN)
+        for name in STOP_SIGNALS:
+            signal.signal(name, lambda *_: None)
         print(
             json.dumps(
                 {

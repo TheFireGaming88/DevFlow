@@ -33,6 +33,7 @@ from typing import Any
 
 from devflow.config.settings import ClaudeCliSettings
 from devflow.core.logging_setup import get_logger
+from devflow.core.processes import launch_command
 from devflow.core.redaction import redact_text
 from devflow.errors import RuntimeUnavailableError, UnsupportedOptionError
 from devflow.runtimes import model_catalog
@@ -154,7 +155,7 @@ class ClaudeCliAdapter:
 
     def _probe(self, exe: str, *args: str) -> subprocess.CompletedProcess[str]:
         return self._run_probe(
-            [exe, *args],
+            [*launch_command(exe), *args],
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -350,7 +351,7 @@ class ClaudeCliAdapter:
         self, run: ValidatedRun, exe: str, mcp_config_path: Path | None = None
     ) -> list[str]:
         req = run.request
-        cmd = [exe, "--print", "--output-format", "stream-json", "--verbose"]
+        cmd = [*launch_command(exe), "--print", "--output-format", "stream-json", "--verbose"]
         if self.settings.mcp == "approved":
             cmd.append("--strict-mcp-config")
             if mcp_config_path is not None:

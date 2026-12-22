@@ -36,4 +36,4 @@ jobs:
       - run: python -m ruff check src tests
       - run: python -m ruff format --check src tests
       - run: python -m mypy src
-      - run: python -m pytest -q --durations=10
+      - run: python -m pytest -q -n auto --durations=5

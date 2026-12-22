@@ -39,6 +39,23 @@ CLAUDE_FIXTURES = FIXTURES / "claude_cli"
 FAKE_CLAUDE_SCRIPT = Path(__file__).resolve().parent / "fakes" / "fake_claude.py"
 
 
+def _windows_launcher(root: Path) -> Path:
+    """A real ``claude.exe`` that runs the test double, made with pip's launcher."""
+    from pip._vendor.distlib.scripts import ScriptMaker
+
+    source = root / "src"
+    source.mkdir()
+    (source / "claude.py").write_text(
+        "#!python\nimport runpy\n"
+        f"runpy.run_path({str(FAKE_CLAUDE_SCRIPT)!r}, run_name='__main__')\n",
+        encoding="utf-8",
+    )
+    maker = ScriptMaker(str(source), str(root), add_launchers=True)
+    maker.variants = {""}
+    maker.make("claude.py")
+    return root / "claude.exe"
+
+
 class FakeClaude:
     """Builds an executable `claude` test double and the environment that drives it."""
 
@@ -49,13 +66,20 @@ class FakeClaude:
 
         self._json = _json
         root.mkdir(parents=True, exist_ok=True)
-        self.path = root / "claude"
-        self.path.write_text(
-            f'#!/bin/sh\nexec "{sys.executable}" "{FAKE_CLAUDE_SCRIPT}" "$@"\n', encoding="utf-8"
-        )
-        self.path.chmod(0o755)
+        if sys.platform == "win32":
+            self.path = _windows_launcher(root)
+        else:
+            self.path = root / "claude"
+            self.path.write_text(
+                f'#!/bin/sh\nexec "{sys.executable}" "{FAKE_CLAUDE_SCRIPT}" "$@"\n',
+                encoding="utf-8",
+            )
+            self.path.chmod(0o755)
         self.record = root / "calls.jsonl"
-        self.base_env = {"PATH": os.environ.get("PATH", ""), "FAKE_CLAUDE_RECORD": str(self.record)}
+        # Windows programs do not start without SYSTEMROOT.
+        keep = ("PATH", "SYSTEMROOT", "TEMP", "TMP", "PATHEXT", "COMSPEC")
+        self.base_env = {k: os.environ[k] for k in keep if k in os.environ}
+        self.base_env["FAKE_CLAUDE_RECORD"] = str(self.record)
 
     def env(
         self,
@@ -88,8 +112,4 @@ class FakeClaude:
 
 @pytest.fixture
 def fake_claude(tmp_path: Path) -> FakeClaude:
-    import sys
-
-    if sys.platform == "win32":
-        pytest.skip("the fake claude executable is a POSIX shell wrapper")
     return FakeClaude(tmp_path / "fake-claude")

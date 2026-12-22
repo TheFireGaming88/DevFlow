@@ -97,7 +97,13 @@ def _fingerprint(root: Path, files: list[Path]) -> str:
 def _is_script(path: Path) -> bool:
     if path.is_symlink() or not path.is_file():
         return False
-    return path.suffix.lower() in SCRIPT_SUFFIXES or os.access(path, os.X_OK)
+    if path.suffix.lower() in SCRIPT_SUFFIXES:
+        return True
+    try:
+        # The mode bits, not os.access: Windows says every file may be executed.
+        return bool(path.stat().st_mode & 0o111)
+    except OSError:
+        return False
 
 
 def _describe(
