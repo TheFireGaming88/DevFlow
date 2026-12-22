@@ -107,6 +107,8 @@ Assert ((Invoke-Cli @("--version")) -match "^devflow \d") "devflow-cli --version
 Assert ((& (Join-Path $bin "devflow.cmd") --version) -match "^devflow \d") "the devflow command answers"
 Invoke-Cli @("init") | Out-Null
 Assert (Test-Path (Join-Path $userData "devflow.db")) "the data folder is where DevFlow says"
+$styles = @("caveman-ultra.md", "ponytail-full.md", "LICENSE-caveman.txt", "LICENSE-ponytail.txt") | Where-Object { Get-ChildItem $app -Recurse -Filter $_ }
+Assert (@($styles).Count -eq 4) "caveman and ponytail are installed with their licences"
 $env:DEVFLOW_HOME = $testHome
 Invoke-Cli @("init") | Out-Null
 Invoke-Cli @("doctor") | Out-Null

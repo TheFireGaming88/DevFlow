@@ -89,6 +89,7 @@ def _context(settings: Settings, db: Database) -> AppContext:
         max_parallel=settings.execution.max_parallel,
         wait_seconds=settings.execution.wait_seconds,
         skills=skills,
+        styles=settings.skills.styles,
     )
     assistant = Assistant(
         db,

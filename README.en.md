@@ -73,6 +73,14 @@ view, rolled back and removed.
 
 Everything is also a command: [docs/cli.md](docs/cli.md).
 
+## Always on: caveman and ponytail
+
+Two skills come with the program and apply in every chat from the first message:
+[caveman](https://github.com/JuliusBrussee/caveman) at level ultra (very short answers, fewer
+tokens) and [ponytail](https://github.com/DietrichGebert/ponytail) at level full (the smallest
+change that solves the task). Write "stop caveman" or "stop ponytail" to turn one off in a chat, or
+set `styles = []` under `[skills]` in `config.toml` in the data folder and restart DevFlow.
+
 ## Your data
 
 Chats, projects and settings stay on your computer (`%LOCALAPPDATA%\DevFlow`,

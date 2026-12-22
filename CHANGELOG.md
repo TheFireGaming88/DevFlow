@@ -2,8 +2,13 @@
 
 ## 1.0.0 (2026-12-22)
 
-The first release: the same program as 1.0.0rc3. It installs over a release candidate and
-keeps its data.
+The first release. It installs over a release candidate and keeps its data. New since
+1.0.0rc3:
+
+- Two published skills are on in every chat from the first message: caveman at level ultra
+  (short answers, fewer tokens) and ponytail at level full (the smallest change that solves the
+  task). They come with the program, unchanged and with their licences. `styles` under
+  `[skills]` turns them off.
 
 Not tried yet: a real Roblox Studio and a real Maya 2027 (the connections follow their
 official documentation), and a signed-in Claude Code on Windows. See KNOWN_LIMITATIONS.md.

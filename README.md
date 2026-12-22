@@ -99,6 +99,18 @@ buon esempio: come salvare i dati dei giocatori su Roblox senza perderli.
 
 ![La pagina Skill: ricerca, provenienza, licenza e installazione](docs/images/skill.png)
 
+### Sempre attive: caveman e ponytail
+
+Due skill sono comprese nel programma e valgono in ogni chat, dal primo messaggio:
+
+- [caveman](https://github.com/JuliusBrussee/caveman), livello **ultra**: risposte molto brevi, per
+  consumare meno token. Domande e avvisi di sicurezza restano frasi complete.
+- [ponytail](https://github.com/DietrichGebert/ponytail), livello **full**: la modifica più piccola
+  che risolve tutto, senza codice in più.
+
+Per toglierle in una chat scrivi "stop caveman" o "stop ponytail". Per toglierle ovunque aggiungi
+`styles = []` sotto `[skills]` nel file `config.toml` della cartella dei dati, poi riavvia DevFlow.
+
 ## Collegare Roblox Studio
 
 1. In Studio apri **Assistant**, poi **... > Manage MCP Servers**, attiva **Enable Studio as MCP

@@ -164,6 +164,8 @@ class SkillSettings(_Strict):
     max_proposals: int = Field(default=2, ge=1, le=5)
     wait_minutes: int = Field(default=20, ge=1, le=240)  # then the task goes on without
     directory: bool = True  # search skills.sh with its own command (needs Node.js)
+    # On in every run: short answers (caveman ultra), the least code (ponytail full).
+    styles: list[Literal["caveman", "ponytail"]] = ["caveman", "ponytail"]
 
 
 class ResearchSettings(_Strict):

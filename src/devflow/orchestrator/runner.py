@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import threading
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -118,6 +118,7 @@ from devflow.storage.repositories import projects as projects_repo
 from devflow.storage.repositories import research as research_repo
 from devflow.storage.repositories import sessions as sessions_repo
 from devflow.storage.repositories import tasks as tasks_repo
+from devflow.styles import guidance as style_guidance
 from devflow.vcs.git import GitRepo
 
 log = get_logger("orchestrator.runner")
@@ -201,6 +202,7 @@ class ExecutionRunner:
         max_parallel: int = 2,
         wait_seconds: float = 1800,
         skills: SkillService | None = None,
+        styles: Iterable[str] = (),
     ) -> None:
         self.db = db
         self.tasks = tasks
@@ -210,6 +212,7 @@ class ExecutionRunner:
         self.routing_rules = routing_rules or []
         self.capabilities = capabilities
         self.skills = skills
+        self.styles = tuple(styles)  # how every run answers and writes code
         self.max_parallel = max_parallel  # ORC-007; 0: no limit
         self.wait_seconds = wait_seconds
         self.poll_seconds = 1.0
@@ -969,7 +972,9 @@ class ExecutionRunner:
             "mcp_servers": launch.servers,
             "mcp_allowed_tools": launch.allowed,
             "mcp_denied_tools": launch.denied,
-            "append_system_prompt": "\n\n".join([note, *launch.guidance, *skills.guidance]),
+            "append_system_prompt": "\n\n".join(
+                [note, *launch.guidance, *skills.guidance, *style_guidance(self.styles)]
+            ),
             "add_dirs": [*self.attachment_dirs(task), *skills.folders],
             "approval_server": {
                 **own_command("mcp-server", "approvals"),

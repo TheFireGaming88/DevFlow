@@ -965,3 +965,15 @@ Status: accepted.
 
 Rejected: running `git init` in the user's folder, or a hidden repository elsewhere (git may
 not be installed, and it rewrites line endings according to settings that are not ours).
+
+## ADR-049: Caveman ultra and ponytail full are part of every run
+
+Status: accepted, at the user's request.
+
+- The texts are those of the published skills at a fixed commit, in `src/devflow/styles`, with
+  their licences (Apache-2.0 and MIT). They go into the instructions of each run of a task's own
+  work. As installed skills they would need a download and a tool call in each run, and caveman's
+  ultra level cannot be loaded by the model itself.
+- DevFlow's rules come first: the user's language, every field of the result, and what failed or
+  was not checked. The calls that only classify a request do not get the styles.
+- Cloud routines do not get them: their instructions are fixed in the routine.
