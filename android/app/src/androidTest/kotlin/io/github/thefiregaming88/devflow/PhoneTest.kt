@@ -31,8 +31,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /** How long to wait: an emulator without hardware help needs more (-e seconds 400). */
-private val SECONDS = InstrumentationRegistry.getArguments().getString("seconds", "60").toInt()
-private val SLOW = SECONDS * 1000L
+private val SECONDS = InstrumentationRegistry.getArguments().getString("seconds", "60").toLong()
+private val SLOW = SECONDS * 1000
 
 /** The app on a phone, with a relay and a PC of the test's own that run on the same phone. */
 @RunWith(AndroidJUnit4::class)
@@ -41,12 +41,12 @@ class PhoneTest {
     private val app: Context = instrumentation.targetContext
     private val device = UiDevice.getInstance(instrumentation)
     private val notices = app.getSystemService(NotificationManager::class.java)
-    private val relay = FakeRelay()
+    private val relay = FakeRelay(SECONDS)
     private val pc = FakePc(relay)
     private val code = PairingCode("7K3M9QX2ABCDEFGH0123", relay.url)
 
     private fun onMain(work: () -> Unit) = instrumentation.runOnMainSync(work)
-    private fun await(what: () -> Boolean) = relay.await(SECONDS, what)
+    private fun await(what: () -> Boolean) = relay.await(condition = what)
 
     @Before fun begin() {
         if (Build.VERSION.SDK_INT >= 33) {

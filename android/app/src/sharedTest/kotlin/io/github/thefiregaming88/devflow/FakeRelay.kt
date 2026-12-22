@@ -10,7 +10,7 @@ import kotlin.concurrent.thread
 import org.json.JSONObject
 
 /** The part of ntfy that DevFlow uses, in memory, on this machine only. */
-class FakeRelay {
+class FakeRelay(private val patience: Long = 30) {
     private class Stored(val id: String, val topic: String, val body: String)
 
     private val lock = Object()
@@ -51,7 +51,7 @@ class FakeRelay {
     /** The messages of a topic so far. */
     fun bodies(topic: String) = synchronized(lock) { stored.filter { it.topic == topic }.map { it.body } }
 
-    fun await(seconds: Long = 30, condition: () -> Boolean) {
+    fun await(seconds: Long = patience, condition: () -> Boolean) {
         val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds)
         while (!condition()) {
             if (System.nanoTime() > end) throw AssertionError("nothing after $seconds seconds")
