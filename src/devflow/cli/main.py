@@ -77,9 +77,14 @@ def parse_arguments(
 
 def _never_stop_at_a_character() -> None:
     """On Windows, output to a file or another program uses the old code page (cp1252). A
-    character it lacks becomes "?" instead of ending the command."""
+    character it lacks becomes "?" instead of ending the command. Python's own default there
+    is "surrogateescape", which fails for such a character just like "strict"."""
     for stream in (sys.stdout, sys.stderr):
-        if isinstance(stream, io.TextIOWrapper) and stream.errors == "strict":
+        if (
+            isinstance(stream, io.TextIOWrapper)
+            and stream.encoding.lower().replace("-", "") != "utf8"
+            and stream.errors in ("strict", "surrogateescape")
+        ):
             stream.reconfigure(errors="replace")
 
 

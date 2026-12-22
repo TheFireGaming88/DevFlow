@@ -61,6 +61,8 @@ def tool_version(path: str, cwd: Path) -> str | None:
             cwd=cwd,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=VERSION_TIMEOUT,
             check=False,
             creationflags=no_window(),

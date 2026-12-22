@@ -109,6 +109,8 @@ def _git() -> Check:
             [exe, "--version"],
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=10,
             creationflags=no_window(),
         )

@@ -8,10 +8,13 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
 
-def test_output_to_an_old_code_page_loses_no_command(home: Path) -> None:
+
+@pytest.mark.parametrize("output", ["cp1252:strict", "cp1252:surrogateescape"])
+def test_output_to_an_old_code_page_loses_no_command(home: Path, output: str) -> None:
     """Windows writes to files and other programs in cp1252, which lacks most characters."""
-    env = {**os.environ, "PYTHONIOENCODING": "cp1252", "PYTHONUTF8": "0"}
+    env = {**os.environ, "PYTHONIOENCODING": output, "PYTHONUTF8": "0"}
 
     def run(*args: str) -> str:
         done = subprocess.run(
