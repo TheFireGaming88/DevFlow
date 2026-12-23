@@ -291,6 +291,12 @@ const TEXTS = {
   "event.continues": ["Goes on in the same Claude session: what it read before is not read again", "Continua nella stessa sessione di Claude: ciò che ha già letto non viene riletto"],
   "event.context_cut": ["Context ready ({n} characters, shortened)", "Contesto pronto ({n} caratteri, accorciato)"],
   "event.settings": ["Model {model}, effort {effort}, {runtime}", "Modello {model}, impegno {effort}, {runtime}"],
+  "event.copying": ["Copying the project's files, so that the changes can be undone (at most {n} seconds)", "Copio i file del progetto, per poter annullare le modifiche (al massimo {n} secondi)"],
+  "event.copying_after": ["Recording what changed in the project's files (at most {n} seconds)", "Registro cosa è cambiato nei file del progetto (al massimo {n} secondi)"],
+  "event.no_copy": ["The changes to the files of this task cannot be undone from here: {why}. The work goes on", "Le modifiche ai file di questa attività non si potranno annullare da qui: {why}. Il lavoro va avanti"],
+  "event.starting": ["Starting Claude Code", "Avvio Claude Code"],
+  "event.start_waits": ["Claude Code is starting and waits for an answer from: {names}. After half a minute it goes on without those that do not answer", "Claude Code si sta avviando e aspetta una risposta da: {names}. Dopo mezzo minuto va avanti senza chi non risponde"],
+  "event.start_slow": ["Claude Code is taking longer than usual to start", "Claude Code ci mette più del solito ad avviarsi"],
   "event.started": ["Session started: model {model}, Claude Code {version}", "Sessione avviata: modello {model}, Claude Code {version}"],
   "event.denied": ["Not run without your approval: {name}", "Non eseguito senza la tua approvazione: {name}"],
   "event.warning": ["Warning: {text}", "Avviso: {text}"],
@@ -750,6 +756,7 @@ const TEXTS = {
 // Sentences the server always writes the same way. Their beginning is translated and the
 // rest (file names, tools) is kept; anything not listed stays as the server wrote it.
 const SERVER_TEXTS_IT = {
+  "Claude Code is being updated; the work starts as soon as that is done.": "Claude Code si sta aggiornando: il lavoro parte appena ha finito.",
   "Auto mode is not available with this plan or model: DevFlow goes on in acceptEdits, so Claude edits files by itself and asks before other actions.": "La modalità automatica non è disponibile con questo piano o modello: DevFlow continua in acceptEdits, quindi Claude modifica i file da solo e chiede prima delle altre azioni.",
   "Claude has answered, and waits for a command it left running in the background; stop the task to end it: ": "Claude ha risposto e aspetta un comando lasciato attivo in background; ferma l'attività per chiuderlo: ",
   "the files this undo took away are no longer kept": "I file tolti da questo annullamento non sono più conservati.",
@@ -829,6 +836,14 @@ const SERVER_TEXTS_IT = {
 };
 // Messages with a value inside: a port, a program's name, a time.
 const SERVER_PATTERNS_IT = [
+  [/^Stopped\. The work did not react, so DevFlow ended it without waiting for it\.$/, "Fermata. Il lavoro non reagiva, quindi DevFlow l'ha chiuso senza aspettarlo."],
+  [/^Stopped\. The work did not react, so DevFlow ended it without waiting for it\. It hung at: ([\s\S]+)\.$/, "Fermata. Il lavoro non reagiva, quindi DevFlow l'ha chiuso senza aspettarlo. Era bloccato in: $1."],
+  [/^Claude Code was started and was not ready after (\d+) minutes, so DevFlow ended it\. Send the request again; if it happens again, restart the computer and try once more\.$/, "Claude Code è partito ma dopo $1 minuti non era ancora pronto, quindi DevFlow l'ha chiuso. Rimanda la richiesta; se succede ancora, riavvia il computer e riprova."],
+  [/^Claude Code was started and was not ready after (\d+) minutes, so DevFlow ended it\. Send the request again; if it happens again, restart ([\s\S]+) and try once more\.$/, "Claude Code è partito ma dopo $1 minuti non era ancora pronto, quindi DevFlow l'ha chiuso. Rimanda la richiesta; se succede ancora, riavvia $2 e riprova."],
+  [/^copying them took longer than (\d+) seconds$/, "copiarli richiedeva più di $1 secondi"],
+  [/^the task was stopped before they were copied$/, "l'attività è stata fermata prima di copiarli"],
+  [/^git [\w-]+ timed out after (\d+)s$/, "git non ha finito entro $1 secondi"],
+  [/^the folder holds more than (\d+) files$/, "la cartella contiene più di $1 file"],
   [/^nothing listens on (\S+)\. [\s\S]*?: (import maya[\s\S]*)$/, "Maya non risponde su $1. Apri Maya con l'opzione \"Apri la connessione quando Maya si avvia\" attiva, oppure esegui questo comando nello Script Editor, in una scheda Python: $2"],
   [/^Maya answered without running the script[\s\S]*?: (import maya[\s\S]*)$/, "Maya ha risposto senza eseguire lo script: la porta deve essere aperta per Python. Esegui questo comando nello Script Editor, in una scheda Python: $1"],
   [/^the server refused the token \(HTTP (\d+)\)[\s\S]*$/, "Il programma ha rifiutato il token (HTTP $1): copia la voce aggiornata e collega di nuovo."],

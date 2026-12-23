@@ -20,14 +20,17 @@ from __future__ import annotations
 
 import contextlib
 import os
+import threading
 import time
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 from devflow.core.logging_setup import get_logger
+from devflow.core.processes import never
 from devflow.errors import (
     ChangedSinceError,
     DevFlowError,
@@ -37,6 +40,7 @@ from devflow.errors import (
     RuntimeUnavailableError,
 )
 from devflow.orchestrator.task_service import ACTIVE_STATES, TaskService
+from devflow.runtimes.base import CancelToken
 from devflow.vcs import notes as notes_of
 from devflow.vcs.files import Entry, is_link, link_above, made_at, older_than
 from devflow.vcs.folder import TAKEN, FolderSnapshots
@@ -46,7 +50,12 @@ from devflow.vcs.notes import Notes
 log = get_logger("changes")
 
 SNAPSHOT_EVENT = "workspace.snapshot"
+COPYING_EVENT = "workspace.copying"  # the snapshot takes long enough to say so
 REVERTED_EVENT = "workspace.reverted"
+# The undo is a help; the work must not wait for it. A folder that takes longer has none.
+COPY_SECONDS = 60.0
+STOPPED_COPY_SECONDS = 10.0  # after a stop, which the user is waiting for
+SLOW_SECONDS = 2.0
 MAX_PATCH_BYTES = 200_000
 STORE = "undo"  # under the DevFlow home: the copies of folders without git
 
@@ -79,23 +88,35 @@ def store_dir(tasks: TaskService) -> Path:
     return tasks.db.path.parent / STORE
 
 
-def work_tree_of(tasks: TaskService, recorded: dict[str, str]) -> WorkTree:
+def work_tree_of(
+    tasks: TaskService, recorded: dict[str, str], stopped: Callable[[], bool] = never
+) -> WorkTree:
     """Where a recorded snapshot was taken."""
     root = Path(recorded["repo_root"])
     if recorded.get("kind") == "folder":
-        return FolderSnapshots(root, store_dir(tasks))
-    return GitRepo(root)
+        return FolderSnapshots(root, store_dir(tasks), stopped=stopped)
+    return GitRepo(root, stopped=stopped)
 
 
-def _open(tasks: TaskService, cwd: Path) -> tuple[WorkTree, str]:
+def _open(tasks: TaskService, cwd: Path, stopped: Callable[[], bool]) -> tuple[WorkTree, str]:
     try:
-        return GitRepo(cwd), "git"
+        return GitRepo(cwd, stopped=stopped), "git"
     except (GitError, RuntimeUnavailableError):  # no git here, or no git at all
-        return FolderSnapshots(cwd, store_dir(tasks)), "folder"
+        return FolderSnapshots(cwd, store_dir(tasks), stopped=stopped), "folder"
 
 
-def snapshot(tasks: TaskService, task_id: str, cwd: Path | None, phase: str) -> None:
-    """Record the work tree before (once per task) or after an execution call."""
+def snapshot(
+    tasks: TaskService,
+    task_id: str,
+    cwd: Path | None,
+    phase: str,
+    cancel: CancelToken | None = None,
+) -> None:
+    """Record the work tree before (once per task) or after an execution call.
+
+    The copy is made on a thread of its own, because nothing else is sure to come back: a
+    file can be on a drive that does not answer, git can wait for a program of its own. The
+    task goes on without it when it takes too long or the user stops the task."""
     if cwd is None:
         return
     events = [e for e in tasks.events(task_id) if e.kind == SNAPSHOT_EVENT]
@@ -104,31 +125,71 @@ def snapshot(tasks: TaskService, task_id: str, cwd: Path | None, phase: str) -> 
     first = next((e.payload for e in events if e.payload.get("phase") == "before"), None)
     if first is not None and first.get("skipped"):
         return  # nothing to compare with
-    taken = time.time()
-    try:
-        if first is None:
-            repo, kind = _open(tasks, cwd)
-        else:  # as it was opened then: the task may have run ``git init`` meanwhile
-            repo, kind = work_tree_of(tasks, first), first.get("kind", "git")
-        tree = repo.snapshot_tree()
-        if first is None:
-            noted = notes_of.take(repo.toplevel(), repo.entries(tree), repo.ignored())
-            notes_of.save(store_dir(tasks), task_id, noted)
-        payload = {
-            "phase": phase,
-            "kind": kind,
-            "repo_root": str(repo.toplevel()),
-            "tree": tree,
-            "head": repo.head(),
-            "taken": taken,
-            "noted": first is None,
-        }
-    except (GitError, RuntimeUnavailableError, OSError) as exc:
-        if phase == "before" and not events:
-            tasks.add_event(task_id, SNAPSHOT_EVENT, {"phase": "before", "skipped": str(exc)})
-        log.debug("no workspace snapshot for %s: %s", task_id, exc)
-        return
-    tasks.add_event(task_id, SNAPSHOT_EVENT, payload)
+    given_up = threading.Event()
+    made: list[dict[str, Any]] = []
+    failed: list[str] = []
+
+    def take() -> None:
+        taken = time.time()
+        try:
+            if first is None:
+                repo, kind = _open(tasks, cwd, given_up.is_set)
+            else:  # as it was opened then: the task may have run ``git init`` meanwhile
+                repo = work_tree_of(tasks, first, given_up.is_set)
+                kind = first.get("kind", "git")
+            tree = repo.snapshot_tree()
+            if first is None:
+                noted = notes_of.take(repo.toplevel(), repo.entries(tree), repo.ignored())
+                notes_of.save(store_dir(tasks), task_id, noted)
+            made.append(
+                {
+                    "phase": phase,
+                    "kind": kind,
+                    "repo_root": str(repo.toplevel()),
+                    "tree": tree,
+                    "head": repo.head(),
+                    "taken": taken,
+                    "noted": first is None,
+                }
+            )
+        except (GitError, RuntimeUnavailableError, OSError) as exc:
+            failed.append(str(exc))
+        except Exception as exc:  # also then the work goes on, without an undo
+            log.exception("the files of %s could not be copied", task_id)
+            failed.append(repr(exc))
+
+    begun = time.monotonic()
+    stopped = cancel is not None and cancel.cancelled  # what it changed is still recorded
+    limit = STOPPED_COPY_SECONDS if stopped else COPY_SECONDS
+    worker = threading.Thread(target=take, name="devflow-copy", daemon=True)
+    worker.start()
+    told = False
+    while worker.is_alive():
+        worker.join(0.1)
+        waited = time.monotonic() - begun
+        if waited > limit and worker.is_alive():
+            failed.append(f"copying them took longer than {waited:.0f} seconds")
+            break
+        if cancel is not None and cancel.cancelled and not stopped:
+            if phase == "before":
+                failed.append("the task was stopped before they were copied")
+                break
+            stopped, limit = True, min(limit, waited + STOPPED_COPY_SECONDS)
+        if waited > SLOW_SECONDS and not told:
+            told = True
+            tasks.add_event(task_id, COPYING_EVENT, {"phase": phase, "limit": round(limit)})
+    given_up.set()
+    log.info(
+        "task %s: files copied %s in %.1f s%s",
+        *(task_id, phase, time.monotonic() - begun),
+        f" (no copy: {failed[0]})" if failed else "",
+    )
+    if not failed:
+        tasks.add_event(task_id, SNAPSHOT_EVENT, made[0])
+    elif phase == "before" and events:
+        log.debug("the first copy of %s stays", task_id)
+    else:
+        tasks.add_event(task_id, SNAPSHOT_EVENT, {"phase": phase, "skipped": failed[0]})
 
 
 def _bounds(tasks: TaskService, task_id: str) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -145,6 +206,8 @@ def _bounds(tasks: TaskService, task_id: str) -> tuple[dict[str, Any], dict[str,
     after = next((p for p in reversed(events) if p.get("phase") == "after"), None)
     if after is None:
         raise NotFoundError(f"task {task_id} has not finished a run yet")
+    if after.get("skipped"):
+        raise NotFoundError(f"the changes of task {task_id} were not recorded: {after['skipped']}")
     return before, after
 
 

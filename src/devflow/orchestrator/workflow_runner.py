@@ -34,8 +34,8 @@ from typing import Any, Literal
 
 from devflow.capabilities.programs import program_found, program_version
 from devflow.context.builder import ContextBuilder
+from devflow.core import processes
 from devflow.core.logging_setup import get_logger
-from devflow.core.processes import no_window
 from devflow.core.redaction import redact_text
 from devflow.domain.enums import (
     ActionCategory,
@@ -74,7 +74,13 @@ from devflow.orchestrator.task_service import TaskService
 from devflow.policy.approvals import ApprovalService
 from devflow.research.bundle import research_section
 from devflow.research.service import ResearchService
-from devflow.runtimes.base import CancelToken, RunRequest, RunResult, RuntimeAdapter
+from devflow.runtimes.base import (
+    AbandonedError,
+    CancelToken,
+    RunRequest,
+    RunResult,
+    RuntimeAdapter,
+)
 from devflow.storage.db import Database, dumps
 from devflow.storage.repositories import approvals as approvals_repo
 from devflow.storage.repositories import experience as experience_repo
@@ -532,6 +538,8 @@ class WorkflowExecutor:
             self.runner.take_slot(task_id, owner, run._cwd(), run.cancel, on_event)
             try:
                 run.execute()
+            except AbandonedError:  # its records are closed already
+                raise
             except Exception as exc:
                 task = self.tasks.get(task_id)
                 if task.state not in (TaskState.COMPLETED, TaskState.FAILED, TaskState.CANCELLED):
@@ -1109,7 +1117,7 @@ class _Run:
         events = [e.payload for e in self.x.tasks.events(self.task_id) if e.kind == SNAPSHOT_EVENT]
         first = next((p for p in events if p.get("phase") == "before"), None)
         last = next((p for p in reversed(events) if p.get("phase") == "after"), None)
-        if first is None or first.get("skipped") or last is None:
+        if first is None or first.get("skipped") or last is None or last.get("skipped"):
             return None
         if first.get("kind") == "folder":
             return None
@@ -1182,19 +1190,14 @@ class _Run:
             # "{tmp}" in an argument is a folder made for this run and removed after it,
             # so a build check can write its output without touching the project.
             with tempfile.TemporaryDirectory(prefix="devflow-check-") as tmp:
-                proc = subprocess.run(
+                proc = processes.run(
                     [arg.replace(TMP_PLACEHOLDER, tmp) for arg in step.command],
                     cwd=str(cwd) if cwd else None,
-                    stdin=subprocess.DEVNULL,
-                    capture_output=True,
-                    text=True,
-                    encoding="utf-8",
-                    errors="replace",
                     timeout=step.timeout_seconds,
-                    check=False,
-                    creationflags=no_window(),
+                    stopped=lambda: self.cancel.cancelled,
                 )
-                text = ((proc.stdout or "") + (proc.stderr or "")).replace(tmp, TMP_PLACEHOLDER)
+                said = (proc.stdout + proc.stderr).decode("utf-8", errors="replace")
+                text = said.replace("\r\n", "\n").replace(tmp, TMP_PLACEHOLDER)
         except FileNotFoundError:
             if cwd is not None and not cwd.is_dir():
                 output = f"working folder not found: {cwd}"
@@ -1210,6 +1213,8 @@ class _Run:
         except subprocess.TimeoutExpired:
             output = f"timed out after {step.timeout_seconds}s"
             return {**base, "passed": False, "exit_code": None, "output": output}
+        except processes.StoppedError as exc:
+            return {**base, "passed": False, "exit_code": None, "output": str(exc)}
         except OSError as exc:
             return {**base, "passed": False, "exit_code": None, "output": f"could not run: {exc}"}
         output = redact_text(text)

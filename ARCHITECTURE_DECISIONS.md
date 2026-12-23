@@ -1098,3 +1098,22 @@ Status: accepted.
   that fails, the message names the copy. The two newest copies are kept.
 - An open DevFlow is asked to end with `devflow app --close`, which refuses while a task runs. 1.0.0
   cannot be asked: there the setup tells the user to close it.
+
+## ADR-059: Nothing before, during or after a run is waited for without a limit
+
+Status: accepted. Replaces the 120-second limit of a git call, which did not hold on Windows.
+
+- The work itself has no time limit (ADR-050). Everything around it has one, and says on the page
+  what it is doing: the copy of the files (60 s, 10 s after a stop), the start of Claude Code (180 s;
+  it waits 30 s for its MCP servers), the end of Claude Code after a stop (5 s, then the whole
+  process tree is ended).
+- `subprocess.run(timeout=...)` with pipes is not such a limit on Windows: it ends the program only,
+  then reads until everything that holds the pipes has ended. `core.processes.run` writes to files,
+  waits for the program alone and ends the whole tree.
+- The undo is a help, the work is the point: when the copy fails, the task runs without an undo. The
+  alternative, failing the task, would stop people whose folder is large.
+- Last resort: the run manager gives up a run that does not react to a stop within 30 s. Threads
+  cannot be ended in Python, so the run is marked as abandoned: its lease and sessions are closed,
+  the task is cancelled, and whatever it does later raises `AbandonedError` or is only logged.
+- Checked against the real Claude Code on Windows with a stand-in for its service, from the source
+  and from the installed program (`packaging/test_real_claude.py`, `packaging/test_installed.py`).

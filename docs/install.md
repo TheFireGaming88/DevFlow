@@ -55,6 +55,10 @@ Two separate connections; use either or both.
 `devflow doctor --connect` checks Python, Git, the data folder, Claude Code and its login,
 and contacts the connected applications. Logs are in the `logs` folder of the data folder.
 
+A task that seems to stand still before Claude answers: **Show details** says what it waits for
+(the copy of the files, for a minute at most, or the start of Claude Code and the applications
+that do not answer). **Stop** always works, within about half a minute at most.
+
 ## What was verified
 
 The test suite runs on Windows, macOS and Linux, and the installer is run on Windows. The

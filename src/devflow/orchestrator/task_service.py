@@ -265,6 +265,17 @@ class TaskService:
         self._detach_external_sessions(task_id)
         return cancelled
 
+    def give_up(self, task_id: str, reason: str) -> Task:
+        """Cancel a task whose run did not react to a stop and may never come back. Its
+        folder and its place among the running tasks are free again."""
+        task = self.cancel(task_id, reason)
+        with self.db.transaction() as conn:
+            for session in sessions_repo.list_for_task(conn, task_id):
+                if session.state in (SessionState.CREATED, SessionState.RUNNING):
+                    sessions_repo.set_state(conn, session.id, SessionState.CANCELLED)
+            tasks_repo.free_lease(conn, task_id)
+        return task
+
     def token_totals(self, task_id: str) -> dict[str, dict[str, int]]:
         """Token counts per model over every runtime call of the task, as the runtime
         reported them (MOD-005); empty when none were reported. A session reports its own

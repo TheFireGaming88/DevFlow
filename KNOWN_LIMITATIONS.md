@@ -358,6 +358,17 @@
   A folder with more than 20,000 files is not tracked, and its list of changed files says so.
   The first snapshot of a large folder takes seconds (4,000 files and 180 MB: 4 s here), the
   next ones a fraction. Folders behind a link or a junction are not followed.
+- **The copy before a task has a minute.** When the files cannot be copied in 60 seconds (a
+  large folder on a slow disk, a file or a Git filter that does not answer) the task runs
+  without: its changes are not listed and cannot be undone, and the conversation says so. Without
+  Git the next task goes on where the copy stopped.
+- **What made the copy hang in 1.1.0 on the user's PC is not known.** The hang was reproduced on
+  Windows with a Git filter that never ends; there the task showed the same signs (nothing after
+  "in progress", live messages unread, Stop without effect). DevFlow 1.1.1 no longer depends on the
+  cause, and its log (`logs/devflow.log`) says how long each stage took.
+- **Work that is given up after a stop may leave something behind.** When a run does not react
+  within 30 seconds DevFlow ends the task without it. A thread that hangs in a drive or a driver
+  stays until DevFlow is closed; nothing it does later is recorded.
 - **What Undo leaves in place.** A file that is new in the list but older than the task is not
   removed: Git ignored it before, or the task moved it in. On Linux, which does not tell when
   a file was made, that holds for files with an old date too, such as those from an archive.

@@ -352,6 +352,11 @@ function describeEvent(event) {
     case "context.built": return t(p.truncated ? "event.context_cut" : "event.context", { n: count(p.chars) });
     case "task.plan": return t("event.settings", {
       model: p.model || t("common.default"), effort: p.effort ? label("effort", p.effort) : t("common.default"), runtime: label("runtime", p.runtime) });
+    case "workspace.copying": return t(p.phase === "before" ? "event.copying" : "event.copying_after", { n: p.limit });
+    case "workspace.snapshot": return p.skipped ? bad(t("event.no_copy", { why: serverText(p.skipped) })) : null;
+    case "runtime.process": return t("event.starting");
+    case "runtime.waiting": return p.servers?.length ? t("event.start_waits", { names: p.servers.join(", ") }) : t("event.start_slow");
+    case "task.stopping": return t("task.stopping");
     case "runtime.started": return t("event.started", { model: p.model, version: p.claude_code_version });
     case "runtime.tool_use": return p.name === "StructuredOutput" ? null : ["tool", toolLine(p)];
     case "runtime.text": return ["say", (p.text || "").slice(0, 300)];

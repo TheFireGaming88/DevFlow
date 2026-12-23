@@ -1,5 +1,6 @@
 # Installs DevFlow-Setup as a user would, uses it, updates it and removes it. Then it
-# installs the published 1.0.0, makes data with it and updates that.
+# installs the published 1.0.0, makes data with it and updates that, and does the same with
+# the published 1.1.0 and a task that hangs. Needs Python for the work with Claude Code.
 # For CI and throwaway machines: it changes the current user's programs and PATH.
 # -Output gets screenshots and logs, to look at when something fails.
 param(
@@ -100,6 +101,13 @@ function Invoke-Cli([string[]]$arguments) {
     $text = (& $cli @arguments 2>&1 | ForEach-Object { "$_" }) -join "`n"
     Write-Host "> devflow-cli $arguments (exit code $LASTEXITCODE)`n$text"
     return $text
+}
+
+# The installed program at work with the real Claude Code: see test_installed.py.
+function Test-Work([string]$part, [string]$folder) {
+    $ErrorActionPreference = "Continue"
+    & python (Join-Path $PSScriptRoot "test_installed.py") $part $folder $program 2>&1 | ForEach-Object { "$_" } | Write-Host
+    return $LASTEXITCODE -eq 0
 }
 
 Write-Host "Windows $([Environment]::OSVersion.Version), user $env:USERNAME, session $((Get-Process -Id $PID).SessionId)"
@@ -229,6 +237,10 @@ Assert ($second.ExitCode -eq 0) "a second start finds the running one and ends"
 Assert (@(Get-Process DevFlow).Count -eq 1) "only one DevFlow runs"
 Assert ((Invoke-Setup $Setup "update-refused") -ne 0) "the setup program refuses while DevFlow runs"
 Stop-DevFlow
+
+Assert (Test-Work "work" (Join-Path $work "at work")) "it works with Claude Code and two applications, and stops"
+$hangs = Join-Path $work "hangs"
+Assert ((Test-Work "stuck" $hangs) -and (Test-Work "after" $hangs)) "a copy of the files that never ends holds nothing up"
 
 $broken = Join-Path $work "broken"
 New-Item -ItemType Directory $broken | Out-Null
@@ -394,6 +406,20 @@ Assert ((Invoke-Setup (Join-Path $app "unins000.exe") "uninstall-updated") -eq 0
 Start-Sleep -Seconds 2
 Assert (-not ((Test-Path $program) -or (Test-Path (Join-Path $app "_internal")))) "nothing of either version is left"
 Assert (Test-Path (Join-Path $userData "devflow.db")) "and the data is kept"
+
+# --- the published 1.1.0 with a task that hangs, updated by this setup ---------------------------
+$published = Join-Path $work "DevFlow-Setup-1.1.0.exe"
+Invoke-WebRequest "https://github.com/TheFireGaming88/DevFlow/releases/download/v1.1.0/DevFlow-Setup-1.1.0.exe" `
+    -OutFile $published -UseBasicParsing
+Assert ((Get-FileHash $published -Algorithm SHA256).Hash -eq "d2ce422abefbfae908926c59a60c9c5b349eec5da24bafff91e6b6261506cb0c") "this is the published 1.1.0"
+Assert ((Invoke-Setup $published "published-1.1.0") -eq 0) "1.1.0 is installed"
+Assert ((Invoke-Cli @("--version")) -eq "devflow 1.1.0") "it answers"
+$hung = Join-Path $work "hung in 1.1.0"
+Assert (Test-Work "stuck" $hung) "a task hangs in it, and it is closed"
+Assert ((Invoke-Setup $Setup "update-1.1.0") -eq 0) "the setup updates 1.1.0"
+Assert ((Invoke-Cli @("--version")) -eq "devflow $version") "the program is $version"
+Assert (Test-Work "after" $hung) "the hung task can be stopped and its conversation goes on"
+Assert ((Invoke-Setup (Join-Path $app "unins000.exe") "uninstall-1.1.0") -eq 0) "and it is removed"
 
 # What the ZIP installation leaves on the disk is recognized and replaced as well.
 New-Item -ItemType Directory (Join-Path $app "venv\Lib\site-packages\devflow-1.0.0.dist-info") | Out-Null

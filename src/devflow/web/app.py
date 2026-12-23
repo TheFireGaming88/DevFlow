@@ -272,6 +272,7 @@ def create_app(
 ) -> FastAPI:
     runs = runs or RunManager()
     runs.on_error = ctx.chat.could_not_run
+    runs.on_stuck = ctx.chat.give_up
 
     async def look_after() -> None:
         """Remove old copies of files; then notice, while the page is open, a runner that

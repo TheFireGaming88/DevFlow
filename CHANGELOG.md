@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.1.1 (2026-12-23)
+
+- **A task no longer stays "in progress" for ever without doing anything.** Before Claude starts,
+  DevFlow copies the project's files, so that the changes can be undone. On Windows that copy had no
+  working time limit and did not notice **Stop**: when a file or a program held it up, Claude never
+  started. It now takes 60 seconds at most, then the work goes on, and the conversation says that
+  this task cannot be undone.
+- **Stop always works.** Claude Code gets five seconds to end, then it is ended with everything it
+  started. Work that does not react at all is given up after 30 seconds: the conversation and the
+  folder are free again, and the log says where it hung.
+- **The conversation says what happens before Claude answers**: the copy of the files, the start of
+  Claude Code, and which applications (Roblox Studio, Maya) it waits for. A Claude Code that is not
+  ready after three minutes is ended with a message.
+- A task that was stopped before Claude started no longer starts it.
+- A very long request can no longer block the start of Claude Code.
+
 ## 1.1.0 (2026-12-22)
 
 - **No time limit.** A task works for as long as it needs. A configuration file from 1.0 is brought

@@ -235,6 +235,15 @@ def release_lease(conn: sqlite3.Connection, task_id: str, owner: str) -> None:
     )
 
 
+def free_lease(conn: sqlite3.Connection, task_id: str) -> None:
+    """Take the lease from whoever holds it: a run that was given up renews it no more."""
+    conn.execute(
+        "UPDATE tasks SET lease_owner = NULL, lease_expires_at = NULL,"
+        " slot_workspace = NULL, slot_at = NULL WHERE id = ?",
+        (task_id,),
+    )
+
+
 def running_slots(conn: sqlite3.Connection, now: str) -> list[tuple[str, str | None]]:
     """(task id, work tree) of the tasks that hold a run slot and a live lease."""
     rows = conn.execute(

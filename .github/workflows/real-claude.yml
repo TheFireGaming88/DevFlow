@@ -1,0 +1,60 @@
+name: Real Claude Code
+
+# DevFlow against the real Claude Code, with a stand-in for its service: no account, no key.
+on:
+  push:
+    branches: ["claude/**"]
+    paths:
+      - ".github/workflows/real-claude.yml"
+      - "packaging/test_real_claude.py"
+      - "src/devflow/runtimes/**"
+      - "src/devflow/orchestrator/runner.py"
+      - "src/devflow/orchestrator/changes.py"
+      - "src/devflow/core/processes.py"
+      - "src/devflow/vcs/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: real-claude-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        program: [python, pythonw]
+        cases: ["plain servers", "silent", "stop_early stop_working", "git_monitor refused", "slow_copy stuck_copy"]
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m pip install -q .
+      - shell: powershell
+        run: irm https://claude.ai/install.ps1 | iex
+      - shell: powershell
+        env:
+          PROGRAM: ${{ matrix.program }}
+          CASES: ${{ matrix.cases }}
+        run: |
+          $env:Path = "$env:USERPROFILE\.local\bin;$env:Path"
+          claude --version
+          git --version
+          $python = (Get-Command python).Source
+          if ($env:PROGRAM -eq "python") {
+            & $python packaging\test_real_claude.py "$env:RUNNER_TEMP\real" $env:CASES.Split(" ")
+            exit $LASTEXITCODE
+          }
+          $arguments = @("packaging\test_real_claude.py", "$env:RUNNER_TEMP\real") + $env:CASES.Split(" ")
+          $run = Start-Process $python.Replace("python.exe", "pythonw.exe") $arguments -PassThru
+          $null = $run.Handle
+          $ended = $run.WaitForExit(420000)
+          Get-Content "$env:RUNNER_TEMP\real.log" -Encoding UTF8
+          if (-not $ended) { throw "it did not end" }
+          exit $run.ExitCode
