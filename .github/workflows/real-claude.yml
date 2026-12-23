@@ -27,7 +27,7 @@ jobs:
       fail-fast: false
       matrix:
         program: [python, pythonw]
-        cases: ["plain servers", "silent", "stop_early stop_working", "git_monitor"]
+        cases: ["plain servers", "silent", "stop_early stop_working", "git_monitor refused", "stuck_copy"]
     runs-on: windows-latest
     timeout-minutes: 12
     steps:

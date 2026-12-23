@@ -290,7 +290,60 @@ def git_monitor(work: Path) -> bool:
     return ended and case.state(task) == "completed"
 
 
-SCENARIOS = {s.__name__: s for s in (plain, servers, silent, stop_early, stop_working, git_monitor)}
+def refused(work: Path) -> bool:
+    """Auto mode is switched off: Claude Code is stopped and started again without it."""
+    settings = work / "user" / "settings.json"
+    settings.write_text(json.dumps({"permissions": {"disableAutoMode": "disable"}}))
+    try:
+        case = Case(work, "refused")
+        case.server("roblox-studio")
+        task = case.send("sistema la testa del capybara")
+        ok = case.follow(task) and case.state(task) == "completed"
+        starts = [e for e in case.events(task) if e.kind == "runtime.process"]
+        return ok and len(starts) == 2
+    finally:
+        settings.unlink()
+
+
+def stuck_copy(work: Path) -> bool:
+    """The copy of the files before the work does not come to an end. The user writes, then
+    presses Stop: that has to work here as well."""
+    case = Case(work, "stuck_copy")
+    waits = case.home / "wait.py"
+    waits.write_text("import sys, time\ntime.sleep(400)\nsys.stdout.write(sys.stdin.read())\n")
+
+    def git(*args: str) -> None:
+        subprocess.run(["git", "-C", str(case.game), *args], check=True, stdout=subprocess.DEVNULL)
+
+    git("init", "-q")
+    program = f'"{Path(CONSOLE_PYTHON).as_posix()}" "{waits.as_posix()}"'
+    git("config", "filter.slow.clean", program)
+    (case.game / ".gitattributes").write_text("*.lua filter=slow\n")
+    task = case.send("sistema la testa del capybara")
+    if not case.follow(task, until="session.started", limit=40):
+        return False
+    time.sleep(5)
+    told = case.turns.send(case.conversation.id, "continua il lavoro", live=True)
+    say(f"  [stuck_copy] live message: {type(told).__name__}")
+    time.sleep(5)
+    took = case.stop(task, limit=330)
+    case.follow(task, limit=1)
+    return took < 40 and case.state(task) == "cancelled"
+
+
+SCENARIOS = {
+    s.__name__: s
+    for s in (
+        plain,
+        servers,
+        silent,
+        stop_early,
+        stop_working,
+        git_monitor,
+        refused,
+        stuck_copy,
+    )
+}
 
 
 def main() -> int:
