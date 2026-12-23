@@ -191,6 +191,22 @@ def main() -> int:
             )
         )
         return 0
+    early = os.environ.get("FAKE_CLAUDE_MODE")
+    if early == "mute":  # started, and never ready: only what comes before that
+        for name in STOP_SIGNALS:
+            signal.signal(name, lambda *_: None)
+        print(json.dumps({"type": "system", "subtype": "hook_started"}), flush=True)
+        print(json.dumps({"type": "active_goal", "value": None}), flush=True)
+        time.sleep(90)
+        return 0
+    if early == "talks_first":  # more than a pipe holds, before it reads the request
+        init = {"type": "system", "subtype": "init", "session_id": "t", "apiKeySource": "none"}
+        if "--permission-mode" in args:
+            init["permissionMode"] = args[args.index("--permission-mode") + 1]
+        print(json.dumps(init), flush=True)
+        for _ in range(400):
+            print(json.dumps({"type": "system", "subtype": "note", "text": "x" * 1000}))
+        sys.stdout.flush()
     listener = Listener() if "--input-format" in args else None
     stdin = listener.prompt if listener else sys.stdin.read()
     helper = _helper_call(args)
@@ -211,6 +227,13 @@ def main() -> int:
                 )
                 + "\n"
             )
+    if early == "talks_first":
+        end = {"type": "result", "subtype": "success", "is_error": False, "session_id": "t"}
+        end |= {"result": f"heard {len(stdin)}", "permission_denials": []}
+        print(json.dumps(end), flush=True)
+        if listener:
+            listener.until_closed()
+        return 0
     mode = os.environ.get("FAKE_CLAUDE_MODE", "replay")
     fixture = os.environ.get("FAKE_CLAUDE_FIXTURE")
     if mode == "hang":

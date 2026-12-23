@@ -135,6 +135,7 @@ class Turns:
 
     def cancel(self, task_id: str, reason: str = "cancelled from the web UI") -> dict[str, Any]:
         if self.runs.cancel(task_id):
+            self.ctx.tasks.add_event(task_id, "task.stopping")
             return {
                 "task_id": task_id,
                 "cancel": "requested",

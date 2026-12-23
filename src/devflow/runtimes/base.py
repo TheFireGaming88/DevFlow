@@ -39,6 +39,7 @@ class EventKind(StrEnum):
     RATE_LIMIT = "runtime.rate_limit"
     API_RETRY = "runtime.api_retry"
     WARNING = "runtime.warning"
+    WAITING = "runtime.waiting"  # the runtime was started and is not ready yet
     ERROR = "runtime.error"
     DISPATCHED = "runtime.dispatched"
     RESULT = "runtime.result"
@@ -276,6 +277,10 @@ class Inbox:
             return [m.id for m in self._messages if not m.read]
 
 
+class AbandonedError(Exception):
+    """The caller stopped waiting for this work; whatever it still does no longer counts."""
+
+
 class CancelToken:
     """The caller's line to running work: stop it, or tell it something (thread-safe)."""
 
@@ -284,6 +289,7 @@ class CancelToken:
         self._event = threading.Event()
         self.reason: str | None = None
         self.paused_seconds = 0.0  # time spent waiting for the user, not counted as run time
+        self.abandoned = False  # it did not react to the stop, and was ended without it
 
     def cancel(self, reason: str = "cancelled") -> None:
         self.reason = reason
@@ -295,6 +301,11 @@ class CancelToken:
 
     def wait(self, timeout: float | None = None) -> bool:
         return self._event.wait(timeout)
+
+    def check(self) -> None:
+        """For work that may have been stuck: nothing may be recorded any more after this."""
+        if self.abandoned:
+            raise AbandonedError
 
 
 class RuntimeAdapter(Protocol):

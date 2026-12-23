@@ -115,7 +115,8 @@ for line in sys.stdin:
                         "serverInfo": {"name": "app", "version": "1"}},
          "tools/list": {"tools": [{"name": "run", "description": "x",
                                    "inputSchema": {"type": "object", "properties": {}}}]}}
-    print(json.dumps({"jsonrpc": "2.0", "id": m["id"], "result": r.get(m["method"], {})}), flush=True)
+    answer = {"jsonrpc": "2.0", "id": m["id"], "result": r.get(m["method"], {})}
+    print(json.dumps(answer), flush=True)
 """
 
 
@@ -305,10 +306,8 @@ def refused(work: Path) -> bool:
         settings.unlink()
 
 
-def stuck_copy(work: Path) -> bool:
-    """The copy of the files before the work does not come to an end. The user writes, then
-    presses Stop: that has to work here as well."""
-    case = Case(work, "stuck_copy")
+def _endless_copy(case: Case) -> None:
+    """The copy of the files before the work does not come to an end."""
     waits = case.home / "wait.py"
     waits.write_text("import sys, time\ntime.sleep(400)\nsys.stdout.write(sys.stdin.read())\n")
 
@@ -319,6 +318,24 @@ def stuck_copy(work: Path) -> bool:
     program = f'"{Path(CONSOLE_PYTHON).as_posix()}" "{waits.as_posix()}"'
     git("config", "filter.slow.clean", program)
     (case.game / ".gitattributes").write_text("*.lua filter=slow\n")
+
+
+def slow_copy(work: Path) -> bool:
+    """The work goes on without the copy, and Claude reads what was written meanwhile."""
+    case = Case(work, "slow_copy")
+    _endless_copy(case)
+    task = case.send("sistema la testa del capybara")
+    if not case.follow(task, until="workspace.copying", limit=40):
+        return False
+    case.turns.send(case.conversation.id, "continua il lavoro", live=True)
+    ended = case.follow(task, limit=120) and case.state(task) == "completed"
+    return ended and any(e.kind == "runtime.message_read" for e in case.events(task))
+
+
+def stuck_copy(work: Path) -> bool:
+    """The user writes, then presses Stop: that has to work here as well."""
+    case = Case(work, "stuck_copy")
+    _endless_copy(case)
     task = case.send("sistema la testa del capybara")
     if not case.follow(task, until="session.started", limit=40):
         return False
@@ -328,7 +345,8 @@ def stuck_copy(work: Path) -> bool:
     time.sleep(5)
     took = case.stop(task, limit=330)
     case.follow(task, limit=1)
-    return took < 40 and case.state(task) == "cancelled"
+    started = any(e.kind == "runtime.process" for e in case.events(task))
+    return took < 40 and case.state(task) == "cancelled" and not started
 
 
 SCENARIOS = {
@@ -341,6 +359,7 @@ SCENARIOS = {
         stop_working,
         git_monitor,
         refused,
+        slow_copy,
         stuck_copy,
     )
 }

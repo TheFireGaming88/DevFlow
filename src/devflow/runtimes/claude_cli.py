@@ -32,9 +32,10 @@ from pathlib import Path
 from typing import Any, Literal
 
 from devflow.config.settings import PERMISSION_MODES, ClaudeCliSettings
+from devflow.core import processes
 from devflow.core.logging_setup import get_logger
 from devflow.core.processes import interrupt as interrupt_process
-from devflow.core.processes import launch_command, no_window
+from devflow.core.processes import kill_tree, launch_command, no_window
 from devflow.core.redaction import redact_text
 from devflow.errors import RuntimeUnavailableError, UnsupportedOptionError
 from devflow.mcp.approval_server import PROMPT_TOOL
@@ -130,7 +131,10 @@ API_BILLING_VARS = (
 EFFORT_ENV_VAR = "CLAUDE_CODE_EFFORT_LEVEL"
 
 LEFTOVER_SECONDS = 3.0  # how long to read on once claude itself has ended
-INTERRUPT_GRACE_SECONDS = 15.0
+INTERRUPT_GRACE_SECONDS = 5.0  # it takes 0.1 s, also on Windows and while it still starts
+# Claude Code waits up to 30 s for the applications it connects to before its first line.
+WAITING_SECONDS = 8.0  # then the user is told what it waits for
+START_SECONDS = 180.0  # nothing at all by then: it will not come
 PROBE_TIMEOUT_SECONDS = 20.0
 STDERR_TAIL_LINES = 200
 
@@ -166,7 +170,24 @@ PLAN_LIMIT = (
     "The usage limit of your Claude plan is reached. Send the request again after it resets."
 )
 
+UPDATING = "Claude Code is being updated; the work starts as soon as that is done."
+NEVER_STARTED = (
+    "Claude Code was started and was not ready after {minutes} minutes, so DevFlow ended it. "
+    "Send the request again; if it happens again, restart {what} and try once more."
+)
+
 Runner = Callable[..., subprocess.CompletedProcess[str]]
+
+
+def _probe_run(
+    command: list[str], *, timeout: float, env: Mapping[str, str]
+) -> subprocess.CompletedProcess[str]:
+    done = processes.run(command, timeout=timeout, env=env)
+    out, err = (
+        data.decode("utf-8", errors="replace").replace("\r\n", "\n")
+        for data in (done.stdout, done.stderr)
+    )
+    return subprocess.CompletedProcess(command, done.returncode, out, err)
 
 
 def _lines_while_running(proc: subprocess.Popen[str]) -> Iterator[str]:
@@ -200,6 +221,17 @@ def _lines_while_running(proc: subprocess.Popen[str]) -> Iterator[str]:
         yield line
 
 
+def _never_ran(run: ValidatedRun, cancel: CancelToken) -> RunResult:
+    return RunResult(
+        status="cancelled",
+        runtime=NAME,
+        requested_model=run.model,
+        requested_effort=run.effort,
+        error=cancel.reason,
+        error_type="cancelled",
+    )
+
+
 class ClaudeCliAdapter:
     name = NAME
     kind = KIND
@@ -209,7 +241,7 @@ class ClaudeCliAdapter:
         settings: ClaudeCliSettings,
         *,
         base_env: Mapping[str, str] | None = None,
-        run_probe: Runner = subprocess.run,
+        run_probe: Runner = _probe_run,
     ) -> None:
         self.settings = settings
         self._base_env = dict(os.environ if base_env is None else base_env)
@@ -283,15 +315,8 @@ class ClaudeCliAdapter:
     def _probe(self, exe: str, *args: str) -> subprocess.CompletedProcess[str]:
         return self._run_probe(
             [*launch_command(exe), *args],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
             timeout=PROBE_TIMEOUT_SECONDS,
-            stdin=subprocess.DEVNULL,
             env=self.child_env(effort_requested=False),
-            check=False,
-            creationflags=no_window(),
         )
 
     def describe(self, *, refresh: bool = False) -> RuntimeStatus:
@@ -588,8 +613,13 @@ class ClaudeCliAdapter:
         self, run: ValidatedRun, on_event: EventSink, cancel: CancelToken | None = None
     ) -> RunResult:
         cancel = cancel or CancelToken()
+        told = False
         while self.updating.is_set() and not cancel.wait(0.5):
-            pass
+            if self.updating.is_set() and not told:
+                told = True
+                on_event(RuntimeEvent(kind=EventKind.WARNING, data={"message": UPDATING}))
+        if cancel.cancelled:
+            return _never_ran(run, cancel)
         exe = self.resolve_executable()
         if exe is None:
             raise RuntimeUnavailableError(self.describe().detail)
@@ -614,6 +644,8 @@ class ClaudeCliAdapter:
                 return result
             # Claude Code would go on in its manual mode and ask about every edit.
             self._no_auto.add(run.model)
+            if cancel.cancelled:
+                return _never_ran(run, cancel)
             on_event(RuntimeEvent(kind=EventKind.WARNING, data={"message": NO_AUTO}))
             return self._execute(run, exe, config, on_event, cancel, timeout, ACCEPT_EDITS)
 
@@ -649,6 +681,7 @@ class ClaudeCliAdapter:
         else:
             popen_kwargs["start_new_session"] = True
         started = time.monotonic()
+        log.info("starting claude, %s", "live" if live else "one request")
         try:
             proc = subprocess.Popen(
                 cmd,
@@ -678,7 +711,11 @@ class ClaudeCliAdapter:
             "mcp_stop": False,
             "mode_stop": False,
             "interrupted": False,
+            "never_started": False,
         }
+        # The session is open. Lines about hooks and settings come before, at once.
+        heard = threading.Event()
+        servers = sorted(req.mcp_servers) if mcp_config_path is not None else []
         done = threading.Event()
 
         def interrupt(reason: str) -> None:
@@ -686,14 +723,28 @@ class ClaudeCliAdapter:
                 return
             outcome["interrupted"] = True
             log.info("interrupting claude run (%s)", reason)
-            interrupt_process(proc)
+            # On a thread: on Windows it goes through the child's console, which may be stuck.
+            threading.Thread(
+                target=interrupt_process, args=(proc,), name="devflow-claude-interrupt", daemon=True
+            ).start()
             if not done.wait(INTERRUPT_GRACE_SECONDS) and proc.poll() is None:
                 log.warning("claude did not exit after interrupt; terminating")
-                proc.kill()
+                kill_tree(proc)
 
         def watchdog() -> None:
             deadline = started + timeout
+            told = False
             while not done.is_set():
+                quiet = 0.0 if heard.is_set() else time.monotonic() - started
+                if quiet > WAITING_SECONDS and not told:
+                    told = True
+                    log.info("claude has said nothing for %.0f s; servers: %s", quiet, servers)
+                    with contextlib.suppress(Exception):  # the watch goes on without the page
+                        on_event(RuntimeEvent(kind=EventKind.WAITING, data={"servers": servers}))
+                if quiet > START_SECONDS:
+                    outcome["never_started"] = True
+                    interrupt("it never started")
+                    return
                 if cancel.wait(0.2):
                     interrupt(cancel.reason or "cancelled")
                     return
@@ -726,6 +777,25 @@ class ClaudeCliAdapter:
             waited = time.monotonic() - said["at"] > HELD_SECONDS
             return waited or (not state.announced and cancel.inbox.stop_listening())
 
+        def ask() -> None:
+            """Hand over the request. Not on the thread that listens: a pipe holds 4 KB on
+            Windows, and each side would wait for the other to read first."""
+            assert proc.stdin is not None
+            try:
+                if live:
+                    say(req.prompt)
+                else:
+                    proc.stdin.write(req.prompt)
+                    proc.stdin.close()
+            except (OSError, ValueError):
+                log.warning("claude closed stdin early")
+                with contextlib.suppress(OSError, ValueError):
+                    proc.stdin.close()  # or the finalizer flushes into the closed pipe
+                return
+            if live:
+                cancel.inbox.listen()
+                talk()
+
         def talk() -> None:
             """Pass on what the user writes, until the work is done."""
             assert proc.stdin is not None
@@ -757,30 +827,19 @@ class ClaudeCliAdapter:
         threads = [
             threading.Thread(target=watchdog, name="devflow-claude-watchdog", daemon=True),
             threading.Thread(target=read_stderr, name="devflow-claude-stderr", daemon=True),
+            threading.Thread(target=ask, name="devflow-claude-talk", daemon=True),
         ]
         for t in threads:
             t.start()
         try:
-            assert proc.stdin is not None and proc.stdout is not None
-            try:
-                if live:
-                    say(req.prompt)
-                    cancel.inbox.listen()
-                    talker = threading.Thread(target=talk, name="devflow-claude-talk", daemon=True)
-                    talker.start()
-                    threads.append(talker)
-                else:
-                    proc.stdin.write(req.prompt)
-                    proc.stdin.close()
-            except (BrokenPipeError, OSError):
-                log.warning("claude closed stdin early")
-                with contextlib.suppress(OSError):
-                    proc.stdin.close()  # or the finalizer flushes into the closed pipe
             for line in _lines_while_running(proc):
                 said["at"] = time.monotonic()
                 if outcome["mode_stop"]:
                     continue
                 for event in parse_line(line, state):
+                    if event.kind != EventKind.WARNING and not heard.is_set():
+                        heard.set()
+                        log.info("claude is ready after %.1f s", said["at"] - started)
                     if event.kind == EventKind.MESSAGE_READ:
                         message_id = cancel.inbox.mark_read(event.data["uuid"])
                         if message_id is None:  # the request itself, or a subagent's report
@@ -816,8 +875,18 @@ class ClaudeCliAdapter:
             done.set()
             for t in threads:
                 t.join(timeout=2)
+        log.info("claude ended with code %s", proc.returncode)
         if outcome["mode_stop"] and not cancel.cancelled:
             return RunResult(status="failed", runtime=NAME, error_type="mode_refused")
+        if outcome["never_started"] and not cancel.cancelled:
+            what = ", ".join(servers) or "the computer"
+            return RunResult(
+                status="failed",
+                runtime=NAME,
+                error=NEVER_STARTED.format(minutes=round(START_SECONDS / 60), what=what),
+                error_type="never_started",
+                exit_code=proc.returncode,
+            )
         return self._result(
             run,
             state,

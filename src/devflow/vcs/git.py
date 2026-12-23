@@ -17,11 +17,12 @@ import re
 import shutil
 import subprocess
 import tempfile
+from collections.abc import Callable
 from dataclasses import dataclass
 from itertools import pairwise
 from pathlib import Path
 
-from devflow.core.processes import no_window
+from devflow.core import processes
 from devflow.core.redaction import redact_text
 from devflow.errors import GitError, RuntimeUnavailableError, ValidationError
 from devflow.vcs.files import Entry, Old, put_back
@@ -70,6 +71,7 @@ class GitRepo:
         *,
         executable: str | None = None,
         timeout: float = GIT_TIMEOUT_SECONDS,
+        stopped: Callable[[], bool] = processes.never,
     ) -> None:
         exe = executable or shutil.which("git")
         if not exe:
@@ -77,6 +79,7 @@ class GitRepo:
         self.executable = exe
         self.root = root
         self.timeout = timeout
+        self.stopped = stopped  # asked while git works: its result is not wanted any more
         if not root.is_dir():
             raise GitError(f"{root} is not a folder")
         out = self._run("rev-parse", "--is-inside-work-tree", check=False)
@@ -96,21 +99,20 @@ class GitRepo:
             **(env_extra or {}),
         }
         try:
-            proc = subprocess.run(
+            proc = processes.run(
                 [self.executable, "-C", str(self.root), *args],
-                stdin=subprocess.DEVNULL,
-                capture_output=True,
                 env=env,
                 timeout=self.timeout,
-                check=False,
-                creationflags=no_window(),
+                stopped=self.stopped,
             )
         except subprocess.TimeoutExpired as exc:
-            raise GitError(f"git {args[0]} timed out after {self.timeout:.0f}s") from exc
+            raise GitError(f"git {_verb(args)} timed out after {self.timeout:.0f}s") from exc
+        except processes.StoppedError as exc:
+            raise GitError(f"git {_verb(args)} was stopped") from exc
         except OSError as exc:
             raise GitError(f"git could not start: {exc}") from exc
         if check and proc.returncode != 0:
-            raise GitError(f"git {args[0]} failed: {_stderr(proc)}")
+            raise GitError(f"git {_verb(args)} failed: {_stderr(proc)}")
         return proc
 
     def check_ref_name(self, ref: str) -> str:
@@ -368,6 +370,10 @@ class GitRepo:
         if int(size.stdout.decode().strip() or 0) > max_bytes:
             raise GitError(f"{path} at {ref} is larger than {max_bytes} bytes")
         return self._run("cat-file", "blob", spec).stdout
+
+
+def _verb(args: tuple[str, ...]) -> str:
+    return args[2] if args[0] == "-C" else args[0]
 
 
 def _unix_lines(data: bytes) -> bytes:

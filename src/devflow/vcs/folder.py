@@ -21,10 +21,12 @@ import stat
 import tempfile
 import time
 import zlib
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 from devflow.core.logging_setup import get_logger
+from devflow.core.processes import never
 from devflow.errors import GitError, ValidationError
 from devflow.vcs.files import Entry, Old, is_link, put_back
 from devflow.vcs.git import FileChange
@@ -42,19 +44,25 @@ TAKEN = "taken"  # in the store: what an undo took away, one folder for each
 # A file written this shortly before a snapshot may change again with the same time.
 RACY_NS = 2_000_000_000
 # Windows: a file of OneDrive and the like whose contents are not on this computer yet.
-# Reading it would download it. FILE_ATTRIBUTE_OFFLINE and ..._RECALL_ON_DATA_ACCESS.
-IN_THE_CLOUD = 0x1000 | 0x400000
+# Reading it would download it. FILE_ATTRIBUTE_OFFLINE, ..._RECALL_ON_OPEN and
+# ..._RECALL_ON_DATA_ACCESS.
+IN_THE_CLOUD = 0x1000 | 0x40000 | 0x400000
 _TREE = re.compile(r"^folder-[0-9a-f]{64}$")
 
 
 class FolderSnapshots:
     """The same view of a plain folder that ``GitRepo`` gives of a git work tree."""
 
-    def __init__(self, root: Path, store: Path) -> None:
+    def __init__(self, root: Path, store: Path, *, stopped: Callable[[], bool] = never) -> None:
         self.root = root.resolve()
         if not self.root.is_dir():
             raise GitError(f"{root} is not a folder")
         self.store = store
+        self.stopped = stopped  # asked before each file: the snapshot is not wanted any more
+
+    def _go_on(self) -> None:
+        if self.stopped():
+            raise GitError("the copy of the files was stopped")
 
     def toplevel(self) -> Path:
         return self.root
@@ -73,6 +81,9 @@ class FolderSnapshots:
         entries: dict[str, Entry] = {}
         stored = 0
         for path, info in found:
+            if self.stopped():  # the next one goes on from here
+                self._save({**known, **entries}, taken, [])
+                self._go_on()
             relative = path.relative_to(self.root).as_posix()
             before = known.get(relative)
             if stat.S_ISLNK(info.st_mode):
@@ -116,6 +127,7 @@ class FolderSnapshots:
 
         own = self.store.parent.resolve()  # the DevFlow home: its data must not go back
         for current, dirs, names in os.walk(self.root, onerror=unknown):
+            self._go_on()
             here = Path(current)
             dirs[:] = [d for d in dirs if d not in SKIP and here / d != own]
             links = [d for d in dirs if is_link(here / d)]

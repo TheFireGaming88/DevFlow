@@ -12,8 +12,10 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
-from collections.abc import Mapping
+import time
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -199,9 +201,70 @@ def _break_in_its_console(proc: subprocess.Popen[Any]) -> None:
             kernel32.FreeConsole()
 
 
+def never() -> bool:
+    return False
+
+
+class StoppedError(Exception):
+    """The caller did not want the result any more."""
+
+
+def run(
+    command: Sequence[str],
+    *,
+    timeout: float,
+    cwd: str | None = None,
+    env: Mapping[str, str] | None = None,
+    stopped: Callable[[], bool] = never,
+) -> subprocess.CompletedProcess[bytes]:
+    """Run a program to its end, for at most ``timeout`` seconds, whatever it leaves behind.
+
+    ``subprocess.run`` reads the output until nobody holds it open any more. On Windows it
+    does so also after its timeout, when only the program itself was ended and not what it
+    had started: git behind its launcher, a filter, a daemon. That can last for ever. Here
+    the output goes to files, only the program is waited for, and at the end of the time,
+    or once ``stopped`` says so, everything it started is ended with it."""
+    with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
+        proc = subprocess.Popen(
+            list(command),
+            stdin=subprocess.DEVNULL,
+            stdout=out,
+            stderr=err,
+            cwd=cwd,
+            env=None if env is None else dict(env),
+            creationflags=no_window(),
+            start_new_session=sys.platform != "win32",
+        )
+        deadline = time.monotonic() + timeout
+        try:
+            while True:
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    raise subprocess.TimeoutExpired(list(command), timeout)
+                if stopped():
+                    raise StoppedError(f"{Path(command[0]).name} was stopped")
+                with contextlib.suppress(subprocess.TimeoutExpired):
+                    code = proc.wait(min(left, 0.2))
+                    break
+        except BaseException:
+            end_tree(proc)
+            raise
+        out.seek(0)
+        err.seek(0)
+        return subprocess.CompletedProcess(list(command), code, out.read(), err.read())
+
+
 def end_tree(proc: subprocess.Popen[Any]) -> None:
     """End a program and everything it started, at once. On Linux and macOS it must have
     been started in a session of its own."""
+    kill_tree(proc)
+    # Not without a limit: something that got away may still hold the pipes.
+    with contextlib.suppress(OSError, ValueError, subprocess.SubprocessError):
+        proc.communicate(timeout=5)
+
+
+def kill_tree(proc: subprocess.Popen[Any]) -> None:
+    """The same for a program whose output someone else is reading."""
     with contextlib.suppress(OSError, subprocess.SubprocessError):
         if sys.platform == "win32":
             subprocess.run(
@@ -215,9 +278,6 @@ def end_tree(proc: subprocess.Popen[Any]) -> None:
             os.killpg(proc.pid, signal.SIGKILL)
     with contextlib.suppress(OSError):
         proc.kill()
-    # Not without a limit: something that got away may still hold the pipes.
-    with contextlib.suppress(OSError, ValueError, subprocess.SubprocessError):
-        proc.communicate(timeout=5)
 
 
 def which(command: str, env: Mapping[str, str]) -> str | None:

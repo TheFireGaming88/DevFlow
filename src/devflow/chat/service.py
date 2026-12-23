@@ -829,6 +829,8 @@ class ChatService:
             note = ""
             if first and wanted and capable and not (cancel and cancel.cancelled):
                 note = self._offer_skills(task_id, intake, on_event, cancel)
+            if cancel is not None:
+                cancel.check()
             stopped = cancel is not None and cancel.cancelled
             if stopped and not is_terminal(self.tasks.get(task_id).state):
                 self.tasks.transition(task_id, TaskState.CANCELLED, reason="cancelled by user")
@@ -1447,6 +1449,23 @@ class ChatService:
             )
             self.queue_unread(task_id)
         return task
+
+    def give_up(self, task_id: str, where: str = "") -> None:
+        """End a task whose run did not react to a stop, so that the conversation is free."""
+        if is_terminal(self.tasks.get(task_id).state):
+            return
+        task = self.tasks.give_up(task_id, "it did not react to the stop")
+        if task.conversation_id is None:
+            return
+        at = f" It hung at: {where}." if where else ""
+        self._add_reply(
+            task.conversation_id,
+            task_id,
+            f"Stopped. The work did not react, so DevFlow ended it without waiting for it.{at}",
+            {"task_state": task.state.value, "hung_at": where},
+            role=MessageRole.SYSTEM,
+        )
+        self.queue_unread(task_id)
 
     def _ended(self, task_id: str, exc: Exception) -> Task:
         """The task after an error that kept it from running: failed, so that it does not

@@ -104,6 +104,7 @@ from devflow.policy.rules import SHELLS, allow_rule
 from devflow.research.bundle import research_section
 from devflow.runtimes import model_catalog
 from devflow.runtimes.base import (
+    AbandonedError,
     CancelToken,
     CleanupReport,
     EventKind,
@@ -968,6 +969,7 @@ class ExecutionRunner:
     ) -> RunSummary:
         """``fresh``: the same request for a new session, should the one ``run`` goes on
         with be gone."""
+        cancel = cancel or CancelToken()
         with self._lease(task_id) as owner:
             self.take_slot(task_id, owner, run.request.cwd, cancel, on_event)
             if self.tasks.get(task_id).state != TaskState.EXECUTING:  # interrupted runs stay
@@ -975,20 +977,25 @@ class ExecutionRunner:
                     task_id, TaskState.EXECUTING, reason=f"running on {adapter.name}"
                 )
             session_id = self._open_session(task_id, adapter, run)
-            snapshot(self.tasks, task_id, run.request.cwd, "before")
+            snapshot(self.tasks, task_id, run.request.cwd, "before", cancel)
             try:
+                cancel.check()
                 result = self._run_adapter(adapter, run, task_id, session_id, on_event, cancel)
+                cancel.check()
                 if fresh is not None and result.error_type == "session_gone":
                     self._finish_session(session_id, SessionState.FAILED, result)
                     run = fresh
                     session_id = self._open_session(task_id, adapter, run)
                     result = self._run_adapter(adapter, run, task_id, session_id, on_event, cancel)
+            except AbandonedError:  # its records are closed already
+                raise
             except Exception as exc:
-                snapshot(self.tasks, task_id, run.request.cwd, "after")
+                snapshot(self.tasks, task_id, run.request.cwd, "after", cancel)
                 self._finish_session(session_id, SessionState.FAILED, None)
                 self.tasks.fail(task_id, f"runtime error: {exc}")
                 raise
-            snapshot(self.tasks, task_id, run.request.cwd, "after")
+            snapshot(self.tasks, task_id, run.request.cwd, "after", cancel)
+            cancel.check()
             return self._settle(task_id, session_id, adapter, run, result)
 
     # --- primitives for multi-step runs (workflows) -----------------------------
@@ -1044,15 +1051,21 @@ class ExecutionRunner:
         never resumed as the task's session."""
         validated = adapter.validate(request)
         session_id = self._open_session(task_id, adapter, validated, purpose=purpose)
+        cancel = cancel or CancelToken()
         tracked = request.cwd if purpose == "execute" else None
-        snapshot(self.tasks, task_id, tracked, "before")
+        snapshot(self.tasks, task_id, tracked, "before", cancel)
         try:
+            cancel.check()
             result = self._run_adapter(adapter, validated, task_id, session_id, on_event, cancel)
+            cancel.check()
+        except AbandonedError:  # its records are closed already
+            raise
         except Exception:
-            snapshot(self.tasks, task_id, tracked, "after")
+            snapshot(self.tasks, task_id, tracked, "after", cancel)
             self._finish_session(session_id, SessionState.FAILED, None)
             raise
-        snapshot(self.tasks, task_id, tracked, "after")
+        snapshot(self.tasks, task_id, tracked, "after", cancel)
+        cancel.check()
         state = {
             "succeeded": SessionState.COMPLETED,
             "cancelled": SessionState.CANCELLED,
