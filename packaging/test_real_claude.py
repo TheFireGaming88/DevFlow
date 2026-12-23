@@ -306,24 +306,24 @@ def refused(work: Path) -> bool:
         settings.unlink()
 
 
-def _endless_copy(case: Case) -> None:
+def endless_copy(game: Path, folder: Path) -> None:
     """The copy of the files before the work does not come to an end."""
-    waits = case.home / "wait.py"
+    waits = folder / "wait.py"
     waits.write_text("import sys, time\ntime.sleep(400)\nsys.stdout.write(sys.stdin.read())\n")
 
     def git(*args: str) -> None:
-        subprocess.run(["git", "-C", str(case.game), *args], check=True, stdout=subprocess.DEVNULL)
+        subprocess.run(["git", "-C", str(game), *args], check=True, stdout=subprocess.DEVNULL)
 
     git("init", "-q")
     program = f'"{Path(CONSOLE_PYTHON).as_posix()}" "{waits.as_posix()}"'
     git("config", "filter.slow.clean", program)
-    (case.game / ".gitattributes").write_text("*.lua filter=slow\n")
+    (game / ".gitattributes").write_text("*.lua filter=slow\n")
 
 
 def slow_copy(work: Path) -> bool:
     """The work goes on without the copy, and Claude reads what was written meanwhile."""
     case = Case(work, "slow_copy")
-    _endless_copy(case)
+    endless_copy(case.game, case.home)
     task = case.send("sistema la testa del capybara")
     if not case.follow(task, until="workspace.copying", limit=40):
         return False
@@ -335,7 +335,7 @@ def slow_copy(work: Path) -> bool:
 def stuck_copy(work: Path) -> bool:
     """The user writes, then presses Stop: that has to work here as well."""
     case = Case(work, "stuck_copy")
-    _endless_copy(case)
+    endless_copy(case.game, case.home)
     task = case.send("sistema la testa del capybara")
     if not case.follow(task, until="session.started", limit=40):
         return False

@@ -124,6 +124,8 @@ Prima prova consigliata: *"Dimmi cosa c'è nella scena, poi crea una sfera chiam
 | Maya ha rifiutato il token | copia l'entry aggiornata e collega di nuovo |
 | Nessuna skill da skills.sh | installa Node.js e riavvia DevFlow |
 | Chiede il permesso anche in **Automatico** | dopo più azioni fermate di seguito Claude Code torna a chiedere; se all'inizio compare l'avviso che la modalità automatica non è disponibile, il tuo piano o il modello non la prevedono |
+| Un'attività sembra ferma prima che Claude risponda | premi **Mostra dettagli**: l'ultima riga dice cosa sta aspettando (la copia dei file, al massimo un minuto, oppure l'avvio di Claude e quali programmi non rispondono). **Ferma** funziona sempre, al massimo entro mezzo minuto |
+| "Le modifiche ai file di questa attività non si potranno annullare" | la copia dei file non è finita in un minuto. Il lavoro va avanti lo stesso; se si ripete, scegli come progetto una cartella più piccola |
 | Un'attività resta "al lavoro" dopo la risposta | Claude ha lasciato attivo un comando (per esempio un server): l'attività dice quale, **Ferma** lo chiude |
 | Un'attività ha rovinato dei file | sotto la risposta premi **File modificati**, poi **Annulla le modifiche**. Ciò che viene tolto resta per 30 giorni nella cartella che puoi aprire da lì |
 

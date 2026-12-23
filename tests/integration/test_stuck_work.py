@@ -165,6 +165,30 @@ def test_a_stop_during_the_copy_works_at_once_and_claude_never_starts(
     assert client.get(f"/api/conversations/{conv}").json()["queued_task_ids"]
 
 
+def test_a_stop_after_the_work_still_records_what_changed(
+    ctx: AppContext, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    work = tmp_path / "work"
+    work.mkdir()
+    (work / "a.txt").write_text("one", encoding="utf-8")
+    task = ctx.tasks.submit("change a")
+    changes.snapshot(ctx.tasks, task.id, work, "before")
+    (work / "a.txt").write_text("two two", encoding="utf-8")
+    real, reached = FolderSnapshots.snapshot_tree, threading.Event()
+
+    def slow(self: FolderSnapshots) -> str:
+        reached.set()
+        time.sleep(1)
+        return real(self)
+
+    monkeypatch.setattr(FolderSnapshots, "snapshot_tree", slow)
+    cancel = CancelToken()
+    threading.Thread(target=lambda: (reached.wait(30), cancel.cancel("stop"))).start()
+    changes.snapshot(ctx.tasks, task.id, work, "after", cancel)
+    last = [e.payload for e in ctx.tasks.events(task.id) if e.kind == "workspace.snapshot"][-1]
+    assert last["phase"] == "after" and not last.get("skipped")
+
+
 def test_a_copy_that_was_stopped_goes_on_where_it_was(tmp_path: Path) -> None:
     work = tmp_path / "work"
     work.mkdir()

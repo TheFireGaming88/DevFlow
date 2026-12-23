@@ -168,11 +168,13 @@ def snapshot(
         worker.join(0.1)
         waited = time.monotonic() - begun
         if waited > limit and worker.is_alive():
-            failed.append(f"copying them took longer than {limit:.0f} seconds")
+            failed.append(f"copying them took longer than {waited:.0f} seconds")
             break
         if cancel is not None and cancel.cancelled and not stopped:
-            failed.append("the task was stopped before they were copied")
-            break
+            if phase == "before":
+                failed.append("the task was stopped before they were copied")
+                break
+            stopped, limit = True, min(limit, waited + STOPPED_COPY_SECONDS)
         if waited > SLOW_SECONDS and not told:
             told = True
             tasks.add_event(task_id, COPYING_EVENT, {"phase": phase, "limit": round(limit)})

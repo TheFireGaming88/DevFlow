@@ -14,7 +14,7 @@ log = get_logger("web.runs")
 
 # How long a run may take to react to a stop: Claude Code ends within 5 seconds, what it
 # changed is recorded within 10. One that is still there then hangs in something.
-STOP_SECONDS = 25.0
+STOP_SECONDS = 30.0
 
 
 class RunManager:
