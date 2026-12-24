@@ -232,7 +232,7 @@ def box_mesh(size, radius=0.05, segments=2):
     radius = min(radius, *(h * 0.999 for h in half))
     inner = [h - radius for h in half]
     lines = []
-    for h, i in zip(half, inner):
+    for i in inner:
         bend = [i + radius * math.tan(math.pi / 4 * k / segments) for k in range(segments + 1)]
         lines.append([-b for b in reversed(bend)] + bend)
 

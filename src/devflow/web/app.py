@@ -49,6 +49,7 @@ from devflow.errors import (
     ValidationError,
 )
 from devflow.inspection.service import refresh_profile
+from devflow.media import results
 from devflow.mobile.service import MobileService
 from devflow.orchestrator.changes import revert_task, store_dir, task_changes, task_patch
 from devflow.orchestrator.collector import result_branch
@@ -102,6 +103,15 @@ _STATUS_BY_ERROR: list[tuple[type[DevFlowError], int]] = [
 
 
 INLINE_IMAGES = {"image/png", "image/jpeg", "image/gif", "image/webp"}
+
+
+def _made_json(task_id: str, file: results.Made) -> dict[str, Any]:
+    return {
+        "name": file.name,
+        "kind": file.kind,
+        "size_bytes": file.size,
+        "url": f"/api/tasks/{task_id}/made/{file.id}",
+    }
 
 
 def _attachment_json(a: Any) -> dict[str, Any]:
@@ -610,6 +620,7 @@ def create_app(
                         read = events_repo.latest_payload(conn, m["task_id"], INTAKE_EVENT)
                         if read:
                             m["metadata"]["areas"] = read.get("areas", [])
+                            m["metadata"]["asked"] = read.get("asked", [])
             shown = {
                 task_id: [i.id for i in ctx.images.for_task(task_id)]
                 for task_id in {m["task_id"] for m in messages if m["role"] == "assistant"}
@@ -620,6 +631,7 @@ def create_app(
                 if m["role"] == "assistant" and m["task_id"] not in answered:
                     answered.add(m["task_id"])
                     m["images"] = shown.get(m["task_id"], [])
+                    m["made"] = [_made_json(m["task_id"], f) for f in made_by(m["task_id"])]
             attached: dict[str, list[dict[str, Any]]] = {}
             for a in ctx.attachments.for_conversation(conv.id):
                 if a.message_id:
@@ -729,6 +741,31 @@ def create_app(
                 "X-Content-Type-Options": "nosniff",
                 "Content-Security-Policy": "default-src 'none'; sandbox",
                 "Cache-Control": "private, max-age=3600",
+            },
+        )
+
+    def made_by(task_id: str | None) -> list[results.Made]:
+        if not task_id:
+            return []
+        task = ctx.tasks.get(task_id)
+        with ctx.db.read() as conn:
+            return results.of_task(conn, task, ctx.runner.work_folder(task))
+
+    @app.get("/api/tasks/{task_id}/made/{file_id}")
+    async def get_made(task_id: str, file_id: str) -> FileResponse:
+        """A picture, video or sound the task made, in parts when a player asks for them."""
+        found = next((f for f in await call(made_by, task_id) if f.id == file_id), None)
+        if found is None:
+            raise NotFoundError(f"task {task_id} made no such file, or it is gone")
+        return FileResponse(
+            found.path,
+            media_type=found.media_type,
+            filename=found.path.name,
+            content_disposition_type="inline",
+            headers={
+                "X-Content-Type-Options": "nosniff",
+                "Content-Security-Policy": "default-src 'none'; sandbox",
+                "Cache-Control": "private, no-cache",
             },
         )
 

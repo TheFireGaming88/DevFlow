@@ -39,6 +39,26 @@ _ROLES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
     ),
 }
 
+CRITIC = "critic"
+_CRITIC = {
+    "description": "Looks at finished visual work with fresh eyes and names what is weak. Give it "
+    "what was asked for and where to look: object names, file paths, the place.",
+    "prompt": "You judge work you did not make, as a demanding art director of its field. Look at "
+    "it yourself: maya_views for a model in Maya, the screen capture tool for Roblox Studio, "
+    "media_look for a video, a sound or a picture. Compare it with what was asked for and with "
+    "the best work of its kind. Report at most five defects, the one that hurts most first: "
+    "where it is, what is wrong, and what to do about it in figures where you can (size, place, "
+    "colour, second). No praise, no matters of mere taste, nothing you did not see. If nothing "
+    "is worth another round, answer only: good enough. You change nothing.",
+    "disallowedTools": ["Agent", "Write", "Edit", "mcp__devflow_maya__maya_run_script"],
+}
+CRITIC_NOTE = (
+    "Once the visual work is complete and you have fixed what you saw yourself, start `critic` "
+    "with the request and where to look. Fix the defects it names that hurt the result, then "
+    "have it look once more only if you changed much: two rounds at most. Skip it for a small "
+    "change."
+)
+
 GUIDANCE = (
     "You are the architect of this work and lead a team through the Agent tool: `worker` "
     "(Sonnet) builds a part you have specified, `helper` (Haiku) runs checks, reads long output "
@@ -55,10 +75,12 @@ GUIDANCE = (
 )
 
 
-def team(model: str | None) -> dict[str, dict[str, Any]]:
-    """The helpers for a lead that runs on ``model``: never one above it."""
+def team(model: str | None, *, critic: bool = False) -> dict[str, dict[str, Any]]:
+    """The helpers for a lead that runs on ``model``: never one above it. ``critic``: also
+    one that looks at the finished work, for what is made to be seen."""
     small = "haiku" in (model or "")
-    return {
+    judge = {CRITIC: {**_CRITIC, "model": "haiku" if small else "sonnet"}} if critic else {}
+    return judge | {
         name: {
             "description": description,
             "prompt": prompt + _REPORT,

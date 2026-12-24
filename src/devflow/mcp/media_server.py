@@ -24,8 +24,6 @@ from devflow.media.files import MADE, PICTURES, SOUNDS, VIDEOS, Places
 from devflow.media.render import Shot, render
 from devflow.policy.inline import InlineApprovals, Notify
 
-SERVER = "devflow_media"
-
 INSTRUCTIONS = (
     "Makes pictures, videos and sounds in the project folder. Write a scene as a page (HTML, "
     "CSS, SVG, canvas, WebGL) and media_render turns it into a picture, a video or a sound. "
@@ -55,8 +53,9 @@ TOOLS: list[dict[str, Any]] = [
             "exactly the moment of the frame, so nothing stutters. A page may define "
             "`window.ready` (a promise to wait for) and `window.soundtrack = async (ctx, "
             "seconds) => {...}`, which builds the sound with Web Audio nodes on an "
-            "OfflineAudioContext at 48 kHz. The page has no network: put fonts and libraries "
-            "into the project. Returns what it looks like."
+            "OfflineAudioContext at 48 kHz. Every page has `df`, DevFlow's kit for motion, "
+            "textures and sound (see the guides). The page has no network: put fonts and "
+            "libraries into the project. Returns what it looks like."
         ),
         "inputSchema": _object(
             {
@@ -246,8 +245,12 @@ class MediaTools:
         captures: Path | None = None,
         attached: Path | None = None,
         ask: bool = True,
+        made: Callable[[str, list[str]], None] = lambda file, used: None,
     ) -> None:
+        """``made`` is told of every finished file and of the project's files that went
+        into it."""
         self.asker = asker
+        self.made = made
         self.home = home
         self.places = Places(root)
         self.captures = captures
@@ -325,6 +328,7 @@ class MediaTools:
             stopped=stop.is_set,
             notify=notify,
         )
+        self.made(self.places.named(out), [])
         lines = [f"made {self.places.named(out)} ({out.stat().st_size // 1024} KB)", *made.notes]
         if made.pictures:
             return shown(made.pictures, *lines)
@@ -337,6 +341,15 @@ class MediaTools:
         ffmpeg = self._ffmpeg(stop, notify)
         notify("putting the video together")
         length, notes = edit_mod.edit(self.places, args, out, ffmpeg, stopped=stop.is_set)
+        parts = [
+            *(args.get("clips") or []),
+            *(args.get("layers") or []),
+            *(args.get("sounds") or []),
+        ]
+        self.made(
+            self.places.named(out),
+            [self.places.named(self.places.source(p["file"])) for p in parts],
+        )
         lines = [f"made {self.places.named(out)}, {length:.2f} s", *notes]
         return self._seen(out, {}, stop, notify, lines, frames=12)
 
@@ -417,6 +430,7 @@ class MediaTools:
             crop=crop,
             stopped=stop.is_set,
         )
+        self.made(self.places.named(out), [])
         made = f"made {self.places.named(out)}, {area.width}x{area.height}"
         return self._seen(out, {}, stop, notify, [made], frames=6)
 

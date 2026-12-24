@@ -95,8 +95,9 @@ def render(
         if shot.transparent:
             clear = {"r": 0, "g": 0, "b": 0, "a": 0}
             view.call("Emulation.setDefaultBackgroundColorOverride", color=clear)
-        clock = files("devflow.media").joinpath("clock.js").read_text(encoding="utf-8")
-        view.call("Page.addScriptToEvaluateOnNewDocument", source=clock)
+        for name in ("clock.js", "kit.js"):
+            source = files("devflow.media").joinpath(name).read_text(encoding="utf-8")
+            view.call("Page.addScriptToEvaluateOnNewDocument", source=source)
         opened = view.call("Page.navigate", url=address(base, places, page))
         if opened.get("errorText"):
             raise DevFlowError(f"the page did not open: {opened['errorText']}")

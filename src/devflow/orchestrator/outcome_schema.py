@@ -63,10 +63,13 @@ REPORT_NOTE = (
     "```devflow\n"
     '{"summary": "one or two sentences", "checks": [{"name": "...", "status": '
     '"passed|failed|not_run"}], "decisions": ["..."], "open_issues": ["..."], "lessons": '
-    '[{"statement": "...", "evidence": "..."}]}\n'
+    '[{"statement": "...", "evidence": "..."}], "unfinished": [{"point": "...", "why": "...", '
+    '"blocked": false}]}\n'
     "```\n"
     "Leave out empty keys. List only checks you really ran, and a lesson only when this task "
-    "gave evidence for it."
+    "gave evidence for it. `unfinished` names, honestly, every point of the request that is not "
+    "done or that you could not see working; `blocked` is true when only the user can clear it. "
+    "DevFlow then lets you go on with the others."
 )
 _REPORT_RE = re.compile(r"\n*```devflow[ \t]*\n(.*?)(?:\n?```[ \t]*|\Z)", re.DOTALL)
 _LISTS = ("changed_files", "decisions", "open_issues", "checks", "lessons")
@@ -88,6 +91,7 @@ def split_report(text: str) -> tuple[str, dict[str, Any] | None]:
         for key in _LISTS:
             if isinstance(data.get(key), list):
                 report[key] = [*report.get(key, []), *data[key]]
+        report["unfinished"] = data.get("unfinished")  # as it stands at the end
     return (text if report is None else _REPORT_RE.sub("\n\n", text)).strip(), report
 
 
@@ -122,6 +126,20 @@ def claimed_checks(data: dict[str, Any]) -> tuple[list[str], list[str]]:
         elif status == "passed":
             passed.append(f"runtime reported passed: {name}")
     return failed, passed
+
+
+def unfinished(data: dict[str, Any] | None) -> list[dict[str, Any]]:
+    """The points of the request the runtime says are not done: point, why, blocked."""
+    found = (data or {}).get("unfinished")
+    return [
+        {
+            "point": str(item["point"]).strip()[:400],
+            "why": str(item.get("why") or "").strip()[:400],
+            "blocked": item.get("blocked") is True,
+        }
+        for item in (found if isinstance(found, list) else [])
+        if isinstance(item, dict) and str(item.get("point") or "").strip()
+    ]
 
 
 def proposed_lessons(data: dict[str, Any]) -> list[dict[str, Any]]:

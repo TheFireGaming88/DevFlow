@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 import math
+import re
 import sys
 import threading
 import time
@@ -21,12 +22,14 @@ from devflow.capabilities.apps import parse_entry, prepare
 from devflow.config import secrets as secrets_module
 from devflow.domain.enums import ApprovalState
 from devflow.errors import InvalidTransitionError, ValidationError
+from devflow.mcp import maya_shapes
 from devflow.mcp.client import probe
 from devflow.mcp.maya_port import MayaError
 from devflow.mcp.maya_port import run as run_in_maya
 from devflow.mcp.maya_server import MayaTools
 from devflow.mcp.server import Toolset, serve
 from devflow.policy.inline import InlineApprovals
+from devflow.skills.service import GUIDES
 from tests.fakes.fake_maya import FakeMaya
 from tests.integration.test_cli_runtimes import run
 
@@ -595,3 +598,19 @@ def test_a_script_makes_a_body_with_the_shapes(ctx: AppContext, maya: FakeMaya) 
     assert any(n == "xform" and ".vtx[" in a[0] for n, a, _ in maya.calls)
     switched = [k["stateWithoutFlush"] for n, _, k in maya.calls if "stateWithoutFlush" in k]
     assert switched == [False, True, False, True]
+
+
+def test_the_examples_of_the_modelling_guide_run(ctx: AppContext, maya: FakeMaya) -> None:
+    tools = MayaTools(InlineApprovals(ctx.approvals), port=maya.port, ask=False)
+    guide = (GUIDES / "devflow-3d-modeling" / "SKILL.md").read_text(encoding="utf-8")
+    examples = re.findall(r"```python\n(.*?)```", guide, re.DOTALL)
+    assert len(examples) == 2
+    for code, group in zip(examples, ("Capybara", "Sword"), strict=True):
+        done = tools.call(
+            "maya_run_script", {"purpose": "a", "code": code}, threading.Event(), lambda _: None
+        )
+        assert done["content"][0]["text"] == f'result: ["{group}"]'
+    made = {k["name"] for n, _, k in maya.calls if n == "duplicate"}
+    assert {"Body", "Eye_L", "Claw_11", "Blade", "Guard", "Wrap_6"} <= made
+    named = set(re.findall(r"`shapes\.(\w+)", guide))
+    assert named and all(callable(getattr(maya_shapes, n)) for n in named)

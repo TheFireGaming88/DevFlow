@@ -30,9 +30,10 @@ STATUS_TIMEOUT = 10.0  # shorter than the connection test's own limit (client.DE
 INSTRUCTIONS = (
     "Tools for the Maya session open on this computer. Look before you change: maya_status, "
     "maya_scene, maya_views. After each stage of a model look at it with maya_views, and before "
-    "you call it finished pass maya_check. maya_run_script shows the script to the user in DevFlow and "
-    "waits for their approval, so send complete scripts with a clear purpose, not many small "
-    "ones. Each script is one undo step in Maya. Set a variable named `result` to return data. "
+    "you call it finished pass maya_check. maya_run_script shows the script to the user in "
+    "DevFlow and waits for their approval, so send complete scripts with a clear purpose, not "
+    "many small ones. Each script is one undo step in Maya. Set a variable named `result` to "
+    "return data. "
     "Never save, overwrite or close the scene unless the user asked for it."
 )
 

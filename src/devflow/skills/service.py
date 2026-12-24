@@ -13,7 +13,7 @@ import difflib
 import math
 import re
 import shutil
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -55,6 +55,7 @@ MAX_PER_REPO = 5
 MAX_READ = 48
 KEEP_VERSIONS = 5
 MAX_DIFF = 200_000  # characters of an update shown to the user
+GUIDES = Path(__file__).parents[1] / "guides"  # DevFlow's own, one folder for each
 RUN_FOLDER = "devflow-skills"  # Claude Code uses it as a prefix when two names clash
 # The makers of the products DevFlow connects to, and of the skill format.
 MAKERS = ("anthropics", "roblox", "autodesk")
@@ -685,15 +686,17 @@ class SkillService:
 
     # --- runs --------------------------------------------------------------------------
 
-    def for_run(self, task: Task) -> RunSkills:
-        """A fresh copy of the enabled skills for this task's next run (SKL-006)."""
+    def for_run(self, task: Task, guides: Sequence[str] = ()) -> RunSkills:
+        """A fresh copy of the enabled skills for this task's next run (SKL-006), with
+        ``guides``, DevFlow's own, beside them."""
         out = RunSkills()
         with self.db.read() as conn:
             skills = [s for s in skills_repo.for_project(conn, task.project_id) if s.enabled]
         self.release(task)
-        if not skills:
-            return out
         base = self.runs / _run_name(task) / RUN_FOLDER
+        for name in guides:
+            shutil.copytree(GUIDES / name, base / ".claude" / "skills" / name)
+            out.folder = base
         for skill in skills:
             source = self._folder(skill.id, skill.version, skill.name)
             if not source.is_dir():

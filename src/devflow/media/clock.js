@@ -98,10 +98,13 @@
       const made = await context.startRendering();
       const left = made.getChannelData(0);
       const right = made.getChannelData(1);
+      let peak = 0;
+      for (const side of [left, right]) for (const v of side) peak = Math.max(peak, Math.abs(v));
+      const scale = peak > 0.89 ? 0.89 / peak : 1; // too loud would crackle
       const bytes = new Uint8Array(left.length * 4);
       const view = new DataView(bytes.buffer);
       const put = (at, value) => view.setInt16(at, Math.max(-1, Math.min(1, value)) * 32767, true);
-      for (let i = 0; i < left.length; i++) { put(i * 4, left[i]); put(i * 4 + 2, right[i]); }
+      for (let i = 0; i < left.length; i++) { put(i * 4, left[i] * scale); put(i * 4 + 2, right[i] * scale); }
       let text = "";
       for (let i = 0; i < bytes.length; i += 32768) text += String.fromCharCode(...bytes.subarray(i, i + 32768));
       return btoa(text);

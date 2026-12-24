@@ -24,6 +24,7 @@ from devflow.mcp.media_server import TOOLS, MediaTools
 from devflow.media import look, record, tools
 from devflow.media.files import Places, served
 from devflow.media.render import Shot
+from devflow.skills.service import GUIDES
 
 FFMPEG = shutil.which("ffmpeg")
 
@@ -375,3 +376,63 @@ def test_every_tool_is_described() -> None:
     ]  # fmt: skip
     for tool in TOOLS:
         assert set(tool["inputSchema"]["required"]) <= set(tool["inputSchema"]["properties"])
+
+
+def _examples(guide: str) -> list[str]:
+    text = (GUIDES / guide / "SKILL.md").read_text(encoding="utf-8")
+    return re.findall(r"```html\n(.*?)```", text, re.DOTALL)
+
+
+@needs_browser
+@needs_ffmpeg
+def test_the_examples_of_the_guides_draw_and_sound(project: Path) -> None:
+    media = server(project)
+    title, track = _examples("devflow-video-director")
+    effect = _examples("devflow-sound-design")[0]
+    thumbnail, wood = _examples("devflow-image-design")
+    (project / "shots").mkdir()
+    call(media, "media_render", page="scene.html", out="shots/creature.png", width=64, height=64)
+    pages = [
+        (title, "title.png", {"width": 1920, "height": 1080, "at": 1.2}),
+        (thumbnail, "thumbnail.png", {"width": 1920, "height": 1080}),
+        (wood, "wood.png", {"width": 1024, "height": 1024}),
+        (track, "track.wav", {"seconds": 6}),
+        (effect, "effect.wav", {"seconds": 2.5}),
+    ]
+    for source, out, given in pages:
+        page = Path(out).with_suffix(".html").name
+        (project / page).write_text(source, encoding="utf-8")
+        said, _ = call(media, "media_render", page=page, out=out, **given)
+        assert "the page reported" not in said, f"{out}: {said}"
+    loud, _ = call(media, "media_look", file="track.wav")
+    assert "LUFS" in loud and "silen" not in loud, loud
+
+
+@needs_browser
+@needs_ffmpeg
+def test_the_kit_tiles_and_makes_every_sound(project: Path) -> None:
+    media = server(project)
+    (project / "kit.html").write_text(
+        """<!doctype html><meta charset=utf-8><canvas id=c width=64 height=64></canvas>
+        <canvas id=n></canvas><script>
+        const near = (a, b) => Math.abs(a - b) < 1e-9;
+        const same = (x, y, p) => near(df.clouds(x, y, 3, p), df.clouds(x + 4, y, 3, p));
+        if (!same(0.3, 0.7, 4) || !same(1.3, 5.7, [4, 0])) console.error("a seam");
+        if (near(df.clouds(0.3, 0.7, 3), df.clouds(4.3, 0.7, 3))) console.error("no variety");
+        df.normals(df.paint(c, () => 0.5), n);
+        if (n.getContext("2d").getImageData(5, 5, 1, 1).data.join() !== "128,128,255,255"
+            && n.getContext("2d").getImageData(5, 5, 1, 1).data.join() !== "127,127,255,255") {
+          console.error("not flat " + n.getContext("2d").getImageData(5, 5, 1, 1).data.join());
+        }
+        window.soundtrack = async (ctx, seconds) => {
+          const names = Object.keys(df.sound).filter((k) => !["room", "music"].includes(k));
+          names.forEach((name, i) => df.sound[name](ctx, i * 0.5));
+          for (const mood of ["epic", "happy", "calm", "dark"]) {
+            const beats = df.sound.music(ctx, seconds, { mood, start: 6, drop: 8, volume: 0.2 });
+            if (beats.length < 5) console.error("no beats");
+          }
+        };</script>""",
+        encoding="utf-8",
+    )
+    said, _ = call(media, "media_render", page="kit.html", out="kit.wav", seconds=12)
+    assert "the page reported" not in said, said

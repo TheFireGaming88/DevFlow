@@ -184,6 +184,7 @@ def cmd_mcp_server(args: argparse.Namespace) -> int:
     from devflow.mcp.maya_server import MayaTools
     from devflow.mcp.media_server import MediaTools
     from devflow.mcp.server import serve
+    from devflow.media.results import EVENT as MADE_EVENT
     from devflow.orchestrator.images import root as images_root
     from devflow.policy.inline import InlineApprovals
     from devflow.storage.repositories import attachments as attachments_repo
@@ -199,6 +200,11 @@ def cmd_mcp_server(args: argparse.Namespace) -> int:
     elif args.server == "media":
         task = ctx.tasks.get(asker.task_id) if asker.task_id else None
         attached = task and task.conversation_id
+
+        def made(file: str, used: list[str]) -> None:
+            if task is not None:
+                ctx.tasks.add_event(task.id, MADE_EVENT, {"file": file, "used": used})
+
         serve(
             MediaTools(
                 asker,
@@ -209,6 +215,7 @@ def cmd_mcp_server(args: argparse.Namespace) -> int:
                 if attached
                 else None,
                 ask=os.environ.get("DEVFLOW_MEDIA_ASK") != "0",
+                made=made,
             )
         )
     else:

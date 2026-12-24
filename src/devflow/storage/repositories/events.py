@@ -4,7 +4,7 @@ import sqlite3
 from typing import Any
 
 from devflow.core.clock import utcnow_iso
-from devflow.domain.models import ExecutionEvent
+from devflow.domain.models import ExecutionEvent, Task
 from devflow.storage.db import dumps, loads
 
 
@@ -39,6 +39,27 @@ def latest_payload(conn: sqlite3.Connection, task_id: str, kind: str) -> dict[st
         (task_id, kind),
     ).fetchone()
     return dict(loads(row["payload_json"])) if row else None
+
+
+def payloads(conn: sqlite3.Connection, task_id: str, kind: str) -> list[dict[str, Any]]:
+    rows = conn.execute(
+        "SELECT payload_json FROM events WHERE task_id = ? AND kind = ? ORDER BY id",
+        (task_id, kind),
+    ).fetchall()
+    return [dict(loads(r["payload_json"])) for r in rows]
+
+
+def payloads_of_conversation(
+    conn: sqlite3.Connection, task: Task, kind: str
+) -> list[dict[str, Any]]:
+    """What the task and the ones before it in its conversation recorded, oldest first."""
+    rows = conn.execute(
+        "SELECT e.payload_json FROM events e JOIN tasks t ON t.id = e.task_id"
+        " WHERE e.kind = ? AND (t.id = ? OR (t.conversation_id = ? AND t.created_at <= ?))"
+        " ORDER BY e.id",
+        (kind, task.id, task.conversation_id, task.created_at),
+    ).fetchall()
+    return [dict(loads(r["payload_json"])) for r in rows]
 
 
 def session_tokens_before(

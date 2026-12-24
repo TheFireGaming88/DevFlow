@@ -26,6 +26,9 @@ class Area:
     apps: tuple[str, ...] = ()  # MCP servers that make the work possible here
     app_hint: str = ""  # told to the user when none of them is connected
     limit: str = ""  # told to the user: what this area cannot do yet
+    guide: str = ""  # DevFlow's own guide for it, in devflow/guides
+    media: bool = False  # the work can use devflow_media: pictures, video, sound
+    seen: bool = False  # the result is looked at, so a critic looks at it too
 
 
 AREAS: tuple[Area, ...] = (
@@ -47,28 +50,36 @@ AREAS: tuple[Area, ...] = (
         "3D modelling",
         "Modellazione 3D",
         "Making or changing 3D models and props: meshes, topology, UVs, low poly assets, export.",
-        "State the units and the real size, then block out the big shapes before details. Look "
-        "at the result from several sides with a viewport capture after each stage and correct "
-        "what looks wrong; do not trust numbers alone. Keep clean topology: quads where "
-        "possible, no faces with more than four sides, no holes, no doubled vertices, normals "
-        "outward. Name every object, freeze transforms, put pivots where the object rests or "
-        "turns, delete construction history at the end, and give it UVs. For Roblox one mesh "
-        "may have at most 20,000 triangles and must be watertight; report the triangle count.",
+        "A model made of bare boxes, balls and cylinders is a sketch, not a result. Start from "
+        "what makes the thing recognisable: its silhouette, its proportions in numbers, the "
+        "five to ten features nobody would leave out. Then work in passes, each complete before "
+        "the next: big masses, secondary forms, bevels and transitions, small details that tell "
+        "a story, UVs, materials. After every pass look at it from several sides, name the "
+        "three weakest things and fix them. Bodies and limbs flow into each other; hard "
+        "surfaces have bevelled edges and separate parts with thickness; detail is dense where "
+        "the eye goes and calm elsewhere. Finish clean: closed meshes, quads where possible, "
+        "frozen transforms, sensible pivots and names. For Roblox one mesh may have at most "
+        "20,000 triangles and must be watertight; report the triangle count.",
         "model mesh prop topology uv maya blender fbx poly modello modella modellare modellazione "
         "oggetto sedia casa arma spada veicolo",
         ("devflow_maya", "Roblox_Studio"),
         "No 3D application is connected to this project. Connect Maya scripting to let Claude "
         "build the model in your open scene.",
+        guide="devflow-3d-modeling",
+        media=True,
+        seen=True,
     ),
     Area(
         "sculpting",
         "3D sculpting",
         "Sculpting 3D",
         "Organic high detail shapes: creatures, faces, muscles, cloth folds, rocks.",
-        "Work from large forms to small ones: proportions first, then secondary forms, then "
-        "surface detail with displacement, noise or deformers. Compare with the reference from "
-        "the same angle with a viewport capture after each stage. Say plainly how close the "
-        "result is and what still needs a hand in a sculpting tool.",
+        "Work from large forms to small ones: the line of action and proportions first, then "
+        "the masses of muscle, fat and bone that show, then folds, edges and surface. Build the "
+        "body as one skin whose parts melt into each other, never as separate balls. Eyes, "
+        "claws, teeth and horns are parts of their own with crisp borders. Compare with the "
+        "reference from the same angle after each stage. Say plainly how close the result is "
+        "and what still needs a hand in a sculpting tool.",
         "sculpt sculpting organic creature muscle face scolpire scultura creatura muscoli volto "
         "organico",
         ("devflow_maya",),
@@ -76,6 +87,8 @@ AREAS: tuple[Area, ...] = (
         "work in your open scene.",
         "Claude shapes geometry with scripts, not with brush strokes: expect a solid base mesh "
         "with broad forms, not finished artistic detail.",
+        guide="devflow-3d-modeling",
+        seen=True,
     ),
     Area(
         "materials",
@@ -83,14 +96,19 @@ AREAS: tuple[Area, ...] = (
         "Texture e materiali",
         "Surfaces: PBR materials, texture setup, shading, baking.",
         "Decide what the surface is made of and how worn it is before setting values. Keep "
-        "metalness at 0 or 1 except in transitions, and vary roughness. Check the material "
-        "under more than one light with a capture. Roblox takes textures up to 4096 by 4096 "
+        "metalness at 0 or 1 except in transitions, and vary roughness. A texture you draw with "
+        "media_render must tile without a visible seam and hold up at the distance it is seen "
+        "from: look at it repeated two by two. Check the material under more than one light "
+        "with a capture. Roblox takes textures up to 4096 by 4096 "
         "pixels and only OpenGL tangent space normal maps; use the smallest size that holds up.",
         "texture material shader pbr roughness normal materiale materiali superficie",
         ("devflow_maya", "Roblox_Studio"),
         "",
-        "Claude does not paint or generate images: textures come from procedural nodes, code or "
-        "files you have.",
+        "Claude does not paint and has no image generator: it draws textures with code, which "
+        "suits patterns, wood, metal, studs and stylised looks, not photographs.",
+        guide="devflow-image-design",
+        media=True,
+        seen=True,
     ),
     Area(
         "animation",
@@ -103,6 +121,7 @@ AREAS: tuple[Area, ...] = (
         "the same pose.",
         "rig rigging animation keyframe tween skinning animazione animare scheletro ossa camminata",
         ("devflow_maya", "Roblox_Studio"),
+        seen=True,
     ),
     Area(
         "ui",
@@ -118,8 +137,10 @@ AREAS: tuple[Area, ...] = (
         "bottone negozio inventario grafica",
         ("Roblox_Studio",),
         "",
-        "Claude checks the result by eye only where it can take a picture of it, such as through "
-        "Roblox Studio.",
+        "Claude checks the result by eye only where it can take a picture of it, such as in "
+        "Roblox Studio or a web page that opens from your files.",
+        media=True,
+        seen=True,
     ),
     Area(
         "vfx",
@@ -137,21 +158,28 @@ AREAS: tuple[Area, ...] = (
         ("Roblox_Studio", "devflow_maya"),
         "No application that shows effects is connected to this project. Connect Roblox Studio "
         "to let Claude build and see them.",
+        guide="devflow-image-design",
+        media=True,
+        seen=True,
     ),
     Area(
         "audio",
         "Sound and SFX",
         "Suoni ed effetti sonori",
         "Sound effects, music, mixing, audio code.",
-        "You cannot hear or create sound. Do what code can do: find where sounds belong, set "
+        "You can make sound with code through media_render and measure it with media_look, but "
+        "you cannot hear it. Build an effect from layers (attack, body, tail), vary repeated "
+        "ones, and check level, length and shape in the picture of the wave. In the game set "
         "volume, distance, pitch variation, limits on how many play at once, groups and "
-        "ducking, and list exactly which sounds are needed with length and character. Never "
-        "say how something sounds.",
+        "ducking. Say which sounds a recording would do better, and never say how something "
+        "sounds.",
         "sound sfx audio music mixing suono suoni musica effetto sonoro volume",
         ("Roblox_Studio",),
         "",
-        "Claude cannot create or hear audio. It can set up how sounds play and list the ones "
-        "you need, or place sounds you already have.",
+        "Claude makes sounds with code (clicks, impacts, magic, simple music) but cannot hear "
+        "them: listen before you use them. No voices and no recorded instruments.",
+        guide="devflow-sound-design",
+        media=True,
     ),
     Area(
         "level_design",
@@ -167,6 +195,49 @@ AREAS: tuple[Area, ...] = (
         ("Roblox_Studio", "devflow_maya"),
         "Roblox Studio is not connected to this project. Connect it to let Claude build and see "
         "the place.",
+        seen=True,
+    ),
+    Area(
+        "video",
+        "Video direction",
+        "Regia video",
+        "Making videos: trailers, teasers, short clips, intros, montage, motion graphics.",
+        "You are the director: decide first who watches, where, for how long, and the one thing "
+        "they should feel or do at the end. Write the shot list with a time for each shot, the "
+        "text on screen and the sound, and keep it in a file. The first two seconds must hold "
+        "someone who is scrolling. Use the user's own footage, captures and pictures before "
+        "drawn scenes, cut on movement or on the beat, and let no shot outstay its idea. Look "
+        "at the finished file with media_look, check cuts, text and loudness, and fix what is "
+        "weak before you answer.",
+        "video trailer teaser clip montage montaggio intro outro reel reels short shorts tiktok "
+        "youtube filmato regia regista spot cinematic",
+        (),
+        "",
+        "Claude cuts, animates and scores videos from your footage, captures and its own drawn "
+        "scenes. It has no generator for realistic film or voices, and it cannot hear the sound.",
+        guide="devflow-video-director",
+        media=True,
+        seen=True,
+    ),
+    Area(
+        "images",
+        "Images and thumbnails",
+        "Immagini e miniature",
+        "Pictures to be looked at: thumbnails, covers, banners, posters, logos, game icons.",
+        "Decide what a stranger must understand in one second, and build the picture around that "
+        "one subject. Use the real thing in it, such as a capture of the game or a render of the "
+        "model, cut out, large and well lit. Few words, huge, with strong contrast. Make two or "
+        "three clearly different compositions small, compare them at the size they are seen at, "
+        "and finish the best. Look at the final file before you answer.",
+        "thumbnail miniatura miniature copertina cover banner logo poster locandina immagine "
+        "immagini image picture icon icona",
+        (),
+        "",
+        "Claude composes images from your captures, models and drawn shapes. It has no image "
+        "generator: it does not paint realistic people or scenes.",
+        guide="devflow-image-design",
+        media=True,
+        seen=True,
     ),
     Area(
         "game_design",
@@ -252,14 +323,20 @@ _IT = {
     "scripting di Maya per far lavorare Claude nella tua scena aperta.",
     BY_ID["sculpting"].limit: "Claude modella la geometria con script, non a pennellate: "
     "aspettati una buona mesh di base con le forme principali, non il dettaglio artistico finito.",
-    BY_ID["materials"].limit: "Claude non dipinge e non genera immagini: le texture nascono "
-    "da nodi procedurali, codice o file che hai già.",
-    BY_ID["ui"].limit: "Claude controlla il risultato a occhio solo dove può farne una foto, per "
-    "esempio tramite Roblox Studio.",
+    BY_ID["materials"].limit: "Claude non dipinge e non ha un generatore di immagini: disegna le "
+    "texture con il codice, adatto a motivi, legno, metallo, studs e stili grafici, non a "
+    "fotografie.",
+    BY_ID["ui"].limit: "Claude controlla il risultato a occhio solo dove può farne una foto, come "
+    "in Roblox Studio o in una pagina web che si apre dai tuoi file.",
     BY_ID["vfx"].app_hint: "nessun programma che mostri gli effetti è collegato a questo progetto. "
     "Collega Roblox Studio per farli costruire e vedere a Claude.",
-    BY_ID["audio"].limit: "Claude non può creare né ascoltare audio. Può impostare come suonano i "
-    "suoni ed elencare quelli che servono, oppure inserire quelli che hai già.",
+    BY_ID["audio"].limit: "Claude crea suoni con il codice (clic, impatti, magie, musica semplice) "
+    "ma non può sentirli: ascoltali prima di usarli. Niente voci né strumenti registrati.",
+    BY_ID["video"].limit: "Claude monta, anima e sonorizza video partendo da riprese e catture tue "
+    "e da scene disegnate con il codice. Non ha un generatore di filmati realistici o di voci, e "
+    "non può sentire l'audio.",
+    BY_ID["images"].limit: "Claude compone immagini con le tue catture, i tuoi modelli e forme "
+    "disegnate. Non ha un generatore di immagini: non dipinge persone o scene realistiche.",
     BY_ID["level_design"].app_hint: "Roblox Studio non è collegato a questo progetto. "
     "Collegalo per far costruire e vedere la mappa a Claude.",
 }

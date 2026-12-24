@@ -64,6 +64,9 @@ from devflow.errors import (
     UnsupportedOptionError,
     ValidationError,
 )
+from devflow.media import SERVER as MEDIA_SERVER
+from devflow.orchestrator.areas import BY_ID as AREAS_BY_ID
+from devflow.orchestrator.areas import Area
 from devflow.orchestrator.areas import known as known_areas
 from devflow.orchestrator.areas import section as area_section
 from devflow.orchestrator.changes import REVERTED_EVENT, snapshot, task_changes
@@ -74,6 +77,7 @@ from devflow.orchestrator.collector import (
     response_text,
 )
 from devflow.orchestrator.images import ImageService
+from devflow.orchestrator.intake import EVENT as INTAKE_EVENT
 from devflow.orchestrator.intake import recorded_intake, request_section
 from devflow.orchestrator.interpreter import (
     BRIEF_SCHEMA,
@@ -93,11 +97,12 @@ from devflow.orchestrator.outcome_schema import (
     proposed_lessons,
     split_report,
     str_list,
+    unfinished,
 )
 from devflow.orchestrator.routing import RouteDecision, route
 from devflow.orchestrator.task_service import TaskService
+from devflow.orchestrator.team import CRITIC, CRITIC_NOTE, team
 from devflow.orchestrator.team import GUIDANCE as TEAM_GUIDANCE
-from devflow.orchestrator.team import team
 from devflow.policy.approvals import ApprovalService
 from devflow.policy.inline import INLINE
 from devflow.policy.rules import SHELLS, allow_rule
@@ -174,6 +179,15 @@ UNDONE_NOTE = (
     "file again before you rely on what you remember of it."
 )
 
+FINISH_ROUNDS = 2
+FINISH_EVENT = "run.finishes_points"
+FINISH_PROMPT = (
+    "You reported these points of the request as unfinished:\n\n{points}\n\n"
+    "Finish them now, completely, and look at the result of each. If one cannot be done, find "
+    "another way to what the user wants before you give it up. Then write the whole answer for "
+    "the user once more, in their language and as if for the first time: it replaces the one "
+    "before. Do not mention this message."
+)
 INTERRUPTED_RESUME_PROMPT = (
     "DevFlow stopped while you were working on this task, before your previous turn "
     "finished, so nothing after that point was recorded. Check the current state of the "
@@ -987,6 +1001,9 @@ class ExecutionRunner:
                     run = fresh
                     session_id = self._open_session(task_id, adapter, run)
                     result = self._run_adapter(adapter, run, task_id, session_id, on_event, cancel)
+                session_id, run, result = self._finish_open_points(
+                    task_id, adapter, session_id, run, result, on_event, cancel
+                )
             except AbandonedError:  # its records are closed already
                 raise
             except Exception as exc:
@@ -997,6 +1014,66 @@ class ExecutionRunner:
             snapshot(self.tasks, task_id, run.request.cwd, "after", cancel)
             cancel.check()
             return self._settle(task_id, session_id, adapter, run, result)
+
+    def _finish_open_points(
+        self,
+        task_id: str,
+        adapter: RuntimeAdapter,
+        session_id: str,
+        run: ValidatedRun,
+        result: RunResult,
+        on_event: EventCallback | None,
+        cancel: CancelToken,
+    ) -> tuple[str, ValidatedRun, RunResult]:
+        """Let the session go on with points of the request it reported as unfinished.
+
+        At most FINISH_ROUNDS times, only while their number shrinks, and never for what
+        only the user can clear. A round that breaks off does not undo the work before it."""
+        before = None
+        for number in range(1, FINISH_ROUNDS + 1):
+            points = [p for p in unfinished(result.structured_output) if not p["blocked"]]
+            if (
+                result.status != "succeeded"
+                or not points
+                or (before is not None and len(points) >= before)
+                or result.permission_denials
+                or not result.external_session_id
+                or not adapter.capabilities().resume
+            ):
+                break
+            before = len(points)
+            self.tasks.add_event(
+                task_id, FINISH_EVENT, {"round": number, "points": [p["point"] for p in points]}
+            )
+            self._skills_for(self.tasks.get(task_id), adapter)  # the last run took its copy away
+            listed = "\n".join(
+                f"- {p['point']}" + (f" ({p['why']})" * bool(p["why"])) for p in points
+            )
+            request = run.request.model_copy(
+                update={
+                    "prompt": FINISH_PROMPT.format(points=listed),
+                    "resume_session_id": result.external_session_id,
+                }
+            )
+            again = run.model_copy(update={"request": request})
+            next_id = self._open_session(task_id, adapter, again)
+            try:
+                more = self._run_adapter(adapter, again, task_id, next_id, on_event, cancel)
+            except AbandonedError:
+                raise
+            except Exception as exc:
+                log.exception("task %s could not go on with its open points", task_id)
+                more = result.model_copy(update={"status": "failed", "error": str(exc)})
+            if more.status not in ("succeeded", "cancelled"):
+                self._finish_session(next_id, SessionState.FAILED, more)
+                warning = f"DevFlow could not have the open points finished: {more.error}"
+                result = result.model_copy(update={"warnings": [*result.warnings, warning]})
+                break
+            self._finish_session(session_id, SessionState.COMPLETED, result)
+            with self.db.transaction() as conn:
+                sessions_repo.set_learning_state(conn, session_id, LearningState.SKIPPED)
+            session_id, run, result = next_id, again, _joined(result, more)
+        return session_id, run, result
 
     # --- primitives for multi-step runs (workflows) -----------------------------
 
@@ -1111,17 +1188,28 @@ class ExecutionRunner:
         mode = self.mode_of(task)
         auto = mode == AUTO
         launch = self._mcp_servers(task, adapter, auto=auto)
+        areas = self._areas(task)
+        env = {"DEVFLOW_HOME": str(self.db.path.parent), "DEVFLOW_TASK_ID": task.id}
+        folder = self.work_folder(task)
+        if folder is not None and caps.mcp == "devflow" and any(a.media for a in areas):
+            launch.servers[MEDIA_SERVER] = {
+                **own_command("mcp-server", "media", "--folder", str(folder)),
+                "env": {**env, "DEVFLOW_MEDIA_ASK": "0" if auto else "1"},
+            }
+            launch.allowed.append(f"mcp__{MEDIA_SERVER}__*")
         skills = self._skills_for(task, adapter)
         inline = self.inline_approvals and caps.inline_approvals
         note = WORKER_NOTE.format(
             approvals=AUTO_NOTE if auto else INLINE_NOTE if inline else DEFERRED_NOTE,
             shell=SHELL_FREE if auto else SHELL_ASKS,
         )
-        helpers = team(model) if self.workers and caps.workers else {}
+        seen = any(a.seen for a in areas)
+        helpers = team(model, critic=seen) if self.workers and caps.workers else {}
         guidance = [note, *([TEAM_GUIDANCE] if helpers else [])]
+        if CRITIC in helpers:
+            guidance.append(CRITIC_NOTE)
         if caps.result_retrieval == "inline":
             guidance.append(REPORT_NOTE)
-        env = {"DEVFLOW_HOME": str(self.db.path.parent), "DEVFLOW_TASK_ID": task.id}
         return {
             "mcp_servers": launch.servers,
             "mcp_allowed_tools": launch.allowed,
@@ -1144,15 +1232,26 @@ class ExecutionRunner:
             else None,
         }
 
+    def _areas(self, task: Task) -> list[Area]:
+        """The areas of the whole conversation up to now. What a session is given follows
+        them, and it must not come and go with every message: that ends the session."""
+        with self.db.read() as conn:
+            found = events_repo.payloads_of_conversation(conn, task, INTAKE_EVENT)
+        ids = dict.fromkeys(
+            i for p in found if p.get("kind") in ("make", "change") for i in p.get("areas") or []
+        )
+        return [AREAS_BY_ID[i] for i in ids if i in AREAS_BY_ID]
+
     def _skills_for(self, task: Task, adapter: RuntimeAdapter) -> TaskSkills:
-        """The task's own copy of the installed skills (SKL-006)."""
+        """The task's own copy of the installed skills (SKL-006) and DevFlow's guides."""
         out = TaskSkills()
         if self.skills is None:
             return out
         if not adapter.capabilities().skills:
             return out
+        guides = sorted({a.guide for a in self._areas(task) if a.guide})
         try:
-            found = self.skills.for_run(task)
+            found = self.skills.for_run(task, guides)
         except OSError as exc:  # a locked or full disk must not stop the work
             log.warning("skills of task %s could not be prepared: %s", task.id, exc)
             found = RunSkills(notes=[f"installed skills left out: {exc}"])
@@ -1162,6 +1261,13 @@ class ExecutionRunner:
             )
         if found.folder is not None:
             out.folders.append(found.folder)
+        if found.folder is not None and guides:
+            out.guidance.append(
+                f"DevFlow's own guides for this work: {', '.join(guides)}. Load the ones that fit "
+                "with the Skill tool before you start; they hold the methods and the exact calls "
+                "that work here."
+            )
+        if found.names:
             out.guidance.append(
                 "The user installed these skills for this project: "
                 + ", ".join(found.names)
@@ -1434,6 +1540,15 @@ class ExecutionRunner:
     def outcome_of(self, task_id: str, run: ValidatedRun, result: RunResult) -> TaskOutcome:
         """The outcome of a finished run, with the files DevFlow saw changing."""
         outcome = build_outcome(task_id, run, result, brief=self.tasks.get(task_id).brief)
+        left = [
+            p["point"] + (f": {p['why']}" if p["why"] else "")
+            for p in unfinished(result.structured_output)
+        ]
+        if left:
+            known = outcome.open_issues
+            outcome = outcome.model_copy(
+                update={"open_issues": [*known, *(p for p in left if p not in known)]}
+            )
         if not outcome.changed_files:
             try:
                 changed = [f.path for f in task_changes(self.tasks, task_id).files]
@@ -1660,6 +1775,24 @@ class ExecutionRunner:
 
 
 # --- pure functions (unit tested) ---------------------------------------------
+
+
+def _joined(first: RunResult, last: RunResult) -> RunResult:
+    """The last round's answer and state, with what earlier rounds recorded."""
+    old, new = first.structured_output or {}, last.structured_output or {}
+    data = dict(new)
+    for key in ("changed_files", "decisions", "lessons"):
+        both = [*(old.get(key) or []), *(new.get(key) or [])]
+        if both:
+            data[key] = [item for i, item in enumerate(both) if item not in both[:i]]
+    checks = {
+        str(c.get("name")): c
+        for c in [*(old.get("checks") or []), *(new.get("checks") or [])]
+        if isinstance(c, dict)
+    }
+    if checks:
+        data["checks"] = list(checks.values())
+    return last.model_copy(update={"structured_output": data or None})
 
 
 def allow_rule_for(denial: PermissionDenial) -> str:

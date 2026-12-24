@@ -19,6 +19,16 @@ from devflow.storage.repositories import events as events_repo
 EVENT = "task.intake"
 MAX_SEARCHES = 4
 MAX_TEXT = 12_000
+MAX_ASKED = 20
+
+AIM = (
+    "# Aim for the best result\n\n"
+    "Before you start, decide as an expert of this field what an excellent result is here, and "
+    "three to six things you can see or measure that tell it from an ordinary one. Where the "
+    "user left something open, choose what serves their purpose best and say so in the answer. "
+    "Then build, hold the result against those things and every point asked for, and fix what "
+    "falls short before you answer. Do not add what nobody asked for."
+)
 
 LANGUAGES = {
     "it": "Italian", "en": "English", "es": "Spanish", "fr": "French", "de": "German",
@@ -45,6 +55,14 @@ SCHEMA: dict[str, Any] = {
             "description": "The whole request in clear English, nothing added and nothing left "
             "out. Names, paths, code, numbers and quoted text stay as they are. Empty if the "
             "request is already in English.",
+        },
+        "asked": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "What the request wants, as a list to tick off at the end: one short "
+            "point for each thing, in the request's language and order, concrete enough to check "
+            "by looking. Include every wish, quality and limit the user names, and nothing they "
+            "did not say. Empty for a question, talk, or a request for one single thing.",
         },
         "areas": {
             "type": "array",
@@ -79,7 +97,7 @@ SCHEMA: dict[str, Any] = {
             },
         },
     },
-    "required": ["language", "kind", "english", "areas", "searches"],
+    "required": ["language", "kind", "english", "asked", "areas", "searches"],
 }
 
 NOTE = (
@@ -97,6 +115,7 @@ class Intake(Record):
     language: str = "en"
     kind: Literal["make", "change", "question", "talk"] = "change"
     english: str = ""
+    asked: list[str] = Field(default_factory=list)  # what the request wants, point by point
     areas: list[str] = Field(default_factory=list)
     searches: list[SkillSearch] = Field(default_factory=list)
     programs: list[str] = Field(default_factory=list)  # what this user works with
@@ -157,6 +176,7 @@ def parse(data: Any, request: str, *, source: str) -> Intake | None:
         english=""
         if language == "en" or len(english) < len(request.strip()) * 0.4
         else english[: MAX_TEXT * 2],
+        asked=[p for p in (str(a).strip()[:300] for a in data.get("asked") or []) if p][:MAX_ASKED],
         areas=[a.id for a in areas_mod.known([str(a) for a in data.get("areas") or []])],
         searches=searches[:MAX_SEARCHES],
         source=source,
@@ -168,7 +188,23 @@ def fallback(request: str) -> Intake:
 
 
 def request_section(request: str, intake: Intake | None) -> str:
-    """The request as the working model gets it, in English with the original beside it."""
+    """The request as the working model gets it: in English with the original beside it, what
+    it wants point by point, and how high to aim."""
+    parts = [_worded(request, intake)]
+    if intake is not None and intake.builds:
+        if intake.asked:
+            points = "\n".join(f"{n}. {point}" for n, point in enumerate(intake.asked, 1))
+            parts.append(
+                "# What it asks for, point by point\n\n"
+                f"{points}\n\nThis list only helps to forget nothing: the request itself counts."
+            )
+        seen = any(a.seen for a in areas_mod.known(intake.areas))
+        if intake.kind == "make" or len(intake.asked) > 2 or seen:
+            parts.append(AIM)
+    return "\n\n".join(parts)
+
+
+def _worded(request: str, intake: Intake | None) -> str:
     if intake is None or intake.language == "en":
         return f"# Request\n\n{request}"
     answer = (

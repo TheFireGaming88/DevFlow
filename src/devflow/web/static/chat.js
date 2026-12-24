@@ -183,10 +183,13 @@ function messageNode(m, context) {
   const content = mine ? m.content : serverMessage(m.content);
   const text = el("div", { class: "content md" }, window.renderMarkdown ? window.renderMarkdown(content) : content);
   const shots = m.images || [];
+  const asked = mine && !meta.live ? (context.intake?.asked || meta.asked || []) : [];
   const node = el("article", { class: `msg ${m.role}${meta.awaiting_input ? " question" : ""}${queued ? " queued" : ""}` },
     head, el("div", { class: "bubble" }, text, m.attachments?.length ? renderAttachments(m.attachments) : null),
+    m.made?.length ? renderMade(m.made) : null,
     shots.length ? el("div", { class: "shots-box" }, el("p", { class: "fine" }, tn("msg.shots", shots.length)), el("div", { class: "shots" }, pictureStrip(shots))) : null,
     areas.length && !meta.answer ? el("div", { class: "chips" }, areas.map((a) => chip(areaTitle(a), "area"))) : null,
+    asked.length ? el("details", { class: "asked" }, el("summary", {}, tn("msg.asked", asked.length)), el("ol", {}, asked.map((a) => el("li", {}, a)))) : null,
     (meta.warnings || []).map((w) => el("div", { class: "remark warn" }, icon("warn"), el("span", {}, serverText(w)))),
     meta.folder ? el("div", { class: "remark" }, icon("folder"), el("span", { title: meta.folder }, t("msg.folder")),
       button(t("projects.open_folder"), () => post("/api/folders/open", { conversation_id: m.conversation_id }), { kind: "quiet" })) : null);
@@ -222,6 +225,18 @@ function messageNode(m, context) {
 function showThread(taskId) {
   state.thread = taskId;
   renderMessages(state.lastMessages || []);
+}
+
+// What a task made, ready to look at and to play.
+function renderMade(files) {
+  const pictures = files.filter((f) => f.kind === "picture").map((f) => ({ url: f.url, name: f.name }));
+  const show = (f) => f.kind === "video" ? el("video", { src: f.url, controls: true, preload: "metadata", playsinline: true })
+    : f.kind === "sound" ? el("audio", { src: f.url, controls: true, preload: "metadata" })
+      : el("button", { type: "button", class: "made-picture", "aria-label": f.name, onclick: () => openViewer(pictures, pictures.findIndex((p) => p.url === f.url)) },
+        el("img", { src: f.url, alt: "", loading: "lazy" }));
+  return el("div", { class: "made" }, files.map((f) => el("figure", { class: f.kind }, show(f),
+    el("figcaption", {}, el("span", { class: "made-name", title: f.name }, f.name), el("span", {}, humanSize(f.size_bytes)),
+      el("a", { href: f.url, download: f.name.split("/").pop() }, t("made.save"))))));
 }
 
 function renderAttachments(items) {
@@ -365,6 +380,8 @@ function describeEvent(event) {
     case "runtime.message_read": return t("event.message_read");
     case "runtime.tool_result": return p.images?.length ? tn("event.shots", p.images.length) : null;
     case "task.continues_session": return t("event.continues");
+    case "run.finishes_points": return t("event.finishes", { what: list(p.points) });
+    case "media.made": return t("event.made", { name: p.file });
     case "runtime.error": return bad(t("event.error", { text: p.message || p.error }));
     case "runtime.api_retry": return t("event.retry", { n: p.attempt });
     case "runtime.dispatched": return t("event.dispatched", { where: p.url || p.external_session_id });
