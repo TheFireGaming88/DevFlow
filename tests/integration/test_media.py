@@ -1,0 +1,377 @@
+"""Pages become pictures, videos and sounds, and FFmpeg joins them: with the real programs.
+
+Without a browser or FFmpeg on this computer the tests that need them are skipped; the CI
+has both on every system.
+"""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import http.server
+import re
+import shutil
+import sys
+import threading
+import zipfile
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from devflow.errors import DevFlowError
+from devflow.mcp.media_server import TOOLS, MediaTools
+from devflow.media import look, record, tools
+from devflow.media.files import Places, served
+from devflow.media.render import Shot
+
+FFMPEG = shutil.which("ffmpeg")
+
+
+def _browser() -> str | None:
+    try:
+        return str(tools.browser())
+    except DevFlowError:
+        found = sorted(Path("/opt/pw-browsers").glob("chromium-*/chrome-linux*/chrome"))
+        return str(found[0]) if found else None
+
+
+BROWSER = _browser()
+needs_browser = pytest.mark.skipif(BROWSER is None, reason="no browser on this computer")
+needs_ffmpeg = pytest.mark.skipif(FFMPEG is None, reason="no FFmpeg on this computer")
+
+SCENE = """<!doctype html><meta charset=utf-8>
+<style>
+  body { margin: 0; background: rgb(200, 30, 60); overflow: hidden }
+  #box { width: 40px; height: 100vh; background: rgb(20, 220, 90);
+         animation: go 1s linear forwards }
+  @keyframes go { to { transform: translateX(280px) } }
+</style>
+<div id=box></div><script src=scene.js></script>"""
+SCRIPT = """
+window.steps = [];
+setTimeout(() => steps.push("half"), 500);
+setInterval(() => steps.push("tick"), 250);
+const draw = (t) => { steps.push(Math.round(t)); requestAnimationFrame(draw); };
+requestAnimationFrame(draw);
+window.soundtrack = (ctx, seconds) => {
+  const tone = ctx.createOscillator(), level = ctx.createGain();
+  tone.frequency.value = 440; level.gain.value = 0.3;
+  tone.connect(level).connect(ctx.destination); tone.start(); tone.stop(seconds);
+};
+"""
+
+
+class Asker:
+    """Answers DevFlow's question as told, and remembers what was asked."""
+
+    task_id = None
+
+    def __init__(self, allowed: bool = True) -> None:
+        self.allowed = allowed
+        self.asked: list[dict[str, Any]] = []
+
+    def ask(self, category: Any, **given: Any) -> Any:
+        self.asked.append({"category": category, **given})
+        return type("Answer", (), {"allowed": self.allowed, "refused": not self.allowed})()
+
+
+@pytest.fixture
+def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    if BROWSER:
+        monkeypatch.setenv("DEVFLOW_BROWSER", BROWSER)
+    root = tmp_path / "my game"
+    root.mkdir()
+    (root / "scene.html").write_text(SCENE, encoding="utf-8")
+    (root / "scene.js").write_text(SCRIPT, encoding="utf-8")
+    return root
+
+
+def server(project: Path, **given: Any) -> MediaTools:
+    asker = given.pop("asker", Asker())
+    return MediaTools(asker, home=project.parent / "home", root=project, **given)
+
+
+def call(media: MediaTools, name: str, **args: Any) -> tuple[str, list[bytes]]:
+    done = media.call(name, args, threading.Event(), lambda _: None)
+    said = "\n".join(c["text"] for c in done["content"] if c["type"] == "text")
+    assert not done["isError"], said
+    pictures = [base64.b64decode(c["data"]) for c in done["content"] if c["type"] == "image"]
+    return said, pictures
+
+
+def pixel(path: Path, moment: float, x: int, y: int) -> tuple[int, int, int]:
+    """One pixel of a video, as a player shows it."""
+    from devflow.core.processes import run
+
+    done = run(
+        [str(FFMPEG), "-loglevel", "error", "-ss", str(moment), "-i", str(path), "-frames:v", "1",
+         "-vf", f"scale=in_color_matrix=bt709,format=rgb24,crop=2:2:{x}:{y}",
+         "-f", "rawvideo", "-"],
+        timeout=60,
+    )  # fmt: skip
+    assert done.returncode == 0, done.stderr
+    return done.stdout[0], done.stdout[1], done.stdout[2]
+
+
+def near(got: tuple[int, int, int], wanted: tuple[int, int, int], by: int = 12) -> bool:
+    return all(abs(a - b) <= by for a, b in zip(got, wanted, strict=True))
+
+
+@needs_browser
+def test_a_page_becomes_a_picture_without_ffmpeg(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(tools, "ffmpeg", lambda home: None)
+    media = server(project)
+    said, pictures = call(
+        media, "media_render", page="scene.html", out="media/a.png", width=1280, height=720, at=0.5
+    )
+    assert (project / "media/a.png").read_bytes().startswith(b"\x89PNG")
+    assert "made media/a.png" in said and "320 pixels" in said
+    assert len(pictures) == 2  # as it is, and as small as in a list
+    assert media.asker.asked == []  # type: ignore[attr-defined]
+
+
+@needs_browser
+@needs_ffmpeg
+def test_every_frame_shows_its_own_moment(project: Path) -> None:
+    said, pictures = call(
+        server(project), "media_render", page="scene.html", out="a.mp4",
+        width=320, height=180, seconds=1, fps=20,
+    )  # fmt: skip
+    assert "320x180, 1.00 s, 20 fps, h264, aac" in said and len(pictures) == 1
+    red, green = (200, 30, 60), (20, 220, 90)
+    # The box is 40 pixels wide and crosses 280 pixels in one second.
+    assert near(pixel(project / "a.mp4", 0, 10, 90), green)
+    assert near(pixel(project / "a.mp4", 0.5, 160, 90), green)
+    assert near(pixel(project / "a.mp4", 0.5, 60, 90), red)
+    assert near(pixel(project / "a.mp4", 0.9, 270, 90), green)
+    loud = re.search(r"loudness (-[\d.]+) LUFS", said)
+    assert loud and -20 < float(loud[1]) < -8
+
+
+@needs_browser
+@needs_ffmpeg
+def test_a_title_is_laid_over_joined_clips(project: Path) -> None:
+    media = server(project)
+    title = "<body style='margin:0'><div style='width:50px;height:50px;background:#fff'></div>"
+    (project / "title.html").write_text(title, encoding="utf-8")
+    for colour in ("0000ff", "00c000"):
+        page = f"<body style='margin:0;background:#{colour}'>"
+        (project / f"{colour}.html").write_text(page, encoding="utf-8")
+    size = {"width": 320, "height": 180}
+    call(media, "media_render", page="title.html", out="title.png", transparent=True, **size)
+    call(media, "media_render", page="0000ff.html", out="one.png", **size)
+    call(media, "media_render", page="00c000.html", out="two.mp4", seconds=2, **size)
+    call(media, "media_render", page="scene.html", out="tone.wav", seconds=1)
+    said, _ = call(
+        media, "media_edit", out="cut.mp4", fps=30, **size,
+        clips=[
+            {"file": "one.png", "seconds": 1.5},
+            {"file": "two.mp4", "start": 0.5, "join": {"type": "fade", "seconds": 0.5}},
+            {"file": "one.png", "seconds": 1, "look": "eq=brightness=0.1"},
+        ],
+        layers=[{"file": "title.png", "at": 0.2, "until": 1.8, "x": 100, "y": 20}],
+        sounds=[{"file": "tone.wav", "at": 1, "volume": 0.8, "fade_out": 0.3}],
+    )  # fmt: skip
+    assert "made cut.mp4, 3.50 s" in said and "silence" in said
+    cut = project / "cut.mp4"
+    assert near(pixel(cut, 0.1, 110, 30), (0, 0, 255))
+    assert near(pixel(cut, 0.5, 110, 30), (255, 255, 255))
+    assert near(pixel(cut, 0.5, 10, 10), (0, 0, 255))
+    assert near(pixel(cut, 2.2, 110, 30), (0, 192, 0))
+    assert not near(pixel(cut, 1.25, 10, 10), (0, 0, 255)), "the clips do not fade into another"
+
+
+@needs_ffmpeg
+def test_a_look_says_what_eyes_and_ears_would_notice(project: Path) -> None:
+    code, said = look.call(
+        Path(str(FFMPEG)), "-y", "-f", "lavfi", "-i", "color=black:s=320x180:d=1",
+        "-f", "lavfi", "-i", "testsrc2=s=320x180:d=2", "-filter_complex", "[0][1]concat=n=2",
+        str(project / "x.mp4"),
+    )  # fmt: skip
+    assert code == 0, said
+    said, pictures = call(server(project), "media_look", file="x.mp4", frames=4)
+    assert "black from 0.0 to 1.0 s" in said and "no sound" in said
+    assert "are at 0.38, 1.12, 1.88, 2.62 s" in said and len(pictures) == 1
+
+
+@needs_browser
+def test_a_page_reaches_the_project_and_nothing_else(project: Path) -> None:
+    (project.parent / "secret.txt").write_text("private")
+    (project / ".env").write_text("KEY=1")
+    (project / "data.json").write_text('{"ok": 1}')
+    (project / "spy.html").write_text(
+        """<script>window.ready = (async () => {
+          const all = [];
+          for (const url of ["data.json", "../secret.txt", "..%2Fsecret.txt", ".env",
+                             "file:///etc/hosts", "https://example.com/"]) {
+            const got = await fetch(url).then((r) => r.status, () => "refused");
+            all.push(url + " " + got);
+          }
+          console.error(all.join(", "));
+        })();</script>"""
+    )
+    said, _ = call(
+        server(project), "media_render", page="spy.html", out="x.png", width=64, height=64
+    )
+    assert "data.json 200" in said
+    assert ".env 404" in said and "https://example.com/ refused" in said
+    assert "hosts refused" in said and "secret.txt 200" not in said
+
+
+@needs_browser
+def test_a_broken_page_says_what_is_wrong(project: Path) -> None:
+    (project / "bad.html").write_text("<img src=gone.png><script>missing()</script>")
+    said, _ = call(
+        server(project), "media_render", page="bad.html", out="x.png", width=64, height=64
+    )
+    assert "missing is not defined" in said and "cannot be shown: gone.png" in said
+
+
+def test_files_stay_in_the_project(project: Path) -> None:
+    places = Places(project)
+    (project.parent / "other.png").write_bytes(b"x")
+    for name in ("../other.png", str(project.parent / "other.png"), ".env", ".git/x.png"):
+        with pytest.raises(DevFlowError, match="outside the project"):
+            places.source(name)
+        with pytest.raises(DevFlowError, match="outside the project"):
+            places.target(name)
+    with pytest.raises(DevFlowError, match="must end with"):
+        places.target("run.bat")
+    with served(places) as base:
+        import urllib.error
+        import urllib.request
+
+        with urllib.request.urlopen(base + "scene.html") as page:
+            assert page.status == 200
+        part = urllib.request.Request(base + "scene.js", headers={"Range": "bytes=1-4"})
+        with urllib.request.urlopen(part) as page:
+            assert page.status == 206 and len(page.read()) == 4
+        with pytest.raises(urllib.error.HTTPError):  # without the secret in the address
+            urllib.request.urlopen("/".join(base.split("/")[:3]) + "/scene.html")
+
+
+@pytest.mark.parametrize(
+    ("shot", "kind", "says"),
+    [
+        (Shot(width=9), ".png", "between 16"),
+        (Shot(width=321, seconds=1), ".mp4", "even"),
+        (Shot(), ".mp4", "seconds"),
+        (Shot(seconds=1, transparent=True), ".mp4", "transparent"),
+    ],
+)
+def test_impossible_sizes_are_refused_in_words(shot: Shot, kind: str, says: str) -> None:
+    with pytest.raises(DevFlowError, match=says):
+        shot.checked(kind)
+
+
+@needs_ffmpeg
+@pytest.mark.parametrize(
+    ("clip", "says"),
+    [
+        ({"look": "movie=/etc/passwd"}, "only use these filters"),
+        ({"look": "curves=psfile=/etc/passwd"}, "only use these filters"),
+        ({"fit": "stretch"}, "fit must be"),
+        ({"speed": 0}, "speed must be"),
+        ({"file": "../x.mp4"}, "outside the project"),
+    ],
+)
+def test_an_edit_refuses_what_it_should_not_do(
+    project: Path, clip: dict[str, Any], says: str
+) -> None:
+    look.call(Path(str(FFMPEG)), "-f", "lavfi", "-i", "color=s=64x64:d=1", str(project / "c.png"))
+    spec = {"out": "o.mp4", "clips": [{"file": "c.png", **clip}]}
+    with pytest.raises(DevFlowError, match=says):
+        server(project).call("media_edit", spec, threading.Event(), lambda _: None)
+
+
+def test_filming_asks_first_and_only_knows_three_programs(project: Path) -> None:
+    media = server(project, asker=Asker(allowed=False))
+    args = {"window": "maya", "out": "clip.mp4", "seconds": 5}
+    done = media.call("media_record", args, threading.Event(), lambda _: None)
+    assert done["isError"] and "did not agree" in done["content"][0]["text"]
+    asked = media.asker.asked[0]  # type: ignore[attr-defined]
+    assert "Maya" in asked["target"] and "clip.mp4" in asked["description"]
+    with pytest.raises(DevFlowError, match="window must be one of"):
+        record.record(Path("ffmpeg"), "notepad", project / "x.mp4", seconds=1, fps=30)
+    area = record.Area(100, 50, 1001, 801).part({"left": 0.25, "top": 0.1, "right": 0.75})
+    assert (area.x, area.y, area.width, area.height) == (350, 130, 500, 720)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="gdigrab is Windows only")
+@needs_ffmpeg
+def test_part_of_the_screen_is_filmed(project: Path) -> None:
+    ffmpeg, here = Path(str(FFMPEG)), record.Area(0, 0, 640, 360)
+    for name, seconds in (("a.png", 0.0), ("a.mp4", 1.0)):
+        record.record(ffmpeg, "maya", project / name, seconds=seconds, fps=15, find=lambda _: here)
+        info = look.probe(ffmpeg, project / name)
+        assert (info.width, info.height) == (640, 360)
+    with pytest.raises(DevFlowError, match="no open window of Maya"):
+        record.window_area("maya")
+
+
+def test_captures_and_attachments_are_copied_into_the_project(project: Path) -> None:
+    captures, attached = project.parent / "captures", project.parent / "attached"
+    for folder, name in ((captures, "img_1.png"), (attached, "my logo.png"), (attached, "a.txt")):
+        folder.mkdir(exist_ok=True)
+        (folder / name).write_bytes(b"\x89PNG")
+    media = server(project, captures=captures, attached=attached)
+    said, _ = call(media, "media_collect", folder="media/shots")
+    made = sorted(p.name for p in (project / "media/shots").iterdir())
+    assert made[0] == "my-logo.png" and made[1].startswith("shot-") and len(made) == 2
+    assert "attached by the user" in said and "from your tools" in said
+
+
+def test_ffmpeg_is_fetched_once_after_a_yes_and_only_if_it_is_the_right_file(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    program = b"#!/bin/sh\nexit 0\n" + b"#" * 1_100_000
+    package = project.parent / "pkg.whl"
+    with zipfile.ZipFile(package, "w") as bundle:
+        bundle.writestr("imageio_ffmpeg/binaries/README.md", "x")
+        bundle.writestr("imageio_ffmpeg/binaries/ffmpeg-test", program)
+    data = package.read_bytes()
+
+    class Files(http.server.BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(data)
+
+        def log_message(self, format: str, *args: object) -> None:
+            pass
+
+    web = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Files)
+    threading.Thread(target=web.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{web.server_address[1]}/"
+    monkeypatch.setattr(tools.shutil, "which", lambda name, **_: None)
+    home, stop = project.parent / "home", threading.Event()
+    wrong = tools.Package("p", "0" * 64, len(data))
+    with pytest.raises(DevFlowError, match="not the expected file"):
+        tools.install_ffmpeg(home, stop, source=wrong, base=base)
+    assert tools.ffmpeg(home) is None
+    assert list((home / "tools").iterdir()) == []
+
+    right = tools.Package("p", hashlib.sha256(data).hexdigest(), len(data))
+    monkeypatch.setattr(tools, "package", lambda: right)
+    refused = server(project, asker=Asker(allowed=False))
+    with pytest.raises(DevFlowError, match="did not agree"):
+        refused._ffmpeg(stop, lambda _: None)
+    if sys.platform != "win32":  # the stand-in is a shell script
+        monkeypatch.setattr(tools, "_BASE", base)
+        monkeypatch.setattr(tools.install_ffmpeg, "__kwdefaults__", {"source": None, "base": base})
+        media = server(project)
+        got = media._ffmpeg(stop, lambda _: None)
+        assert got.is_file() and media._ffmpeg(stop, lambda _: None) == got
+        assert len(media.asker.asked) == 1  # type: ignore[attr-defined]
+    web.shutdown()
+
+
+def test_every_tool_is_described() -> None:
+    assert [t["name"] for t in TOOLS] == [
+        "media_render", "media_edit", "media_look", "media_record", "media_collect",
+    ]  # fmt: skip
+    for tool in TOOLS:
+        assert set(tool["inputSchema"]["required"]) <= set(tool["inputSchema"]["properties"])

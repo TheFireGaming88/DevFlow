@@ -12,6 +12,7 @@ can run code in Maya. DevFlow only connects to this computer.
 from __future__ import annotations
 
 import json
+import re
 import socket
 import tempfile
 import time
@@ -26,6 +27,7 @@ CONNECT_TIMEOUT = 3.0
 SCRIPT_TIMEOUT = 600.0
 REPLY_GRACE = 3.0  # after Maya replied, how long its answer file may still take
 MAX_OUTPUT = 20_000
+SHAPES = Path(__file__).with_name("maya_shapes.py")
 
 
 def open_command(port: int = DEFAULT_PORT) -> str:
@@ -59,6 +61,11 @@ def _devflow_job(folder):
                 value = mel.eval(job["code"])
             else:
                 scope = {"__name__": "__devflow__", "cmds": cmds, "args": job["args"]}
+                if job["shapes"]:
+                    import types
+                    scope["shapes"] = types.ModuleType("shapes")
+                    exec(compile(job["shapes"], "<devflow shapes>", "exec"),
+                         scope["shapes"].__dict__)
                 exec(compile(job["code"], "<devflow script>", "exec"), scope)
                 value = scope.get("result")
         try:
@@ -93,7 +100,11 @@ def run(
     """Run a script in Maya: ``{"ok", "result", "stdout"}`` or ``{"ok": False, "error"}``."""
     with tempfile.TemporaryDirectory(prefix="devflow-maya-") as tmp:
         folder = Path(tmp)
-        job = {"code": code, "language": language, "args": args or {}, "undo": undo}
+        # DevFlow's own functions for well-built geometry go along when a script uses them.
+        shapes = SHAPES.read_text(encoding="utf-8") if re.search(r"\bshapes\b", code) else ""
+        job = {
+            "code": code, "language": language, "args": args or {}, "undo": undo, "shapes": shapes,
+        }  # fmt: skip
         (folder / "job.json").write_text(json.dumps(job), encoding="utf-8")
         (folder / "job.py").write_text(_JOB, encoding="utf-8")
         where = folder.as_posix()
@@ -214,4 +225,152 @@ cmds.playblast(
     percent=100, viewer=False, showOrnaments=False, offScreen=True,
 )
 result = args["path"]
+"""
+
+# One temporary camera looks at the objects from each side. The user's view, selection, undo
+# queue and "unsaved changes" mark are put back whatever happens.
+VIEWS = """
+import math, os
+panel = cmds.getPanel(withFocus=True)
+if not panel or cmds.getPanel(typeOf=panel) != "modelPanel":
+    shown = [p for p in (cmds.getPanel(visiblePanels=True) or [])
+             if cmds.getPanel(typeOf=p) == "modelPanel"]
+    if not shown:
+        raise RuntimeError("no 3D view is visible in Maya")
+    panel = shown[0]
+wanted = args.get("objects") or []
+missing = [o for o in wanted if not cmds.objExists(o)]
+if missing:
+    raise RuntimeError("not in the scene: " + ", ".join(missing))
+targets = wanted or sorted({p for s in (cmds.ls(type="mesh", long=True, noIntermediate=True,
+                            visible=True) or [])
+                            for p in (cmds.listRelatives(s, parent=True, fullPath=True) or [])})
+if not targets:
+    raise RuntimeError("there is nothing to look at: no visible mesh")
+box = cmds.exactWorldBoundingBox(targets)
+centre = [(box[i] + box[i + 3]) / 2.0 for i in range(3)]
+half = [max((box[i + 3] - box[i]) / 2.0, 1e-4) for i in range(3)]
+diagonal = 2 * math.sqrt(sum(h * h for h in half))
+z_up = cmds.upAxis(query=True, axis=True) == "z"
+if z_up:  # in the camera's own frame up is y: (x, y, z) there is (x, -z, y) here
+    half = [half[0], half[2], half[1]]
+angles = {"front": (0, 0), "back": (180, 0), "right": (90, 0), "left": (-90, 0),
+          "top": (0, -90), "bottom": (0, 90), "three_quarter": (35, -20),
+          "three_quarter_back": (215, -20), "low": (35, 12)}
+flags = ("camera", "displayAppearance", "displayTextures", "displayLights", "wireframeOnShaded",
+         "useDefaultMaterial", "grid", "headsUpDisplay", "manipulators", "viewSelected")
+before = {f: cmds.modelEditor(panel, query=True, **{f: True}) for f in flags}
+selection = cmds.ls(selection=True, long=True) or []
+unsaved = cmds.file(query=True, modified=True)
+undo = cmds.undoInfo(query=True, state=True)
+if undo:
+    cmds.undoInfo(stateWithoutFlush=False)
+holder = None
+result = []
+try:
+    holder = cmds.group(empty=True, name="devflow_view")
+    camera, lens = cmds.camera(focalLength=50, filmFit="horizontal")
+    camera = cmds.parent(camera, holder)[0]
+    lens = cmds.listRelatives(camera, shapes=True, fullPath=True)[0]
+    cmds.setAttr(holder + ".rotateX", 90 if z_up else 0)
+    cmds.setAttr(holder + ".translate", *centre, type="double3")
+    across = math.tan(math.radians(cmds.camera(lens, query=True, horizontalFieldOfView=True)) / 2)
+    down = across * args["height"] / float(args["width"])
+    if args.get("only"):
+        cmds.select(targets, replace=True)
+        cmds.modelEditor(panel, edit=True, viewSelected=True)
+        cmds.modelEditor(panel, edit=True, addSelected=True)
+    cmds.select(clear=True)
+    style = args.get("style") or "shaded"
+    cmds.modelEditor(panel, edit=True, camera=camera, displayAppearance="smoothShaded",
+                     displayTextures=style == "shaded", displayLights="default",
+                     wireframeOnShaded=style == "wire", useDefaultMaterial=style != "shaded",
+                     grid=False, headsUpDisplay=False, manipulators=False)
+    for view in args["views"]:
+        yaw, pitch = (math.radians(a) for a in angles[view])
+        right = (math.cos(yaw), 0.0, -math.sin(yaw))
+        back = (math.sin(yaw) * math.cos(pitch), -math.sin(pitch), math.cos(yaw) * math.cos(pitch))
+        upward = (math.sin(yaw) * math.sin(pitch), math.cos(pitch), math.cos(yaw) * math.sin(pitch))
+        away = 0.0
+        for corner in range(8):  # as near as every corner of the box allows
+            p = [half[i] if corner >> i & 1 else -half[i] for i in range(3)]
+            u, v, w = (sum(a * b for a, b in zip(axis, p)) for axis in (right, upward, back))
+            away = max(away, w + max(abs(u) / across, abs(v) / down) * 1.08)
+        cmds.setAttr(camera + ".translate", *[b * away for b in back], type="double3")
+        cmds.setAttr(camera + ".rotate", math.degrees(pitch), math.degrees(yaw), 0, type="double3")
+        cmds.setAttr(lens + ".nearClipPlane", max(away - diagonal, away / 1000.0))
+        cmds.setAttr(lens + ".farClipPlane", away + diagonal * 20)
+        path = os.path.join(args["folder"], view + ".png").replace(os.sep, "/")
+        cmds.playblast(
+            completeFilename=path, forceOverwrite=True, format="image", compression="png",
+            frame=[cmds.currentTime(query=True)], widthHeight=[args["width"], args["height"]],
+            percent=100, viewer=False, showOrnaments=False, offScreen=True,
+            editorPanelName=panel,
+        )
+        result.append(view)
+finally:
+    if not before["viewSelected"]:
+        cmds.modelEditor(panel, edit=True, viewSelected=False)
+    for flag in flags[:-1]:
+        cmds.modelEditor(panel, edit=True, **{flag: before[flag]})
+    if holder and cmds.objExists(holder):
+        cmds.delete(holder)
+    if selection:
+        cmds.select(selection, replace=True)
+    else:
+        cmds.select(clear=True)
+    if undo:
+        cmds.undoInfo(stateWithoutFlush=True)
+    if not unsaved:
+        cmds.file(modified=False)
+"""
+
+# Only the numbers: devflow.mcp.mesh_check judges them.
+MESHES = """
+import maya.api.OpenMaya as om
+wanted = args.get("objects") or []
+missing = [o for o in wanted if not cmds.objExists(o)]
+if missing:
+    raise RuntimeError("not in the scene: " + ", ".join(missing))
+if wanted:
+    shapes = cmds.ls(wanted, dagObjects=True, type="mesh", long=True, noIntermediate=True) or []
+else:
+    shapes = cmds.ls(type="mesh", long=True, noIntermediate=True) or []
+meshes, notes, left = [], [], 400000
+for shape in shapes[:300]:
+    selected = om.MSelectionList()
+    selected.add(shape)
+    mesh = om.MFnMesh(selected.getDagPath(0))
+    node = cmds.listRelatives(shape, parent=True, fullPath=True)[0]
+    if mesh.numPolygons > left:
+        notes.append("%s has %d faces: too many to look at here" % (node, mesh.numPolygons))
+        continue
+    left -= mesh.numPolygons
+    counts, connects = mesh.getVertices()
+    uv_counts = uv_ids = us = vs = ()
+    if mesh.numUVs():
+        uv_counts, uv_ids = mesh.getAssignedUVs()
+        us, vs = mesh.getUVs()
+    history = [n for n in (cmds.listHistory(shape, pruneDagObjects=True) or [])
+               if cmds.nodeType(n) not in ("groupId", "groupParts", "objectSet", "shadingEngine",
+                                           "tweak", "geomBind", "skinCluster", "blendShape",
+                                           "dagPose", "displayLayer")]
+    meshes.append({
+        "name": node,
+        "points": [[p.x, p.y, p.z] for p in mesh.getPoints(om.MSpace.kWorld)],
+        "counts": list(counts), "connects": list(connects),
+        "uv_counts": list(uv_counts), "uv_ids": list(uv_ids),
+        "uvs": [[u, v] for u, v in zip(us, vs)],
+        "rotate": list(cmds.getAttr(node + ".rotate")[0]),
+        "scale": list(cmds.getAttr(node + ".scale")[0]),
+        "pivot": cmds.xform(node, query=True, worldSpace=True, rotatePivot=True),
+        "history": len(history),
+        "smooth_preview": bool(cmds.getAttr(shape + ".displaySmoothMesh")),
+        "materials": cmds.listConnections(shape, type="shadingEngine") or [],
+    })
+if len(shapes) > 300:
+    notes.append("%d meshes in all; the first 300 were looked at" % len(shapes))
+result = {"meshes": meshes, "notes": notes,
+          "unit": cmds.currentUnit(query=True, linear=True),
+          "up_axis": cmds.upAxis(query=True, axis=True)}
 """

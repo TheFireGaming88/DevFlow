@@ -55,8 +55,9 @@ def register(sub: Any) -> None:
     s.set_defaults(handler=cmd_secret)
 
     m = sub.add_parser("mcp-server", help="run a DevFlow MCP server on stdio (started by tasks)")
-    m.add_argument("server", choices=["approvals", "maya"])
+    m.add_argument("server", choices=["approvals", "maya", "media"])
     m.add_argument("--port", type=int, default=DEFAULT_PORT)
+    m.add_argument("--folder", help="media: the project folder (default: this one)")
     m.set_defaults(handler=cmd_mcp_server)
 
 
@@ -181,8 +182,11 @@ def cmd_secret(args: argparse.Namespace) -> int:
 def cmd_mcp_server(args: argparse.Namespace) -> int:
     from devflow.mcp.approval_server import ApprovalTools
     from devflow.mcp.maya_server import MayaTools
+    from devflow.mcp.media_server import MediaTools
     from devflow.mcp.server import serve
+    from devflow.orchestrator.images import root as images_root
     from devflow.policy.inline import InlineApprovals
+    from devflow.storage.repositories import attachments as attachments_repo
 
     ctx = open_app(args.home)
     asker = InlineApprovals(
@@ -192,6 +196,21 @@ def cmd_mcp_server(args: argparse.Namespace) -> int:
     )
     if args.server == "approvals":
         serve(ApprovalTools(asker))
+    elif args.server == "media":
+        task = ctx.tasks.get(asker.task_id) if asker.task_id else None
+        attached = task and task.conversation_id
+        serve(
+            MediaTools(
+                asker,
+                home=ctx.settings.db_path.parent,
+                root=Path(args.folder or Path.cwd()),
+                captures=images_root(ctx.settings.db_path) / task.id if task else None,
+                attached=attachments_repo.root(ctx.settings.db_path) / attached
+                if attached
+                else None,
+                ask=os.environ.get("DEVFLOW_MEDIA_ASK") != "0",
+            )
+        )
     else:
         ask = os.environ.get("DEVFLOW_MAYA_ASK") != "0"
         serve(MayaTools(asker, port=args.port, ask=ask))

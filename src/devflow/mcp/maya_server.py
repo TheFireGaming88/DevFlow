@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from devflow.domain.enums import ActionCategory
-from devflow.mcp import maya_port
+from devflow.mcp import maya_port, mesh_check
 from devflow.mcp.server import text
 from devflow.policy.inline import InlineApprovals, Notify
 
@@ -29,7 +29,8 @@ STATUS_TIMEOUT = 10.0  # shorter than the connection test's own limit (client.DE
 
 INSTRUCTIONS = (
     "Tools for the Maya session open on this computer. Look before you change: maya_status, "
-    "maya_scene, maya_capture. maya_run_script shows the script to the user in DevFlow and "
+    "maya_scene, maya_views. After each stage of a model look at it with maya_views, and before "
+    "you call it finished pass maya_check. maya_run_script shows the script to the user in DevFlow and "
     "waits for their approval, so send complete scripts with a clear purpose, not many small "
     "ones. Each script is one undo step in Maya. Set a variable named `result` to return data. "
     "Never save, overwrite or close the scene unless the user asked for it."
@@ -37,6 +38,11 @@ INSTRUCTIONS = (
 
 _READ = {"readOnlyHint": True, "openWorldHint": False}
 _WRITE = {"readOnlyHint": False, "destructiveHint": True, "openWorldHint": False}
+
+VIEWS = (
+    "front", "back", "left", "right", "top", "bottom", "three_quarter", "three_quarter_back", "low",
+)  # fmt: skip
+DEFAULT_VIEWS = ("three_quarter", "front", "left", "three_quarter_back")
 
 TOOLS: list[dict[str, Any]] = [
     {
@@ -61,7 +67,7 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "maya_capture",
-        "description": "A PNG of the active viewport at the current frame, to check your work.",
+        "description": "The active viewport as the user sees it, at the current frame.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -72,10 +78,54 @@ TOOLS: list[dict[str, Any]] = [
         "annotations": _READ,
     },
     {
+        "name": "maya_views",
+        "description": (
+            "Pictures of the model from several sides in one call, framed to fill the image. "
+            "The user's own view stays as it was."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "objects": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "what to frame; every visible mesh when left out",
+                },
+                "views": {
+                    "type": "array",
+                    "items": {"enum": list(VIEWS)},
+                    "description": f"{', '.join(DEFAULT_VIEWS)} when left out",
+                },
+                "style": {
+                    "enum": ["shaded", "clay", "wire"],
+                    "description": "shaded: with materials; clay: the form alone; wire: with edges",
+                },
+                "only": {"type": "boolean", "description": "hide everything else"},
+                "size": {"type": "integer", "minimum": 256, "maximum": 1280, "default": 512},
+            },
+        },
+        "annotations": _READ,
+    },
+    {
+        "name": "maya_check",
+        "description": (
+            "Find faults in meshes: holes, wrong normals, n-gons, doubled vertices, UVs, "
+            "transforms, history, names, raw edges, Roblox's triangle limit."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {"objects": {"type": "array", "items": {"type": "string"}}},
+        },
+        "annotations": _READ,
+    },
+    {
         "name": "maya_run_script",
         "description": (
             "Run a Python (maya.cmds as cmds) or MEL script in Maya after the user approved it "
-            "in DevFlow. Returns what it printed, the value of `result`, or the error."
+            "in DevFlow. Returns what it printed, the value of `result`, or the error. Python "
+            "scripts also have `shapes`: shapes.skin (parts that melt into one body), tube, lathe, "
+            "loft, box (rounded), ball, plate (drawn outline), push, roughen, mirror, material, "
+            "finish. The skill devflow-3d-modeling says how."
         ),
         "inputSchema": {
             "type": "object",
@@ -92,6 +142,11 @@ TOOLS: list[dict[str, Any]] = [
         "annotations": _WRITE,
     },
 ]
+
+
+def _names(args: dict[str, Any]) -> list[str]:
+    value = args.get("objects") or []
+    return [str(v) for v in value] if isinstance(value, list) else [str(value)]
 
 
 class MayaTools:
@@ -124,6 +179,15 @@ class MayaTools:
             )
         if name == "maya_capture":
             return self._capture(args)
+        if name == "maya_views":
+            return self._views(args)
+        if name == "maya_check":
+            found = maya_port.run(
+                maya_port.MESHES, args={"objects": _names(args)}, undo=False, port=self.port
+            )
+            if not found.get("ok"):
+                return text(str(found.get("error")), error=True)
+            return text(mesh_check.summary(found.get("result") or {}))
         if name == "maya_run_script":
             return self._script(args, stop, notify)
         return text(f"unknown tool {name}", error=True)
@@ -135,8 +199,9 @@ class MayaTools:
         return text(json.dumps(answer.get("result"), ensure_ascii=False, indent=1))
 
     def _capture(self, args: dict[str, Any]) -> dict[str, Any]:
-        width = min(max(int(args.get("width") or 960), 64), 1920)
-        height = min(max(int(args.get("height") or 540), 64), 1080)
+        # Playblast on Windows wants both to be divisible by four.
+        width = min(max(int(args.get("width") or 960), 64), 1920) // 4 * 4
+        height = min(max(int(args.get("height") or 540), 64), 1080) // 4 * 4
         with tempfile.TemporaryDirectory(prefix="devflow-maya-") as tmp:
             path = Path(tmp) / "viewport.png"
             answer = maya_port.run(
@@ -155,6 +220,44 @@ class MayaTools:
             "content": [{"type": "image", "data": data, "mimeType": "image/png"}],
             "isError": False,
         }
+
+    def _views(self, args: dict[str, Any]) -> dict[str, Any]:
+        asked = args.get("views") or list(DEFAULT_VIEWS)
+        if not isinstance(asked, list) or any(v not in VIEWS for v in asked):
+            return text(f"views must be some of {', '.join(VIEWS)}", error=True)
+        views = list(dict.fromkeys(asked))
+        size = min(max(int(args.get("size") or 512), 256), 1280) // 4 * 4
+        style = str(args.get("style") or "shaded")
+        if style not in ("shaded", "clay", "wire"):
+            return text("style must be shaded, clay or wire", error=True)
+        with tempfile.TemporaryDirectory(prefix="devflow-maya-") as tmp:
+            answer = maya_port.run(
+                maya_port.VIEWS,
+                args={
+                    "folder": Path(tmp).as_posix(),
+                    "objects": _names(args),
+                    "views": views,
+                    "style": style,
+                    "only": bool(args.get("only")),
+                    "width": size,
+                    "height": size,
+                },
+                undo=False,
+                port=self.port,
+                timeout=120,
+            )
+            if not answer.get("ok"):
+                return text(str(answer.get("error")), error=True)
+            content: list[dict[str, Any]] = []
+            for view in views:
+                path = Path(tmp) / f"{view}.png"
+                if path.is_file():
+                    data = base64.b64encode(path.read_bytes()).decode("ascii")
+                    content.append({"type": "image", "data": data, "mimeType": "image/png"})
+        if len(content) < len(views):
+            return text("Maya reported no error but did not write every image", error=True)
+        content.append({"type": "text", "text": f"in this order: {', '.join(views)}"})
+        return {"content": content, "isError": False}
 
     def _script(
         self, args: dict[str, Any], stop: threading.Event, notify: Notify

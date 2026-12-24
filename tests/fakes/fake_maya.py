@@ -17,11 +17,49 @@ from typing import Any
 BUFFER = 4096
 
 
+class _Path(str):
+    def extendToShape(self) -> None: ...
+
+
+class _Selection:
+    def add(self, name: str) -> None:
+        self.name = name
+
+    def getDagPath(self, index: int) -> str:
+        return _Path(self.name)
+
+
+class _Mesh:
+    """What OpenMaya's MFnMesh hands over, for one mesh given as plain lists."""
+
+    def __init__(self, mesh: dict[str, Any]) -> None:
+        self.mesh = mesh
+        self.numPolygons = len(mesh["faces"])
+
+    def getVertices(self) -> tuple[list[int], list[int]]:
+        faces = self.mesh["faces"]
+        return [len(f) for f in faces], [v for f in faces for v in f]
+
+    def getPoints(self, space: int) -> list[Any]:
+        return [types.SimpleNamespace(x=x, y=y, z=z) for x, y, z in self.mesh["points"]]
+
+    def create(self, points: list[Any], counts: list[int], connects: list[int]) -> Any:
+        rest = iter(connects)
+        faces = [[next(rest) for _ in range(count)] for count in counts]
+        self.mesh.update(points=points, faces=faces, uvs=[])
+        return types.SimpleNamespace(fullPathName=lambda: "|polySurface1")
+
+    def numUVs(self) -> int:
+        return len(self.mesh["uvs"])
+
+
 class FakeMaya:
     def __init__(self, *, mel_port: bool = False) -> None:
         self.mel_port = mel_port
         self.calls: list[tuple[str, tuple[Any, ...], dict[str, Any]]] = []
         self.nodes: list[str] = []
+        self.view: dict[str, Any] = {"camera": "persp", "grid": True, "viewSelected": False}
+        self.mesh: dict[str, Any] = {"points": [], "faces": [], "uvs": []}
         self.sock = socket.create_server(("127.0.0.1", 0))
         self.port = int(self.sock.getsockname()[1])
         self._install()
@@ -29,7 +67,7 @@ class FakeMaya:
 
     def close(self) -> None:
         self.sock.close()
-        for name in ("maya", "maya.cmds", "maya.mel"):
+        for name in ("maya", "maya.cmds", "maya.mel", "maya.api", "maya.api.OpenMaya"):
             sys.modules.pop(name, None)
 
     def _install(self) -> None:
@@ -42,12 +80,54 @@ class FakeMaya:
 
             return command
 
+        api, om = types.ModuleType("maya.api"), types.ModuleType("maya.api.OpenMaya")
+        om.MSelectionList = _Selection  # type: ignore[attr-defined]
+        om.MFnMesh = lambda *name: _Mesh(self.mesh)  # type: ignore[attr-defined]
+        om.MPointArray = list  # type: ignore[attr-defined]
+        om.MPoint = lambda *p: p  # type: ignore[attr-defined]
+        om.MFnDagNode = lambda made: made  # type: ignore[attr-defined]
+        om.MSpace = types.SimpleNamespace(kWorld=4)  # type: ignore[attr-defined]
+        api.OpenMaya, maya.api = om, api  # type: ignore[attr-defined]
         cmds.__getattr__ = record  # type: ignore[attr-defined]
         mel.eval = record("mel.eval")  # type: ignore[attr-defined]
         maya.cmds, maya.mel = cmds, mel  # type: ignore[attr-defined]
         sys.modules.update({"maya": maya, "maya.cmds": cmds, "maya.mel": mel})
+        sys.modules.update({"maya.api": api, "maya.api.OpenMaya": om})
 
     def _answer(self, name: str, args: tuple[Any, ...], kwargs: dict[str, Any]) -> Any:
+        if name == "getPanel":
+            if kwargs.get("withFocus"):
+                return "scriptEditorPanel1"
+            if kwargs.get("visiblePanels"):
+                return ["outlinerPanel1", "modelPanel4"]
+            return "modelPanel" if kwargs["typeOf"] == "modelPanel4" else "other"
+        if name == "modelEditor":
+            flags = {k: v for k, v in kwargs.items() if k not in ("query", "edit")}
+            if kwargs.get("query"):
+                return self.view.get(next(iter(flags)))
+            self.view.update(flags)
+            return None
+        if name == "exactWorldBoundingBox":
+            return [-1.0, 0.0, -1.0, 1.0, 4.0, 1.0]
+        if name == "undoInfo":
+            return True if kwargs.get("query") else None
+        if name in ("group", "shadingNode"):
+            return kwargs["name"]
+        if name == "duplicate":
+            self.nodes.append(kwargs["name"])
+            return [kwargs["name"]]
+        if name == "camera":
+            return 39.6 if kwargs.get("query") else ["camera1", "cameraShape1"]
+        if name == "parent":
+            return [args[0]]
+        if name == "objExists":
+            return args[0] in (*self.nodes, "devflow_view")
+        if name == "xform":
+            return [0.0, 0.0, 0.0]
+        if name == "listHistory":
+            return ["polyCube1", "groupId1"]
+        if name == "listConnections":
+            return ["initialShadingGroup"]
         if name == "about":
             return "2027"
         if name == "file":
@@ -63,7 +143,7 @@ class FakeMaya:
         if name == "listRelatives":
             return [f"{args[0]}|shape"]
         if name == "nodeType":
-            return "mesh"
+            return "groupId" if args and "groupId" in args[0] else "mesh"
         if name == "getAttr":
             return [(0.0, 1.0, 2.0)]
         if name == "polyEvaluate":

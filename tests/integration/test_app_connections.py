@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import math
 import sys
 import threading
 import time
@@ -523,3 +524,74 @@ def test_a_run_that_ends_withdraws_its_waiting_script(ctx: AppContext) -> None:
     assert ctx.approvals.expire_inline(task.id) == 1
     assert ctx.approvals.get(inline.id).state == ApprovalState.EXPIRED
     assert ctx.approvals.get(other.id).state == ApprovalState.PENDING
+
+
+def test_maya_shows_a_model_from_several_sides_and_leaves_the_view_alone(
+    ctx: AppContext, maya: FakeMaya
+) -> None:
+    tools = MayaTools(InlineApprovals(ctx.approvals), port=maya.port)
+    maya.nodes = ["|knight"]
+    maya.view.update({"displayAppearance": "wireframe", "displayLights": "all"})
+    before = dict(maya.view)
+    done = tools.call("maya_views", {"style": "clay"}, threading.Event(), lambda _: None)
+    kinds = [c["type"] for c in done["content"]]
+    assert not done["isError"] and kinds == ["image"] * 4 + ["text"]
+    assert "three_quarter, front, left, three_quarter_back" in done["content"][-1]["text"]
+    shots = [k for n, _, k in maya.calls if n == "playblast"]
+    assert all(k["editorPanelName"] == "modelPanel4" for k in shots)
+    assert all(s % 4 == 0 for k in shots for s in k["widthHeight"])
+    assert {k: maya.view[k] for k in before} == before
+    assert ("delete", ("devflow_view",), {}) in maya.calls
+    undo = [k for n, _, k in maya.calls if n == "undoInfo" and "stateWithoutFlush" in k]
+    assert undo == [{"stateWithoutFlush": False}, {"stateWithoutFlush": True}]
+    # Nothing was changed before, so Maya must not ask to save when it closes.
+    assert ("file", (), {"modified": False}) in maya.calls
+    # Every corner of the 2 x 4 x 2 box lies inside the picture of the front camera.
+    away = [a[3] for n, a, _ in maya.calls if n == "setAttr" and a[0] == "camera1.translate"]
+    assert 2 / math.tan(math.radians(39.6) / 2) < away[1] - 1 < 7
+
+    wrong = tools.call("maya_views", {"views": ["inside"]}, threading.Event(), lambda _: None)
+    assert wrong["isError"] and "three_quarter" in wrong["content"][0]["text"]
+    gone = tools.call("maya_views", {"objects": ["horse"]}, threading.Event(), lambda _: None)
+    assert gone["isError"] and "not in the scene: horse" in gone["content"][0]["text"]
+
+
+def test_maya_hands_over_a_mesh_and_devflow_judges_it(ctx: AppContext, maya: FakeMaya) -> None:
+    tools = MayaTools(InlineApprovals(ctx.approvals), port=maya.port)
+    maya.nodes = ["|pCube1"]
+    maya.mesh = {
+        "points": [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]],
+        "faces": [[0, 1, 2, 3]],
+        "uvs": [],
+    }
+    done = tools.call("maya_check", {}, threading.Event(), lambda _: None)
+    said = done["content"][0]["text"]
+    assert not done["isError"], said
+    assert "1 hole (4 open edges)" in said and "no UVs" in said
+    assert "construction history left (1 node)" in said and "no material of its own" in said
+    assert ctx.approvals.list_approvals() == []  # looking needs nobody's permission
+
+
+def test_a_script_makes_a_body_with_the_shapes(ctx: AppContext, maya: FakeMaya) -> None:
+    tools = MayaTools(InlineApprovals(ctx.approvals), port=maya.port, ask=False)
+    code = (
+        "fur = shapes.material('fur', (0.5, 0.3, 0.2), roughness=0.8)\n"
+        "body = shapes.skin('body', [{'at': (0, 1, 0), 'radius': 1.0}], detail=12, "
+        "at=(0, 2, 0), material=fur)\n"
+        "shapes.push(body, (0, 4, 0), 0.6, move=(0, 0.2, 0))\n"
+        "result = shapes.finish(body, group='creature')\n"
+    )
+    done = tools.call(
+        "maya_run_script", {"purpose": "body", "code": code}, threading.Event(), lambda _: None
+    )
+    assert not done["isError"], done["content"][0]["text"]
+    assert 'result: ["creature"]' in done["content"][0]["text"]
+    heights = [p[1] for p in maya.mesh["points"]]
+    assert 1.95 < min(heights) < 2.05 and 3.95 < max(heights) < 4.05
+    named = [n for n, _, _ in maya.calls]
+    # Maya's own mesh class cannot be undone: the object that stays comes from `duplicate`.
+    assert named.index("duplicate") < named.index("delete") < named.index("polySoftEdge")
+    assert ("sets", ("body",), {"edit": True, "forceElement": "furSG"}) in maya.calls
+    assert any(n == "xform" and ".vtx[" in a[0] for n, a, _ in maya.calls)
+    switched = [k["stateWithoutFlush"] for n, _, k in maya.calls if "stateWithoutFlush" in k]
+    assert switched == [False, True, False, True]

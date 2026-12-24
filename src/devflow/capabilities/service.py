@@ -566,7 +566,8 @@ def tool_rules(
     if cap.tool_policy == "all" or (app is MAYA_SCRIPTS and not auto):
         return [prefix + "*"], denied
     if cap.tool_policy == "ask":
-        return [], denied
+        fixed = app.read_tools if app is MAYA_SCRIPTS else ()
+        return sorted(prefix + t for t in fixed), denied
     tools = (cap.probe or {}).get("tools") or []
     hinted = {
         t["name"]: t.get("read_only")
