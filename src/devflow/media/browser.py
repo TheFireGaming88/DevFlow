@@ -129,6 +129,7 @@ class Browser:
             "--mute-audio",
             "--force-color-profile=srgb",
             "--allow-pre-commit-input",
+            "--enable-unsafe-swiftshader",  # 3D without a graphics card, for the project's pages
             "about:blank",
         ]
         if sys.platform != "win32" and os.geteuid() == 0:

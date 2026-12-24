@@ -20,11 +20,13 @@ from typing import Any
 import pytest
 
 from devflow.errors import DevFlowError
+from devflow.mcp import maya_shapes as shapes
 from devflow.mcp.media_server import TOOLS, MediaTools
 from devflow.media import hear, look, record, tools
 from devflow.media.files import Places, served
 from devflow.media.render import Shot
 from devflow.skills.service import GUIDES
+from tests.maya_scene import scene
 
 FFMPEG = shutil.which("ffmpeg")
 
@@ -488,6 +490,69 @@ def test_the_examples_of_the_guides_draw_and_sound(project: Path) -> None:
         assert "the page reported" not in said, f"{out}: {said}"
     loud, _ = call(media, "media_look", file="track.wav")
     assert "LUFS" in loud and "silen" not in loud, loud
+
+
+@needs_browser
+@needs_ffmpeg
+def test_a_model_and_an_effect_act_on_the_stage(project: Path) -> None:
+    media = server(project)
+    (fx := project / "fx").mkdir()
+    effects = re.findall(
+        r"```python\n(.*?)```",
+        (GUIDES / "devflow-vfx" / "SKILL.md").read_text(encoding="utf-8"),
+        re.DOTALL,
+    )[0]
+    with scene():
+        exec(effects, {"shapes": shapes, "FOLDER": project.as_posix()})
+        for file in (project / "media" / "fx").iterdir():
+            file.replace(fx / file.name)
+        shapes.ball("Pet", (1, 1.4, 1), at=(0, 1.4, 0))
+        colours = {"Pet": {"colours": ["#0000ff", "#ff0000"], "along": "y"}}
+        shapes.paint(colours, str(project / "pet.png"), "Pet_paint", size=64)
+        shapes.save("Pet", str(project / "model.obj"))
+    smoke, hit = _examples("devflow-vfx")
+    turn = _examples("devflow-3d-modeling")[0]
+    clip = {"width": 1080, "height": 1080, "seconds": 0.6, "fps": 5}
+    for source, out, given in (
+        (smoke, "smoke.png", {"width": 1024, "height": 1024, "transparent": True}),
+        (hit, "hit.mp4", clip),
+        ("<style>body { margin: 0 }</style>" + turn, "turn.png", {"width": 1920, "height": 1080}),
+    ):
+        page = Path(out).with_suffix(".html").name
+        (project / page).write_text(source, encoding="utf-8")
+        said, _ = call(media, "media_render", page=page, out=out, **given)
+        assert "the page reported" not in said and "cut off" not in said, f"{out}: {said}"
+    # The model stands in the middle, red above and blue below: its texture is the right way up.
+    (project / "seen.html").write_text(
+        """<canvas id=c width=64 height=36></canvas><script>
+        window.ready = (async () => {
+          const image = new Image(); image.src = "turn.png"; await image.decode();
+          const g = c.getContext("2d"); g.drawImage(image, 0, 0, 64, 36);
+          const at = (y) => g.getImageData(32, y, 1, 1).data;
+          const [high, low] = [at(11), at(24)];
+          if (!(high[0] > high[2] + 40 && low[2] > low[0] + 40)) console.error(`${high} ${low}`);
+        })();</script>""",
+        encoding="utf-8",
+    )
+    said, _ = call(media, "media_render", page="seen.html", out="seen.png", width=64, height=64)
+    assert "the page reported" not in said, said
+
+
+@needs_browser
+def test_a_stage_says_what_is_missing_and_a_page_what_is_cut_off(project: Path) -> None:
+    media = server(project)
+    head = "<style>body { margin: 0 }</style><canvas id=c width=300 height=100></canvas><script>"
+    (project / "cut.html").write_text(head + "</script>", encoding="utf-8")
+    said, _ = call(media, "media_render", page="cut.html", out="cut.png", width=200, height=100)
+    assert "300 x 100 reaches beyond the picture of 200 x 100" in said
+    for code, fault in (
+        ("await (await df.stage(c)).load('none.obj')", "none.obj"),
+        ("df.effect(c, 'magic')", "none of slash"),
+    ):
+        source = head + "window.ready = (async () => { " + code + "; })();</script>"
+        (project / "wrong.html").write_text(source, encoding="utf-8")
+        with pytest.raises(DevFlowError, match=fault):
+            call(media, "media_render", page="wrong.html", out="wrong.png")
 
 
 @needs_browser

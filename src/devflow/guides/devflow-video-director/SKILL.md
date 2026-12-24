@@ -83,6 +83,10 @@ For `media_record`: take one picture first (`seconds: 0`), read off the edges of
 pass them as `crop`. The window must stay visible. For a camera move in Studio, start a tween of
 `workspace.CurrentCamera` (CameraType Scriptable), then film. Shoot a second longer at each end.
 
+A model from Maya can act in the video itself: save it with `shapes.save(names, file)`, then
+`df.stage` lights, turns and films it on a page, with effects around it (see devflow-3d-modeling
+and devflow-vfx). A turning model with a reveal effect is a stronger hook than a still.
+
 ## 4. Draw scenes
 
 One page for each scene, at the size of the video, rendered with `media_render`. Everything is a

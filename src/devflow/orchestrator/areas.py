@@ -74,19 +74,20 @@ AREAS: tuple[Area, ...] = (
         "3D sculpting",
         "Sculpting 3D",
         "Organic high detail shapes: creatures, faces, muscles, cloth folds, rocks.",
-        "Work from large forms to small ones: the line of action and proportions first, then "
-        "the masses of muscle, fat and bone that show, then folds, edges and surface. Build the "
-        "body as one skin whose parts melt into each other, never as separate balls. Eyes, "
-        "claws, teeth and horns are parts of their own with crisp borders. Compare with the "
-        "reference from the same angle after each stage. Say plainly how close the result is "
-        "and what still needs a hand in a sculpting tool.",
+        "Work from large forms to small ones: one idea, the line of action and proportions "
+        "first, then the masses of muscle, fat and bone that show, then creases, ridges and what "
+        "grows on the skin. Build the body as one skin whose parts melt into each other, never as "
+        "separate balls. The face and the eyes decide: give them as much care as the rest. "
+        "Horns, claws, scales, fur, wings and crystals are parts of their own, in sizes that "
+        "swell and fade. Then paint it: a gradient on every part, darker hollows, one glowing "
+        "accent. Compare from the same angle after each stage and fix the weakest three things.",
         "sculpt sculpting organic creature muscle face scolpire scultura creatura muscoli volto "
         "organico",
         ("devflow_maya",),
         "No 3D application is connected to this project. Connect Maya scripting to let Claude "
         "work in your open scene.",
-        "Claude shapes geometry with scripts, not with brush strokes: expect a solid base mesh "
-        "with broad forms, not finished artistic detail.",
+        "Claude sculpts with scripts, not with a brush: finished stylised creatures and pets, "
+        "not the pores and wrinkles of a realistic sculpture.",
         guides=("devflow-3d-modeling",),
         seen=True,
     ),
@@ -94,8 +95,10 @@ AREAS: tuple[Area, ...] = (
         "materials",
         "Textures and materials",
         "Texture e materiali",
-        "Surfaces: PBR materials, texture setup, shading, baking.",
-        "Decide what the surface is made of and how worn it is before setting values. Keep "
+        "Surfaces: colour gradients and palettes, PBR materials, texture setup, shading, baking.",
+        "Colour a model with shapes.paint: gradients of three or four steps that shift in hue on "
+        "every part, darker hollows, one accent. Decide what the surface is made of and how worn "
+        "it is before setting values. Keep "
         "metalness at 0 or 1 except in transitions, and vary roughness. A texture you draw with "
         "media_render must tile without a visible seam and hold up at the distance it is seen "
         "from: look at it repeated two by two. Check the material under more than one light "
@@ -105,8 +108,8 @@ AREAS: tuple[Area, ...] = (
         ("devflow_maya", "Roblox_Studio"),
         "",
         "Claude does not paint and has no image generator: it draws textures with code, which "
-        "suits patterns, wood, metal, studs and stylised looks, not photographs.",
-        guides=("devflow-image-design",),
+        "suits gradients, patterns, wood, metal, studs and stylised looks, not photographs.",
+        guides=("devflow-3d-modeling", "devflow-image-design"),
         media=True,
         seen=True,
     ),
@@ -147,18 +150,20 @@ AREAS: tuple[Area, ...] = (
         "VFX",
         "Effetti visivi",
         "Particles, beams, trails, explosions, magic, weather, effect meshes and timing.",
-        "Break the effect into parts: anticipation, main burst, secondary pieces, fade. Give "
-        "each its own emitter, mesh or light, and tune timing before colour. Keep it readable "
-        "at gameplay distance and cheap: few overlapping transparent layers, emitters off when "
-        "unused, a low rate for mobile. In Roblox a particle lives at most 20 seconds, and "
-        "flipbook textures use a 2x2, 4x4 or 8x8 grid. Trigger the effect in a playtest and "
-        "look at captures from several moments.",
+        "Tell a short story with force: gather, break, body, echo, gone, with times in seconds, "
+        "and the biggest shape the shortest. Build the body of the effect from meshes of its own "
+        "(slash, ring, dome, column, whirl, burst) with moving textures, and put particles, "
+        "light and a small shake around it. Core near white, saturated middle, dark shifted "
+        "edge. Film a preview on df.stage, watch the frames around the break and make it "
+        "stronger before it goes into the game. Keep it readable at gameplay distance and "
+        "cheap: few overlapping transparent layers, emitters off when unused, half on phones. "
+        "Then trigger it in a playtest and look at captures from several moments.",
         "vfx particle effect explosion trail beam magic smoke fire effetto effetti particelle "
         "esplosione fumo fuoco magia scia",
         ("Roblox_Studio", "devflow_maya"),
         "No application that shows effects is connected to this project. Connect Roblox Studio "
         "to let Claude build and see them.",
-        guides=("devflow-image-design",),
+        guides=("devflow-vfx",),
         media=True,
         seen=True,
     ),

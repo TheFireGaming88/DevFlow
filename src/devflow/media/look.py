@@ -94,8 +94,12 @@ def sheet(
     width = max(min(1500 // columns, 960), 160) // 2 * 2
     with tempfile.TemporaryDirectory(prefix="devflow-look-") as tmp:
         for number, moment in enumerate(moments):
+            at = moment
+            if info.fps:  # the frame that is seen then: FFmpeg would take the one after it
+                frame = min(int(moment * info.fps + 0.01), round(info.seconds * info.fps) - 1)
+                at = max((frame - 0.25) / info.fps, 0)
             code, said = call(
-                ffmpeg, "-loglevel", "error", "-ss", f"{moment}", "-i", str(path), "-frames:v", "1",
+                ffmpeg, "-loglevel", "error", "-ss", f"{at:.4f}", "-i", str(path), "-frames:v", "1",
                 "-vf", f"scale={width}:-2", f"{tmp}/{number:03}.png", stopped=stopped,
             )  # fmt: skip
             if code or not Path(tmp, f"{number:03}.png").is_file():

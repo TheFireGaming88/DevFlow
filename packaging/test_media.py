@@ -36,7 +36,14 @@ NEEDED = (
     "devflow/mcp/maya_shapes.py",
     *(
         f"devflow/guides/devflow-{name}/SKILL.md"
-        for name in ("3d-modeling", "video-director", "image-design", "sound-design", "watching")
+        for name in (
+            "3d-modeling",
+            "image-design",
+            "sound-design",
+            "vfx",
+            "video-director",
+            "watching",
+        )
     ),
 )
 

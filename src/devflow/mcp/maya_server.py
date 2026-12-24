@@ -124,9 +124,9 @@ TOOLS: list[dict[str, Any]] = [
         "description": (
             "Run a Python (maya.cmds as cmds) or MEL script in Maya after the user approved it "
             "in DevFlow. Returns what it printed, the value of `result`, or the error. Python "
-            "scripts also have `shapes`: shapes.skin (parts that melt into one body), tube, lathe, "
-            "loft, box (rounded), ball, plate (drawn outline), push, roughen, mirror, material, "
-            "finish. The skill devflow-3d-modeling says how."
+            "scripts also have `shapes`: bodies that melt into one skin, eyes, horns, wings, rows "
+            "and covers of scales, fur, spikes or crystals, creases, a painted texture with "
+            "gradients, effect meshes. The skills devflow-3d-modeling and devflow-vfx say how."
         ),
         "inputSchema": {
             "type": "object",

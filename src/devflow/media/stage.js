@@ -142,7 +142,7 @@ void main() {
   float facing = abs(dot(normalize(normal), normalize(eye - world)));
   a *= (gone > 0. ? eaten : 1.) * mix(1., edge > 0. ? pow(1. - facing, 1.5) : pow(facing, 1.5), abs(edge)) * alpha;
   a *= smoothstep(0., max(ends.x, .0001), uv.y) * smoothstep(0., max(ends.y, .0001), 1. - uv.y);
-  float core = clamp(a * 1.35, 0., 1.); vec3 c = mix(cold, hot, core * core) * (mapped > .5 ? mix(vec3(1), paint.rgb / max(max(paint.r, max(paint.g, paint.b)), .001), .6) : vec3(1));
+  float core = smoothstep(.5, 1.05, a); vec3 c = mix(cold, hot, core * core) * (mapped > .5 ? mix(vec3(1), paint.rgb / max(max(paint.r, max(paint.g, paint.b)), .001), .6) : vec3(1));
   c *= power; colour = vec4(c * a, a * (1. - added));
 }`;
 
@@ -181,7 +181,9 @@ void main() {
     const picture = async (from) => {
       if (pictures.has(from)) return pictures.get(from);
       let image = from;
-      if (typeof from === "string") { image = new Image(); image.src = from; await image.decode(); }
+      if (typeof from === "string") { image = new Image(); image.src = from;
+        await image.decode().catch(() => { throw new Error(`df.stage: the picture ${from} is missing or is none`); });
+      }
       const made = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, made);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);

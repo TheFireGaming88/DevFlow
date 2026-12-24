@@ -90,6 +90,5 @@ light should catch relief (Roblox takes OpenGL normal maps, sizes up to 4096).
 For the normal map, a second page paints the height (grey), then `df.normals(height, target, 3)`.
 Check every tiling texture on a page that shows it 2 by 2: no seam, no spot that repeats loudly.
 
-**Particles**: white on transparent (the game tints them), soft edges that reach zero before the
-border, 256 or 512 px. A flipbook is a grid of 2x2, 4x4 or 8x8 equal frames on a square texture:
-draw frame `i` of `n` at time `i / n` and clip each to its cell.
+**Particles, flipbooks and textures for effect meshes**: `df.effect` and `df.sheet`, see devflow-vfx.
+**Models**: `shapes.paint` colours a whole creature or prop, see devflow-3d-modeling.

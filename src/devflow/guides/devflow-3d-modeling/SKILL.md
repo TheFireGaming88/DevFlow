@@ -1,167 +1,106 @@
 ---
 name: devflow-3d-modeling
-description: Build detailed, well-made 3D models in Maya from a request - creatures, characters, props, weapons, vehicles, buildings - with DevFlow's maya_run_script, maya_views and maya_check. Load it before you create or improve any model.
+description: Build detailed, finished 3D models in Maya from a request - creatures, pets, characters, props, weapons, vehicles, buildings - sculpted, textured with colour gradients and ready for Roblox, with DevFlow's maya_run_script, maya_views and maya_check. Load it before you create, improve or texture any model.
 ---
 
-# Models worth looking at
+# Models people stop to look at
 
-Bare cubes, spheres and cylinders pushed together are a sketch. What separates a good model
-from one: a silhouette you recognise in black, proportions taken from the real thing, forms
-that flow or meet with intention, edges that catch light, and small details that tell what it
-is for.
+Bare cubes, spheres and cylinders pushed together are a sketch. The models that are shared have
+five things in common, and you can do all of them: a **silhouette** you know in black, a **face**
+that looks back, **one idea** nobody expects (crystals instead of spikes, a tail that is a flame),
+**detail in three sizes**, and **colour that flows** from dark to light over every part.
 
 ## The order of work
 
-1. **Know the subject.** Write down, before any script: real size, 5 to 8 proportions as
-   numbers (head to body, leg to height, handle to blade), the 5 to 10 features nobody would
-   leave out, the style (realistic, stylised, low poly, studs), and the budget in triangles.
-   If the user gave a picture, read the numbers off it. If you do not know the subject well,
-   look it up.
-2. **Masses.** One script builds the whole body as one skin, or all the main parts of a
-   machine, at the right size. Then `maya_views` with `style: "clay"`. Fix proportions now:
-   later they cost ten times as much.
-3. **Secondary forms.** Muscles, folds, panels, straps, handles, bolts, layers of armour.
-   Parts have a thickness and sit in or on each other, never flush and never floating.
-4. **Edges and transitions.** Nothing real has a razor edge. Bevel hard surfaces (wide on soft
-   material, narrow on metal), blend organic ones.
-5. **Story.** The dent, the seam, the wrap on the handle, one asymmetry. Dense near the face or
-   the point of use, calm elsewhere: about 70 percent quiet, 30 percent detail.
-6. **Materials and UVs.** Three to five materials with clearly different brightness; one accent
-   colour on the point of interest.
-7. **Check.** `maya_check`, then `maya_views` shaded from every side and once `low`. Name the
-   three weakest things you see, fix them, look again. Repeat until the third is a matter of
-   taste.
+1. **Design first, in words and numbers.** Before any script write: the idea in one sentence; the
+   shape language (round is friendly, square is strong, pointed is dangerous: choose one, use a
+   second as accent); 5 to 8 proportions as numbers; the 5 to 10 features nobody would leave out;
+   the palette (one main colour in three to four steps, one for the belly or the inside, one
+   accent that glows); the budget in triangles. If the user gave a picture, read the numbers off
+   it. If you do not know the subject well, look it up.
+2. **Masses.** One script builds the whole body as one skin. `maya_views` with `style: "clay"`.
+   Fix proportions now: later they cost ten times as much.
+3. **Face.** Sockets, eyes, brows, nose, mouth, cheeks. Look at it from the front and at the height
+   of a player. It gets as much care as all the rest together.
+4. **Second forms.** Muscles, neck, paws and toes, plates, folds: `shapes.push`, `shapes.stroke`.
+5. **What grows on it.** Horns, claws, teeth, spines, scales, fur, wings: `tube`, `row`, `cover`,
+   `wing`. Sizes swell and fade along their line; never all alike.
+6. **Colour.** `shapes.paint`: one texture for everything.
+7. **Check.** `maya_check`, then `maya_views` shaded from every side and once `low`. Name the three
+   weakest things you see, fix them, look again, until the third is a matter of taste.
+
+About 70 percent of the surface stays calm; detail gathers at the face, the back line and the
+hands. Break the symmetry once: a notch in an ear, a bent horn, a patch of colour.
 
 Improving a model that exists: look at it first, keep what works, and rebuild the weak parts
-instead of adding more on top. Keep its name, its size, its pivot and the joints or scripts
-that depend on it.
+instead of adding more on top. Keep its name, its size, its pivot and the joints or scripts that
+depend on it. Usually the face, the eyes and the colours make the greatest difference.
 
 ## `shapes`: ready in every Python script
 
 Each makes a closed mesh of quads with outward normals, soft shading, UVs and a real name, and
 returns that name. All take `at=(x, y, z)`, `turn=(x, y, z)` in degrees, `material=`, and
-`soft=` (edges sharper than this many degrees stay hard; 40 unless said otherwise).
+`soft=` (edges sharper than this many degrees stay hard).
 
 | Call | For |
 |---|---|
-| `shapes.skin(name, parts, blend=0.3, detail=32)` | bodies, heads, hands, rocks, anything that grew: parts melt into one skin |
-| `shapes.tube(name, path, radii, sides=12, smooth=4, ends="round", twist=0)` | horns, tails, tentacles, handles, pipes, straps; radii one per point, each a number or `(width, height)`; ends `round`, `point` or `flat` |
-| `shapes.lathe(name, profile, sides=24, smooth=0)` | bottles, wheels, columns, pommels, helmets; profile of `(radius, height)` from bottom to top |
-| `shapes.box(name, (x, y, z), radius=0.05, segments=2)` | every man-made block: rounded edges included |
-| `shapes.ball(name, radius_or_three, detail=4)` | eyes, joints, studs, buttons |
-| `shapes.plate(name, outline, thickness, bevel=0)` | blades, wings, ears, armour, leaves, signs; `outline` of `(x, y)` points |
-| `shapes.loft(name, sections, closed=False)` | hulls, car bodies, sleeves: a skin over sections you draw |
+| `shapes.skin(name, parts, blend=0.3, detail=32)` | bodies, heads, rocks, anything that grew: parts melt into one skin |
+| `shapes.tube(name, path, radii, sides=12, smooth=4, ends="round", rings=0, depth=0.12)` | horns (`rings=7`), tails, claws, handles, pipes; radii one per point, each a number or `(width, height)`; ends `round`, `point`, `flat` |
+| `shapes.lathe(name, profile, sides=24, smooth=0)` | bottles, wheels, columns, helmets; `(radius, height)` from bottom to top |
+| `shapes.box(name, (x, y, z), radius=0.05, segments=2)` | every man-made block, edges rounded |
+| `shapes.ball(name, radius_or_three, detail=4)`, `shapes.cap(name, radius, spread, thickness)` | joints, studs; shells that lie on a ball: eyelids, shields |
+| `shapes.plate(name, outline, thickness, bevel=0)` | blades, ears, armour, signs; `(x, y)` points |
+| `shapes.loft(name, sections)`, `shapes.sheet(name, grid, thickness)` | hulls, sleeves; capes, fins, leaves, membranes over rows of points |
+| `shapes.eye(name, at, radius, colour=, look=(0.25, 0, 1), iris=.62, pupil=.55, slit=1, lid=.3, mood=0, mirror=True)` | a lively eye of five parts; `slit=.4` cat or dragon, `mood` above 0 grim, below 0 sad, `lid` 0 wide awake to .6 sleepy |
+| `shapes.wing(name, fingers, scallop=.25, belly=.1)` | the skin of a wing between finger lines that start at one wrist; add the fingers as tubes |
+| `shapes.row(name, surface, path, piece="spike", count=9, size=.4, swell=(.5, 1, .5), lean=20, mirror=False)` | pieces along a line on an object: spines, teeth, a mane |
+| `shapes.cover(name, surface, at, radius, piece="scale", gap=.3, size=.3, along=(0, -.3, -1), lean=0, mirror=False)` | pieces all over a region: scales, fur on chest and cheeks, feathers, crystals |
+| `shapes.coil(radius, height, turns, radius_to)` | a path that winds: ram horns, curled tails |
+
+Pieces: `spike`, `plate`, `scale`, `tuft` (fur), `feather`, `crystal`, or a mesh of your own such as
+`shapes.box_mesh((1, .3, 1), .1)`. `size` is a number or `(width, height, length)`.
 
 A part of a skin is a dict:
 
 - ball: `{"at": (0, 3, 0), "radius": 1.2}` or three radii, with `"turn"`
+- bent limb: `{"path": [hip, knee, ankle], "radii": [.6, .4, .3]}`: legs, necks, tails, snouts
 - limb: `{"at": hip, "to": knee, "radius": .6, "radius_to": .4}`
 - box: `{"at": p, "size": (1, 1, 2), "radius": .3, "turn": (10, 0, 0)}`
 - any of them: `"mirror": True` adds its twin across x = 0, `"cut": True` carves it away
-  (nostrils, mouth, eye sockets), `"blend"` sets how softly it joins
+  (nostrils, eye sockets), `"blend"` sets how softly it joins
 
 `blend` is a length: about a third of the thinner part. Too much and fingers become mittens.
-`detail` is the number of cells along the longest side: 24 for a rough look, 40 to 56 for a
-finished creature (56 gives about 14,000 triangles), and slower above that. A feature smaller
-than two cells disappears: make small things as separate shapes.
+`detail` is the number of cells along the longest side: 32 to find the form, 48 to 56 for the
+finished creature. What is smaller than two cells disappears: make it a shape of its own.
 
-Then: `shapes.push(name, at, radius, move=(0, .2, 0))` drags the surface like clay, or
-`swell=.1` inflates it (`-.1` dents), with `mirror=True` for both sides.
-`shapes.roughen(name, amount, size=.5)` for rock and bark. `shapes.mirror(name, new_name)`.
-`shapes.material(name, (r, g, b), roughness=.6, metal=0, glow=0)`.
-`shapes.finish(names, group="Creature")` clears history, freezes and sets the pivot at the base.
+Sculpting on a finished skin:
 
-Ordinary `cmds` work beside them: `polyBevel3`, `polyExtrudeFacet`, `polyCBoolOp`,
-`polyBridgeEdge`, `polySmooth`, `polyReduce`, `nonLinear`. Booleans leave poor topology: use
-them for hard surfaces only and check afterwards.
+- `shapes.push(name, at, radius, move=(0, .2, 0))` drags like clay; `swell=.1` inflates, `-.1`
+  dents; `mirror=True` for both sides
+- `line = shapes.stroke(name, path, radius, depth, pinch=.3, mirror=True)` presses a crease
+  (`depth` below 0: mouth, toes, folds, plates of a belly) or raises a ridge (brows, veins). The
+  path only has to lie near the surface; it returns the path on the surface, to paint along it
+- `shapes.roughen(name, amount, size=.5)` for rock and bark; `shapes.mirror(name, new_name)`
+
+`shapes.material(name, colour, roughness=.6, metal=0, glow=0, texture=None)`,
+`shapes.join(name, names)`, `shapes.save(names, "C:/.../model.obj")`, and
+`shapes.finish(names, group="Dragon")`: no history, frozen, pivot at the base. Ordinary `cmds`
+work beside them (`polyBevel3`, `polyExtrudeFacet`, `polySmooth`, `polyReduce`). Booleans leave
+poor topology: hard surfaces only, and check afterwards.
 
 ## A creature
 
-Facing +Z, up +Y, feet on the ground at y = 0. Body, neck, head and legs are one skin; eyes,
-claws, teeth, horns, armour are parts of their own.
+**Read `dragon.md` beside this file before you build a creature or a pet**: a whole example, from
+the skin to the paint, with the numbers that make it work. Facing +Z, up +Y, feet at y = 0.
 
-```python
-fur = shapes.material("fur", (0.46, 0.29, 0.16), roughness=0.85)
-dark = shapes.material("skin_dark", (0.12, 0.08, 0.07), roughness=0.5)
-eye = shapes.material("eye", (0.02, 0.02, 0.02), roughness=0.08)
-
-parts = [
-    {"at": (0, 2.9, -0.7), "radius": (1.45, 1.4, 1.7)},  # hips, heavier than the chest
-    {"at": (0, 3.0, 0.9), "radius": (1.25, 1.3, 1.5)},  # chest
-    {"at": (0, 3.4, 1.9), "to": (0, 4.1, 2.9), "radius": 1.05, "radius_to": 0.85},  # neck
-    {"at": (0, 4.2, 3.2), "radius": (0.85, 0.8, 0.9)},  # skull
-    {"at": (0, 4.0, 4.0), "size": (1.2, 1.15, 1.5), "radius": 0.45, "blend": 0.35},  # muzzle
-    {
-        "at": (0.8, 2.3, 1.3),
-        "to": (0.85, 1.2, 1.5),
-        "radius": 0.6,
-        "radius_to": 0.42,
-        "mirror": True,
-    },
-    {
-        "at": (0.85, 1.2, 1.5),
-        "to": (0.85, 0.3, 1.35),
-        "radius": 0.4,
-        "radius_to": 0.33,
-        "mirror": True,
-    },
-    {"at": (0.85, 0.22, 1.6), "radius": (0.42, 0.24, 0.55), "mirror": True, "blend": 0.2},
-    {
-        "at": (0.85, 2.3, -1.2),
-        "to": (0.95, 1.3, -0.9),
-        "radius": 0.8,
-        "radius_to": 0.5,
-        "mirror": True,
-    },
-    {
-        "at": (0.95, 1.3, -0.9),
-        "to": (0.95, 0.3, -1.3),
-        "radius": 0.45,
-        "radius_to": 0.33,
-        "mirror": True,
-    },
-    {"at": (0.95, 0.22, -1.05), "radius": (0.42, 0.24, 0.6), "mirror": True, "blend": 0.2},
-    {"at": (0.5, 4.95, 2.7), "radius": (0.2, 0.3, 0.14), "mirror": True, "blend": 0.12},  # ears
-    {
-        "at": (0.24, 4.3, 4.75),
-        "radius": 0.11,
-        "cut": True,
-        "mirror": True,
-        "blend": 0.05,
-    },  # nostrils
-    {
-        "at": (0, 3.72, 4.7),
-        "size": (0.9, 0.06, 0.6),
-        "radius": 0.03,
-        "cut": True,
-        "blend": 0.05,
-    },  # mouth
-]
-body = shapes.skin("Body", parts, blend=0.45, detail=44, material=fur)
-shapes.push(body, (0.62, 4.45, 3.55), 0.35, swell=0.07, mirror=True)  # brow over the eye
-eyes = [
-    shapes.ball("Eye_" + side, 0.13, at=(x, 4.42, 3.75), material=eye)
-    for side, x in (("L", 0.62), ("R", -0.62))
-]
-claws = [
-    shapes.tube(
-        "Claw_%d" % i,
-        [(0, 0, 0), (0, 0.02, 0.12), (0, -0.06, 0.24)],
-        [0.07, 0.055, 0.015],
-        sides=8,
-        smooth=2,
-        at=(sx * 0.9 + dx, 0.12, z),
-        material=dark,
-    )
-    for i, (sx, dx, z) in enumerate(
-        (sx, dx, z) for sx in (1, -1) for dx in (-0.2, 0, 0.2) for z in (2.05, -0.55)
-    )
-]
-result = shapes.finish([body] + eyes + claws, group="Capybara")
-```
-
-Bend joints as the real animal does: a hind leg has a knee forward and a heel back. Give the
-spine a curve and shift the weight; a creature that stands like a table looks dead.
+- Pets and mascots: head a third to half of the height, eyes low and far apart, a quarter to a
+  third of the head's width each, short thick legs, big paws. Fierce ones: small head, long neck
+  or jaw, brow over the eye, weight on the chest, claws.
+- Bend joints as the real animal does: a hind leg has a knee forward and a heel back. Give the
+  spine a curve, turn the head a little, let the tail swing; a creature that stands like a table
+  looks dead.
+- The eye sits in a carved socket, looks slightly outwards (`look=(.25, 0, 1)`), has a lid with a
+  mood and two points of light. Never a black ball.
 
 ## A made thing
 
@@ -210,20 +149,87 @@ pieces.append(
 result = shapes.finish(pieces, group="Sword")
 ```
 
+## Colour: `shapes.paint`
+
+One call paints one texture for all named objects, lays out their UVs together and gives them the
+material. The paint is worked out in space, so gradients and spots run on over every seam.
+
+```python
+belly, cheek = [(0, 2.2, 1.5), (0, 1.3, 1.1), (0, 0.7, 0)], (0.7, 2.7, 1.5)
+shapes.paint(
+    {
+        "Body": [
+            {"colours": ["#2a1a6b", "#4b2fb0", "#5fd0ff"], "along": (0, 1, 0.25)},  # base
+            {"colours": ["#ffd9a8", "#fff0c8"], "path": belly, "radius": 0.5, "soft": 0.2},
+            {"colour": "#ff7ab8", "at": cheek, "radius": 0.25, "mirror": True, "amount": 0.7},
+        ],
+        "Horn_*": {"colours": ["#3b2a6e", "#fff4d6"], "along": "y"},
+    },
+    "C:/project/textures/dragon.png",
+    material_name="Dragon",
+    size=1024,
+)
+```
+
+Layers lie on each other in the order they are written. `colour` or `colours` (a gradient `along`
+an axis or direction, between `from` and `to`, or over the whole model), then where it goes, all
+optional and combined: `at` + `radius`; `path` + `radius`; `facing` (a direction: `(0, -1, 0)` is
+the underside); `spots` (size) and `stripes` (distance, `along`) with `cover` 0 to 1 and `wave`;
+`hollow` (creases) and `edge` (rims); with `soft` 0 to 1, `amount` 0 to 1 and `mirror`.
+
+- **A gradient on every part**, three to four steps: dark and cool below or at the root, bright and
+  warmer at the top or the tip. Shift the hue on the way (violet, blue, cyan), not only the
+  brightness. Extremities (feet, tail, ears, wing tips) get a second colour that flows in.
+- **Order of layers**: base gradient, belly, extremities, pattern, cheeks and nose, then dark lines
+  along the creases from `stroke`. Patterns stay weak: `amount` .5 to .7, on the back only.
+- **Contrast leads the eye**: strongest at the face, one glowing accent (eyes, crystals, horns) in
+  the colour opposite the body's.
+- `shade` (.6) darkens hollows towards `shadow` and lifts what faces up: light painted in, as in
+  the models you see shared. 0 for a plain surface that the game lights. Look at the PNG once.
+- Try it at `size=512`; finish at 1024 (takes about 15 s, Maya waits). `roughness` .6 to .8.
+- Paint before you group, join or rig: the objects are made anew with their UVs.
+
+A pattern that tiles (studs, wood, metal) comes from `media_render`, see devflow-image-design:
+`shapes.material("studs", (1, 1, 1), texture="C:/...png")` on box UVs of one scale on every part.
+
 ## For Roblox
 
-One mesh takes at most 20,000 triangles and must be closed; join small parts of one material
-(`cmds.polyUnite`) so that a model has few meshes. 1 stud is about 0.28 m. A character's parts
-that move are separate meshes with their pivot at the joint. A texture map is at most
-4096 x 4096: draw it with `media_render` (see devflow-image-design) when plain materials are not
-enough. For a studs look, tile the studs texture on box UVs of one scale on every part.
+One mesh takes at most 20,000 triangles and must be closed; 1 stud is about 0.28 m. A pet needs 5
+to 15 thousand in all: lower `detail` first, then `sides` of small parts. Join what moves together
+after painting: `shapes.join("Body", [...])`, and keep `Wing_L`, `Wing_R`, `Tail` and eyes that
+blink as objects of their own with the pivot at the joint
+(`cmds.xform("Wing_L", worldSpace=True, pivots=shoulder)`). Export FBX with the texture beside it;
+Studio's importer takes both. A glowing part in the game: its own mesh with Neon or an emissive
+mask, see devflow-vfx for auras and effects around the creature.
+
+## Showing it
+
+`shapes.save(names, file)` writes an OBJ with its texture into the project. On a page for
+`media_render`, `df.stage` lights and turns it, for a presentation, a thumbnail or a clip:
+
+```html
+<canvas id="c" width="1920" height="1080"></canvas>
+<script>
+  window.ready = (async () => {
+    const stage = await df.stage(c, { sky: ["#7c8bd8", "#2a2550"], pitch: 10, zoom: 1.25, bloom: 0.2 });
+    const pet = await stage.load("model.obj");
+    df.play((t) => { pet.at = [0, 0.05 * Math.sin(t * 3), 0]; stage.draw({ yaw: 35 + t * 40 }); });
+  })();
+</script>
+```
+
+Show it from slightly below eye height, head towards the viewer, dark or complementary sky. Send
+the user the best picture and the four sides.
 
 ## When it looks wrong
 
 | You see | Do |
 |---|---|
-| Balloon animal | fewer balls, longer limbs and boxes; flatten chest and head; less `blend` |
+| Balloon animal | fewer balls, more bent limbs; flatten chest and head; less `blend` |
 | Everything is melted | `blend` down, or make the part a shape of its own |
-| Plastic toy | rougher materials, two sizes of bevel, one more layer of detail |
-| Lifeless | curve the spine, turn the head, vary spacing, look of the eyes under a brow |
-| Lumpy or stepped skin | `detail` up, or `cmds.polySmooth(name, divisions=1)` at the end |
+| Plastic toy | gradients on every part, `shade` up, creases, one more size of detail |
+| Lifeless | eyes: larger, lid lower, both points of light; curve the spine, turn the head |
+| Sleepy or angry by accident | `lid` down to .2, `mood` nearer 0 |
+| Colours fight | one main hue, one accent; lower `amount` of the pattern |
+| Pieces float or sink | `row` and `cover` on the final skin, after pushes and strokes |
+| Lumpy or stepped skin | `detail` up; `pinch=0` on wide ridges; cuts with `blend` .2 or more |

@@ -908,7 +908,7 @@ def _spike():
 
 def _back_plate():
     shape = [(-0.45, -0.15), (-0.5, 0.2), (-0.2, 0.7), (0.15, 1.0), (0.3, 0.6), (0.5, 0.15)]
-    points, faces = plate_mesh([*shape, (0.42, -0.15)], 1.0, 0.35)
+    points, faces = plate_mesh([*shape, (0.42, -0.15)], 0.36, 0.1)
     return [(z, y, x) for x, y, z in points], [f[::-1] for f in faces]
 
 
@@ -1106,15 +1106,18 @@ def ribbon_mesh(path, widths, up=(0, 1, 0), smooth=6, twist=0.0, across=2, tile=
     if not isinstance(widths, (list, tuple)):
         widths = [widths] * len(path)
     line = _curve([(*p, w) for p, w in zip(path, widths)], smooth)
-    rows = []
+    rows, before = [], None
     for i, p in enumerate(line):
         way = _unit(_sub(line[min(i + 1, len(line) - 1)][:3], line[max(i - 1, 0)][:3]))
-        side, over, _ = _frame(up, way)
-        side = _cross(over, way) if abs(_dot(over, way)) > 1e-6 else side
+        side = _cross(up, way)
+        if _dot(side, side) < 1e-3:  # it runs along ``up``: goes on as it was
+            side = _cross(way, _cross(before or (1, 0, 0), way))
+        side = _unit(side)
+        if before and _dot(side, before) < 0:
+            side = _add((0, 0, 0), side, -1)
+        before = side
         angle = math.radians(twist) * i / (len(line) - 1.0)
-        side = _add(
-            _add((0, 0, 0), _unit(side), math.cos(angle)), _cross(way, _unit(side)), math.sin(angle)
-        )
+        side = _add(_add((0, 0, 0), side, math.cos(angle)), _cross(way, side), math.sin(angle))
         rows.append(
             [_add(p[:3], side, p[3] * (j / float(across) - 0.5)) for j in range(across + 1)]
         )
@@ -1266,6 +1269,8 @@ def _rgb(value):
     """(r, g, b) from 0 to 1, from three numbers or "#rrggbb"."""
     if isinstance(value, str):
         text = value.lstrip("#")
+        if len(text) != 6 or set(text.lower()) - set("0123456789abcdef"):
+            raise ValueError(f"write a colour as #rrggbb or as three numbers, not {value!r}")
         return tuple(int(text[i : i + 2], 16) / 255.0 for i in (0, 2, 4))
     return tuple(float(c) for c in value)
 
@@ -1459,6 +1464,7 @@ def paint_texture(meshes, uvs, layers, size=1024, shade=0.6, shadow=(0.42, 0.3, 
     """The picture, as rows of bytes from the top, for ``meshes`` with ``uvs``; ``layers``:
     for each mesh its list of layers. ``shade``: how strongly hollows are darkened towards
     ``shadow`` and what faces the light is lifted."""
+    layers = [[some] if isinstance(some, dict) else some for some in layers]
     every = [p for points, *_ in meshes for p in points]
     box = [(min(p[i] for p in every), max(p[i] for p in every)) for i in range(3)]
     long = max(b - a for a, b in box)
@@ -1854,6 +1860,23 @@ def paint(plan, file, material_name="painted", size=1024, shade=0.6, shadow=(0.4
         out.append(cmds.parent(new, parent[0])[0] if parent else new)
     cmds.select(clear=True)
     return out
+
+
+def join(name, names):
+    """One object out of several that share a material and move together; the others go."""
+    import maya.cmds as cmds
+
+    parts, corners = [], []
+    for part in names:
+        parts.append(_read(part))
+        corners.append(_corners(part))
+    first = cmds.listRelatives(names[0], shapes=True, fullPath=True)[0]
+    group = (cmds.listConnections(first, type="shadingEngine") or [None])[0]
+    cmds.delete(list(names))
+    mesh = _join(parts)
+    if all(corners):
+        mesh = (*mesh, [face for some in corners for face in some])
+    return make(name, mesh, material=group, soft=50)
 
 
 def save(names, file):

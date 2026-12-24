@@ -128,7 +128,9 @@
       flame: (u, v) => {
         const bend = clouds(u * repeat, v * 2.5, seed + 5, [repeat, 0], 3) - 0.5;
         const tongue = clouds(u * repeat + bend * 1.4, v * 2.2 * density, seed, [repeat, 0], 4);
-        return clamp((tongue * 1.75 - 0.15 - v * 1.05) * 2.6 * sharp) * clamp(v / 0.05);
+        const inside = clouds(u * repeat * 2 + bend, v * 5 * density, seed + 11, [repeat * 2, 0], 3);
+        const body = clamp((tongue * 1.75 - 0.15 - v * 1.05) * 2.6 * sharp);
+        return body * (0.25 + 0.75 * clamp(inside * 2.4 - 0.75)) * clamp(v / 0.05);
       },
       trail: (u, v) => Math.exp(-(((v - 0.5) / 0.16) ** 2)) * (0.6 + 0.6 * lines(u * 0.5, v, 18)) * wall(v),
       glow: (u, v, r) => clamp(1 - r) ** (2.2 * sharp),

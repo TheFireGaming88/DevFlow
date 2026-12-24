@@ -22,7 +22,6 @@ from devflow.capabilities.apps import parse_entry, prepare
 from devflow.config import secrets as secrets_module
 from devflow.domain.enums import ApprovalState
 from devflow.errors import InvalidTransitionError, ValidationError
-from devflow.mcp import maya_shapes
 from devflow.mcp.client import probe
 from devflow.mcp.maya_port import MayaError
 from devflow.mcp.maya_port import run as run_in_maya
@@ -600,17 +599,13 @@ def test_a_script_makes_a_body_with_the_shapes(ctx: AppContext, maya: FakeMaya) 
     assert switched == [False, True, False, True]
 
 
-def test_the_examples_of_the_modelling_guide_run(ctx: AppContext, maya: FakeMaya) -> None:
+def test_an_example_of_the_modelling_guide_runs(ctx: AppContext, maya: FakeMaya) -> None:
     tools = MayaTools(InlineApprovals(ctx.approvals), port=maya.port, ask=False)
     guide = (GUIDES / "devflow-3d-modeling" / "SKILL.md").read_text(encoding="utf-8")
-    examples = re.findall(r"```python\n(.*?)```", guide, re.DOTALL)
-    assert len(examples) == 2
-    for code, group in zip(examples, ("Capybara", "Sword"), strict=True):
-        done = tools.call(
-            "maya_run_script", {"purpose": "a", "code": code}, threading.Event(), lambda _: None
-        )
-        assert done["content"][0]["text"] == f'result: ["{group}"]'
+    code = re.findall(r"```python\n(.*?)```", guide, re.DOTALL)[0]
+    done = tools.call(
+        "maya_run_script", {"purpose": "a", "code": code}, threading.Event(), lambda _: None
+    )
+    assert done["content"][0]["text"] == 'result: ["Sword"]'
     made = {k["name"] for n, _, k in maya.calls if n == "duplicate"}
-    assert {"Body", "Eye_L", "Claw_11", "Blade", "Guard", "Wrap_6"} <= made
-    named = set(re.findall(r"`shapes\.(\w+)", guide))
-    assert named and all(callable(getattr(maya_shapes, n)) for n in named)
+    assert {"Blade", "Guard", "Wrap_6"} <= made

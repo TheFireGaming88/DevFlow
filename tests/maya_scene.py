@@ -74,8 +74,8 @@ class Scene:
     def nodeType(self, name: str) -> str:
         return self.kinds.get(name, "mesh")
 
-    def ls(self, pattern: str, **k: Any) -> list[str]:
-        return [n for n in self.meshes if fnmatch.fnmatchcase(n, pattern)]
+    def ls(self, *patterns: str, **k: Any) -> list[str]:
+        return [n for n in self.meshes if any(fnmatch.fnmatchcase(n, p) for p in patterns)]
 
     def listRelatives(self, name: str, **k: Any) -> list[str]:
         name = name.strip("|")

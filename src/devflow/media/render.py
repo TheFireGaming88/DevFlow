@@ -33,6 +33,13 @@ _AUDIO = {
 _TO_VIDEO = "scale=out_color_matrix=bt709:out_range=tv,format={pixels}"
 TAGS = ["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"]
 H264 = ["-c:v", "libx264", "-preset", "medium", "-crf", "17", *TAGS, "-movflags", "+faststart"]
+# The first canvas that the picture shows only in part.
+_CUT = """(() => { for (const c of document.querySelectorAll("canvas")) {
+  const r = c.getBoundingClientRect();
+  if (r.width && r.left < innerWidth && r.top < innerHeight
+      && (r.right > innerWidth + 2 || r.bottom > innerHeight + 2))
+    return `${Math.round(r.width)} x ${Math.round(r.height)}`;
+} return ""; })()"""
 AAC = ["-c:a", "aac", "-b:a", "256k", "-ar", "48000"]
 
 
@@ -103,6 +110,11 @@ def render(
             raise DevFlowError(f"the page did not open: {opened['errorText']}")
         view.wait_for("Page.loadEventFired")
         view.run("__devflow.ready()")
+        if cut := view.run(_CUT):
+            made.notes.append(
+                f"a canvas of {cut} reaches beyond the picture of {shot.width} x {shot.height}: "
+                "what lies outside is cut off"
+            )
         if kind in _STILL:
             _still(view, out, shot, made)
         else:
