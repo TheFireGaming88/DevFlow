@@ -8,19 +8,43 @@
   can run code in Maya. DevFlow opens it at Maya's start only if you turn that on.
 - **Autodesk's own Maya server only reads** when Claude Code uses it; changes go through
   DevFlow's Maya connection.
+- **Shapes and redo.** The shapes DevFlow builds in Maya can be undone with Ctrl+Z; Redo after that
+  may not bring them back. Tried only against a stand-in for Maya.
 - **Undo does not cover files.** One Undo in Maya takes back a script's changes to the
   scene, not files the script wrote.
 
 ## Areas of work
 
-- **No sound is made or heard.** For audio DevFlow can place, tune and list sounds, not
-  create them.
+- **Sound is made from simple synthesis and never heard.** Effects and short music, no voices and no
+  recordings of real instruments. Claude measures loudness, peaks and silence and sees the waveform;
+  whether it sounds good is for you to judge.
 - **Sculpting means shaping geometry with scripts.** Expect a base mesh with broad forms,
   not finished artistic detail.
-- **No image generation.** Textures come from procedural nodes, code or your own files.
+- **No image or video generation by an AI model.** Pictures and videos are drawn from code (HTML, SVG,
+  canvas, WebGL) and from your material: designed graphics, not photorealistic scenes. Textures come
+  from procedural nodes, code or your own files.
+- **The mesh check finds faults, not ugliness.** Holes, flipped faces, loose parts and too many
+  triangles are counted; proportions and appeal are judged by Claude from pictures.
 - **Visual checks need a connected application** (or a picture you attach): Claude looks at
   viewport captures from Roblox Studio or Maya; otherwise nobody has looked at the result.
+- **"The best possible" is Claude's own judgement**, also when a separate reviewer looks. An
+  unfinished point is taken up again only if Claude reports it, twice at most.
 - The area comes from a small model's reading and can be wrong; you can set it yourself.
+
+## Pictures and videos
+
+- **A browser is needed**: Microsoft Edge or Google Chrome. Windows 11 has Edge.
+- **FFmpeg is not part of the setup.** DevFlow fetches one fixed version (39 MB, from the Python
+  package index) the first time a video or a sound needs it, after your yes, in auto mode too, and
+  checks its fingerprint. Without it only pictures can be made.
+- **At most ten minutes and 3840x2160 for a rendered scene, three minutes for a recording.** A
+  frame is drawn at a time: a second of 1080p video takes several seconds.
+- **Recording works only on Windows**, for the windows of Roblox, Roblox Studio and Maya. The window
+  must be open and uncovered, and the game's sound is not recorded. Checked on Windows with a
+  stand-in window, not with the real programs.
+- **Fonts are those of your computer**, unless the project has its own.
+- **Videos and sounds are not sent to the phone**, pictures only up to 1 MB.
+- Claude looks at single frames, not at motion: a jerk between two of them can escape it.
 
 ## Published skills
 

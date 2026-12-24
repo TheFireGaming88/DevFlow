@@ -1117,3 +1117,44 @@ Status: accepted. Replaces the 120-second limit of a git call, which did not hol
   the task is cancelled, and whatever it does later raises `AbandonedError` or is only logged.
 - Checked against the real Claude Code on Windows with a stand-in for its service, from the source
   and from the installed program (`packaging/test_real_claude.py`, `packaging/test_installed.py`).
+
+## ADR-060: Pictures, videos and sounds are drawn from pages
+
+Status: accepted.
+
+- Claude writes code well and has no image generator, so a scene is a page. DevFlow opens it in the
+  browser already on the computer, replaces the page's clock, and takes one picture per frame. The
+  same page gives the same video every time, however slow the computer is.
+- The sound comes from the same page (`window.soundtrack`, an offline audio context), so it is in
+  step with the picture.
+- FFmpeg puts it together. It is not shipped: it is large and under its own licence. One version is
+  fetched on demand from the Python package index, where a published file never changes, and checked
+  by its SHA-256.
+- The browser is driven through its DevTools protocol, without Playwright: no new dependency. It has
+  an empty profile, deleted afterwards, and reaches only DevFlow's own small server.
+- Files are reachable only inside the project; hidden files are refused. Recording is limited to the
+  windows of Roblox, Roblox Studio and Maya and is asked for outside auto mode.
+- Rejected: an external image or video service (cost, keys, the user's material leaves the
+  computer). It can come later as something the user connects.
+
+## ADR-061: Aim at the best result without more rounds than needed
+
+Status: accepted.
+
+- The small model that already reads each request also lists what was asked. The list costs few
+  tokens, the main model gets it numbered, and the page shows it.
+- The model reports what it did not finish. DevFlow lets the same session go on, at most twice and
+  only while the number of open points shrinks: the context is already paid for.
+- Expert knowledge comes as guides that Claude Code loads only when the area needs them. DevFlow
+  brings four of its own: modelling, video, images, sound.
+- A reviewer with fresh eyes looks at visual work, twice at most. It sees the result, not the reasons,
+  and it changes nothing.
+- Rejected: several attempts with a vote, and a rewrite of the request by a large model. Both
+  multiply the cost of every request.
+
+## ADR-062: Shapes for Maya are sent along, not installed
+
+Status: accepted. `maya_shapes.py` has bodies, tubes, lathes, lofts and rounded boxes as closed quad
+meshes. It is sent with a script that uses it, so nothing is installed in Maya and it always fits the
+running DevFlow. `maya_check` counts faults in the geometry; `maya_views` shows several sides in one
+picture, which costs less than one picture per side.

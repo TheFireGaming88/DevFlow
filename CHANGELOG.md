@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.2.0 (2026-12-24)
+
+- **Video director.** Trailers, short vertical clips and animated titles with sound: Claude plans the
+  shots, draws or records them, edits, looks at the frames and corrects. Recording of the Roblox,
+  Roblox Studio and Maya windows on Windows.
+- **Images.** Thumbnails, icons and covers, also checked at the size they are seen in a list.
+- **Sound.** Simple effects and music made from scratch, measured for loudness and peaks.
+- **Better 3D models.** A guide for the whole way from proportions to detail, a kit of shapes for
+  organic bodies and hard parts, a picture from several sides at once, and a check of the geometry.
+- **Requests aimed at the best result.** What you ask is read into points that you see under the
+  message; Claude works through them, a separate reviewer looks at visual work, and points left open
+  are taken up again without being asked.
+- **Results in the conversation**: pictures, videos and sounds to look at, play and save.
+- `devflow doctor` says whether pictures and videos can be made.
+
+Not tried yet: recording and the new Maya tools with the real programs. See KNOWN_LIMITATIONS.md.
+
 ## 1.1.1 (2026-12-23)
 
 - **A task no longer stays "in progress" for ever without doing anything.** Before Claude starts,

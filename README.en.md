@@ -64,6 +64,19 @@ edits** changes the project's files and asks before commands, scripts and action
 programs. Where auto mode is not available DevFlow goes on with Accept edits and says so. What
 happens inside Studio or Maya can be undone only there: keep a copy before large work.
 
+## Video, pictures and sound
+
+Ask for "a thumbnail and a 20 second trailer for my game". Claude directs: audience, shots, rhythm
+and sound, then draws, edits, looks at the frames and corrects. The result shows in the
+conversation, ready to play and save; the files stay in the project's `media` folder.
+
+It makes thumbnails, icons, covers, animated titles, trailers, vertical clips, simple music and
+sound effects. It can use your own pictures and videos, pictures of the models in Maya, captures of
+Roblox Studio and, on Windows, recordings of the Roblox, Roblox Studio and Maya windows (without the
+game's sound). Scenes are pages drawn frame by frame by Microsoft Edge or Google Chrome; FFmpeg puts
+the video together: DevFlow asks once whether it may fetch it (39 MB) and checks the file. It makes no photorealistic AI pictures or
+footage and no voices, and Claude cannot hear: it measures loudness, peaks and silence.
+
 ## From the phone
 
 The Android app tells you when DevFlow has finished everything, when something fails and when your
@@ -79,13 +92,15 @@ Italian): [docs/telefono.md](docs/telefono.md).
 |---|---|---|
 | Programming | The strongest part: Luau and Roblox, other languages too, with tests and checks | nothing else |
 | UI design | Menus, HUDs, shops that fit small screens, looked at inside Studio | Roblox Studio |
-| 3D modelling | Low and mid poly objects built by scripts in your scene, checked with viewport pictures | Maya |
+| 3D modelling | Low and mid poly characters, creatures and props built in your scene, looked at from several sides, geometry checked | Maya |
+| Video direction | Trailers, short clips and animated titles with sound, recorded or drawn | nothing else |
+| Images and thumbnails | Thumbnails, icons and covers, checked at small size too | nothing else |
 | VFX | Particles, trails, explosions, timing | Roblox Studio |
 | Levels and worlds | Layout, lighting, basic dressing, playtest | Roblox Studio |
 | Rigging and animation | Skeletons, key poses, tweens, control from code | Maya or Studio |
 | Materials | Procedural materials and textures; no painted or generated images | Maya or Studio |
 | 3D sculpting | A base mesh with the main forms, not finished artistic detail | Maya |
-| Sound | Where and how sounds play and which are needed; **no audio is created** | your files |
+| Sound | Simple effects and music made from scratch, where and how they play; no voices | nothing else |
 | Game design and writing | Economy, progression, documents, dialogue, translations | nothing else |
 
 ## Also

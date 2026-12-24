@@ -47,7 +47,8 @@ elimini la cartella.
 
 1. **DevFlow la legge** (2 o 3 secondi): riconosce la lingua, l'area di lavoro e se c'è da
    costruire qualcosa o solo da rispondere. Ne prepara una versione in inglese per il modello,
-   sempre accompagnata dalle tue parole, che hanno la precedenza.
+   sempre accompagnata dalle tue parole, che hanno la precedenza. Se chiedi più cose ne fa un
+   elenco di punti, che vedi sotto il messaggio: Claude li riceve numerati e li spunta alla fine.
 2. **Cerca le skill adatte** su skills.sh e GitHub, le confronta e ti propone al massimo le due
    più utili spiegando perché. Le installa solo se dici di sì.
 3. **Prepara il contesto**: istruzioni del progetto, convenzioni trovate nei file, file
@@ -60,9 +61,13 @@ elimini la cartella.
    [Quanto può fare da solo](#quanto-può-fare-da-solo). I file nella cartella del progetto li
    modifica in ogni caso senza chiedere: sotto la risposta trovi l'elenco, le differenze e il
    pulsante per annullare, che conserva per 30 giorni ciò che toglie.
-6. **Controlla il risultato** con i comandi del progetto (test, StyLua, selene, build Rojo) e, se
-   qualcosa fallisce, fa correggere entro un limite.
-7. **Ti risponde nella tua lingua** dicendo cosa ha fatto, cosa ha verificato e cosa no. Le
+6. **Punta al risultato migliore.** Prima di iniziare Claude decide cosa distingue un lavoro
+   eccellente da uno normale, poi confronta il risultato con quei criteri. Per ciò che si guarda, un
+   revisore separato osserva immagini, modelli o video e dice cosa non va.
+7. **Controlla il risultato** con i comandi del progetto (test, StyLua, selene, build Rojo) e, se
+   qualcosa fallisce, fa correggere entro un limite. Se Claude dice di non aver finito un punto che
+   poteva finire, DevFlow lo fa continuare, al massimo due volte.
+8. **Ti risponde nella tua lingua** dicendo cosa ha fatto, cosa ha verificato e cosa no. Le
    lezioni utili diventano memoria solo se le approvi.
 
 ## Scrivere mentre Claude lavora
@@ -98,6 +103,25 @@ Le catture che Claude fa in Roblox Studio o in Maya, e le immagini che apre, com
 lavora e restano sotto la risposta. Un clic le apre a tutto schermo: frecce per scorrerle, un altro
 clic per la grandezza reale.
 
+## Video, immagini e suoni
+
+Scrivi per esempio "fammi una miniatura e un trailer di 20 secondi per il mio gioco". Claude fa il
+regista: decide a chi parla, le inquadrature, il ritmo e i suoni, poi disegna, monta, guarda i
+fotogrammi e corregge. Il risultato compare nella conversazione, da guardare, ascoltare e salvare;
+i file restano nella cartella `media` del progetto.
+
+- **Può fare:** miniature, icone, copertine, titoli animati, trailer, clip verticali per TikTok e
+  Shorts, musica ed effetti sonori semplici.
+- **Può usare:** immagini e video tuoi, foto dei modelli in Maya, catture di Roblox Studio e, su
+  Windows, riprese delle finestre di Roblox, Roblox Studio e Maya (senza l'audio del gioco).
+- **Come funziona:** le scene sono pagine disegnate da Microsoft Edge o Google Chrome, fotogramma per
+  fotogramma. Il video lo mette insieme FFmpeg, un programma gratuito: la prima volta DevFlow ti
+  chiede se può scaricarlo (39 MB) e controlla che sia il file previsto. Lo chiede una volta sola.
+- **Non può fare:** immagini o filmati realistici come quelli dei generatori AI, e voci. Claude non
+  sente l'audio: ne misura volume, picchi e silenzi.
+
+Più materiale vero del gioco gli dai, migliore è il risultato.
+
 ## Dal telefono
 
 L'app per Android ti avvisa quando DevFlow ha finito tutto, quando qualcosa non riesce e quando
@@ -118,13 +142,15 @@ DevFlow riconosce l'area da solo; puoi anche sceglierla tu nelle opzioni del mes
 |---|---|---|
 | Programmazione | Il punto più solido: Luau e Roblox, ma anche altri linguaggi, con test e controlli | niente altro |
 | Design UI | Menu, HUD, negozi, adattati allo schermo piccolo; controllo a occhio dentro Studio | Roblox Studio collegato |
-| Modellazione 3D | Oggetti low e mid poly costruiti con script nella tua scena, controllati con foto della vista | Maya collegato |
+| Modellazione 3D | Personaggi, creature e oggetti low e mid poly costruiti nella tua scena, guardati da più lati e controllati nella geometria | Maya collegato |
+| Regia video | Trailer, clip brevi e titoli animati con suono, dalle riprese o disegnati | niente altro |
+| Immagini e miniature | Miniature, icone e copertine, controllate anche in piccolo | niente altro |
 | Effetti visivi | Particelle, scie, esplosioni, tempi ed effetti legati alle abilità | Roblox Studio collegato |
 | Mappe e mondi | Struttura, luci, arredo di base, prova in gioco | Roblox Studio collegato |
 | Rig e animazione | Scheletri, pose chiave, tween e controllo dal codice | Maya o Studio collegati |
 | Texture e materiali | Materiali e texture procedurali; nessuna immagine dipinta o generata | Maya o Studio collegati |
 | Sculpting 3D | Una mesh di base con le forme principali, non il dettaglio artistico finito | Maya collegato |
-| Suoni | Dove e come suonano, elenco dei suoni che servono; **nessun audio creato** | file audio tuoi |
+| Suoni | Effetti e musiche semplici creati da zero, dove e come suonano nel gioco; nessuna voce | niente altro |
 | Game design e testi | Economia, progressione, documenti, dialoghi, traduzioni | niente altro |
 
 ## Il gestore delle skill
@@ -186,6 +212,12 @@ scena: vedi la [guida](docs/guida-installazione.md).
 
 *Prima prova consigliata:* "Dimmi cosa c'è nella scena, poi crea una sfera chiamata prova".
 
+**Come nascono i modelli.** Claude parte da misure e forma generale, costruisce con forme fatte per
+i modelli organici e per gli oggetti (corpi modellati, tubi, profili, parti smussate), poi guarda il
+modello da più lati in una sola immagine. Un controllo cerca buchi, facce rovesciate, parti staccate e
+troppi triangoli per Roblox (20.000 per mesh). Per un risultato migliore allega un'immagine di
+riferimento e di' lo stile che vuoi.
+
 ## Tutte le funzioni
 
 **Chat e attività**
@@ -194,6 +226,8 @@ scena: vedi la [guida](docs/guida-installazione.md).
   progetti diversi;
 - aiutanti Sonnet e Haiku guidati dal modello scelto, nessun limite di tempo;
 - catture e immagini del lavoro nella conversazione, a tutto schermo;
+- immagini, video e suoni realizzati, da guardare e ascoltare nella conversazione;
+- elenco dei punti chiesti, e i punti rimasti aperti ripresi da soli;
 - "Prima il piano": un riassunto di requisiti e dubbi prima di iniziare, con la possibilità di
   correggerlo e di procedere passo per passo;
 - ricerca sul web con le fonti citate;

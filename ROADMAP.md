@@ -127,6 +127,9 @@ Dependency-ordered. Each milestone ends with passing tests and updated status do
   queued messages (ADR-052), a lead with Sonnet and Haiku helpers (ADR-053), fewer tokens
   (ADR-054), pictures in the conversation (ADR-055), the Android app (ADR-056, M9), Claude Code
   updates from the page, and a setup that updates an installed DevFlow.
+- **1.2.0**: video direction and images (scenes rendered to pictures, video and sound, editing,
+  recording), better models in Maya (shape kit, several views, mesh check), requests read into points,
+  open points taken up again, a reviewer for visual work, results shown in the conversation.
 
 ## Next
 
@@ -140,9 +143,10 @@ Dependency-ordered. Each milestone ends with passing tests and updated status do
 
 ## Later
 
-Finding and proposing MCP servers the way skills are proposed; plugins and CLI tools in the
+Image, voice and music generators the user chooses, as opt-in connections; recording with the
+game's sound; finding and proposing MCP servers the way skills are proposed; plugins and CLI tools in the
 registry; rollback to an earlier server definition (SKL-008); DevFlow as an MCP server for
-other clients; a signed setup program; audio through an external generator the user chooses.
+other clients; a signed setup program.
 
 Research refresh and
 ranking (RES-007/008/010), quality engine and multimodal evaluation,
