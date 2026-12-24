@@ -10,10 +10,10 @@ executable, a local HTTP server) that is stated.
 
 | Check | Result |
 |---|---|
-| `pytest -q` | 982 passed, 13 skipped (4 live tests, opt-in; those that need Windows; the real StyLua/selene, Rojo and Lune tests when those tools are not on PATH; one needs a case-insensitive disk) |
+| `pytest -q` | 1028 passed, 13 skipped (4 live tests, opt-in; those that need Windows; the real StyLua/selene, Rojo and Lune tests when those tools are not on PATH; one needs a case-insensitive disk) |
 | `DEVFLOW_LIVE_CLAUDE=1 pytest tests/live` | 2 passed against Claude Code 2.1.353 (real CLI, `haiku`, effort `low`); the workflow test (3rd) passed in a separate run: one real runtime step wrote `ok.txt`, DevFlow's own check verified its content, task completed; the research test (4th) passed in its own run: one real call used WebSearch and WebFetch, DevFlow recorded the fetched python.org page as fetched (HTTP 200) and kept the cited bundle |
 | `ruff check src tests`, `ruff format` | clean |
-| `mypy src` (strict) | no issues in 167 source files, also with `--platform win32` |
+| `mypy src` (strict) | no issues in 170 source files, also with `--platform win32` |
 | Windows setup program | CI job `windows-setup` on Windows Server 2025: installs without administrator rights, shortcuts, PATH, `doctor`, an MCP handshake through `devflow-cli.exe`, Claude Code from its official installer, the sign-in button (nobody signs in), the folder dialog, the window in Edge, a second start, the end after closing, an update, an install in a folder with a space and an accent, removal that keeps the data |
 | Real Claude Code on Windows | workflow `real-claude`: Claude Code 2.1.357 from its official installer, a stand-in for Anthropic's service (no account), DevFlow under `python` and `pythonw`: a long conversation with two applications, an application that never answers, a stop while it starts and while it works, git with a file monitor, auto mode refused, a copy of the files that never ends (1.1.0: still "in progress" 330 s after Stop; 1.1.1: stopped after 0.1 s, or the work starts after 60 s) |
 | Live media task | real CLI (`sonnet`, `medium`, auto mode): an Italian request for a thumbnail and a 5 second vertical clip with sound from one picture. Areas and 5 points read, three guides loaded, two helpers in parallel, a reviewer whose remarks were corrected, both files delivered in 7 minutes and shown and played in the page (Playwright, both themes, 390 px) |

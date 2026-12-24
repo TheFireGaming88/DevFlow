@@ -7,6 +7,7 @@ import json
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -32,6 +33,16 @@ def _until(check: Callable[[], object], what: str, seconds: float = 60.0) -> Non
     while not check():
         assert time.time() < deadline, f"not in time: {what}"
         time.sleep(0.05)
+
+
+def _answered(client: TestClient, conv: str) -> dict[str, Any]:
+    """The conversation, once the answer is in it: it comes a moment after the task's end."""
+
+    def page() -> dict[str, Any]:
+        return client.get(f"/api/conversations/{conv}").json()  # type: ignore[no-any-return]
+
+    _until(lambda: page()["messages"][-1]["role"] != "user", "the answer", 20)
+    return page()
 
 
 def _run(path: Path, *, resets_in: float | None = None, said: str = "done", kind: str = "") -> str:
@@ -108,7 +119,7 @@ def test_the_work_goes_on_in_the_same_session_after_the_reset(
     argv = [str(a) for a in again["argv"]]  # type: ignore[attr-defined]
     assert argv[argv.index("--resume") + 1] == "s1"
     assert LIMIT_PROMPT in json.dumps(again)
-    page = client.get(f"/api/conversations/{conv}").json()
+    page = _answered(client, conv)
     assert page["active_task_limit"] is None
     assert "all built" in page["messages"][-1]["content"]
     assert "limit" not in page["messages"][-1]["content"]
@@ -127,7 +138,7 @@ def test_it_uses_only_the_windows_it_was_given(
     _until(lambda: ctx.tasks.get(task_id).state == TaskState.FAILED, "the end")
     assert len(fake_claude.calls()) == 2
     assert len(_payloads(ctx, task_id, WAIT_EVENT)) == 1
-    page = client.get(f"/api/conversations/{conv}").json()
+    page = _answered(client, conv)
     assert page["conversation"]["limit_windows"] == 2  # kept for the next request
     assert "used the 2 five-hour windows you allow it" in page["messages"][-1]["content"]
 
@@ -156,7 +167,7 @@ def test_it_stops_at_once_when_it_may_not_wait(
     task_id = _send(client, conv)
     _until(lambda: ctx.tasks.get(task_id).state == TaskState.FAILED, "the end")
     assert len(fake_claude.calls()) == 1 and not _payloads(ctx, task_id, WAIT_EVENT)
-    page = client.get(f"/api/conversations/{conv}").json()
+    page = _answered(client, conv)
     assert said in page["messages"][-1]["content"]
 
 
@@ -194,7 +205,7 @@ def test_the_wait_survives_a_restart(
     _plays(later, fake_claude, first, done)
     with TestClient(create_app(later, allowed_hosts={"testserver"}), headers=headers) as client:
         _until(lambda: later.tasks.get(task_id).state == TaskState.COMPLETED, "the end")
-        page = client.get(f"/api/conversations/{conv}").json()
+        page = _answered(client, conv)
     assert "built after the restart" in page["messages"][-1]["content"]
     assert len(_payloads(later, task_id, WAIT_EVENT)) == 1  # the same window, counted once
     assert len(_payloads(later, task_id, OVER_EVENT)) == 1

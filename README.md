@@ -236,10 +236,12 @@ Guarda il modello da più lati e corregge i tre punti più deboli. Un controllo 
 rovesciate, parti staccate e troppi triangoli per Roblox (20.000 per mesh). Per un risultato migliore
 allega un'immagine di riferimento e di' lo stile che vuoi.
 
-![Un cucciolo di drago con sfumature viola e azzurre, ali e cristalli; accanto, una colonna di energia con cupola, onda e fendente](docs/images/drago-effetto.jpg)
+![Un cucciolo di drago con cristalli, una volpe con le code di fuoco e un'esplosione di energia viola](docs/images/creature-effetti.jpg)
 
-*Il drago e l'effetto degli esempi che Claude riceve, costruiti da quegli stessi script e mostrati dal
-visualizzatore 3D di DevFlow. Maya e Roblox Studio possono renderli in modo un po' diverso.*
+*Il drago e l'effetto sono gli esempi che Claude riceve con la guida. La volpe l'ha creata Claude Sonnet
+in circa 3 minuti da "un pet volpe di fuoco spettacolare, con code fighissime e colori in gradiente".
+Sono mostrati dal visualizzatore 3D di DevFlow, senza Maya: lì e in Roblox Studio l'aspetto può
+cambiare un po'.*
 
 ## Tutte le funzioni
 

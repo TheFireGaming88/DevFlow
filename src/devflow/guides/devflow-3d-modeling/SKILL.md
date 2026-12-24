@@ -45,7 +45,7 @@ returns that name. All take `at=(x, y, z)`, `turn=(x, y, z)` in degrees, `materi
 | Call | For |
 |---|---|
 | `shapes.skin(name, parts, blend=0.3, detail=32)` | bodies, heads, rocks, anything that grew: parts melt into one skin |
-| `shapes.tube(name, path, radii, sides=12, smooth=4, ends="round", rings=0, depth=0.12)` | horns (`rings=7`), tails, claws, handles, pipes; radii one per point, each a number or `(width, height)`; ends `round`, `point`, `flat` |
+| `shapes.tube(name, path, radii, sides=12, smooth=4, ends="round", rings=0, depth=0.12)` | horns (`rings=7`), tails, claws, handles, pipes; radii one per point, each a number or `(width, height)`: height is up, on a path that climbs (ears) it is front to back; ends `round`, `point`, `flat` |
 | `shapes.lathe(name, profile, sides=24, smooth=0)` | bottles, wheels, columns, helmets; `(radius, height)` from bottom to top |
 | `shapes.box(name, (x, y, z), radius=0.05, segments=2)` | every man-made block, edges rounded |
 | `shapes.ball(name, radius_or_three, detail=4)`, `shapes.cap(name, radius, spread, thickness)` | joints, studs; shells that lie on a ball: eyelids, shields |
@@ -79,7 +79,8 @@ Sculpting on a finished skin:
   dents; `mirror=True` for both sides
 - `line = shapes.stroke(name, path, radius, depth, pinch=.3, mirror=True)` presses a crease
   (`depth` below 0: mouth, toes, folds, plates of a belly) or raises a ridge (brows, veins). The
-  path only has to lie near the surface; it returns the path on the surface, to paint along it
+  path only has to lie near the surface; it returns the path on the surface. For a crisp mouth
+  lay a thin tube on it: `shapes.tube("Mouth_L", line, .02)`
 - `shapes.roughen(name, amount, size=.5)` for rock and bark; `shapes.mirror(name, new_name)`
 
 `shapes.material(name, colour, roughness=.6, metal=0, glow=0, texture=None)`,
@@ -173,7 +174,8 @@ shapes.paint(
 
 Layers lie on each other in the order they are written. `colour` or `colours` (a gradient `along`
 an axis or direction, between `from` and `to`, or over the whole model), then where it goes, all
-optional and combined: `at` + `radius`; `path` + `radius`; `facing` (a direction: `(0, -1, 0)` is
+optional and combined: `"along": "path"` with `path` (the colours follow a curved tail or horn from its
+first to its last point); `at` + `radius`; `path` + `radius`; `facing` (a direction: `(0, -1, 0)` is
 the underside); `spots` (size) and `stripes` (distance, `along`) with `cover` 0 to 1 and `wave`;
 `hollow` (creases) and `edge` (rims); with `soft` 0 to 1, `amount` 0 to 1 and `mirror`.
 
@@ -186,6 +188,9 @@ the underside); `spots` (size) and `stripes` (distance, `along`) with `cover` 0 
   the colour opposite the body's.
 - `shade` (.6) darkens hollows towards `shadow` and lifts what faces up: light painted in, as in
   the models you see shared. 0 for a plain surface that the game lights. Look at the PNG once.
+- **Fire and energy**: tubes with `"along": "path"` from dark red over orange to near white at the tip,
+  each a little bent, with three to five small pointed tubes that leave its surface as licks. No
+  `stripes`: on a tube they look like wood.
 - Try it at `size=512`; finish at 1024 (takes about 15 s, Maya waits). `roughness` .6 to .8.
 - Paint before you group, join or rig: the objects are made anew with their UVs.
 
@@ -194,8 +199,10 @@ A pattern that tiles (studs, wood, metal) comes from `media_render`, see devflow
 
 ## For Roblox
 
-One mesh takes at most 20,000 triangles and must be closed; 1 stud is about 0.28 m. A pet needs 5
-to 15 thousand in all: lower `detail` first, then `sides` of small parts. Join what moves together
+One mesh takes at most 20,000 triangles and must be closed; 1 stud is about 0.28 m. A showpiece (boss,
+rare pet, model for a video) may have 25 to 35 thousand in several meshes. A pet that many players
+own at once: 5 to 15 thousand, with `detail` 26 to 34 and 6 to 8 `sides` on small parts; the paint
+carries the look. Join what moves together
 after painting: `shapes.join("Body", [...])`, and keep `Wing_L`, `Wing_R`, `Tail` and eyes that
 blink as objects of their own with the pivot at the joint
 (`cmds.xform("Wing_L", worldSpace=True, pivots=shoulder)`). Export FBX with the texture beside it;
@@ -218,7 +225,8 @@ mask, see devflow-vfx for auras and effects around the creature.
 </script>
 ```
 
-Show it from slightly below eye height, head towards the viewer, dark or complementary sky. Send
+`middle: [x, y, z]` in `draw` is the point it looks at: with a high `zoom` that is a close look at
+the face. Show it from slightly below eye height, head towards the viewer, dark or complementary sky. Send
 the user the best picture and the four sides.
 
 ## When it looks wrong
@@ -231,5 +239,6 @@ the user the best picture and the four sides.
 | Lifeless | eyes: larger, lid lower, both points of light; curve the spine, turn the head |
 | Sleepy or angry by accident | `lid` down to .2, `mood` nearer 0 |
 | Colours fight | one main hue, one accent; lower `amount` of the pattern |
+| "edges shared by more than two faces" | raise `detail`, or move the parts that only just touch |
 | Pieces float or sink | `row` and `cover` on the final skin, after pushes and strokes |
 | Lumpy or stepped skin | `detail` up; `pinch=0` on wide ridges; cuts with `blend` .2 or more |

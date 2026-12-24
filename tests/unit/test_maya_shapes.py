@@ -278,3 +278,31 @@ def test_wrong_paint_is_explained() -> None:
         shapes.paint_texture([BALL], shapes.unwrap([BALL]), [[{"color": "#ffffff"}]], size=16)
     with pytest.raises(ValueError, match="#"):
         shapes.paint_texture([BALL], shapes.unwrap([BALL]), [[{"colour": "blue"}]], size=16)
+
+
+def test_a_traced_line_lies_on_the_surface_and_keeps_its_ends() -> None:
+    points, faces = shapes.ball_mesh(1, 10)
+    line = shapes.traced(points, shapes._normals(points, faces), [(0, 0, 1.3), (0.9, 0.3, 0.8)])
+    assert all(abs(math.dist(p, (0, 0, 0)) - 1) < 0.02 for p in line)
+    assert abs(line[0][0]) < 1e-6 and line[-1][0] > 0.6
+
+
+def test_colours_follow_a_curved_tail() -> None:
+    path = [(0, 0, 0), (2, 0, 0), (2, 2, 0), (0, 2, 0)]  # there and back: no straight way fits
+    tail = shapes.tube_mesh(path, 0.2, sides=10, smooth=6)
+    uvs = shapes.unwrap([tail])
+    layer = {"colours": ["#000000", "#ffffff"], "along": "path", "path": path}
+    rows = shapes.paint_texture([tail], uvs, [layer], size=256, shade=0)
+    first = pixels(rows, uvs[0], tail[1], tail[0], lambda p: p[0] < 0.3 and p[1] < 0.5)
+    last = pixels(rows, uvs[0], tail[1], tail[0], lambda p: p[0] < 0.3 and p[1] > 1.5)
+    assert first and last and max(p[0] for p in first) < 60 and min(p[0] for p in last) > 195
+    with pytest.raises(ValueError, match="path"):
+        shapes.paint_texture([tail], uvs, [{"colour": "#ffffff", "along": "path"}], size=16)
+
+
+@pytest.mark.parametrize("way", [(0, 1, 0), (0.4, 1, 0), (-0.4, 1, 0.2)])
+def test_the_width_of_an_ear_lies_sideways(way: Any) -> None:
+    ear = shapes.tube_mesh([(0, 0, 0), way], [(0.5, 0.1), (0.5, 0.1)], ends="flat")
+    low = [p for p in ear[0] if p[1] < 0.3]
+    assert max(p[0] for p in low) - min(p[0] for p in low) > 0.8
+    assert max(p[2] for p in low) - min(p[2] for p in low) < 0.4

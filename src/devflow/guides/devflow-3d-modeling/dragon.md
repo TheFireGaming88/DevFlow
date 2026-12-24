@@ -49,7 +49,7 @@ parts = [
 ]
 body = shapes.skin("Body", parts, blend=0.4, detail=52)
 mouth = [(0.0, 2.56, 2.22), (0.3, 2.55, 2.1), (0.47, 2.56, 1.75), (0.6, 2.7, 1.42)]
-shapes.stroke(body, mouth, 0.1, -0.07, mirror=True)
+line = shapes.stroke(body, mouth, 0.1, -0.07, mirror=True)
 brow = [(0.16, 3.36, 1.78), (0.42, 3.5, 1.68), (0.72, 3.36, 1.4)]
 shapes.stroke(body, brow, 0.2, 0.07, pinch=0, mirror=True)
 for y, z in ((2.02, 1.4), (1.8, 1.3), (1.56, 1.2), (1.32, 1.15), (1.08, 1.05), (0.88, 0.8)):
@@ -71,6 +71,8 @@ shapes.eye(
     mood=14,
     mirror=True,
 )
+shapes.tube("Mouth_L", line, 0.026, sides=8, smooth=1)  # a crisp line in the crease
+shapes.mirror("Mouth_L", "Mouth_R")
 result = body
 ```
 
@@ -171,11 +173,9 @@ for i, (side, x, dx, z) in enumerate(
 
 ## 3. Colour, then one object for each part that moves
 
-`FOLDER` is the project folder, as a whole path. The dark line of the mouth follows the crease.
+`FOLDER` is the project folder, as a whole path.
 
 ```python
-mouth = [(0.0, 2.56, 2.22), (0.3, 2.55, 2.1), (0.47, 2.56, 1.75), (0.6, 2.7, 1.42)]
-mouth = shapes.stroke("Body", mouth, 0.06, -0.01, mirror=True)
 belly = [
     (0, 2.4, 1.9),
     (0, 2.2, 1.55),
@@ -205,11 +205,11 @@ shapes.paint(
                 "amount": 0.7,
             },  # cheeks
             {"colour": "#b06bff", "path": tail, "radius": 0.7, "soft": 0.9, "amount": 0.6},
-            {"colour": "#54246b", "path": mouth, "radius": 0.05, "mirror": True},
             {"colour": "#54246b", "at": (0.22, 2.86, 2.2), "radius": 0.075, "mirror": True},
         ],
         "Eye_iris*": {"colours": ["#a6fff4", "#25d0f5", "#0a4fb8"]},
         "Eye_white*": {"colour": "#f4f4ff"},
+        "Mouth_*": {"colour": "#54246b"},
         "Eye_pupil*": {"colour": "#080510"},
         "Eye_shine*": {"colour": "#ffffff"},
         "Eye_lid*": {"colours": ["#3f7df0", "#4b2fb0"]},
@@ -237,7 +237,7 @@ wings = [shapes.join("Wing_" + s, cmds.ls("Wing_*_" + s, type="transform")) for 
 for wing, x in zip(wings, (0.42, -0.42)):
     cmds.xform(wing, worldSpace=True, pivots=(x, 1.95, -0.05))
 eyes = cmds.ls("Eye_*", type="transform")
-rest = cmds.ls("*orn_?", "Claw_*", "*rystals", "Scales", type="transform")
+rest = cmds.ls("*orn_?", "Mouth_?", "Claw_*", "*rystals", "Scales", type="transform")
 whole = [shapes.join("Details", rest), "Body", *wings, *eyes]
 shapes.save(whole, FOLDER + "/media/dragon.obj")
 result = shapes.finish(whole, group="Dragon")

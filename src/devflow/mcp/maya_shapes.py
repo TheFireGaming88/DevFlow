@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import contextlib
 import fnmatch
+import heapq
 import math
 import os
 import random
@@ -140,11 +141,15 @@ def coil(radius, height=0.0, turns=1.0, radius_to=None, start=0.0, steps=10):
 
 
 def tube_mesh(
-    path, radii, sides=12, smooth=4, ends="round", twist=0.0, up=(0, 1, 0), rings=0, depth=0.12
+    path, radii, sides=12, smooth=4, ends="round", twist=0.0, up=None, rings=0, depth=0.12
 ):
     """A limb, horn, tail, trunk, handle or cable along ``path``. ``radii``: one number, or
-    one per path point; each a number or (width, height). ``rings``: that many growth rings,
-    ``depth`` of the radius deep."""
+    one per path point; each a number or (width, height). Width is sideways and height is up;
+    on a path that climbs steeply (an ear, a horn) width is along x and height front to back.
+    ``rings``: that many growth rings, ``depth`` of the radius deep."""
+    if up is None:
+        rise = _unit(_sub(path[-1][:3], path[0][:3]))[1]
+        up = (0, 0, 1) if abs(rise) > 0.75 else (0, 1, 0)
     if not isinstance(radii, (list, tuple)):
         radii = [radii] * len(path)
     if len(radii) != len(path):
@@ -666,12 +671,25 @@ def push_points(points, faces, at, radius, move=(0, 0, 0), swell=0.0, mirror=Fal
 
 def traced(points, normals, path):
     """The path laid onto the surface: its points need to be near it only."""
+
+    def onto(p):  # between the planes of the points around it: no steps from one to the next
+        near = heapq.nsmallest(8, range(len(points)), key=lambda i: math.dist(points[i], p))
+        reach = math.dist(points[near[-1]], p) or 1e-9
+        total, out = 0.0, [0.0, 0.0, 0.0]
+        for i in near:
+            weight = (1.001 - math.dist(points[i], p) / reach) ** 2
+            q = _add(p, normals[i], _dot(_sub(points[i], p), normals[i]))
+            out = [o + weight * c for o, c in zip(out, q)]
+            total += weight
+        return tuple(c / total for c in out)
+
     line = [_nearest(points, normals, p)[0] for p in _curve(path, 4)]
-    for _ in range(3):  # the surface is made of points: without their steps
-        line = [
-            tuple((a + 2 * b + c) / 4 for a, b, c in zip(*three))
-            for three in zip([line[0], *line], line, [*line[1:], line[-1]])
+    for _ in range(3):
+        inner = [
+            onto([(a + 2 * b + c) / 4 for a, b, c in zip(*three)])
+            for three in zip(line, line[1:], line[2:])
         ]
+        line = [onto(line[0]), *inner, onto(line[-1])]  # the ends stay where they were put
     return line
 
 
@@ -1303,6 +1321,32 @@ def _ramp(low, high):
     return at
 
 
+def _progress(path):
+    """point -> how far along the path it lies, 0 to 1."""
+    line = _curve(path, 5)
+    pieces, length = [], 0.0
+    for a, b in zip(line, line[1:]):
+        way = _sub(b, a)
+        size = math.sqrt(_dot(way, way))
+        if size > 1e-9:
+            pieces.append((a, way, size * size, length, size))
+            length += size
+
+    def at(p):
+        best, found = 1e18, 0.0
+        for a, way, square, before, size in pieces:
+            x, y, z = p[0] - a[0], p[1] - a[1], p[2] - a[2]
+            t = (x * way[0] + y * way[1] + z * way[2]) / square
+            t = 0.0 if t < 0 else 1.0 if t > 1 else t
+            x, y, z = x - way[0] * t, y - way[1] * t, z - way[2] * t
+            far = x * x + y * y + z * z
+            if far < best:
+                best, found = far, before + size * t
+        return found / length
+
+    return at
+
+
 def _brush(layer, box):
     """(p, normal, hollow, edge) -> colour and strength, for one layer of paint."""
     known = {
@@ -1313,7 +1357,11 @@ def _brush(layer, box):
         raise ValueError(f"unknown in a layer of paint: {', '.join(sorted(set(layer) - known))}")
     amount, soft = layer.get("amount", 1.0), max(layer.get("soft", 0.5), 0.02)
     along = layer.get("along", "y")
-    axis = _unit(_AXES[along] if isinstance(along, str) else along)
+    if along == "path" and not ("path" in layer and "colours" in layer):
+        raise ValueError('"along": "path" needs "colours" and the "path" they run along')
+    follows, axis = along == "path", (0.0, 1.0, 0.0)
+    if not follows:
+        axis = _unit(_AXES[along] if isinstance(along, str) else along)
     reach = [_dot(axis, [box[i][c >> i & 1] for i in range(3)]) for c in range(8)]
     low, high = min(reach), max(reach)
     if "colours" in layer:
@@ -1322,9 +1370,12 @@ def _brush(layer, box):
         span = (last - first) or 1e-9
 
         both = layer.get("mirror")
+        way_along = _progress(layer["path"]) if follows else None
 
         def tint(p):
             x = abs(p[0]) if both else p[0]
+            if way_along:
+                return shade(way_along((x, p[1], p[2])))
             return shade((x * axis[0] + p[1] * axis[1] + p[2] * axis[2] - first) / span)
     else:
         flat = _rgb(layer["colour"])
@@ -1348,7 +1399,7 @@ def _brush(layer, box):
             return rim(math.sqrt(best)) if best < 1 else 0.0
 
         masks.append(spot)
-    if "path" in layer:
+    if "path" in layer and not (follows and "radius" not in layer):
         wide = layer.get("radius", 0.1)
         rim2 = _ramp(1.0, 1.0 - soft)
         line = _distance({"path": layer["path"], "radius": 0.0})
