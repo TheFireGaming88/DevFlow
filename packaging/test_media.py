@@ -32,6 +32,7 @@ window.soundtrack = (ctx, seconds) => df.sound.kick(ctx, 0.1);
 NEEDED = (
     "devflow/media/clock.js",
     "devflow/media/kit.js",
+    "devflow/media/stage.js",
     "devflow/mcp/maya_shapes.py",
     *(
         f"devflow/guides/devflow-{name}/SKILL.md"

@@ -114,6 +114,50 @@
     });
   };
 
+  // Textures for effects, white on nothing, to be coloured later. On an effect mesh u runs along
+  // the movement and repeats without a seam, v runs across it. Kinds: slash, streaks, energy,
+  // flame, trail (for meshes), glow, spark, smoke, shock (for particles, seen from the front).
+  const effect = (canvas, kind, { seed = 1, repeat = 4, density = 1, sharp = 1 } = {}) => {
+    const wall = (v, soft = 0.18) => clamp(v / soft) * clamp((1 - v) / soft);
+    const lines = (u, v, fine) => clouds(u * repeat, v * fine * density, seed, [repeat, 0], 3);
+    const vein = (u, v, s) => (1 - Math.abs(2 * clouds(u * repeat, v * 3 * density, s, [repeat, 0], 4) - 1)) ** (14 * sharp);
+    const kinds = {
+      slash: (u, v) => v ** (2.4 * sharp) * (0.25 + 0.95 * lines(u * 0.5, v, 22) ** 1.6) * clamp((1 - v) / 0.015) + Math.exp(-(((v - 0.955) / 0.018) ** 2)),
+      streaks: (u, v) => clamp((lines(u * 0.4, v, 26) - 0.5) * 5 * sharp) * wall(v),
+      energy: (u, v) => (vein(u, v, seed) + 0.7 * vein(u, v + 0.37, seed + 9) + 0.25 * lines(u, v, 4) ** 2) * wall(v),
+      flame: (u, v) => {
+        const bend = clouds(u * repeat, v * 2.5, seed + 5, [repeat, 0], 3) - 0.5;
+        const tongue = clouds(u * repeat + bend * 1.4, v * 2.2 * density, seed, [repeat, 0], 4);
+        return clamp((tongue * 1.75 - 0.15 - v * 1.05) * 2.6 * sharp) * clamp(v / 0.05);
+      },
+      trail: (u, v) => Math.exp(-(((v - 0.5) / 0.16) ** 2)) * (0.6 + 0.6 * lines(u * 0.5, v, 18)) * wall(v),
+      glow: (u, v, r) => clamp(1 - r) ** (2.2 * sharp),
+      spark: (u, v, r, x, y) => clamp(0.022 / (Math.abs(x * y) * 9 * sharp + 0.016) - 0.25) * clamp(1 - r) ** 1.3 + clamp(1 - r * 3.2) ** 2,
+      smoke: (u, v, r) => clamp(1.15 - r * 1.25) ** 1.2 * clamp(clouds(u * 5, v * 5, seed) * 1.9 - 0.45),
+      shock: (u, v, r) => Math.exp(-(((r - 0.78) / 0.07) ** 2)) + 0.35 * clamp((r - 0.35) / 0.43) ** 3 * clamp((0.82 - r) / 0.05),
+    };
+    if (!kinds[kind]) throw new Error(`df.effect: ${kind} is none of ${Object.keys(kinds).join(", ")}`);
+    return paint(canvas, (u, v) => {
+      const [x, y] = [u * 2 - 1, v * 2 - 1];
+      // The top of a picture is v = 1 on a mesh.
+      return [1, 1, 1, clamp(kinds[kind](u, 1 - v, Math.hypot(x, y), x, y))];
+    });
+  };
+  // A sheet of frames for particles: draw(g, p, size, number) paints one frame, p runs from 0 to
+  // 1, with the origin in its middle. `grid` 2, 4 or 8; nothing spills into the next frame.
+  const sheet = (canvas, grid, draw) => {
+    const g = canvas.getContext("2d");
+    const size = canvas.width / grid;
+    for (let i = 0; i < grid * grid; i++) {
+      g.save();
+      g.beginPath(); g.rect((i % grid) * size + 2, Math.floor(i / grid) * size + 2, size - 4, size - 4); g.clip();
+      g.translate((i % grid + 0.5) * size, (Math.floor(i / grid) + 0.5) * size);
+      draw(g, i / (grid * grid - 1), size, i);
+      g.restore();
+    }
+    return canvas;
+  };
+
   // --- Sounds: every one starts at `at` seconds and goes to `out`, or to the speakers ---
   const hiss = new WeakMap();
   const noiseOf = (ctx) => {
@@ -280,5 +324,5 @@
       return beats;
     },
   };
-  window.df = { clamp, mix, ease, span, noise, clouds, shake, play, split, fit, paint, normals, sound };
+  window.df = { clamp, mix, ease, span, noise, clouds, shake, play, split, fit, paint, normals, effect, sheet, sound };
 })();
