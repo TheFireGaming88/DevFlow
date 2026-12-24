@@ -238,6 +238,8 @@ Assert (@(Get-Process DevFlow).Count -eq 1) "only one DevFlow runs"
 Assert ((Invoke-Setup $Setup "update-refused") -ne 0) "the setup program refuses while DevFlow runs"
 Stop-DevFlow
 
+& python (Join-Path $PSScriptRoot "test_media.py") (Join-Path $work "media") $cli | Write-Host
+Assert ($LASTEXITCODE -eq 0) "it draws a picture and a video with sound"
 Assert (Test-Work "work" (Join-Path $work "at work")) "it works with Claude Code and two applications, and stops"
 $hangs = Join-Path $work "hangs"
 Assert ((Test-Work "stuck" $hangs) -and (Test-Work "after" $hangs)) "a copy of the files that never ends holds nothing up"

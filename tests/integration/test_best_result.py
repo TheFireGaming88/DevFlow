@@ -186,6 +186,12 @@ def test_what_was_made_is_shown_and_nothing_else(bench: Bench) -> None:
     assert part.status_code == 206 and part.content == b"trailer.mp4"
     other = made[0]["url"].rsplit("/", 1)[0]
     assert client.get(f"{other}/media%2Fsecret.png").status_code == 404
+    # Once the answer names the finished ones, only those are shown.
+    absolute = str(game / "media" / "trailer.mp4")
+    files = [absolute, "media/cover.png", "media/gone.mp4", "init.server.lua"]
+    bench.send(REQUEST, answer("Fatto.", summary="done", made=files))
+    (*_, last) = client.get(f"/api/conversations/{bench.conversation}").json()["messages"]
+    assert [m["name"] for m in last["made"]] == ["media/trailer.mp4", "media/cover.png"]
     # The phone gets the picture too.
     (picture,) = actions.image_ids(bench.ctx, task.id)
     assert actions.image(bench.ctx, picture) == ("image/png", game / "media" / "cover.png")

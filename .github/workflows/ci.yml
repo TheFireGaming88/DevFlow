@@ -36,6 +36,15 @@ jobs:
       - run: python -m ruff check src tests
       - run: python -m ruff format --check src tests
       - run: python -m mypy src
+      - name: Get FFmpeg the way DevFlow does
+        shell: python
+        run: |
+          import os, threading
+          from pathlib import Path
+          from devflow.media import tools
+          program = tools.install_ffmpeg(Path(os.environ["RUNNER_TEMP"]), threading.Event(), print)
+          with open(os.environ["GITHUB_PATH"], "a", encoding="utf-8") as out:
+              out.write(f"{program.parent}\n")
       - run: python -m pytest -q -n auto --durations=5
 
   # The release a user downloads: built once, then installed and started on Windows.

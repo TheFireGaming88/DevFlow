@@ -52,7 +52,11 @@ def analysis(script, excludes=(), hidden=()):
     return Analysis(
         [str(ROOT / "packaging" / script)],
         pathex=[str(ROOT / "src")],
-        datas=collect_data_files("devflow"),
+        # maya_shapes.py is sent to Maya as text, so it goes along as a file too.
+        datas=[
+            *collect_data_files("devflow"),
+            (str(ROOT / "src/devflow/mcp/maya_shapes.py"), "devflow/mcp"),
+        ],
         hiddenimports=[*collect_submodules("devflow"), *hidden],
         excludes=[*excludes, "pytest", "_pytest", "setuptools", "pip"],
     )

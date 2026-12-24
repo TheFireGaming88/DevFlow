@@ -18,6 +18,7 @@ from devflow.config.settings import load_settings
 from devflow.core.processes import no_window
 from devflow.domain.enums import CapabilityKind
 from devflow.errors import DevFlowError
+from devflow.media import tools
 from devflow.runtimes.claude_cli import NAME as CLAUDE_CLI
 from devflow.storage.db import Database
 
@@ -64,6 +65,7 @@ def run_checks(home: str | Path | None = None, *, connect: bool = False) -> list
     if storage.level == "problem":
         return checks
     ctx = open_app(home)
+    checks.append(_media(settings.db_path.parent))
     status = ctx.runtimes.get(CLAUDE_CLI).describe(refresh=True)
     checks.append(
         Check(
@@ -135,6 +137,16 @@ def _web() -> Check:
             f'{sys.executable} -m pip install "devflow[web]"',
         )
     return Check("web chat", "ok", "installed; DevFlow's icon or `devflow app` opens it")
+
+
+def _media(home: Path) -> Check:
+    try:
+        drawn = tools.browser()
+    except DevFlowError as exc:
+        return Check("pictures and videos", "warning", str(exc))
+    ffmpeg = tools.ffmpeg(home)
+    made = f"FFmpeg {ffmpeg}" if ffmpeg else "FFmpeg is fetched the first time, after your yes"
+    return Check("pictures and videos", "ok", f"drawn with {drawn}; {made}")
 
 
 def _storage(db: Database, home: Path) -> Check:

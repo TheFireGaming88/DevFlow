@@ -59,8 +59,9 @@ SCHEMA: dict[str, Any] = {
         "asked": {
             "type": "array",
             "items": {"type": "string"},
-            "description": "What the request wants, as a list to tick off at the end: one short "
-            "point for each thing, in the request's language and order, concrete enough to check "
+            "description": "What the request wants, as a list to tick off at the end, written in "
+            "the language of the request and never translated: one short point for each thing, "
+            "in the request's order, concrete enough to check "
             "by looking. Include every wish, quality and limit the user names, and nothing they "
             "did not say. Empty for a question, talk, or a request for one single thing.",
         },

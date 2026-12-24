@@ -65,6 +65,7 @@ from devflow.errors import (
     ValidationError,
 )
 from devflow.media import SERVER as MEDIA_SERVER
+from devflow.media.results import FINISHED_EVENT, MAX_SHOWN
 from devflow.orchestrator.areas import BY_ID as AREAS_BY_ID
 from devflow.orchestrator.areas import Area
 from devflow.orchestrator.areas import known as known_areas
@@ -91,6 +92,7 @@ from devflow.orchestrator.interpreter import (
     revision_prompt,
 )
 from devflow.orchestrator.outcome_schema import (
+    MADE_NOTE,
     REPORT_NOTE,
     check_outcome_shape,
     claimed_checks,
@@ -1210,6 +1212,8 @@ class ExecutionRunner:
             guidance.append(CRITIC_NOTE)
         if caps.result_retrieval == "inline":
             guidance.append(REPORT_NOTE)
+            if MEDIA_SERVER in launch.servers:
+                guidance.append(MADE_NOTE)
         return {
             "mcp_servers": launch.servers,
             "mcp_allowed_tools": launch.allowed,
@@ -1549,6 +1553,9 @@ class ExecutionRunner:
             outcome = outcome.model_copy(
                 update={"open_issues": [*known, *(p for p in left if p not in known)]}
             )
+        made = str_list((result.structured_output or {}).get("made"))
+        if made:
+            self.tasks.add_event(task_id, FINISHED_EVENT, {"files": made[:MAX_SHOWN]})
         if not outcome.changed_files:
             try:
                 changed = [f.path for f in task_changes(self.tasks, task_id).files]
@@ -1781,7 +1788,7 @@ def _joined(first: RunResult, last: RunResult) -> RunResult:
     """The last round's answer and state, with what earlier rounds recorded."""
     old, new = first.structured_output or {}, last.structured_output or {}
     data = dict(new)
-    for key in ("changed_files", "decisions", "lessons"):
+    for key in ("changed_files", "decisions", "lessons", "made"):
         both = [*(old.get(key) or []), *(new.get(key) or [])]
         if both:
             data[key] = [item for i, item in enumerate(both) if item not in both[:i]]

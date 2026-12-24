@@ -71,8 +71,13 @@ REPORT_NOTE = (
     "done or that you could not see working; `blocked` is true when only the user can clear it. "
     "DevFlow then lets you go on with the others."
 )
+MADE_NOTE = (
+    "Name in the same block the finished pictures, videos and sounds the user asked for, best "
+    'first: `"made": ["media/trailer.mp4"]`. DevFlow shows them under your answer. Leave out '
+    "drafts, checks and parts of another file."
+)
 _REPORT_RE = re.compile(r"\n*```devflow[ \t]*\n(.*?)(?:\n?```[ \t]*|\Z)", re.DOTALL)
-_LISTS = ("changed_files", "decisions", "open_issues", "checks", "lessons")
+_LISTS = ("changed_files", "decisions", "open_issues", "checks", "lessons", "made")
 
 
 def split_report(text: str) -> tuple[str, dict[str, Any] | None]:

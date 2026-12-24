@@ -1,0 +1,105 @@
+"""The media tools of an installed DevFlow, spoken to as Claude Code does.
+
+``python packaging/test_media.py FOLDER DEVFLOW-COMMAND...`` fetches FFmpeg as DevFlow
+does, draws a picture and a short video with sound, and looks for the files that the
+program needs beside its code. This Python needs the devflow package too.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import threading
+from pathlib import Path
+from typing import Any
+
+from devflow.media import tools
+
+PAGE = """<!doctype html><meta charset=utf-8>
+<style>body{margin:0;background:rgb(200,30,60)}h1{font:900 90px sans-serif;color:#fff}</style>
+<h1 id=t>DevFlow</h1>
+<script>
+const turn = () => {
+  t.style.opacity = df.span(performance.now() / 1000, 0, 0.5);
+  requestAnimationFrame(turn);
+};
+turn();
+window.soundtrack = (ctx, seconds) => df.sound.kick(ctx, 0.1);
+</script>"""
+NEEDED = (
+    "devflow/media/clock.js",
+    "devflow/media/kit.js",
+    "devflow/mcp/maya_shapes.py",
+    *(
+        f"devflow/guides/devflow-{name}/SKILL.md"
+        for name in ("3d-modeling", "video-director", "image-design", "sound-design")
+    ),
+)
+
+
+def main() -> int:
+    folder, command = Path(sys.argv[1]).resolve(), sys.argv[2:]
+    program = Path(command[0])
+    inside = program.parent / "_internal"
+    if inside.is_dir():
+        missing = [n for n in NEEDED if not (inside / n).is_file()]
+        if missing:
+            raise SystemExit(f"not in the program: {missing}")
+    home = folder / "home"
+    (folder / "media").mkdir(parents=True)
+    env = {**os.environ, "DEVFLOW_HOME": str(home), "DEVFLOW_MEDIA_ASK": "0"}
+    subprocess.run([*command, "init"], env=env, check=True)
+    print("FFmpeg:", tools.install_ffmpeg(home, threading.Event()), flush=True)
+    (folder / "media" / "page.html").write_text(PAGE, encoding="utf-8")
+    server = subprocess.Popen(
+        [*command, "mcp-server", "media", "--folder", str(folder)],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        encoding="utf-8",
+        env=env,
+    )
+    threading.Timer(150, server.kill).start()
+    assert server.stdin and server.stdout
+    ids = iter(range(1, 99))
+
+    def ask(method: str, params: dict[str, Any]) -> dict[str, Any]:
+        wanted = next(ids)
+        line = {"jsonrpc": "2.0", "id": wanted, "method": method, "params": params}
+        server.stdin.write(json.dumps(line) + "\n")  # type: ignore[union-attr]
+        server.stdin.flush()  # type: ignore[union-attr]
+        for answer in server.stdout:  # type: ignore[union-attr]
+            got = json.loads(answer)
+            if got.get("id") == wanted and "method" not in got:
+                return dict(got.get("result") or {"isError": True, "content": [got]})
+        raise SystemExit("the server ended")
+
+    def make(**arguments: Any) -> None:
+        result = ask("tools/call", {"name": "media_render", "arguments": arguments})
+        said = [c.get("text") or c.get("type") or c for c in result["content"]]
+        print(arguments["out"], said, flush=True)
+        made = folder / arguments["out"]
+        if result.get("isError") or not made.is_file() or made.stat().st_size < 2000:
+            raise SystemExit("it was not made")
+
+    try:
+        ask(
+            "initialize",
+            {
+                "protocolVersion": "2025-06-18",
+                "capabilities": {},
+                "clientInfo": {"name": "test", "version": "1"},
+            },
+        )
+        page = "media/page.html"
+        make(page=page, out="media/cover.png", width=640, height=360, at=1)
+        make(page=page, out="media/clip.mp4", width=640, height=360, seconds=1)
+    finally:
+        server.kill()
+    print("== media: ok")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
