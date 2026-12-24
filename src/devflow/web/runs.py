@@ -8,6 +8,7 @@ import traceback
 from collections.abc import Callable
 
 from devflow.core.logging_setup import get_logger
+from devflow.core.processes import keep_awake
 from devflow.runtimes.base import AbandonedError, CancelToken
 
 log = get_logger("web.runs")
@@ -32,6 +33,7 @@ class RunManager:
         token = CancelToken()
 
         def target() -> None:
+            keep_awake()
             try:
                 work(token)
             except AbandonedError:
@@ -118,6 +120,6 @@ class RunManager:
         with self._lock:
             entries = list(self._runs.values())
         for _, token in entries:
-            token.cancel("DevFlow server is shutting down")
+            token.cancel("DevFlow server is shutting down", closing=True)
         for thread, _ in entries:
             thread.join(timeout)

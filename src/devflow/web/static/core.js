@@ -10,6 +10,7 @@ const state = {
   areas: [],  // the areas of work the server knows
   intake: {},  // task id -> what DevFlow understood of the request
   mode: null,  // the permission mode chosen for a conversation that does not exist yet
+  windows: null,  // the same for the five-hour windows a request may use
   shots: [],  // pictures the running task has taken so far, as image ids
   log: [],  // the running task's events, kept to draw them again in another language
 };

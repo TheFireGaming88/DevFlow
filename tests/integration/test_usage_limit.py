@@ -1,0 +1,226 @@
+"""At the usage limit the work waits for the reset and goes on by itself, as far as the
+conversation allows it, also when DevFlow was closed in between."""
+
+from __future__ import annotations
+
+import json
+import time
+from collections.abc import Callable, Iterator
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from devflow.app_context import AppContext, initialize
+from devflow.config.settings import ClaudeCliSettings
+from devflow.domain.enums import TaskState
+from devflow.errors import ValidationError
+from devflow.orchestrator import limits
+from devflow.orchestrator.assistant import UsageLimitError
+from devflow.orchestrator.limits import LIMIT_PROMPT, OVER_EVENT, WAIT_EVENT
+from devflow.runtimes.claude_cli import ClaudeCliAdapter
+from devflow.runtimes.registry import RuntimeRegistry
+from devflow.web.app import CLIENT_HEADER, create_app
+from devflow.web.runs import RunManager
+from tests.conftest import FakeClaude
+
+HOUR = 3600
+
+
+def _until(check: Callable[[], object], what: str, seconds: float = 60.0) -> None:
+    deadline = time.time() + seconds
+    while not check():
+        assert time.time() < deadline, f"not in time: {what}"
+        time.sleep(0.05)
+
+
+def _run(path: Path, *, resets_in: float | None = None, said: str = "done", kind: str = "") -> str:
+    """One recorded run; with ``resets_in`` it ends at a limit that resets then."""
+    start = {"type": "system", "subtype": "init", "session_id": "s1", "permissionMode": "auto"}
+    start |= {"model": "claude-haiku-5-5", "apiKeySource": "none"}
+    end = {"type": "result", "subtype": "success", "is_error": False, "result": said}
+    end |= {"session_id": "s1", "permission_denials": [], "modelUsage": {}}
+    lines = [start, end]
+    if resets_in is not None:
+        kind = kind or "five_hour"
+        at = int(time.time() + resets_in)
+        window = {kind: {"utilization": 1, "resetsAt": at}}
+        info = {"status": "rejected", "rateLimitType": kind, "resetsAt": at}
+        lines.insert(1, {"type": "rate_limit_event", "rate_limit_info": info})
+        info["unifiedWindows"] = window
+        which = "session" if kind == "five_hour" else "weekly"
+        end |= {"is_error": True, "result": f"You've hit your {which} limit · resets 3:45pm"}
+    path.write_text("".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8")
+    return str(path)
+
+
+@pytest.fixture
+def ctx(home: Path) -> AppContext:
+    context, _, _ = initialize(home)
+    context.settings.intake.enabled = context.assistant.intake.enabled = False
+    context.runner.limits.margin = 0.0
+    return context
+
+
+def _plays(ctx: AppContext, fake: FakeClaude, *runs: str) -> None:
+    env = fake.env(runs[0], FAKE_CLAUDE_SEQUENCE=",".join(runs))
+    adapter = ClaudeCliAdapter(ClaudeCliSettings(executable=str(fake.path)), base_env=env)
+    ctx.runtimes = RuntimeRegistry([adapter])
+    ctx.runner.registry = ctx.assistant.registry = ctx.runtimes
+
+
+@pytest.fixture
+def web(ctx: AppContext) -> Iterator[tuple[TestClient, RunManager, str]]:
+    manager = RunManager()
+    app = create_app(ctx, allowed_hosts={"testserver"}, runs=manager)
+    with TestClient(app, headers={CLIENT_HEADER: "test"}) as client:
+        yield client, manager, client.post("/api/conversations", json={}).json()["id"]
+
+
+def _send(client: TestClient, conv: str, **more: object) -> str:
+    r = client.post(f"/api/conversations/{conv}/messages", json={"text": "build it", **more})
+    assert r.status_code == 202, r.text
+    return str(r.json()["task"]["id"])
+
+
+def _payloads(ctx: AppContext, task_id: str, kind: str) -> list[dict[str, object]]:
+    return [e.payload for e in ctx.tasks.events(task_id) if e.kind == kind]
+
+
+def test_the_work_goes_on_in_the_same_session_after_the_reset(
+    web: tuple[TestClient, RunManager, str],
+    ctx: AppContext,
+    fake_claude: FakeClaude,
+    tmp_path: Path,
+) -> None:
+    client, _, conv = web
+    first = _run(tmp_path / "limit.jsonl", resets_in=4)
+    _plays(ctx, fake_claude, first, _run(tmp_path / "done.jsonl", said="all built"))
+    shown = client.get(f"/api/conversations/{conv}").json()["conversation"]
+    assert shown["limit_windows"] == 3  # on without asking
+    task_id = _send(client, conv)
+    _until(lambda: _payloads(ctx, task_id, WAIT_EVENT), "the wait")
+    page = client.get(f"/api/conversations/{conv}").json()
+    assert page["active_task_limit"]["window"] == 2 and page["active_task_limit"]["windows"] == 3
+    assert page["active_task"]["state"] == "executing"
+    _until(lambda: ctx.tasks.get(task_id).state == TaskState.COMPLETED, "the end")
+    again = fake_claude.calls()[1]
+    argv = [str(a) for a in again["argv"]]  # type: ignore[attr-defined]
+    assert argv[argv.index("--resume") + 1] == "s1"
+    assert LIMIT_PROMPT in json.dumps(again)
+    page = client.get(f"/api/conversations/{conv}").json()
+    assert page["active_task_limit"] is None
+    assert "all built" in page["messages"][-1]["content"]
+    assert "limit" not in page["messages"][-1]["content"]
+
+
+def test_it_uses_only_the_windows_it_was_given(
+    web: tuple[TestClient, RunManager, str],
+    ctx: AppContext,
+    fake_claude: FakeClaude,
+    tmp_path: Path,
+) -> None:
+    client, _, conv = web
+    runs = [_run(tmp_path / f"limit{n}.jsonl", resets_in=n + 1) for n in range(3)]
+    _plays(ctx, fake_claude, *runs)
+    task_id = _send(client, conv, limit_windows=2)
+    _until(lambda: ctx.tasks.get(task_id).state == TaskState.FAILED, "the end")
+    assert len(fake_claude.calls()) == 2
+    assert len(_payloads(ctx, task_id, WAIT_EVENT)) == 1
+    page = client.get(f"/api/conversations/{conv}").json()
+    assert page["conversation"]["limit_windows"] == 2  # kept for the next request
+    assert "used the 2 five-hour windows you allow it" in page["messages"][-1]["content"]
+
+
+@pytest.mark.parametrize(
+    ("windows", "kind", "resets_in", "said"),
+    [
+        (1, "five_hour", 2, "switched off for this conversation"),
+        (5, "seven_day", 60 * HOUR, "too far away to wait for it"),
+    ],
+)
+def test_it_stops_at_once_when_it_may_not_wait(
+    web: tuple[TestClient, RunManager, str],
+    ctx: AppContext,
+    fake_claude: FakeClaude,
+    tmp_path: Path,
+    windows: int,
+    kind: str,
+    resets_in: float,
+    said: str,
+) -> None:
+    client, _, conv = web
+    _plays(ctx, fake_claude, _run(tmp_path / "limit.jsonl", resets_in=resets_in, kind=kind))
+    changed = client.patch(f"/api/conversations/{conv}", json={"limit_windows": windows})
+    assert changed.json()["limit_windows"] == windows
+    task_id = _send(client, conv)
+    _until(lambda: ctx.tasks.get(task_id).state == TaskState.FAILED, "the end")
+    assert len(fake_claude.calls()) == 1 and not _payloads(ctx, task_id, WAIT_EVENT)
+    page = client.get(f"/api/conversations/{conv}").json()
+    assert said in page["messages"][-1]["content"]
+
+
+def test_stop_ends_the_wait(
+    web: tuple[TestClient, RunManager, str],
+    ctx: AppContext,
+    fake_claude: FakeClaude,
+    tmp_path: Path,
+) -> None:
+    client, _, conv = web
+    _plays(ctx, fake_claude, _run(tmp_path / "limit.jsonl", resets_in=2 * HOUR))
+    task_id = _send(client, conv)
+    _until(lambda: _payloads(ctx, task_id, WAIT_EVENT), "the wait")
+    started = time.time()
+    assert client.post(f"/api/tasks/{task_id}/cancel").status_code == 200
+    _until(lambda: ctx.tasks.get(task_id).state == TaskState.CANCELLED, "the stop", 10)
+    assert time.time() - started < 5
+    assert client.get(f"/api/conversations/{conv}").json()["active_task_limit"] is None
+
+
+def test_the_wait_survives_a_restart(
+    ctx: AppContext, home: Path, fake_claude: FakeClaude, tmp_path: Path
+) -> None:
+    first = _run(tmp_path / "limit.jsonl", resets_in=8)
+    done = _run(tmp_path / "done.jsonl", said="built after the restart")
+    _plays(ctx, fake_claude, first, done)
+    headers = {CLIENT_HEADER: "test"}
+    with TestClient(create_app(ctx, allowed_hosts={"testserver"}), headers=headers) as client:
+        conv = client.post("/api/conversations", json={}).json()["id"]
+        task_id = _send(client, conv)
+        _until(lambda: _payloads(ctx, task_id, WAIT_EVENT), "the wait")
+    assert ctx.tasks.get(task_id).state == TaskState.EXECUTING  # closed, not cancelled
+    later, _, _ = initialize(home)
+    later.runner.limits.margin = 0.0
+    _plays(later, fake_claude, first, done)
+    with TestClient(create_app(later, allowed_hosts={"testserver"}), headers=headers) as client:
+        _until(lambda: later.tasks.get(task_id).state == TaskState.COMPLETED, "the end")
+        page = client.get(f"/api/conversations/{conv}").json()
+    assert "built after the restart" in page["messages"][-1]["content"]
+    assert len(_payloads(later, task_id, WAIT_EVENT)) == 1  # the same window, counted once
+    assert len(_payloads(later, task_id, OVER_EVENT)) == 1
+
+
+def test_the_reading_of_a_request_waits_too(
+    ctx: AppContext, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ctx.assistant.intake.enabled = True
+    conv = ctx.chat.create_conversation()
+    turn = ctx.chat.submit(conv.id, "make a dragon", runtime="claude-cli")
+    calls = []
+
+    def ask(*_: object, **__: object) -> tuple[dict[str, object], str]:
+        calls.append(1)
+        if len(calls) == 1:
+            raise UsageLimitError("limit", {"resets_at": time.time() + 1})
+        return {"kind": "make", "areas": ["modeling"], "english": "Make a dragon."}, "haiku"
+
+    monkeypatch.setattr(ctx.assistant, "ask_model", ask)
+    found = ctx.assistant.read(turn.task)  # type: ignore[union-attr]
+    assert len(calls) == 2 and found.source == "haiku"
+
+
+def test_the_number_of_windows_is_checked(ctx: AppContext) -> None:
+    conv = ctx.chat.create_conversation()
+    for wrong in (0, limits.MAX_WINDOWS + 1):
+        with pytest.raises(ValidationError):
+            ctx.chat.set_limit_windows(conv.id, wrong)

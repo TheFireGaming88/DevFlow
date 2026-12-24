@@ -179,6 +179,8 @@ function wireComposer() {
   });
   $("send-queue").addEventListener("click", (e) => { if ($("composer").reportValidity()) send(e, { queue: true }); });
   $("mode").addEventListener("change", () => changeMode().catch(report));
+  $("go-on").addEventListener("change", () => changeLimit($("go-on").checked ? Number(local.get("windows")) || 3 : 1).catch(report));
+  $("windows").addEventListener("change", () => changeLimit(Number($("windows").value)).catch(report));
   $("prompt").addEventListener("input", fitPrompt);
   $("prompt").addEventListener("paste", (e) => {
     const files = [...(e.clipboardData?.files || [])];

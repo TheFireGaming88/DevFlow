@@ -131,6 +131,7 @@ const TEXTS = {
   "activity.less": ["Hide details", "Nascondi dettagli"],
   "activity.approval": ["Waiting for your approval", "In attesa della tua approvazione"],
   "activity.interrupted": ["Interrupted", "Interrotta"],
+  "activity.limit": ["Usage limit reached: goes on by itself at {time} (window {n} of {of})", "Limite di utilizzo raggiunto: continua da solo alle {time} (finestra {n} di {of})"],
   "activity.answer": ["Waiting for your answer: reply below", "In attesa della tua risposta: scrivi qui sotto"],
   "activity.task_id": ["The task's number, useful for \"Start after\"", "Il codice dell'attività, utile per \"Inizia dopo\""],
   "enum.activity.received": ["Starting", "Avvio"],
@@ -183,6 +184,12 @@ const TEXTS = {
   "mode.auto_hint": ["Auto mode: Claude works without asking; a safety check stops what looks dangerous.", "Modalità automatica: Claude lavora senza chiedere; un controllo di sicurezza ferma ciò che sembra pericoloso."],
   "mode.acceptEdits": ["Accept edits", "Accetta modifiche"],
   "mode.acceptEdits_hint": ["Accept edits: Claude edits the project's files by itself and asks before commands and other actions.", "Accetta modifiche: Claude modifica da solo i file del progetto e chiede prima di comandi e altre azioni."],
+  "limit.go_on": ["Go on after the limit", "Continua dopo il limite"],
+  "limit.windows": ["Five-hour windows this request may use", "Finestre da 5 ore che la richiesta può usare"],
+  "limit.up_to": ["up to {n} windows", "fino a {n} finestre"],
+  "limit.hint": ["When your plan's 5-hour limit is reached, DevFlow waits for the reset and goes on by itself, up to this many 5-hour windows.", "Quando raggiungi il limite di 5 ore del tuo piano, DevFlow aspetta che si azzeri e continua da solo, fino a questo numero di finestre da 5 ore."],
+  "limit.on": ["At the limit DevFlow waits for the reset and goes on by itself: up to {n} five-hour windows for each request, this one included.", "Al limite DevFlow aspetta che si azzeri e continua da solo: fino a {n} finestre da 5 ore per ogni richiesta, compresa quella in corso."],
+  "limit.off": ["DevFlow stops when the limit is reached.", "DevFlow si ferma quando si raggiunge il limite."],
   "mode.next_run": ["It counts from the next request on.", "Vale dalla prossima richiesta."],
   "composer.send": ["Send", "Invia"],
   "composer.ctrl_hint": ["Ctrl + Enter to send", "Ctrl + Invio per inviare"],
@@ -344,6 +351,8 @@ const TEXTS = {
   "event.paused": ["Paused at {step}: {why}", "In pausa a {step}: {why}"],
   "event.workflow_resumed": ["Workflow resumed after an interruption", "Workflow ripreso dopo un'interruzione"],
   "event.dequeued": ["Starting the next request in the queue", "Inizio la prossima richiesta in coda"],
+  "event.limit_wait": ["Usage limit reached. The work goes on by itself at {time} (window {n} of {of})", "Limite di utilizzo raggiunto. Il lavoro continua da solo alle {time} (finestra {n} di {of})"],
+  "event.limit_over": ["The limit has reset: the work goes on", "Il limite si è azzerato: il lavoro continua"],
   "event.interrupted": ["Interrupted: DevFlow was closed while it was running", "Interrotta: DevFlow è stato chiuso mentre era in corso"],
   "event.resumed": ["Resumed", "Ripresa"],
   "event.resumed_after": ["Resumed after the interruption", "Ripresa dopo l'interruzione"],
@@ -829,6 +838,8 @@ const SERVER_TEXTS_IT = {
   "confirm the risk first": "C'è qualcosa di pericoloso: leggilo prima di decidere se installarla.",
   "Claude Code is not signed in any more.": "Claude Code non ha più l'accesso al tuo account. Accedi di nuovo dalla pagina Sistema, poi rimanda la richiesta.",
   "The usage limit of your Claude plan is reached.": "Hai raggiunto il limite di utilizzo del tuo piano Claude. Rimanda la richiesta quando si azzera.",
+  "Going on after the limit is switched off": "In questa chat la continuazione dopo il limite è disattivata.",
+  "Claude refuses work although the limit has reset.": "Claude rifiuta il lavoro anche se il limite si è azzerato. Riprova più tardi.",
   "Claude Code said:": "Claude Code ha risposto:",
   "install Claude Code first, then sign in": "Prima installa Claude Code, poi accedi.",
   "Roblox Studio is not connected: open Studio": "Roblox Studio non è collegato: apri Studio e il tuo place, poi premi Prova.",
@@ -886,13 +897,15 @@ const SERVER_PATTERNS_IT = [
   [/^The plan was revised (\d+) times, the limit for one task[\s\S]*$/, "Il piano è già stato rivisto $1 volte, il massimo per un'attività. Premi Procedi per eseguirlo così, oppure ferma l'attività e manda una nuova richiesta."],
   [/^DevFlow stopped on an internal error \([\s\S]*\)$/, "DevFlow si è fermato per un suo errore interno. I dettagli sono nel registro (pagina Sistema)."],
   [/^the interrupted runtime process \(pid (\d+)\) is still running[\s\S]*$/, "Il Claude interrotto è ancora in esecuzione (processo $1) e potrebbe modificare i file: aspetta che finisca, poi riprendi."],
+  [/^This request used the (\d+) five-hour windows you allow it\.$/, "Questa richiesta ha usato le $1 finestre da 5 ore che le hai concesso. Per andare avanti scrivi \"continua\"."],
+  [/^This limit resets on (.+), which is too far away to wait for it\.$/, "Questo limite si azzera il $1: è troppo lontano perché DevFlow resti in attesa."],
   [/^(.+) was not found on this computer$/, "$1 non si trova su questo computer."],
   [/^Claude Code said: You've hit your (\w+) limit(?: · resets (.+))?$/, (_, which, reset) => `Limite raggiunto: ${{ session: "sessione di 5 ore", weekly: "settimanale" }[which] || which}${reset ? `, si azzera: ${reset}` : ""}.`],
   [/^(?:(claude-cli|[\d.]+): )?Claude Code (\S+) is too old for DevFlow[\s\S]*$/, "Claude Code $2 è troppo vecchio per DevFlow: installa la versione attuale."],
   [/^(?:(?:claude-cli|[\d.]+): )?Claude Code CLI is not signed in[\s\S]*$/, "Claude Code non ha ancora l'accesso al tuo account: accedi dalla pagina Sistema."],
   [/^(?:(?:claude-cli|no version): )?Claude Code CLI '.+?' not found[\s\S]*$/, "Claude Code non è installato: installalo dalla pagina Sistema."],
 ];
-const WHOLE_IT = ["Reply in this conversation", "Claude Code is not signed in", "The usage limit of", "Roblox Studio", "Maya did not", "paste the entry", "stopped: the CLI", "it gave itself permissions", "skills.sh was not searched", "the repository changed", "confirm the risk first"];
+const WHOLE_IT = ["Reply in this conversation", "Claude Code is not signed in", "The usage limit of", "Going on after the limit", "Claude refuses work", "Roblox Studio", "Maya did not", "paste the entry", "stopped: the CLI", "it gave itself permissions", "skills.sh was not searched", "the repository changed", "confirm the risk first"];
 
 function t(key, values = {}) {
   const pair = TEXTS[key];

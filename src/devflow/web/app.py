@@ -54,6 +54,7 @@ from devflow.mobile.service import MobileService
 from devflow.orchestrator.changes import revert_task, store_dir, task_changes, task_patch
 from devflow.orchestrator.collector import result_branch
 from devflow.orchestrator.intake import EVENT as INTAKE_EVENT
+from devflow.orchestrator.limits import MAX_WINDOWS
 from devflow.orchestrator.notices import latest_event_id, notices_after
 from devflow.orchestrator.planner import is_plan
 from devflow.orchestrator.workflow_history import (
@@ -192,6 +193,7 @@ class ConversationIn(BaseModel):
 
 class ConversationChange(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=200)
+    limit_windows: int | None = Field(default=None, ge=1, le=MAX_WINDOWS)
     permission_mode: str | None = Field(default=None, max_length=30)
 
 
@@ -213,6 +215,7 @@ class MessageIn(BaseModel):
     queue: bool = True  # queue behind a busy conversation instead of refusing
     live: bool = False  # give it to the work that is running instead
     permission_mode: str | None = Field(default=None, max_length=30)  # None: as it was
+    limit_windows: int | None = Field(default=None, ge=1, le=MAX_WINDOWS)  # None: as it was
     plan: bool = False  # interpret into a brief first; may stop to ask questions
     workflow: str | None = Field(default=None, max_length=128)  # a registered workflow id
     workflow_version: int | None = Field(default=None, ge=1)
@@ -309,6 +312,7 @@ def create_app(
             await asyncio.to_thread(ctx.approvals.expire_inline, task.id)
         if recovered:
             log.warning("marked %d interrupted tasks on startup", len(recovered))
+            await asyncio.to_thread(turns.go_on_waiting, recovered)
         watch = asyncio.create_task(look_after())
         await asyncio.to_thread(mobile.start)
         # Not asyncio.to_thread, which would hold up the end until the network answers.
@@ -373,6 +377,7 @@ def create_app(
                 "date": model_catalog.CATALOG_DATE,
             },
             "permission_mode": ctx.settings.claude_cli.permission_mode,
+            "limit_windows": ctx.settings.claude_cli.limit_windows,
             "active_tasks": runs.active(),
             "planning": ctx.settings.planning.model_dump(mode="json"),
             "plan_usage": await call(_usage),
@@ -586,6 +591,8 @@ def create_app(
         def change() -> dict[str, Any]:
             if body.permission_mode is not None:
                 ctx.chat.set_permission_mode(conversation_id, body.permission_mode)
+            if body.limit_windows is not None:
+                ctx.chat.set_limit_windows(conversation_id, body.limit_windows)
             if body.title is not None:
                 title = " ".join(body.title.split())
                 if not title:
@@ -599,7 +606,9 @@ def create_app(
 
     def _conversation_json(conversation: Conversation) -> dict[str, Any]:
         mode = ctx.chat.permission_mode_of(conversation)
-        return {**conversation.model_dump(mode="json"), "permission_mode": mode}
+        windows = ctx.chat.limit_windows_of(conversation)
+        shown = {"permission_mode": mode, "limit_windows": windows}
+        return {**conversation.model_dump(mode="json"), **shown}
 
     @app.delete("/api/conversations/{conversation_id}", status_code=204)
     async def remove_conversation(conversation_id: str) -> None:
@@ -644,6 +653,7 @@ def create_app(
                 "active_task_awaiting_input": bool(
                     active and ctx.tasks.is_awaiting_input(active.id)
                 ),
+                "active_task_limit": ctx.runner.limits.waits_now(active.id) if active else None,
                 "queued_task_ids": [t.id for t in ctx.chat.queued_tasks(conv.id)],
                 "last_event_id": last_event,
             }
@@ -673,6 +683,7 @@ def create_app(
             skills=body.skills,
             answer_to=body.answer_to,
             permission_mode=body.permission_mode,
+            limit_windows=body.limit_windows,
             live=body.live,
         )
         out: dict[str, Any] = {

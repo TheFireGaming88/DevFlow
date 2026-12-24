@@ -50,6 +50,9 @@ class ClaudeCliSettings(_Strict):
     # stops the risky ones. acceptEdits: file edits in the workspace run without prompts;
     # other actions become approval requests.
     permission_mode: PermissionMode = "auto"
+    # Five-hour usage windows a request may use, for conversations that chose nothing: at the
+    # limit the work waits for the reset and goes on by itself. 1: it stops at the limit.
+    limit_windows: int = Field(default=3, ge=1, le=20)
     allowed_tools: list[str] = Field(default_factory=list)
     disallowed_tools: list[str] = Field(default_factory=list)
     # Seconds a run may work (0: as long as it needs); time it waits for your approval
@@ -398,6 +401,7 @@ check_updates = true           # offer a button when there is a newer Claude Cod
 # "auto": Claude Code reviews each action itself and stops the risky ones; "acceptEdits":
 # it edits files in the project and asks before other actions.
 permission_mode = "auto"
+limit_windows = 3              # five-hour windows a request may use (1: stop at the limit)
 workers = true                 # Sonnet and Haiku helpers take the well-defined parts
 compact_at_tokens = 150000     # summarize a conversation this long (0: Claude Code decides)
 allowed_tools = []

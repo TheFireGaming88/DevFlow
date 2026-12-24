@@ -21,6 +21,7 @@ from devflow.errors import MigrationError, StorageError
 from devflow.experience.service import ExperienceService
 from devflow.orchestrator.assistant import Assistant
 from devflow.orchestrator.images import ImageService
+from devflow.orchestrator.limits import LimitWaits
 from devflow.orchestrator.runner import ExecutionRunner
 from devflow.orchestrator.task_service import TaskService
 from devflow.orchestrator.workflow_runner import WorkflowExecutor
@@ -97,6 +98,7 @@ def _context(settings: Settings, db: Database) -> AppContext:
         Catalog(settings.home / "cache" / "skills", directory=settings.skills.directory),
     )
     images = ImageService(db)
+    limits = LimitWaits(db, tasks, settings.claude_cli.limit_windows)
     runner = ExecutionRunner(
         db,
         tasks,
@@ -110,6 +112,7 @@ def _context(settings: Settings, db: Database) -> AppContext:
         images=images,
         permission_mode=settings.claude_cli.permission_mode,
         workers=settings.claude_cli.workers,
+        limits=limits,
         continue_minutes=settings.context.continue_minutes,
         continue_max_tokens=settings.context.continue_max_tokens,
         skills=skills,
@@ -124,6 +127,7 @@ def _context(settings: Settings, db: Database) -> AppContext:
         intake=settings.intake,
         settings=settings.skills,
         work=settings.home / "empty",
+        limits=limits,
     )
     context = ContextBuilder(db, settings.context)
     research = ResearchService(db, tasks, runner, settings.research)

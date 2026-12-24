@@ -7,12 +7,15 @@ from typing import Any
 
 from devflow.app_context import AppContext
 from devflow.chat.service import LiveTurn, PreparedTurn, QueuedTurn
+from devflow.core.logging_setup import get_logger
 from devflow.domain.enums import ApprovalState, TaskState
-from devflow.domain.models import Approval
+from devflow.domain.models import Approval, Task
 from devflow.errors import InvalidTransitionError
 from devflow.orchestrator.workflow_runner import STARTED_EVENT as WORKFLOW_STARTED
 from devflow.runtimes.base import CancelToken
 from devflow.web.runs import RunManager
+
+log = get_logger("web")
 
 
 class Turns:
@@ -52,6 +55,8 @@ class Turns:
             self.start_next(conversation_id)
         if options.get("permission_mode"):
             chat.set_permission_mode(conversation_id, options["permission_mode"])
+        if options.get("limit_windows"):
+            chat.set_limit_windows(conversation_id, options["limit_windows"])
         return told
 
     def start(self, prepared: PreparedTurn) -> None:
@@ -71,6 +76,16 @@ class Turns:
             return None
         self.start(prepared)
         return prepared.task.id
+
+    def go_on_waiting(self, tasks: list[Task]) -> None:
+        """Take up the tasks that waited for the usage limit when DevFlow was closed."""
+        for task in tasks:
+            if self.ctx.runner.limits.waits_now(task.id) is None:
+                continue
+            try:
+                self.start_again(task.id)
+            except Exception:
+                log.exception("task %s could not go on waiting for the limit", task.id)
 
     def _start_run(self, task_id: str, job: Callable[[CancelToken], object]) -> None:
         if task_id in self.runs.active():

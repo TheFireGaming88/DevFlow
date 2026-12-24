@@ -306,6 +306,7 @@ class Conversation(Record):
     created_at: str
     updated_at: str
     permission_mode: str | None = None  # None: the setting
+    limit_windows: int | None = None  # five-hour windows a request may use; None: the setting
 
 
 class Message(Record):

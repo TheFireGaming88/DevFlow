@@ -43,7 +43,7 @@ async function openConversation(id, thread = null) {
   state.queued = data.queued_task_ids || [];
   if (other) state.drawn = null;
   updateMode();
-  setActivity(data.active_task, data.active_task_interrupted, data.active_task_awaiting_input);
+  setActivity(data.active_task, data.active_task_interrupted, data.active_task_awaiting_input, data.active_task_limit);
   renderMessages(data.messages);
   show("chat");
   loadConversations().catch(report);
@@ -57,6 +57,7 @@ async function openConversation(id, thread = null) {
 function newConversation() {
   state.conversation = null;
   state.mode = null;
+  state.windows = null;
   state.thread = null;
   state.queued = [];
   state.guided = null;
@@ -291,15 +292,18 @@ async function showChanges(taskId, box) {
 
 // --- live activity -------------------------------------------------------------------
 
+const limitWait = (w) => ({ time: when(new Date(w.until * 1000).toISOString()), n: w.window, of: w.windows });
+
 function activityTitle() {
   const a = state.activity || {};
   if (a.asking) return t("activity.approval");
   if (a.interrupted) return t("activity.interrupted");
+  if (a.limit) return t("activity.limit", limitWait(a.limit));
   if (a.awaiting) return t("activity.answer");
   return label("activity", state.activeTask?.state || "executing");
 }
 
-function setActivity(task, interrupted = false, awaiting = false) {
+function setActivity(task, interrupted = false, awaiting = false, limit = null) {
   if (task?.id !== state.activeTask?.id) {
     // The first events can arrive before the answer to the message does.
     state.log = task ? state.log.filter((e) => e.task_id === task.id) : [];
@@ -310,9 +314,9 @@ function setActivity(task, interrupted = false, awaiting = false) {
   }
   state.activeTask = task || null;
   const running = Boolean(task && RUNNING.includes(task.state));
-  state.activity = { interrupted, awaiting, asking: state.activity?.asking && running };
+  state.activity = { interrupted, awaiting, limit, asking: state.activity?.asking && running };
   $("activity").hidden = !running;
-  $("activity").classList.toggle("waiting", interrupted || awaiting);
+  $("activity").classList.toggle("waiting", Boolean(interrupted || awaiting || limit));
   // Messages sent while a task runs are queued behind it (CHAT-008).
   $("queue-bar").hidden = Boolean(task) || state.queued.length === 0;
   $("queue-count").textContent = tn("queue.waiting", state.queued.length);
@@ -419,6 +423,8 @@ function describeEvent(event) {
     case "workflow.paused": return t("event.paused", { step: p.step, why: p.detail || "" });
     case "workflow.resumed": return t("event.workflow_resumed");
     case "task.dequeued": return t("event.dequeued");
+    case "limit.waiting": return t("event.limit_wait", limitWait(p));
+    case "limit.over": return t("event.limit_over");
     case "task.interrupted": return bad(t("event.interrupted"));
     case "task.resume": return t(p.after === "interrupted" ? "event.resumed_after" : "event.resumed");
     case "task.state_changed": return t("event.state", { state: label("task", p.to) });
@@ -492,7 +498,7 @@ function setConnection(kind) {
   box.textContent = kind ? t(`connection.${kind}`) : "";
 }
 
-const REFRESH_ON = ["task.state_changed", "approval.requested", "task.response", "workflow.paused", "task.interrupted",
+const REFRESH_ON = ["task.state_changed", "limit.waiting", "limit.over", "approval.requested", "task.response", "workflow.paused", "task.interrupted",
   "task.resume", "task.queued", "task.dequeued", "task.brief", "task.awaiting_input", "task.input_received",
   "research.bundle", "research.failed", "plan.revised", "chat.reply", "runtime.message_read"];
 
@@ -553,7 +559,7 @@ function refreshConversation() {
       const data = await api(`/api/conversations/${id}`);
       if (state.conversation?.id !== id) return;
       state.queued = data.queued_task_ids || [];
-      setActivity(data.active_task, data.active_task_interrupted, data.active_task_awaiting_input);
+      setActivity(data.active_task, data.active_task_interrupted, data.active_task_awaiting_input, data.active_task_limit);
       renderMessages(data.messages);
       updateApprovalCount().catch(() => {});
       const { title } = state.conversation;
@@ -700,11 +706,12 @@ async function sendRequest(text, { answerTo = null, live = false } = {}) {
         attachments, mcp_servers: mcpChoice(), after: parseAfter($("after").value),
         areas: $("area").value ? [$("area").value] : null,
         skills: $("suggest-skills").checked ? null : false,
-        answer_to: answerTo, live, permission_mode: state.mode,
+        answer_to: answerTo, live, permission_mode: state.mode, limit_windows: state.windows,
       },
     });
     state.thread = null; // the new message belongs to the whole conversation
     if (state.mode) { state.conversation.permission_mode = state.mode; state.mode = null; }
+    if (state.windows) { state.conversation.limit_windows = state.windows; state.windows = null; }
     if (!answerTo) $("after").value = "";
     state.pending = state.pending.filter((p) => !files.includes(p));
     renderPending();
@@ -769,6 +776,33 @@ function updateMode() {
   select.classList.toggle("careful", now !== "auto");
   const rt = selectedRuntime();
   select.hidden = Boolean(rt) && !rt.capabilities.runs_on_host;
+  $("limit-choice").hidden = select.hidden;
+  updateLimit();
+}
+
+// --- what happens at the usage limit: also a choice of the conversation -----------------
+
+function updateLimit() {
+  const now = state.windows || state.conversation?.limit_windows || state.status?.limit_windows || 3;
+  const choices = [2, 3, 4, 5, 6, 8, 10];
+  if (now > 1 && !choices.includes(now)) choices.push(now);
+  choices.sort((a, b) => a - b);
+  $("go-on").checked = now > 1;
+  $("windows").hidden = now <= 1;
+  $("windows").replaceChildren(...choices.map((n) => el("option", { value: n }, t("limit.up_to", { n }))));
+  if (now > 1) $("windows").value = now;
+}
+
+async function changeLimit(windows) {
+  if (windows > 1) local.set("windows", windows);
+  if (state.conversation) {
+    const { id } = state.conversation;
+    try {
+      const changed = await api(`/api/conversations/${id}`, { method: "PATCH", body: { limit_windows: windows } });
+      if (state.conversation?.id === id) state.conversation = changed;
+    } finally { updateMode(); }
+  } else { state.windows = windows; updateMode(); }
+  toast(windows > 1 ? t("limit.on", { n: windows }) : t("limit.off"));
 }
 
 async function changeMode() {
@@ -1009,6 +1043,6 @@ async function renderChatApprovals() {
   box.hidden = items.length === 0;
   if (state.activity) state.activity.asking = items.some((a) => a.resolution_hint?.inline);
   if (!$("activity").hidden) $("activity-label").textContent = activityTitle();
-  $("activity").classList.toggle("waiting", Boolean(state.activity?.asking || state.activity?.interrupted || state.activity?.awaiting));
+  $("activity").classList.toggle("waiting", Boolean(state.activity?.asking || state.activity?.interrupted || state.activity?.awaiting || state.activity?.limit));
   if (added) box.scrollTop = 0;
 }

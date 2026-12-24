@@ -91,6 +91,7 @@ from devflow.orchestrator.interpreter import (
     parse_brief,
     revision_prompt,
 )
+from devflow.orchestrator.limits import LIMIT_PROMPT, LimitWaits
 from devflow.orchestrator.outcome_schema import (
     MADE_NOTE,
     REPORT_NOTE,
@@ -247,6 +248,7 @@ class ExecutionRunner:
         images: ImageService | None = None,
         permission_mode: str | None = None,
         workers: bool = False,
+        limits: LimitWaits | None = None,
         continue_minutes: int = 0,
         continue_max_tokens: int = 0,
     ) -> None:
@@ -262,6 +264,7 @@ class ExecutionRunner:
         self.images = images
         self.permission_mode = permission_mode  # for conversations that chose none
         self.workers = workers
+        self.limits = limits or LimitWaits(db, tasks)
         self.continue_minutes = continue_minutes  # 0: every request starts a new session
         self.continue_max_tokens = continue_max_tokens
         self.max_parallel = max_parallel  # ORC-007; 0: no limit
@@ -996,13 +999,13 @@ class ExecutionRunner:
             snapshot(self.tasks, task_id, run.request.cwd, "before", cancel)
             try:
                 cancel.check()
-                result = self._run_adapter(adapter, run, task_id, session_id, on_event, cancel)
+                result = self._run_work(adapter, run, task_id, session_id, on_event, cancel)
                 cancel.check()
                 if fresh is not None and result.error_type == "session_gone":
                     self._finish_session(session_id, SessionState.FAILED, result)
                     run = fresh
                     session_id = self._open_session(task_id, adapter, run)
-                    result = self._run_adapter(adapter, run, task_id, session_id, on_event, cancel)
+                    result = self._run_work(adapter, run, task_id, session_id, on_event, cancel)
                 session_id, run, result = self._finish_open_points(
                     task_id, adapter, session_id, run, result, on_event, cancel
                 )
@@ -1060,7 +1063,7 @@ class ExecutionRunner:
             again = run.model_copy(update={"request": request})
             next_id = self._open_session(task_id, adapter, again)
             try:
-                more = self._run_adapter(adapter, again, task_id, next_id, on_event, cancel)
+                more = self._run_work(adapter, again, task_id, next_id, on_event, cancel)
             except AbandonedError:
                 raise
             except Exception as exc:
@@ -1135,7 +1138,7 @@ class ExecutionRunner:
         snapshot(self.tasks, task_id, tracked, "before", cancel)
         try:
             cancel.check()
-            result = self._run_adapter(adapter, validated, task_id, session_id, on_event, cancel)
+            result = self._run_work(adapter, validated, task_id, session_id, on_event, cancel)
             cancel.check()
         except AbandonedError:  # its records are closed already
             raise
@@ -1280,6 +1283,41 @@ class ExecutionRunner:
                 "and DevFlow's rules come first."
             )
         return out
+
+    def _run_work(
+        self,
+        adapter: RuntimeAdapter,
+        run: ValidatedRun,
+        task_id: str,
+        session_id: str,
+        on_event: EventCallback | None,
+        cancel: CancelToken,
+    ) -> RunResult:
+        """Run one session, and go on with it after the usage limit, as far as the user lets
+        it use further five-hour windows."""
+        tell = _wait_notice(on_event)
+        if not self.limits.finish_wait(task_id, cancel, tell):
+            return _stopped(adapter, cancel)
+        result = self._run_adapter(adapter, run, task_id, session_id, on_event, cancel)
+        while result.error_type == "usage_limit":
+            why = self.limits.go_on(task_id, result.metrics.get("rate_limit"), cancel, tell)
+            if cancel.cancelled:
+                return _stopped(adapter, cancel)
+            if why is not None:
+                return result.model_copy(update={"error": f"{result.error}\n{why}"})
+            again = run
+            handle = result.external_session_id or run.request.resume_session_id
+            if handle and adapter.capabilities().resume:
+                request = run.request.model_copy(
+                    update={"prompt": LIMIT_PROMPT, "resume_session_id": handle}
+                )
+                again = run.model_copy(update={"request": request})
+            self._skills_for(self.tasks.get(task_id), adapter)  # the last run took its copy away
+            result = self._run_adapter(adapter, again, task_id, session_id, on_event, cancel)
+            if result.error_type == "session_gone" and again is not run:
+                self._skills_for(self.tasks.get(task_id), adapter)
+                result = self._run_adapter(adapter, run, task_id, session_id, on_event, cancel)
+        return result
 
     def _run_adapter(
         self,
@@ -1782,6 +1820,15 @@ class ExecutionRunner:
 
 
 # --- pure functions (unit tested) ---------------------------------------------
+
+
+def _stopped(adapter: RuntimeAdapter, cancel: CancelToken) -> RunResult:
+    return RunResult(
+        status="cancelled",
+        runtime=adapter.name,
+        error=cancel.reason or "cancelled",
+        error_type="cancelled",
+    )
 
 
 def _joined(first: RunResult, last: RunResult) -> RunResult:

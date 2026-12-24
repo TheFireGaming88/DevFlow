@@ -40,6 +40,7 @@ from devflow.orchestrator.areas import BY_ID as AREAS_BY_ID
 from devflow.orchestrator.assistant import Assistant, offer_message
 from devflow.orchestrator.intake import Intake
 from devflow.orchestrator.interpreter import plan_message, questions_message
+from devflow.orchestrator.limits import check_windows
 from devflow.orchestrator.planner import (
     OPTIONS_EVENT,
     REVIEW_QUESTION,
@@ -253,6 +254,7 @@ class ChatService:
         skills: bool | None = None,
         answer_to: str | None = None,
         permission_mode: str | None = None,
+        limit_windows: int | None = None,
     ) -> PreparedTurn | QueuedTurn:
         """Record a user message and either prepare it to run now or queue it (CHAT-008).
 
@@ -292,8 +294,11 @@ class ChatService:
         waits for an answer (another window gave it), instead of becoming a request.
 
         ``permission_mode``: how far Claude may go without asking, from now on in this
-        conversation (None: as it was).
+        conversation (None: as it was). ``limit_windows``: how many five-hour usage windows
+        a request may use, in the same way.
         """
+        if limit_windows is not None:
+            check_windows(limit_windows)
         if permission_mode is not None:
             check_mode(permission_mode)
         unknown = [a for a in areas or [] if a not in AREAS_BY_ID]
@@ -319,6 +324,8 @@ class ChatService:
         with self.db.transaction() as conn:
             if permission_mode is not None:
                 conversations_repo.set_permission_mode(conn, conversation.id, permission_mode)
+            if limit_windows is not None:
+                conversations_repo.set_limit_windows(conn, conversation.id, limit_windows)
             busy = _busy_task(conn, conversation.id)
             waits = busy is not None and awaiting_input(conn, busy.id)
             if answer_to is not None and not (waits and busy and busy.id == answer_to):
@@ -520,6 +527,17 @@ class ChatService:
             conversations_repo.get(conn, conversation_id)
             conversations_repo.set_permission_mode(conn, conversation_id, mode)
             return conversations_repo.get(conn, conversation_id)
+
+    def set_limit_windows(self, conversation_id: str, windows: int) -> Conversation:
+        """Counts from the next time the limit is reached, also for work that runs now."""
+        check_windows(windows)
+        with self.db.transaction() as conn:
+            conversations_repo.get(conn, conversation_id)
+            conversations_repo.set_limit_windows(conn, conversation_id, windows)
+            return conversations_repo.get(conn, conversation_id)
+
+    def limit_windows_of(self, conversation: Conversation) -> int:
+        return conversation.limit_windows or self.runner.limits.windows
 
     def permission_mode_of(self, conversation: Conversation) -> str | None:
         return conversation.permission_mode or self.runner.permission_mode

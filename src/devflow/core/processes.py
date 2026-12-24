@@ -285,3 +285,15 @@ def which(command: str, env: Mapping[str, str]) -> str | None:
     if os.path.sep in command or (os.altsep and os.altsep in command):
         return command if Path(command).is_file() else None
     return shutil.which(command, path=env.get("PATH") or env.get("Path"))
+
+
+def keep_awake() -> None:
+    """Windows does not go to sleep by itself while the calling thread lives (the screen may
+    still turn off): work, and the wait for the usage limit, would stop with the computer."""
+    if sys.platform == "win32":
+        import ctypes
+
+        es_continuous, es_system_required = 0x80000000, 0x00000001
+        kernel32 = ctypes.WinDLL("kernel32")
+        kernel32.SetThreadExecutionState.argtypes = [ctypes.c_uint]
+        kernel32.SetThreadExecutionState(es_continuous | es_system_required)

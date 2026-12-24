@@ -290,9 +290,11 @@ class CancelToken:
         self.reason: str | None = None
         self.paused_seconds = 0.0  # time spent waiting for the user, not counted as run time
         self.abandoned = False  # it did not react to the stop, and was ended without it
+        self.closing = False  # DevFlow ends: work that only waits may go on another time
 
-    def cancel(self, reason: str = "cancelled") -> None:
+    def cancel(self, reason: str = "cancelled", *, closing: bool = False) -> None:
         self.reason = reason
+        self.closing = closing
         self._event.set()
 
     @property

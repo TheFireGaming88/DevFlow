@@ -28,6 +28,7 @@ from devflow.inspection.service import profile_lines
 from devflow.orchestrator import areas as areas_mod
 from devflow.orchestrator import intake as intake_mod
 from devflow.orchestrator.intake import Intake, recorded_intake
+from devflow.orchestrator.limits import LimitWaits, UsageLimitError
 from devflow.orchestrator.task_service import TaskService
 from devflow.policy.approvals import ApprovalService
 from devflow.policy.inline import Closed, InlineApprovals
@@ -88,6 +89,7 @@ class Assistant:
         intake: IntakeSettings,
         settings: SkillSettings,
         work: Path,
+        limits: LimitWaits | None = None,
     ) -> None:
         self.db = db
         self.tasks = tasks
@@ -96,6 +98,7 @@ class Assistant:
         self.skills = skills
         self.intake = intake
         self.settings = settings
+        self.limits = limits or LimitWaits(db, tasks)
         self.work = work  # an empty folder: the small calls see no project
 
     # --- the model ---------------------------------------------------------------------
@@ -137,6 +140,8 @@ class Assistant:
         finally:
             done.set()
             watcher.join(timeout=2)
+        if result.error_type == "usage_limit":
+            raise UsageLimitError(result.error or "", result.metrics.get("rate_limit"))
         answer = _json_in(result.text or "") if result.status == "succeeded" else None
         if answer is None:
             raise DevFlowError(result.error or f"no usable answer ({result.status})")
@@ -161,12 +166,7 @@ class Assistant:
         problem = ""
         if found is None and self.intake.enabled:
             try:
-                answer, model = self.ask_model(
-                    self._prompt(task),
-                    schema=intake_mod.SCHEMA,
-                    note=intake_mod.NOTE,
-                    cancel=cancel,
-                )
+                answer, model = self._reading(task, cancel or CancelToken())
                 found = intake_mod.parse(answer, task.request_text, source=model)
             except DevFlowError as exc:
                 problem = str(exc)
@@ -187,6 +187,22 @@ class Assistant:
             },
         )
         return found
+
+    def _reading(self, task: Task, cancel: CancelToken) -> tuple[Any, str]:
+        """At the usage limit the reading waits like the work itself: without it the work
+        would start without its guides and tools."""
+        self.limits.finish_wait(task.id, cancel)
+        while True:
+            try:
+                return self.ask_model(
+                    self._prompt(task),
+                    schema=intake_mod.SCHEMA,
+                    note=intake_mod.NOTE,
+                    cancel=cancel,
+                )
+            except UsageLimitError as exc:
+                if self.limits.go_on(task.id, exc.limit, cancel) is not None:
+                    raise
 
     def _short_reply(self, task: Task) -> Intake | None:
         """A few words that go on with the conversation, read like the request before."""

@@ -71,6 +71,12 @@ def set_permission_mode(conn: sqlite3.Connection, conversation_id: str, mode: st
     )
 
 
+def set_limit_windows(conn: sqlite3.Connection, conversation_id: str, windows: int) -> None:
+    conn.execute(
+        "UPDATE conversations SET limit_windows = ? WHERE id = ?", (windows, conversation_id)
+    )
+
+
 def update_metadata(conn: sqlite3.Connection, message_id: str, changes: dict[str, Any]) -> None:
     row = conn.execute("SELECT metadata_json FROM messages WHERE id = ?", (message_id,)).fetchone()
     if row is not None:

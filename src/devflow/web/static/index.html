@@ -194,6 +194,11 @@
                 <button type="button" id="options-toggle" class="quiet" aria-expanded="false" aria-controls="options"><svg class="icon" aria-hidden="true"><use href="#i-options"></use></svg><span data-i18n="composer.options">Options</span><span id="options-count" class="count" hidden></span></button>
                 <select id="model" class="quiet" data-i18n-label="composer.model" data-i18n-title="composer.model"></select>
                 <select id="mode" class="quiet" data-i18n-label="composer.mode"></select>
+                <span class="line-end"></span>
+                <span id="limit-choice" class="limit-choice" data-i18n-title="limit.hint">
+                  <label class="check"><input type="checkbox" id="go-on" checked><span data-i18n="limit.go_on">After the limit</span></label>
+                  <select id="windows" class="quiet" data-i18n-label="limit.windows"></select>
+                </span>
                 <span class="spacer"></span>
                 <span id="send-hint" class="hint"></span>
                 <button type="button" id="send-queue" data-i18n-title="composer.to_queue_hint" hidden><svg class="icon" aria-hidden="true"><use href="#i-clock"></use></svg><span data-i18n="composer.to_queue">Queue</span></button>

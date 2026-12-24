@@ -241,7 +241,12 @@ def _translate(msg: dict[str, Any], state: StreamState) -> list[RuntimeEvent]:
             for name, w in (info.get("unifiedWindows") or {}).items()
             if isinstance(w, dict)
         }
-        state.rate_limit = {"status": info.get("status"), "windows": windows}
+        state.rate_limit = {
+            "status": info.get("status"),
+            "type": info.get("rateLimitType"),
+            "resets_at": info.get("resetsAt"),
+            "windows": windows,
+        }
         return [RuntimeEvent(kind=EventKind.RATE_LIMIT, data=state.rate_limit)]
 
     if mtype == "system" and subtype == "task_started":
