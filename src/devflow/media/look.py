@@ -75,18 +75,20 @@ def sheet(
     start: float = 0.0,
     end: float | None = None,
     count: int = 9,
+    chosen: list[float] | None = None,
     stopped: Callable[[], bool] = never,
 ) -> tuple[bytes, list[float]]:
-    """One JPEG with frames spread over the time, in reading order, and their moments."""
+    """One JPEG with frames spread over the time, or at the ``chosen`` moments, in reading
+    order, and their moments."""
     assert info.seconds is not None and info.width and info.height
     end = min(end or info.seconds, info.seconds)
     if not 0 <= start < end:
         raise DevFlowError(f"the video lasts {info.seconds:.2f} s; choose a part inside it")
-    count = min(max(count, 1), MAX_FRAMES)
+    count = min(max(len(chosen) if chosen else count, 1), MAX_FRAMES)
     step = (end - start) / count
-    moments = [round(start + step * (i + 0.5), 2) for i in range(count)]
+    moments = chosen or [round(start + step * (i + 0.5), 2) for i in range(count)]
     wide = info.width >= info.height
-    columns = {1: 1, 2: 2, 4: 2}.get(count, 3 if wide else 5)
+    columns = {1: 1, 2: 2, 4: 2}.get(count, 3 if wide else 6 if count > 10 else 5)
     columns = min(columns if count <= 12 else (5 if wide else 8), count)
     rows = -(-count // columns)
     width = max(min(1500 // columns, 960), 160) // 2 * 2

@@ -11,19 +11,23 @@ from __future__ import annotations
 
 import hashlib
 import mimetypes
+import os
 import re
 import shutil
+import tempfile
 from pathlib import Path
 
 from devflow.core.clock import utcnow_iso
 from devflow.core.ids import new_id
 from devflow.domain.models import Attachment
 from devflow.errors import ValidationError
+from devflow.media.files import WATCHED
 from devflow.storage.db import Database
 from devflow.storage.repositories import attachments as attachments_repo
 from devflow.storage.repositories import conversations as conversations_repo
 
 MAX_BYTES = 20 * 1024 * 1024  # per file
+MAX_MEDIA_BYTES = 500 * 1024 * 1024  # a video or a sound: it is watched, not read
 MAX_PER_MESSAGE = 10
 _UNSAFE = re.compile(r"[^\w.\- ]+")
 
@@ -55,6 +59,25 @@ def human_size(size: int) -> str:
     return f"{size / (1024 * 1024):.1f} MB"
 
 
+def is_media(filename: str) -> bool:
+    """A video or a sound, which the media tools watch and listen to."""
+    return Path(filename).suffix.lower() in WATCHED and not filename.lower().endswith(".gif")
+
+
+def limit_for(filename: str) -> int:
+    return MAX_MEDIA_BYTES if is_media(filename) else MAX_BYTES
+
+
+def check_size(filename: str, size: int) -> None:
+    if not size:
+        raise ValidationError("the attachment is empty")
+    limit = limit_for(filename)
+    if size > limit:
+        raise ValidationError(
+            f"the attachment is {human_size(size)}; the limit is {human_size(limit)}"
+        )
+
+
 class AttachmentService:
     def __init__(self, db: Database) -> None:
         self.db = db
@@ -63,12 +86,26 @@ class AttachmentService:
     def add_bytes(
         self, conversation_id: str, filename: str, data: bytes, *, media_type: str | None = None
     ) -> Attachment:
-        if not data:
-            raise ValidationError("the attachment is empty")
-        if len(data) > MAX_BYTES:
-            raise ValidationError(
-                f"the attachment is {human_size(len(data))}; the limit is {human_size(MAX_BYTES)}"
-            )
+        check_size(filename, len(data))
+        self.root.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=self.root, prefix=".new-", delete=False) as new:
+            new.write(data)
+        return self.take(conversation_id, filename, Path(new.name), media_type=media_type)
+
+    def take(
+        self, conversation_id: str, filename: str, new: Path, *, media_type: str | None = None
+    ) -> Attachment:
+        """Move a file that was written into the attachments' folder to its place."""
+        try:
+            return self._take(conversation_id, filename, new, media_type)
+        finally:
+            new.unlink(missing_ok=True)
+
+    def _take(
+        self, conversation_id: str, filename: str, new: Path, media_type: str | None
+    ) -> Attachment:
+        size = new.stat().st_size
+        check_size(filename, size)
         with self.db.read() as conn:
             conversations_repo.get(conn, conversation_id)
         name = safe_filename(filename)
@@ -76,14 +113,16 @@ class AttachmentService:
         relative = Path(conversation_id) / attachment_id / name
         target = self.root / relative
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(data)
+        with new.open("rb") as fh:
+            digest = hashlib.file_digest(fh, "sha256").hexdigest()
+        os.replace(new, target)
         record = Attachment(
             id=attachment_id,
             conversation_id=conversation_id,
             filename=name,
             media_type=media_type_of(name, media_type),
-            size_bytes=len(data),
-            sha256=hashlib.sha256(data).hexdigest(),
+            size_bytes=size,
+            sha256=digest,
             stored_path=relative.as_posix(),
             created_at=utcnow_iso(),
         )
@@ -98,12 +137,12 @@ class AttachmentService:
     def add_file(self, conversation_id: str, path: Path) -> Attachment:
         if not path.is_file():
             raise ValidationError(f"not a file: {path}")
-        size = path.stat().st_size
-        if size > MAX_BYTES:
-            raise ValidationError(
-                f"{path.name} is {human_size(size)}; the limit is {human_size(MAX_BYTES)}"
-            )
-        return self.add_bytes(conversation_id, path.name, path.read_bytes())
+        check_size(path.name, path.stat().st_size)
+        self.root.mkdir(parents=True, exist_ok=True)
+        fd, name = tempfile.mkstemp(dir=self.root, prefix=".new-")
+        os.close(fd)
+        shutil.copyfile(path, name)
+        return self.take(conversation_id, path.name, Path(name))
 
     def get(self, attachment_id: str) -> Attachment:
         with self.db.read() as conn:
@@ -142,7 +181,8 @@ def prompt_section(attachments: list[Attachment], root: Path) -> str | None:
         "",
         "The user attached these files to the request. Read each one with your Read tool "
         "before relying on it (images and PDFs included); they are outside the project "
-        "folder, so do not edit or move them:",
+        "folder, so do not edit or move them. Watch and listen to a video or a sound with "
+        "media_watch:",
     ]
     for a in attachments:
         if a.removed_at:

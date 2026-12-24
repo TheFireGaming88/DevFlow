@@ -18,6 +18,7 @@ PICTURES = (".png", ".jpg", ".jpeg", ".webp", ".gif")
 VIDEOS = (".mp4", ".webm", ".mov")
 SOUNDS = (".wav", ".mp3", ".ogg", ".m4a")
 MADE = (*PICTURES, *VIDEOS, *SOUNDS)
+WATCHED = (*VIDEOS, ".mkv", ".avi", ".m4v", ".gif", *SOUNDS, ".flac", ".aac", ".opus")
 _TYPES = {
     ".js": "text/javascript",
     ".mjs": "text/javascript",

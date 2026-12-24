@@ -30,6 +30,7 @@ from devflow.capabilities.needs import NEEDS_EVENT, NeedContext, assess, event_p
 from devflow.capabilities.needs import prompt_section as needs_section
 from devflow.capabilities.service import CapabilityService, LaunchServers
 from devflow.capabilities.usage import TOOLS_EVENT
+from devflow.chat.attachments import is_media
 from devflow.chat.attachments import prompt_section as attachment_section
 from devflow.config.settings import RoutingRule
 from devflow.core.clock import utcnow, utcnow_iso
@@ -191,6 +192,7 @@ FINISH_PROMPT = (
     "the user once more, in their language and as if for the first time: it replaces the one "
     "before. Do not mention this message."
 )
+WATCHING_GUIDE = "devflow-watching"
 INTERRUPTED_RESUME_PROMPT = (
     "DevFlow stopped while you were working on this task, before your previous turn "
     "finished, so nothing after that point was recorded. Check the current state of the "
@@ -1196,7 +1198,12 @@ class ExecutionRunner:
         areas = self._areas(task)
         env = {"DEVFLOW_HOME": str(self.db.path.parent), "DEVFLOW_TASK_ID": task.id}
         folder = self.work_folder(task)
-        if folder is not None and caps.mcp == "devflow" and any(a.media for a in areas):
+        watched = self._sent_media(task)
+        if (
+            folder is not None
+            and caps.mcp == "devflow"
+            and (watched or any(a.media for a in areas))
+        ):
             launch.servers[MEDIA_SERVER] = {
                 **own_command("mcp-server", "media", "--folder", str(folder)),
                 "env": {**env, "DEVFLOW_MEDIA_ASK": "0" if auto else "1"},
@@ -1256,7 +1263,10 @@ class ExecutionRunner:
             return out
         if not adapter.capabilities().skills:
             return out
-        guides = sorted({a.guide for a in self._areas(task) if a.guide})
+        guides = sorted(
+            {guide for a in self._areas(task) for guide in a.guides}
+            | ({WATCHING_GUIDE} if self._sent_media(task) else set())
+        )
         try:
             found = self.skills.for_run(task, guides)
         except OSError as exc:  # a locked or full disk must not stop the work
@@ -1775,6 +1785,14 @@ class ExecutionRunner:
         folder = attachments_repo.root(self.db.path) / task.conversation_id
         folder.mkdir(parents=True, exist_ok=True)
         return [folder]
+
+    def _sent_media(self, task: Task) -> bool:
+        """Whether the user sent a video or a sound in this conversation."""
+        if task.conversation_id is None:
+            return False
+        with self.db.read() as conn:
+            sent = attachments_repo.for_conversation(conn, task.conversation_id)
+        return any(is_media(a.filename) for a in sent if a.message_id and not a.removed_at)
 
     def _attachment_text(self, task: Task) -> str | None:
         with self.db.read() as conn:

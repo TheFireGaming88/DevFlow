@@ -19,8 +19,8 @@ from devflow.domain.enums import ActionCategory
 from devflow.errors import DevFlowError
 from devflow.mcp.server import text
 from devflow.media import edit as edit_mod
-from devflow.media import look, record, tools
-from devflow.media.files import MADE, PICTURES, SOUNDS, VIDEOS, Places
+from devflow.media import hear, look, record, tools, watch
+from devflow.media.files import MADE, PICTURES, SOUNDS, VIDEOS, WATCHED, Places
 from devflow.media.render import Shot, render
 from devflow.policy.inline import InlineApprovals, Notify
 
@@ -28,7 +28,9 @@ INSTRUCTIONS = (
     "Makes pictures, videos and sounds in the project folder. Write a scene as a page (HTML, "
     "CSS, SVG, canvas, WebGL) and media_render turns it into a picture, a video or a sound. "
     "media_edit joins clips, layers and sounds. media_look shows the result: use it on "
-    "everything you make before you call it finished. Paths are relative to the project."
+    "everything you make before you call it finished. media_watch is how you watch and listen "
+    "to a video or a sound, the user's or your own: use it on every finished video. Paths are "
+    "relative to the project."
 )
 
 _READ = {"readOnlyHint": True, "openWorldHint": False}
@@ -177,6 +179,32 @@ TOOLS: list[dict[str, Any]] = [
         "annotations": _READ,
     },
     {
+        "name": "media_watch",
+        "description": (
+            "Watch and listen to a video or a sound, your own or the user's (also attached "
+            "ones, by their full path). You get frames from the moments where something "
+            "happens and, on one time line: movement, cuts, loudness, the beat and its tempo, "
+            "the names of what is heard (music, explosion, laughter ...), when sounds start, "
+            "the words that are spoken, and what a viewer would feel: a weak opening, dead "
+            "stretches, cuts beside the beat, a loop that jumps. For how one movement looks, "
+            "watch 0.5 to 1 s with `start` and `end`."
+        ),
+        "inputSchema": _object(
+            {
+                "file": _FILE,
+                "start": _NUMBER,
+                "end": _NUMBER,
+                "frames": {**_INT, "description": "how many, 1 to 30; 12 unless said otherwise"},
+                "words": {
+                    "type": "boolean",
+                    "description": "write down speech; without it DevFlow decides by what it hears",
+                },
+            },
+            "file",
+        ),
+        "annotations": _READ,
+    },
+    {
         "name": "media_record",
         "description": (
             "Film the open window of Roblox Studio, Roblox or Maya (Windows), without sound. "
@@ -252,11 +280,12 @@ class MediaTools:
         self.asker = asker
         self.made = made
         self.home = home
-        self.places = Places(root)
+        self.places = Places(root, *([attached] if attached else []))
         self.captures = captures
         self.attached = attached
         self.ask = ask
         self._getting = threading.Lock()
+        self._deaf = ""  # why sounds are not named: asked and told once
 
     def call(
         self, name: str, args: dict[str, Any], stop: threading.Event, notify: Notify
@@ -265,6 +294,7 @@ class MediaTools:
             "media_render": self._render,
             "media_edit": self._edit,
             "media_look": self._look,
+            "media_watch": self._watch,
             "media_record": self._record,
             "media_collect": self._collect,
         }
@@ -280,30 +310,63 @@ class MediaTools:
             source = tools.package()
             if source is None:
                 raise tools.ToolMissing("FFmpeg is not installed; ask the user to install it")
-            size = source.size // 1_000_000
-            answer = self.asker.ask(
-                ActionCategory.INSTALL_CAPABILITY,
-                key="install:ffmpeg",
-                target="FFmpeg",
-                description=(
-                    f"Videos and sounds need FFmpeg, a free program. DevFlow downloads it "
-                    f"({size} MB) from the Python package index and checks that it is exactly "
-                    "the expected file."
-                ),
-                consequences=(
-                    f"It is kept in {self.home / tools.FOLDER} and used only by DevFlow. It is "
-                    "asked for once."
-                ),
-                remember_label=None,
-                stop=stop,
-                notify=notify,
-            )
-            if not answer.allowed:
+            if not self._agreed(source.size, stop, notify):
                 raise tools.ToolMissing(
                     "the user did not agree to install FFmpeg, so videos and sounds cannot be "
                     "made; pictures can"
                 )
             return tools.install_ffmpeg(self.home, stop, notify)
+
+    def _agreed(self, more: int, stop: threading.Event, notify: Notify) -> bool:
+        """One question for all of it, so that work that runs alone waits only once.
+        ``more``: bytes of FFmpeg, 0 when it is there."""
+        mark = self.home / tools.FOLDER / tools.AGREED
+        if mark.is_file():
+            return True
+        listen, speech = (tools.listening_size(speech=s) or 0 for s in (False, True))
+        parts = [f"FFmpeg to make and read videos ({more // 1_000_000} MB)"] if more else []
+        if listen:
+            parts.append(
+                f"sherpa-onnx to recognise sounds ({listen // 1_000_000} MB) and, the first time "
+                f"somebody speaks in a video, words ({speech // 1_000_000} MB)"
+            )
+        answer = self.asker.ask(
+            ActionCategory.INSTALL_CAPABILITY,
+            key="install:media-tools",
+            target="FFmpeg and the listening tools" if more else "the listening tools",
+            description=(
+                f"To see and hear videos DevFlow needs free programs: {' and '.join(parts)}. It "
+                "downloads them from the Python package index and Hugging Face and checks that "
+                "they are exactly the expected files."
+            ),
+            consequences=(
+                f"They are kept in {self.home / tools.FOLDER} and used only by DevFlow. Your "
+                "videos are examined on this computer. It is asked for once."
+            ),
+            remember_label=None,
+            stop=stop,
+            notify=notify,
+        )
+        if answer.allowed:
+            mark.parent.mkdir(parents=True, exist_ok=True)
+            mark.touch()
+        return answer.allowed
+
+    def _listener(self, stop: threading.Event, notify: Notify) -> hear.Listener | None:
+        """The listening tools, or None: then ``_deaf`` says why."""
+        with self._getting:
+            found = tools.listener(self.home)
+            if found is not None or self._deaf:
+                return found
+            try:
+                if tools.listening_size(speech=False) is None:
+                    raise tools.ToolMissing("no listening programs are known for this system")
+                if not self._agreed(0, stop, notify):
+                    raise tools.ToolMissing("the user did not agree to install the listening tools")
+                return tools.install_listener(self.home, stop, notify)
+            except DevFlowError as exc:
+                self._deaf = str(exc)
+                return None
 
     def _render(
         self, args: dict[str, Any], stop: threading.Event, notify: Notify
@@ -360,6 +423,77 @@ class MediaTools:
         frames = int(edit_mod.number(args, "frames", 9, 1, look.MAX_FRAMES))
         return self._seen(path, args, stop, notify, [], frames=frames)
 
+    def _watch(self, args: dict[str, Any], stop: threading.Event, notify: Notify) -> dict[str, Any]:
+        path = self.places.source(args.get("file"))
+        if path.suffix.lower() not in WATCHED:
+            raise DevFlowError(f"media_watch takes {', '.join(WATCHED)}")
+        ffmpeg, stopped = self._ffmpeg(stop, notify), stop.is_set
+        info = look.probe(ffmpeg, path)
+        if info.seconds is None:
+            raise DevFlowError(f"{path.name} has no length; media_look shows a picture")
+        start = edit_mod.number(args, "start", 0, 0, 1e5)
+        end = min(edit_mod.number(args, "end", info.seconds, 0, 1e5), info.seconds)
+        if not start < end:
+            raise DevFlowError(f"it lasts {info.seconds:.2f} s; choose a part inside it")
+        notes = []
+        if end - start > watch.MAX_SECONDS:
+            end = start + watch.MAX_SECONDS
+            notes.append(f"only the part up to {end:g} s was watched; go on with `start`")
+        w = watch.Watched(info, start, end)
+        if info.video:
+            notify("watching")
+            w.seen = watch.see(ffmpeg, path, start, end, stopped=stopped)
+            if end - start == info.seconds and info.seconds <= 60:
+                w.loop = watch.alike(ffmpeg, path, start, end, stopped=stopped)
+        if info.audio:
+            notify("listening")
+            w.curves = hear.curves(ffmpeg, path, start, end, stopped=stopped)
+            w.hits, w.beat = hear.hits(w.curves), hear.beat(w.curves)
+            notes += self._listen(ffmpeg, path, w, args.get("words"), stop, notify)
+        frames = int(edit_mod.number(args, "frames", 12, 1, look.MAX_FRAMES))
+        lines = [info.text, *notes, *watch.story(w)]
+        if start == 0 and end == info.seconds:
+            measured = look.measure(ffmpeg, path, info, stopped=stopped)
+            lines += [
+                n for n in measured if n.startswith(("loudness", "black", "silence", "no sound"))
+            ]
+        if not info.video:
+            return shown([look.waveform(ffmpeg, path, info, stopped=stopped)], *lines)
+        picture, moments = look.sheet(
+            ffmpeg, path, info, start=start, end=end,
+            chosen=watch.moments(w, frames), stopped=stopped,
+        )  # fmt: skip
+        shot = ", ".join(f"{m:g}" for m in moments)
+        return shown([picture], f"the frames, row by row, are at {shot} s", *lines)
+
+    def _listen(
+        self,
+        ffmpeg: Path,
+        path: Path,
+        w: watch.Watched,
+        words: object,
+        stop: threading.Event,
+        notify: Notify,
+    ) -> list[str]:
+        """Name the sounds and write down the words; what was not possible is told."""
+        listener = self._listener(stop, notify)
+        if listener is None:
+            return [f"sounds are not named and words not written down: {self._deaf}"]
+        try:
+            w.heard = hear.names(ffmpeg, listener, path, w.start, w.end, stopped=stop.is_set)
+            if words is True or (words is None and hear.has_voice(w.heard)):
+                notify("writing down what is said")
+                with self._getting:
+                    tools.install_speech(self.home, stop, notify)
+                w.said, w.language = hear.speech(
+                    ffmpeg, listener, path, w.start, w.end, stopped=stop.is_set
+                )
+                if w.end - w.start > hear.MAX_SPEECH:
+                    return [f"words are written down for the first {hear.MAX_SPEECH:g} s only"]
+        except DevFlowError as exc:
+            return [f"part of the listening did not work: {exc}"]
+        return []
+
     def _seen(
         self,
         path: Path,
@@ -382,11 +516,11 @@ class MediaTools:
         notes = look.measure(ffmpeg, path, info, stopped=stopped)
         if not info.video or path.suffix.lower() in SOUNDS:
             return shown([look.waveform(ffmpeg, path, info, stopped=stopped)], *lines, *notes)
-        part = {
-            "start": edit_mod.number(args, "start", 0, 0, 1e5),
-            "end": edit_mod.number(args, "end", info.seconds, 0, 1e5),
-        }
-        picture, moments = look.sheet(ffmpeg, path, info, count=frames, stopped=stopped, **part)
+        start = edit_mod.number(args, "start", 0, 0, 1e5)
+        end = edit_mod.number(args, "end", info.seconds, 0, 1e5)
+        picture, moments = look.sheet(
+            ffmpeg, path, info, start=start, end=end, count=frames, stopped=stopped
+        )
         shot = ", ".join(f"{m:g}" for m in moments)
         return shown([picture], *lines, f"the frames, row by row, are at {shot} s", *notes)
 

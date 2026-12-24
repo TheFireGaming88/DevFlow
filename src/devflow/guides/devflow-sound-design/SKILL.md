@@ -47,7 +47,8 @@ window.soundtrack = async (ctx, seconds) => {
 
 ## Check
 
-You cannot hear. `media_look` shows the wave and the pitches and measures loudness and silence:
+`media_watch` tells you what a listener would recognise, when each sound starts, the tempo and the
+loudness, and shows the wave and the pitches:
 the attack stands at the start, nothing is cut off at the end, the peak stays under -1 dB, and
 the pitches lie where you meant them. Ask the user to listen, and never describe how it sounds.
 Effects about -16 LUFS or by peak, background music around -20 under speech or effects.

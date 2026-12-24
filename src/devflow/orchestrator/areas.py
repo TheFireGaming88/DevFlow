@@ -26,7 +26,7 @@ class Area:
     apps: tuple[str, ...] = ()  # MCP servers that make the work possible here
     app_hint: str = ""  # told to the user when none of them is connected
     limit: str = ""  # told to the user: what this area cannot do yet
-    guide: str = ""  # DevFlow's own guide for it, in devflow/guides
+    guides: tuple[str, ...] = ()  # DevFlow's own for it, in devflow/guides
     media: bool = False  # the work can use devflow_media: pictures, video, sound
     seen: bool = False  # the result is looked at, so a critic looks at it too
 
@@ -65,7 +65,7 @@ AREAS: tuple[Area, ...] = (
         ("devflow_maya", "Roblox_Studio"),
         "No 3D application is connected to this project. Connect Maya scripting to let Claude "
         "build the model in your open scene.",
-        guide="devflow-3d-modeling",
+        guides=("devflow-3d-modeling",),
         media=True,
         seen=True,
     ),
@@ -87,7 +87,7 @@ AREAS: tuple[Area, ...] = (
         "work in your open scene.",
         "Claude shapes geometry with scripts, not with brush strokes: expect a solid base mesh "
         "with broad forms, not finished artistic detail.",
-        guide="devflow-3d-modeling",
+        guides=("devflow-3d-modeling",),
         seen=True,
     ),
     Area(
@@ -106,7 +106,7 @@ AREAS: tuple[Area, ...] = (
         "",
         "Claude does not paint and has no image generator: it draws textures with code, which "
         "suits patterns, wood, metal, studs and stylised looks, not photographs.",
-        guide="devflow-image-design",
+        guides=("devflow-image-design",),
         media=True,
         seen=True,
     ),
@@ -158,7 +158,7 @@ AREAS: tuple[Area, ...] = (
         ("Roblox_Studio", "devflow_maya"),
         "No application that shows effects is connected to this project. Connect Roblox Studio "
         "to let Claude build and see them.",
-        guide="devflow-image-design",
+        guides=("devflow-image-design",),
         media=True,
         seen=True,
     ),
@@ -167,18 +167,19 @@ AREAS: tuple[Area, ...] = (
         "Sound and SFX",
         "Suoni ed effetti sonori",
         "Sound effects, music, mixing, audio code.",
-        "You can make sound with code through media_render and measure it with media_look, but "
-        "you cannot hear it. Build an effect from layers (attack, body, tail), vary repeated "
-        "ones, and check level, length and shape in the picture of the wave. In the game set "
-        "volume, distance, pitch variation, limits on how many play at once, groups and "
-        "ducking. Say which sounds a recording would do better, and never say how something "
-        "sounds.",
+        "You can make sound with code through media_render and listen with media_watch: it "
+        "names what is heard and measures beat, hits and loudness, not beauty. Build an effect "
+        "from layers (attack, body, tail), vary repeated ones, and check that it is recognised "
+        "as what it should be. In the game set volume, distance, pitch variation, limits on how "
+        "many play at once, groups and ducking. Say which sounds a recording would do better, "
+        "and leave the last word on how it sounds to the user.",
         "sound sfx audio music mixing suono suoni musica effetto sonoro volume",
         ("Roblox_Studio",),
         "",
-        "Claude makes sounds with code (clicks, impacts, magic, simple music) but cannot hear "
-        "them: listen before you use them. No voices and no recorded instruments.",
-        guide="devflow-sound-design",
+        "Claude makes sounds with code (clicks, impacts, magic, simple music). DevFlow listens "
+        "for it: it recognises kinds of sound, words and rhythm, but does not judge how good it "
+        "sounds, so listen before you use them. No voices and no recorded instruments.",
+        guides=("devflow-sound-design",),
         media=True,
     ),
     Area(
@@ -203,19 +204,23 @@ AREAS: tuple[Area, ...] = (
         "Regia video",
         "Making videos: trailers, teasers, short clips, intros, montage, motion graphics.",
         "You are the director: decide first who watches, where, for how long, and the one thing "
-        "they should feel or do at the end. Write the shot list with a time for each shot, the "
-        "text on screen and the sound, and keep it in a file. The first two seconds must hold "
-        "someone who is scrolling. Use the user's own footage, captures and pictures before "
-        "drawn scenes, cut on movement or on the beat, and let no shot outstay its idea. Look "
-        "at the finished file with media_look, check cuts, text and loudness, and fix what is "
-        "weak before you answer.",
+        "they should feel or do at the end. The hook comes before everything: write down five "
+        "really different ones, choose the one that stops a stranger with the sound off within "
+        "the first second, and build and watch those first three seconds before the rest. A "
+        "hook is a promise: raise it shot by shot, turn it, and keep it with the biggest moment "
+        "of the video, then ask for one thing. Every shot has a reason for the viewer to stay "
+        "for the next. Use the user's own footage, captures and pictures before drawn scenes, "
+        "and cut on movement or on the beat. Watch the finished file with media_watch and fix "
+        "what is weak before you answer.",
         "video trailer teaser clip montage montaggio intro outro reel reels short shorts tiktok "
         "youtube filmato regia regista spot cinematic",
         (),
         "",
         "Claude cuts, animates and scores videos from your footage, captures and its own drawn "
-        "scenes. It has no generator for realistic film or voices, and it cannot hear the sound.",
-        guide="devflow-video-director",
+        "scenes. It watches videos through frames and measurements and hears them through "
+        "programs that recognise sounds and words. It has no generator for realistic film or "
+        "voices.",
+        guides=("devflow-video-director", "devflow-watching"),
         media=True,
         seen=True,
     ),
@@ -235,7 +240,7 @@ AREAS: tuple[Area, ...] = (
         "",
         "Claude composes images from your captures, models and drawn shapes. It has no image "
         "generator: it does not paint realistic people or scenes.",
-        guide="devflow-image-design",
+        guides=("devflow-image-design",),
         media=True,
         seen=True,
     ),

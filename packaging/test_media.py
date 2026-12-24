@@ -1,8 +1,9 @@
 """The media tools of an installed DevFlow, spoken to as Claude Code does.
 
 ``python packaging/test_media.py FOLDER DEVFLOW-COMMAND...`` fetches FFmpeg as DevFlow
-does, draws a picture and a short video with sound, and looks for the files that the
-program needs beside its code. This Python needs the devflow package too.
+does, draws a picture and a short video with sound, lets the program watch and listen to
+it (it fetches the listening tools itself), and looks for the files that the program needs
+beside its code. This Python needs the devflow package too.
 """
 
 from __future__ import annotations
@@ -34,7 +35,7 @@ NEEDED = (
     "devflow/mcp/maya_shapes.py",
     *(
         f"devflow/guides/devflow-{name}/SKILL.md"
-        for name in ("3d-modeling", "video-director", "image-design", "sound-design")
+        for name in ("3d-modeling", "video-director", "image-design", "sound-design", "watching")
     ),
 )
 
@@ -52,6 +53,7 @@ def main() -> int:
     env = {**os.environ, "DEVFLOW_HOME": str(home), "DEVFLOW_MEDIA_ASK": "0"}
     subprocess.run([*command, "init"], env=env, check=True)
     print("FFmpeg:", tools.install_ffmpeg(home, threading.Event()), flush=True)
+    (home / tools.FOLDER / tools.AGREED).touch()  # as after the user's yes
     (folder / "media" / "page.html").write_text(PAGE, encoding="utf-8")
     server = subprocess.Popen(
         [*command, "mcp-server", "media", "--folder", str(folder)],
@@ -60,7 +62,7 @@ def main() -> int:
         encoding="utf-8",
         env=env,
     )
-    threading.Timer(150, server.kill).start()
+    threading.Timer(400, server.kill).start()
     assert server.stdin and server.stdout
     ids = iter(range(1, 99))
 
@@ -95,6 +97,12 @@ def main() -> int:
         page = "media/page.html"
         make(page=page, out="media/cover.png", width=640, height=360, at=1)
         make(page=page, out="media/clip.mp4", width=640, height=360, seconds=1)
+        watch = {"file": "media/clip.mp4", "words": True}
+        result = ask("tools/call", {"name": "media_watch", "arguments": watch})
+        said = "\n".join(c.get("text", "") for c in result["content"])
+        print(said, flush=True)
+        if result.get("isError") or "heard 0.0-1.0 s:" not in said or "did not work" in said:
+            raise SystemExit("it was not watched")
     finally:
         server.kill()
     print("== media: ok")

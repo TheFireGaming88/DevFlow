@@ -110,7 +110,10 @@ def test_an_area_brings_its_guide_its_tools_and_the_critic(bench: Bench) -> None
     assert media["env"]["DEVFLOW_MEDIA_ASK"] == "0"  # auto mode
     assert "mcp__devflow_media__*" in " ".join(call["argv"])
     note = option(call, "--append-system-prompt")
-    assert "devflow-sound-design, devflow-video-director" in note and "`critic`" in note
+    assert (
+        "devflow-sound-design, devflow-video-director, devflow-watching" in note
+        and "`critic`" in note
+    )
     critic = json.loads(option(call, "--agents"))["critic"]
     assert "mcp__devflow_maya__maya_run_script" in critic["disallowedTools"]
 

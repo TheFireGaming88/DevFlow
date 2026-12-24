@@ -6,36 +6,73 @@ description: Direct, animate, cut and score videos with DevFlow's media tools - 
 # Directing a video
 
 You have footage (the user's files, `media_record` of Studio, Roblox or Maya), captures
-(`media_collect`), scenes you draw as pages (`media_render`), a cutting table (`media_edit`) and
-eyes (`media_look`). You have no generator for realistic film or voices.
+(`media_collect`), scenes you draw as pages (`media_render`), a cutting table (`media_edit`), and
+eyes and ears (`media_look`, `media_watch`). You have no generator for realistic film or voices.
 
-## 1. Decide, in a file
+## 1. Find the hook first
 
-`media/plan.md`: who watches, where, the one thing they should feel or do at the end, and a shot
-list. Every row: time, what is seen, movement, words on screen, sound. Read it as a viewer: if
-a row could go without loss, it goes.
+A viewer who scrolls decides within the first second. Everything else in the video is worth
+nothing if that second is ordinary, so it is made first, on its own.
 
-| Kind | Size | Length | Shape |
+Write in `media/plan.md`:
+
+1. **One sentence**: who stops scrolling for this, and what do they feel at the end? "Players of
+   pet games, 9 to 16: I need that dragon." Not two feelings, one.
+2. **Five hooks, really different**, each as: what is seen at 0.0 s, what moves, up to five words
+   on screen, the sound. Take them from different rows:
+
+| Hook | What the viewer thinks | Example for a pet game |
+|---|---|---|
+| Result first | how did that happen? | the finished giant dragon lands on the camera |
+| Question | what is the answer? | "Which egg is worth 1,000,000?" over three eggs |
+| Contradiction | that cannot be true | the weakest pet beats the boss in one hit |
+| Loss or danger | will it survive? | 3 s on the clock, the bridge breaks behind the player |
+| Rarity or number | I want one | "1 in 10,000" and the egg cracks |
+| Before and after | what a change | grey block, cut on the beat, the refined creature |
+| Challenge | I could do that | "You have 7 seconds. Find the fake." |
+| Strange picture | what am I looking at? | a capybara as big as the map, asleep |
+
+3. **Judge them** as a stranger with the sound off: understood in half a second? a question left
+   open? never seen like this? possible with the material there is? Take the best, say in one line
+   why, and keep the second best: it is the alternative opening you offer the user.
+
+A hook is a **promise**: the video must answer it, late enough to keep people, and completely.
+Never promise what the game does not have; players leave and say so.
+
+## 2. Build it to hold
+
+| Part | Vertical, 7 to 25 s | Trailer, 30 to 60 s | What it does |
 |---|---|---|---|
-| Trailer | 1920x1080 | 30 to 60 s | hook, world, what you do, rising variety, biggest moment, title and call |
-| Teaser | 1920x1080 | 8 to 15 s | one question, one strong picture, title |
-| Short clip (Shorts, TikTok, Reels) | 1080x1920 | 7 to 25 s | result first, then how, ends where it began so that it loops |
-| Showcase | 1920x1080 | 15 to 40 s | whole, details, in use, whole |
-| Intro | 1920x1080 | 2 to 4 s | one movement, one sound |
+| Hook | 0 to 1.5 s | 0 to 3 s | the strongest picture, already moving; no logo, no fade, no "welcome" |
+| Promise | to 3 s | to 8 s | what is at stake; the question stays open |
+| Rise | most of it | two or three waves | each shot tops the last; something new every 1 to 2.5 s |
+| Turn | about 70 % | about 70 % | the unexpected: a failure, a reveal, half a second of silence |
+| Payoff | 1.5 to 3 s | 5 to 8 s | the promise kept, bigger than expected, held long enough to enjoy |
+| Call | last 1 to 1.5 s | last 3 to 5 s | one thing to do, name of the game readable, or the loop back to the start |
 
-- **The first two seconds** show the best or strangest thing in motion. No logo, no fade from
-  black, no "welcome".
-- **Rhythm**: change something every 1 to 3 seconds (shot, size, text), faster towards the peak,
-  then half a second of stillness before the biggest moment.
-- **Sizes alternate**: wide, close, medium. Two similar shots in a row look like a mistake.
-- **Movement goes on across a cut**: if the eye is on the right at the end of a shot, the next
-  one starts there. Cut in the middle of a movement.
-- **Words**: at most five at once, on screen long enough to read twice (0.35 s for each word plus
-  0.5 s), inside the middle 80 percent; in vertical clips keep the lowest fifth and the right
-  edge free, buttons lie there.
-- Most people watch without sound: the story must work mute. Sound makes it land.
+Then the shot list. Every row: time, what is seen, size (wide, close, detail), movement, words,
+sound, and **why the viewer stays for the next one**. If you cannot fill in the last column, the
+shot goes. Sizes: trailer 1920x1080, vertical 1080x1920, both when both are wanted, composed for
+each and never just cropped.
 
-## 2. Get the pictures
+- **Something new** means a new shot, a new size, a word, a turn of the camera or a hit in the
+  music, not a slow zoom. Faster towards the turn, then half a second of stillness, then the peak.
+- **Sizes alternate**; two similar shots in a row look like a mistake. Cut in the middle of a
+  movement, and start the next shot where the eye already is.
+- **Subject first**: one thing per shot, large, bright against dark or the other way round. If a
+  thumb covers it, it is too small.
+- **Words**: at most five at once, long enough to read twice (0.35 s for each word plus 0.5 s),
+  inside the middle 80 percent; in vertical video keep the lowest fifth and the right edge free,
+  buttons lie there. Words say what the picture cannot; they never describe it.
+- **Mute and loud**: most watch without sound, so the story works mute. With sound, every cut that
+  matters lands on a beat and the hook has a sound of its own in the first 0.2 s.
+- **Players** want to see play: what I can do, get, become. Show the reward, the enemy's size
+  beside a player, the rare thing. Others need the feeling: scale, humour, tension, beauty.
+- **Loop** (vertical): the last picture flows into the first, so that it is watched twice.
+- Fashions of a platform change faster than this guide: when it matters and you can search the web,
+  look up what works there now, and note where you read it.
+
+## 3. Get the pictures
 
 Best first: gameplay the user recorded, then `media_record`, then captures and model renders,
 then drawn scenes. Real footage of a game always beats an abstract animation about it. If a shot
@@ -46,7 +83,7 @@ For `media_record`: take one picture first (`seconds: 0`), read off the edges of
 pass them as `crop`. The window must stay visible. For a camera move in Studio, start a tween of
 `workspace.CurrentCamera` (CameraType Scriptable), then film. Shoot a second longer at each end.
 
-## 3. Draw scenes
+## 4. Draw scenes
 
 One page for each scene, at the size of the video, rendered with `media_render`. Everything is a
 function of time, so any frame can be drawn alone. `df` is there in every page.
@@ -101,7 +138,7 @@ function of time, so any frame can be drawn alone. `df` is there in every page.
 - WebGL works too; three.js only if the project has it as a file, because pages have no network.
 - Try a scene as pictures first (`at: 0.2`, `at: 1`): seconds instead of minutes.
 
-## 4. Sound
+## 5. Sound
 
 One page makes the soundtrack of the whole video (see devflow-sound-design):
 
@@ -122,15 +159,26 @@ Choose the tempo so that cuts fall on beats: at 120 bpm a beat is 0.5 s and a ba
 that matters gets a sound, every word that flies in a small one, and silence before the peak. If
 the user has a track they may use, use that and cut to it.
 
-## 5. Cut and look
+## 6. Cut, then watch it as a stranger
 
 `media_edit` joins the clips (cuts by default; a `join` of 0.2 to 0.5 s only where time or place
 changes), lays titles as `layers`, and mixes `sounds`. Give all footage the same `look`, e.g.
 `eq=contrast=1.06:saturation=1.12`. 16:9 footage in a vertical clip: `fit: "cover"` when the
 subject is in the middle, else `"blur"`.
 
-Then `media_look` on the finished file, and on the first two seconds with 9 frames. Ask of every
-frame: where do I look, is it readable at the size of a phone, is it better than nothing? Check
-against the plan: length, cuts on the beats, no black or frozen part that is not meant, loudness
-near -14 LUFS. Fix the weakest shot first, twice. Hand over the file, a still for the cover, and
-what footage of the user would lift it most.
+Make the **first three seconds** before the rest and `media_watch` them. If they would not stop
+you, take the second hook and compare the two. Only then build the whole.
+
+Watch the finished file with `media_watch` (see devflow-watching). It shows the frames that matter
+and tells you when the picture starts to move, dead stretches, cuts beside the beat, how loud it
+is and whether it loops. Then answer in writing, honestly:
+
+1. At 0.5 s: what do I see, what do I want to know? At 3 s: why am I still here?
+2. The weakest two seconds: which are they? Cut or replace them, do not decorate them.
+3. Is the promise kept, and is the payoff the biggest moment of all?
+4. Every word readable at the size of a phone, no line outside the safe area?
+5. Everything marked WEAK gone, or on purpose with a reason?
+
+Fix the worst thing first, watch again, two or three rounds. `critic` watches it too, as somebody
+who scrolls. Hand over the video, a still for the cover that carries the hook, the second opening
+as an alternative, and which 5 seconds of real footage would lift it most.

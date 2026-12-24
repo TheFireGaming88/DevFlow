@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
+import tempfile
 import threading
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
@@ -28,8 +30,7 @@ from devflow import __version__
 from devflow.app_context import AppContext
 from devflow.capabilities.apps import APPS
 from devflow.capabilities.usage import capability_map
-from devflow.chat.attachments import MAX_BYTES as MAX_ATTACHMENT_BYTES
-from devflow.chat.attachments import MAX_PER_MESSAGE
+from devflow.chat.attachments import MAX_PER_MESSAGE, limit_for
 from devflow.chat.service import LiveTurn, QueuedTurn
 from devflow.core.logging_setup import get_logger
 from devflow.desktop_help import open_folder
@@ -87,7 +88,6 @@ CLIENT_HEADER = "x-devflow-client"
 SSE_POLL_SECONDS = 0.4
 SSE_HEARTBEAT_SECONDS = 15.0
 RECOVERY_SECONDS = 10.0  # how often to look for tasks whose runner died
-ATTACHMENT_TOO_BIG = f"the file is too big: at most {MAX_ATTACHMENT_BYTES // 1024**2} MB"
 
 P = ParamSpec("P")
 T = TypeVar("T")
@@ -708,21 +708,31 @@ def create_app(
         conversation_id: str, request: Request, filename: str
     ) -> dict[str, Any]:
         """The request body is the file itself; send its id with the message (CHAT-010)."""
+        limit = limit_for(filename)
+        too_big = f"the file is too big: at most {limit // 1024**2} MB"
         declared = request.headers.get("content-length")
-        if declared and declared.isdigit() and int(declared) > MAX_ATTACHMENT_BYTES:
-            raise ValidationError(ATTACHMENT_TOO_BIG)
-        data = bytearray()
-        async for chunk in request.stream():
-            data.extend(chunk)
-            if len(data) > MAX_ATTACHMENT_BYTES:
-                raise ValidationError(ATTACHMENT_TOO_BIG)
-        attachment = await call(
-            ctx.attachments.add_bytes,
-            conversation_id,
-            filename,
-            bytes(data),
-            media_type=request.headers.get("content-type"),
-        )
+        if declared and declared.isdigit() and int(declared) > limit:
+            raise ValidationError(too_big)
+        root = ctx.attachments.root
+        root.mkdir(parents=True, exist_ok=True)
+        fd, name = tempfile.mkstemp(dir=root, prefix=".new-")
+        got = 0
+        try:
+            with os.fdopen(fd, "wb") as out:
+                async for chunk in request.stream():
+                    got += len(chunk)
+                    if got > limit:
+                        raise ValidationError(too_big)
+                    await asyncio.to_thread(out.write, chunk)
+            attachment = await call(
+                ctx.attachments.take,
+                conversation_id,
+                filename,
+                Path(name),
+                media_type=request.headers.get("content-type"),
+            )
+        finally:
+            Path(name).unlink(missing_ok=True)
         return _attachment_json(attachment)
 
     @app.delete("/api/attachments/{attachment_id}", status_code=204)

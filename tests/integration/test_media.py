@@ -21,7 +21,7 @@ import pytest
 
 from devflow.errors import DevFlowError
 from devflow.mcp.media_server import TOOLS, MediaTools
-from devflow.media import look, record, tools
+from devflow.media import hear, look, record, tools
 from devflow.media.files import Places, served
 from devflow.media.render import Shot
 from devflow.skills.service import GUIDES
@@ -215,6 +215,70 @@ def test_a_look_says_what_eyes_and_ears_would_notice(project: Path) -> None:
     assert "are at 0.38, 1.12, 1.88, 2.62 s" in said and len(pictures) == 1
 
 
+CLIP = """
+[0]drawbox=x=mod(t*200\\,300):y=40:w=60:h=60:color=white:t=fill[a];
+[a][1][2]concat=n=3:v=1[v];
+aevalsrc='0.8*sin(2*PI*70*t)*exp(-14*mod(t\\,0.5))':d=6[s]
+"""
+
+
+@needs_ffmpeg
+def test_a_video_is_watched_and_heard_on_one_time_line(project: Path) -> None:
+    code, said = look.call(
+        Path(str(FFMPEG)), "-y", "-f", "lavfi", "-i", "color=navy:s=320x180:d=2:r=30",
+        "-f", "lavfi", "-i", "testsrc2=s=320x180:d=2:r=30",
+        "-f", "lavfi", "-i", "color=red:s=320x180:d=2:r=30",
+        "-filter_complex", CLIP.replace("\n", ""), "-map", "[v]", "-map", "[s]",
+        str(project / "x.mp4"),
+    )  # fmt: skip
+    assert code == 0, said
+    asker = Asker(allowed=False)
+    media = server(project, asker=asker)
+    said, pictures = call(media, "media_watch", file="x.mp4")
+    assert len(pictures) == 1 and "the frames, row by row, are at 0.1," in said
+    assert "2 cuts at 2.00, 4.00 s" in said and "2 of 2 cuts fall on a beat" in said
+    assert "beat: 120 bpm, steady" in said, said
+    assert "WEAK: nothing moves from 4.0 to 6.0 s" in said
+    assert "movement" in said and "loudness" in said
+    # Without the listening tools the rest still works, and the user is asked once only.
+    assert "sounds are not named" in said and "did not agree" in said
+    call(media, "media_watch", file="x.mp4", start=1.8, end=2.4, frames=4)
+    assert len(asker.asked) == 1
+    with pytest.raises(DevFlowError, match="it lasts 6"):
+        media.call("media_watch", {"file": "x.mp4", "start": 9}, threading.Event(), print)
+
+
+def test_what_the_listening_programs_say_is_read() -> None:
+    said = """AudioEvent(name="Speech", index=0, prob=0.93)
+AudioEvent(name="Narration, monologue", index=3, prob=0.41)
+AudioEvent(name="Music", index=137, prob=0.12)
+Elapsed seconds: 0.4"""
+    assert hear.tags(said) == [("Speech", 0.93), ("Narration, monologue", 0.41)]
+    assert hear.has_voice([hear.Heard(0, 2, hear.tags(said))])
+    spoken = (
+        '{"lang": "it", "text": " Guarda qui. E ora?", "segment_timestamps": [0.0, 2.5], '
+        '"segment_durations": [2.5, 4.0], "segment_texts": [" Guarda qui.", " E ora?"]}'
+    )
+    found, language = hear.words(f"started\n{spoken}\ndone", 28, 5)
+    assert language == "it"
+    assert found == [hear.Said(28, 30.5, "Guarda qui."), hear.Said(30.5, 33, "E ora?")]
+    assert hear.words('{"lang": "en", "text": "[Music]"}', 0, 5)[0] == []
+
+
+def test_listening_is_offered_with_its_size(project: Path) -> None:
+    size, words = tools.listening_size(speech=False), tools.listening_size(speech=True)
+    if size is None:
+        pytest.skip("no listening programs for this system")
+    assert words is not None and 60e6 < size < 90e6 and 300e6 < words < 400e6
+    asker = Asker()
+    media = server(project, asker=asker)
+    assert media._agreed(39_000_000, threading.Event(), lambda _: None)
+    assert "39 MB" in asker.asked[0]["description"]
+    # One yes covers all of it, also for the next piece of work.
+    again = server(project, asker=Asker(allowed=False))
+    assert again._agreed(0, threading.Event(), lambda _: None)
+
+
 @needs_browser
 def test_a_page_reaches_the_project_and_nothing_else(project: Path) -> None:
     (project.parent / "secret.txt").write_text("private")
@@ -389,7 +453,8 @@ def test_ffmpeg_is_fetched_once_after_a_yes_and_only_if_it_is_the_right_file(
 
 def test_every_tool_is_described() -> None:
     assert [t["name"] for t in TOOLS] == [
-        "media_render", "media_edit", "media_look", "media_record", "media_collect",
+        "media_render", "media_edit", "media_look", "media_watch", "media_record",
+        "media_collect",
     ]  # fmt: skip
     for tool in TOOLS:
         assert set(tool["inputSchema"]["required"]) <= set(tool["inputSchema"]["properties"])

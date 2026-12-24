@@ -408,15 +408,20 @@ def test_attachments_upload_send_show_and_download(client_factory, tmp_path: Pat
 
 
 def test_an_oversized_upload_is_refused(client_factory, monkeypatch) -> None:  # type: ignore[no-untyped-def]
-    import devflow.web.app as web
+    import devflow.chat.attachments as attachments
 
-    client, _, _ = client_factory("outcome_schema_success.jsonl")
+    client, _, ctx = client_factory("outcome_schema_success.jsonl")
     conv = client.post("/api/conversations", json={}, headers=H).json()
-    monkeypatch.setattr(web, "MAX_ATTACHMENT_BYTES", 4)
-    r = client.post(
-        f"/api/conversations/{conv['id']}/attachments?filename=a.bin", content=b"12345", headers=H
-    )
-    assert r.status_code == 422 and "too big: at most 20 MB" in r.json()["error"]
+    monkeypatch.setattr(attachments, "MAX_BYTES", 4)
+    url = f"/api/conversations/{conv['id']}/attachments?filename="
+    chunks = iter([b"123", b"45"])  # without a length said beforehand
+    for content in (b"12345", chunks):
+        r = client.post(url + "a.bin", content=content, headers=H)
+        assert r.status_code == 422 and "too big: at most" in r.json()["error"]
+    # A video is watched, not read: it may be larger.
+    r = client.post(url + "clip.mp4", content=b"12345", headers=H)
+    assert r.status_code == 201 and r.json()["size_bytes"] == 5
+    assert not list(ctx.attachments.root.glob(".new-*"))
 
 
 def test_a_removed_attachment_is_listed_but_not_served(client_factory, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
