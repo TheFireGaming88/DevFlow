@@ -1014,6 +1014,7 @@ class ExecutionRunner:
             except AbandonedError:  # its records are closed already
                 raise
             except Exception as exc:
+                cancel.check()  # given up long ago: its failure is not recorded either
                 snapshot(self.tasks, task_id, run.request.cwd, "after", cancel)
                 self._finish_session(session_id, SessionState.FAILED, None)
                 self.tasks.fail(task_id, f"runtime error: {exc}")
@@ -1145,6 +1146,7 @@ class ExecutionRunner:
         except AbandonedError:  # its records are closed already
             raise
         except Exception:
+            cancel.check()  # given up long ago: its failure is not recorded either
             snapshot(self.tasks, task_id, tracked, "after", cancel)
             self._finish_session(session_id, SessionState.FAILED, None)
             raise

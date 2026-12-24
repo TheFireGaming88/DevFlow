@@ -1158,3 +1158,32 @@ Status: accepted. `maya_shapes.py` has bodies, tubes, lathes, lofts and rounded 
 meshes. It is sent with a script that uses it, so nothing is installed in Maya and it always fits the
 running DevFlow. `maya_check` counts faults in the geometry; `maya_views` shows several sides in one
 picture, which costs less than one picture per side.
+
+## ADR-063: The five-hour limit is waited for, the weekly one is not
+
+Status: accepted. A run that ends at the plan's five-hour limit waits for the reset the runtime names
+and goes on in the same session, up to the number of windows chosen for the conversation (three unless
+changed, the first included). The wait lives in the event log, so it survives a restart. A limit that
+resets later than the next window ends the task with a message: days of silence would look like a fault.
+DevFlow asks the system not to sleep while it works or waits.
+
+## ADR-064: Sight and hearing are measured, not pretended
+
+Status: accepted. Claude takes pictures but no sound or moving image. `media_watch` therefore chooses
+frames where something happens and writes one time line of movement, cuts, loudness, beat, recognised
+sounds and spoken words, all worked out on the user's computer (FFmpeg, sherpa-onnx, fixed versions
+checked by SHA-256, fetched after one yes). The guides and the documents say what this cannot notice.
+
+## ADR-065: Creatures and colour are functions, taste is a guide
+
+Status: accepted. What is hard to get right by hand (one skin with creases, eyes, wings, pieces laid on
+a surface, texture coordinates for a whole model, gradients without seams) is code in `maya_shapes.py`,
+without packages, because Maya's Python has none. What is judgement (shape language, proportions,
+palette, order of work) is in `devflow-3d-modeling`, with one complete example that the tests build.
+
+## ADR-066: Effects are meshes first, and are seen before they reach Roblox
+
+Status: accepted. Effect meshes carry coordinates that run with the movement, so that one drawn texture
+flows along them. `df.stage`, a small WebGL viewer, plays them in a page, and `media_render` films it:
+timing is tuned in seconds, without Studio. The guide names only documented Roblox properties and says
+where the documentation is silent.

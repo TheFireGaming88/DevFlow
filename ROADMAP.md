@@ -128,8 +128,10 @@ Dependency-ordered. Each milestone ends with passing tests and updated status do
   (ADR-054), pictures in the conversation (ADR-055), the Android app (ADR-056, M9), Claude Code
   updates from the page, and a setup that updates an installed DevFlow.
 - **1.2.0**: video direction and images (scenes rendered to pictures, video and sound, editing,
-  recording), better models in Maya (shape kit, several views, mesh check), requests read into points,
-  open points taken up again, a reviewer for visual work, results shown in the conversation.
+  recording), videos built on a hook, watching and listening to videos, refined and painted creatures
+  in Maya (shape kit, several views, mesh check), 3D effect meshes with a filmed preview, requests read
+  into points, open points taken up again, a reviewer for visual work, results shown in the
+  conversation, going on after the five-hour limit.
 
 ## Next
 

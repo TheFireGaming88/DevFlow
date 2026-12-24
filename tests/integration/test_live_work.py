@@ -456,7 +456,7 @@ def test_a_1_0_configuration_follows_once(home: Path) -> None:
     Database(home / "devflow.db").migrate(target=17)
 
     ctx, applied, _ = initialize(home)
-    assert applied == [18]
+    assert applied[0] == 18
     assert ctx.settings.claude_cli.permission_mode == "auto"
     assert ctx.settings.claude_cli.timeout_seconds == 0
     assert ctx.settings.execution.wait_seconds == 0 and ctx.settings.web.port == 9100

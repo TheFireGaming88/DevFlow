@@ -2,20 +2,32 @@
 
 ## 1.2.0 (2026-12-24)
 
-- **Video director.** Trailers, short vertical clips and animated titles with sound: Claude plans the
-  shots, draws or records them, edits, looks at the frames and corrects. Recording of the Roblox,
-  Roblox Studio and Maya windows on Windows.
+- **Goes on by itself after the usage limit.** At the five-hour limit DevFlow waits for the reset and
+  continues in the same session. On by default; below the message box you choose how many five-hour
+  windows a request may use, or switch it off. Windows is asked not to sleep meanwhile.
+- **Video director.** Trailers, short vertical clips and animated titles with sound, each built on a
+  hook for the first two seconds and on reasons to stay: Claude plans the shots, draws or records them,
+  edits, watches the result as a stranger would and corrects. Recording of the Roblox, Roblox Studio
+  and Maya windows on Windows.
+- **Claude sees and hears videos**, its own and those you attach (up to 500 MB): frames from the moments
+  that count and, on one time line, movement, cuts, loudness, beat, names of sounds and spoken words.
 - **Images.** Thumbnails, icons and covers, also checked at the size they are seen in a list.
 - **Sound.** Simple effects and music made from scratch, measured for loudness and peaks.
-- **Better 3D models.** A guide for the whole way from proportions to detail, a kit of shapes for
-  organic bodies and hard parts, a picture from several sides at once, and a check of the geometry.
+- **Refined 3D creatures and models.** Bodies melted into one skin, sculpted creases and brows, living
+  eyes, ringed horns, wings, scales, fur, feathers and crystals; a picture from several sides at once
+  and a check of the geometry.
+- **Painted textures.** One texture for a whole model with colour gradients, bellies, spots, stripes
+  and shadows painted in, without seams.
+- **3D effects.** Slashes, shock waves, domes, columns, whirls and bursts as meshes of their own with
+  moving textures, flipbook sheets for particles, and a filmed preview before anything goes into Roblox.
 - **Requests aimed at the best result.** What you ask is read into points that you see under the
   message; Claude works through them, a separate reviewer looks at visual work, and points left open
   are taken up again without being asked.
 - **Results in the conversation**: pictures, videos and sounds to look at, play and save.
 - `devflow doctor` says whether pictures and videos can be made.
 
-Not tried yet: recording and the new Maya tools with the real programs. See KNOWN_LIMITATIONS.md.
+Not tried yet: recording, the new Maya tools and the effects with the real programs. See
+KNOWN_LIMITATIONS.md.
 
 ## 1.1.1 (2026-12-23)
 

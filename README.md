@@ -97,6 +97,17 @@ Il menu accanto al modello vale per la conversazione:
 Se il tuo piano o il modello non hanno la modalità automatica, DevFlow continua con **Accetta
 modifiche** e te lo dice.
 
+## Quando finisce il limite del piano
+
+Se Claude raggiunge il limite di 5 ore, DevFlow aspetta che si azzeri e continua da solo dallo stesso
+punto. È attivo da subito. Sotto la casella del messaggio puoi toglierlo o scegliere **quante finestre
+da 5 ore** può usare ogni richiesta: la prima conta, quindi "fino a 3" vuol dire al massimo due riprese.
+
+- La chat dice a che ora riparte. Con **Ferma** annulli l'attesa.
+- DevFlow deve restare aperto. Mentre lavora o aspetta chiede a Windows di non andare in sospensione;
+  se chiudi il coperchio del portatile il PC può sospendersi lo stesso, e il lavoro riparte al risveglio.
+- Il limite settimanale non viene aspettato, perché possono volerci giorni: DevFlow si ferma e lo dice.
+
 ## Le immagini del lavoro
 
 Le catture che Claude fa in Roblox Studio o in Maya, e le immagini che apre, compaiono mentre
@@ -106,8 +117,9 @@ clic per la grandezza reale.
 ## Video, immagini e suoni
 
 Scrivi per esempio "fammi una miniatura e un trailer di 20 secondi per il mio gioco". Claude fa il
-regista: decide a chi parla, le inquadrature, il ritmo e i suoni, poi disegna, monta, guarda i
-fotogrammi e corregge. Il risultato compare nella conversazione, da guardare, ascoltare e salvare;
+regista: parte da un gancio per i primi due secondi, scelto fra più idee, e costruisce il resto perché
+chi guarda resti fino alla fine. Poi disegna, monta, guarda e ascolta il risultato come uno
+sconosciuto che scorre il feed, e corregge. Il risultato compare nella conversazione, da guardare, ascoltare e salvare;
 i file restano nella cartella `media` del progetto.
 
 - **Può fare:** miniature, icone, copertine, titoli animati, trailer, clip verticali per TikTok e
@@ -117,8 +129,13 @@ i file restano nella cartella `media` del progetto.
 - **Come funziona:** le scene sono pagine disegnate da Microsoft Edge o Google Chrome, fotogramma per
   fotogramma. Il video lo mette insieme FFmpeg, un programma gratuito: la prima volta DevFlow ti
   chiede se può scaricarlo (39 MB) e controlla che sia il file previsto. Lo chiede una volta sola.
-- **Non può fare:** immagini o filmati realistici come quelli dei generatori AI, e voci. Claude non
-  sente l'audio: ne misura volume, picchi e silenzi.
+- **Vede e sente i video**, i suoi e quelli che alleghi (fino a 500 MB): "guarda questo trailer e
+  fanne uno con lo stesso ritmo". DevFlow gli dà i fotogrammi dei momenti in cui succede qualcosa e,
+  sulla stessa linea del tempo, movimento, tagli, volume, battute della musica, nomi dei suoni e parole
+  dette. La prima volta chiede se può scaricare gli strumenti d'ascolto (74 MB, più 375 MB quando in un
+  video qualcuno parla). Tutto resta sul PC.
+- **Non può fare:** immagini o filmati realistici come quelli dei generatori AI, e voci. Claude non ha
+  un vero udito: legge ciò che gli strumenti riconoscono, e può sfuggirgli se una musica è bella.
 
 Più materiale vero del gioco gli dai, migliore è il risultato.
 
@@ -142,14 +159,14 @@ DevFlow riconosce l'area da solo; puoi anche sceglierla tu nelle opzioni del mes
 |---|---|---|
 | Programmazione | Il punto più solido: Luau e Roblox, ma anche altri linguaggi, con test e controlli | niente altro |
 | Design UI | Menu, HUD, negozi, adattati allo schermo piccolo; controllo a occhio dentro Studio | Roblox Studio collegato |
-| Modellazione 3D | Personaggi, creature e oggetti low e mid poly costruiti nella tua scena, guardati da più lati e controllati nella geometria | Maya collegato |
+| Modellazione 3D | Creature, pet, personaggi e oggetti rifiniti e colorati, costruiti nella tua scena, guardati da più lati e controllati nella geometria | Maya collegato |
 | Regia video | Trailer, clip brevi e titoli animati con suono, dalle riprese o disegnati | niente altro |
 | Immagini e miniature | Miniature, icone e copertine, controllate anche in piccolo | niente altro |
-| Effetti visivi | Particelle, scie, esplosioni, tempi ed effetti legati alle abilità | Roblox Studio collegato |
+| Effetti visivi | Fendenti, esplosioni, aure e portali con mesh animate fatte apposta, texture in movimento e particelle, con un'anteprima filmata | Roblox Studio; Maya per le mesh |
 | Mappe e mondi | Struttura, luci, arredo di base, prova in gioco | Roblox Studio collegato |
 | Rig e animazione | Scheletri, pose chiave, tween e controllo dal codice | Maya o Studio collegati |
-| Texture e materiali | Materiali e texture procedurali; nessuna immagine dipinta o generata | Maya o Studio collegati |
-| Sculpting 3D | Una mesh di base con le forme principali, non il dettaglio artistico finito | Maya collegato |
+| Texture e materiali | Texture dipinte con sfumature di colore, motivi e materiali procedurali; nessuna fotografia | Maya o Studio collegati |
+| Sculpting 3D | Creature stilizzate rifinite, scolpite con script; non i pori e le rughe di una scultura realistica | Maya collegato |
 | Suoni | Effetti e musiche semplici creati da zero, dove e come suonano nel gioco; nessuna voce | niente altro |
 | Game design e testi | Economia, progressione, documenti, dialoghi, traduzioni | niente altro |
 
@@ -212,11 +229,17 @@ scena: vedi la [guida](docs/guida-installazione.md).
 
 *Prima prova consigliata:* "Dimmi cosa c'è nella scena, poi crea una sfera chiamata prova".
 
-**Come nascono i modelli.** Claude parte da misure e forma generale, costruisce con forme fatte per
-i modelli organici e per gli oggetti (corpi modellati, tubi, profili, parti smussate), poi guarda il
-modello da più lati in una sola immagine. Un controllo cerca buchi, facce rovesciate, parti staccate e
-troppi triangoli per Roblox (20.000 per mesh). Per un risultato migliore allega un'immagine di
-riferimento e di' lo stile che vuoi.
+**Come nascono i modelli.** Claude parte da un'idea e dalle proporzioni, fonde il corpo in un'unica
+pelle, scolpisce viso, pieghe e muscoli, poi aggiunge ciò che cresce sopra: occhi vivi, corna, ali,
+squame, pelo, cristalli. Infine dipinge un'unica texture con sfumature di colore, macchie e ombre.
+Guarda il modello da più lati e corregge i tre punti più deboli. Un controllo cerca buchi, facce
+rovesciate, parti staccate e troppi triangoli per Roblox (20.000 per mesh). Per un risultato migliore
+allega un'immagine di riferimento e di' lo stile che vuoi.
+
+![Un cucciolo di drago con sfumature viola e azzurre, ali e cristalli; accanto, una colonna di energia con cupola, onda e fendente](docs/images/drago-effetto.jpg)
+
+*Il drago e l'effetto degli esempi che Claude riceve, costruiti da quegli stessi script e mostrati dal
+visualizzatore 3D di DevFlow. Maya e Roblox Studio possono renderli in modo un po' diverso.*
 
 ## Tutte le funzioni
 
@@ -225,8 +248,10 @@ riferimento e di' lo stile che vuoi.
 - scelta di modello ed effort, messaggi in diretta o in coda, più attività in parallelo su
   progetti diversi;
 - aiutanti Sonnet e Haiku guidati dal modello scelto, nessun limite di tempo;
+- ripresa da sola dopo il limite di 5 ore, per quante finestre vuoi;
 - catture e immagini del lavoro nella conversazione, a tutto schermo;
 - immagini, video e suoni realizzati, da guardare e ascoltare nella conversazione;
+- video e suoni allegati, che Claude guarda e ascolta;
 - elenco dei punti chiesti, e i punti rimasti aperti ripresi da soli;
 - "Prima il piano": un riassunto di requisiti e dubbi prima di iniziare, con la possibilità di
   correggerlo e di procedere passo per passo;

@@ -249,7 +249,8 @@ def test_a_run_that_ignores_the_stop_is_left_behind(
     thread.join(30)
     assert not thread.is_alive()
     assert ctx.tasks.get(task_id).state == TaskState.CANCELLED
-    assert len(ctx.tasks.events(task_id)) == before
+    late = [(e.kind, e.payload) for e in ctx.tasks.events(task_id)[before:]]
+    assert late == []
     assert len(fake_claude.calls()) == 1
 
 

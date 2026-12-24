@@ -15,11 +15,18 @@
 
 ## Areas of work
 
-- **Sound is made from simple synthesis and never heard.** Effects and short music, no voices and no
-  recordings of real instruments. Claude measures loudness, peaks and silence and sees the waveform;
-  whether it sounds good is for you to judge.
-- **Sculpting means shaping geometry with scripts.** Expect a base mesh with broad forms,
-  not finished artistic detail.
+- **Sound is made from simple synthesis.** Effects and short music, no voices and no recordings of
+  real instruments. Whether it sounds good is for you to judge.
+- **Sculpting means shaping geometry with scripts.** Finished stylised creatures, pets and props are
+  possible; the pores, wrinkles and folds of a realistic sculpture are not. How good a model gets
+  depends on the model you choose and on how clear the request is.
+- **Creatures, painting and effect meshes were tried on a stand-in for Maya**, not in Maya 2027 itself.
+  Painting a 1024 texture takes about 15 seconds here, and Maya does not react meanwhile.
+- **Effects in Roblox are not tried in the real Studio.** The Roblox documentation does not say how a
+  sliding `Texture` lies on a mesh, so Claude is told to try one in a playtest first. Effect meshes and
+  pictures reach Roblox through Studio's importer, which needs you or a connected tool for it.
+- **The preview of an effect is not the game.** It is drawn by DevFlow's own small 3D viewer; light and
+  colours differ in Roblox.
 - **No image or video generation by an AI model.** Pictures and videos are drawn from code (HTML, SVG,
   canvas, WebGL) and from your material: designed graphics, not photorealistic scenes. Textures come
   from procedural nodes, code or your own files.
@@ -44,7 +51,15 @@
   stand-in window, not with the real programs.
 - **Fonts are those of your computer**, unless the project has its own.
 - **Videos and sounds are not sent to the phone**, pictures only up to 1 MB.
-- Claude looks at single frames, not at motion: a jerk between two of them can escape it.
+- **Claude has no ear and sees no motion.** It gets frames from chosen moments and what DevFlow
+  measures and recognises: movement, cuts, loudness, beat, 527 kinds of sound, spoken words. A jerk
+  between two frames, a wrong note or a dull melody can escape it.
+- **What was heard can be wrong.** Quiet sounds under loud music are missed. Spoken English over music
+  was recognised in trials; other languages, Italian included, have not been tried.
+- **The listening tools are not part of the setup**: 74 MB after your yes, 375 MB more the first time
+  somebody speaks in a video. Without them loudness, movement and cuts are still measured. There are
+  none for Macs with Intel processors.
+- A video is watched up to ten minutes at a time.
 
 ## Published skills
 
@@ -114,6 +129,10 @@
 - **`acceptEdits` lets Claude edit files inside the project folder without asking.**
   That is Claude Code's own permission mode; anything else that would prompt is
   blocked and becomes an approval request. The menu of each connected program counts in this mode.
+- **Going on after the usage limit needs DevFlow open** and the computer awake; a laptop with its lid
+  closed may sleep all the same and goes on when it wakes. Only the five-hour limit is waited for, not
+  the weekly one. It was tried with a stand-in that reports the limit like Claude Code does, because a
+  real limit cannot be reached on purpose.
 - **No time limit means no end by itself.** A command that never finishes (a server Claude left
   running) keeps the task at work until you stop it; the activity says what it waits for.
 - **How much is handed to helpers is the model's decision.** On small tasks it works alone, which
@@ -201,10 +220,10 @@
   tool (images and PDFs included); DevFlow does not read, describe or index them,
   and later tasks in the conversation do not get earlier files (attach again).
   Only the Claude CLI runtime takes them; a cloud routine cannot read files on this
-  machine. At most 10 files of 20 MB each per message; they are kept in the DevFlow
+  machine. At most 10 files of 20 MB each per message, videos and sounds up to 500 MB; they are kept in the DevFlow
   home until `[retention] attachments_days` removes them (unset: kept), and the web view
-  shows only PNG, JPEG, GIF and WebP inline (anything else is a download). No
-  audio or video handling.
+  shows only PNG, JPEG, GIF and WebP inline (anything else is a download). Videos and sounds are
+  watched and heard with DevFlow's own tools.
 
 ## Web interface
 
