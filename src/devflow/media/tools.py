@@ -83,12 +83,12 @@ def ffmpeg(home: Path) -> Path | None:
     return Path(found) if found else None
 
 
-def browser() -> Path:
+def browsers() -> list[Path]:
+    """Those that can draw a page, best first."""
     named = os.environ.get("DEVFLOW_BROWSER")
-    if named:
-        return Path(named)
-    for program in find_browsers():
-        return program
+    found = [Path(named)] if named else list(dict.fromkeys(find_browsers()))
+    if found:
+        return found
     raise ToolMissing("no browser that can draw the page: install Microsoft Edge or Google Chrome")
 
 

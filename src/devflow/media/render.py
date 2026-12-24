@@ -7,7 +7,7 @@ import subprocess
 import sys
 import tempfile
 import wave
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from contextlib import suppress
 from dataclasses import dataclass, field
 from importlib.resources import files
@@ -15,7 +15,7 @@ from pathlib import Path
 
 from devflow.core.processes import end_tree, never, no_window
 from devflow.errors import DevFlowError
-from devflow.media.browser import Browser
+from devflow.media.browser import Browser, start
 from devflow.media.files import PICTURES, SOUNDS, VIDEOS, Places, address, served
 
 MAX_SIDE = 3840
@@ -73,7 +73,7 @@ def render(
     out: Path,
     shot: Shot,
     *,
-    browser: Path,
+    browsers: Sequence[Path],
     ffmpeg: Callable[[], Path],
     stopped: Callable[[], bool] = never,
     notify: Callable[[str], None] = lambda _: None,
@@ -84,7 +84,7 @@ def render(
     shot = shot.checked(kind)
     program = None if kind in _STILL else ffmpeg()
     made = Made(out)
-    with served(places) as base, Browser(browser, stopped=stopped) as view:
+    with served(places) as base, start(browsers, stopped=stopped) as view:
         view.call(
             "Emulation.setDeviceMetricsOverride",
             width=shot.width,

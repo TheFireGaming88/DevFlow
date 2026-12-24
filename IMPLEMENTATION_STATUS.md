@@ -10,7 +10,7 @@ executable, a local HTTP server) that is stated.
 
 | Check | Result |
 |---|---|
-| `pytest -q` | 981 passed, 13 skipped (4 live tests, opt-in; those that need Windows; the real StyLua/selene, Rojo and Lune tests when those tools are not on PATH; one needs a case-insensitive disk) |
+| `pytest -q` | 982 passed, 13 skipped (4 live tests, opt-in; those that need Windows; the real StyLua/selene, Rojo and Lune tests when those tools are not on PATH; one needs a case-insensitive disk) |
 | `DEVFLOW_LIVE_CLAUDE=1 pytest tests/live` | 2 passed against Claude Code 2.1.353 (real CLI, `haiku`, effort `low`); the workflow test (3rd) passed in a separate run: one real runtime step wrote `ok.txt`, DevFlow's own check verified its content, task completed; the research test (4th) passed in its own run: one real call used WebSearch and WebFetch, DevFlow recorded the fetched python.org page as fetched (HTTP 200) and kept the cited bundle |
 | `ruff check src tests`, `ruff format` | clean |
 | `mypy src` (strict) | no issues in 167 source files, also with `--platform win32` |
@@ -183,7 +183,8 @@ untrusted, capped context section.
 | QLT-008 | partial | fix rounds are capped (`[planning] fix_cycles`, workflow `max_refinement_cycles`), as are runtime calls and duration; a round that changes nothing in the failure ends the loop (ORC-009). In a git work tree a fix round may change only the files the task changed before the fix rounds, plus new files (`[planning] fix_scope`, default `task_files`, or `fix_scope` on the refinement step; `any` lifts it): the prompt lists them, and a round that changes another existing file stops the refinement as failed with a `workflow.fix_out_of_scope` event and the files named; nothing is reverted (`test_fix_scope.py`). Not run live |
 | QLT-009 | done | outcomes list unverified criteria and runtime claims apart from DevFlow-verified checks |
 | QLT-005, QLT-006 | partial | a reviewer that only looks judges finished visual work and names defects, worst first; points the runtime reports as unfinished are taken up again, twice at most (`test_best_result.py`) |
-| QLT-003, QLT-007, QLT-010 | not started | no benchmarks; judgements are the model's own, not measured |
+| QLT-003 | done | checks DevFlow ran, claims of the runtime and points still open are listed apart; a visual judgement is never counted as a passed check |
+| QLT-007, QLT-010 | not started | no benchmarks; judgements are the model's own, not measured |
 
 ## Programming module, Roblox and Luau first (6.4, Phase 5)
 

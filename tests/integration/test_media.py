@@ -29,16 +29,15 @@ from devflow.skills.service import GUIDES
 FFMPEG = shutil.which("ffmpeg")
 
 
-def _browser() -> str | None:
+def _browsers() -> list[Path]:
     try:
-        return str(tools.browser())
+        return tools.browsers()
     except DevFlowError:
-        found = sorted(Path("/opt/pw-browsers").glob("chromium-*/chrome-linux*/chrome"))
-        return str(found[0]) if found else None
+        return sorted(Path("/opt/pw-browsers").glob("chromium-*/chrome-linux*/chrome"))[:1]
 
 
-BROWSER = _browser()
-needs_browser = pytest.mark.skipif(BROWSER is None, reason="no browser on this computer")
+BROWSERS = _browsers()
+needs_browser = pytest.mark.skipif(not BROWSERS, reason="no browser on this computer")
 needs_ffmpeg = pytest.mark.skipif(FFMPEG is None, reason="no FFmpeg on this computer")
 
 SCENE = """<!doctype html><meta charset=utf-8>
@@ -79,8 +78,8 @@ class Asker:
 
 @pytest.fixture
 def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    if BROWSER:
-        monkeypatch.setenv("DEVFLOW_BROWSER", BROWSER)
+    if BROWSERS:
+        monkeypatch.setattr(tools, "browsers", lambda: BROWSERS)
     root = tmp_path / "my game"
     root.mkdir()
     (root / "scene.html").write_text(SCENE, encoding="utf-8")
@@ -132,6 +131,24 @@ def test_a_page_becomes_a_picture_without_ffmpeg(
     assert "made media/a.png" in said and "320 pixels" in said
     assert len(pictures) == 2  # as it is, and as small as in a list
     assert media.asker.asked == []  # type: ignore[attr-defined]
+
+
+@needs_browser
+def test_a_browser_that_does_not_start_is_not_the_end(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # This Python does not know a browser's options: it says so and ends.
+    broken = Path(sys.executable)
+    monkeypatch.setattr(tools, "browsers", lambda: [broken, *BROWSERS])
+    call(server(project), "media_render", page="scene.html", out="a.png")
+    monkeypatch.setattr(tools, "browsers", lambda: [broken])
+    with pytest.raises(DevFlowError, match=r"ended at once: .*more information"):
+        server(project).call(
+            "media_render",
+            {"page": "scene.html", "out": "b.png"},
+            threading.Event(),
+            lambda _: None,
+        )
 
 
 @needs_browser

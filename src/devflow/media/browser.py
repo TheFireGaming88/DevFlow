@@ -19,7 +19,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -133,11 +133,12 @@ class Browser:
         ]
         if sys.platform != "win32" and os.geteuid() == 0:
             command.insert(1, "--no-sandbox")  # Chromium does not start as root with it
+        self._said = tempfile.TemporaryFile()  # noqa: SIM115 - closed with the browser
         self.proc = subprocess.Popen(
             command,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
+            stderr=self._said,
             creationflags=no_window(),
             start_new_session=sys.platform != "win32",
         )
@@ -160,11 +161,21 @@ class Browser:
             with contextlib.suppress(OSError, ValueError):
                 port, path = told.read_text(encoding="utf-8").split("\n")[:2]
                 return int(port), path.strip()
-            if self.proc.poll() is not None and not told.exists():
-                # Edge and Chrome may hand over to a second process; that one writes the file.
-                time.sleep(1)
+            if self.proc.poll() and not told.exists():
+                # Ended well it may have handed over to a second process, which writes the
+                # file; ended with an error it is over.
+                raise BrowserError(f"the browser ended at once{self._reason()}")
             time.sleep(0.05)
-        raise BrowserError(f"the browser did not start within {START_SECONDS:.0f} seconds")
+        raise BrowserError(
+            f"the browser did not start within {START_SECONDS:.0f} seconds{self._reason()}"
+        )
+
+    def _reason(self) -> str:
+        """The last thing the browser complained about."""
+        self._said.seek(0)
+        lines = self._said.read()[-20_000:].decode("utf-8", errors="replace").splitlines()
+        said = [line for line in lines if ":FATAL:" in line or ":ERROR:" in line] or lines
+        return f": {said[-1].strip()[:400]}" if said else ""
 
     def call(self, method: str, **params: Any) -> dict[str, Any]:
         self._count += 1
@@ -228,6 +239,7 @@ class Browser:
         if hasattr(self, "socket"):
             self.socket.close()
         kill_tree(self.proc)
+        self._said.close()
         for _ in range(20):  # Windows lets go of the files a moment later
             shutil.rmtree(self.profile, ignore_errors=True)
             if not self.profile.exists():
@@ -239,3 +251,16 @@ class Browser:
 
     def __exit__(self, *_: object) -> None:
         self.close()
+
+
+def start(programs: Sequence[Path], *, stopped: Callable[[], bool] = never) -> Browser:
+    """The first of the browsers on this computer that starts."""
+    problems = []
+    for program in programs:
+        try:
+            return Browser(program, stopped=stopped)
+        except (BrowserError, OSError) as exc:
+            if stopped():
+                raise
+            problems.append(f"{program}: {exc}")
+    raise BrowserError("; ".join(problems))

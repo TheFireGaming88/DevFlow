@@ -323,7 +323,7 @@ class MediaTools:
             page,
             out,
             shot,
-            browser=tools.browser(),
+            browsers=tools.browsers(),
             ffmpeg=lambda: self._ffmpeg(stop, notify),
             stopped=stop.is_set,
             notify=notify,

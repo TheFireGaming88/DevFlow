@@ -141,7 +141,7 @@ def _web() -> Check:
 
 def _media(home: Path) -> Check:
     try:
-        drawn = tools.browser()
+        drawn = tools.browsers()[0]
     except DevFlowError as exc:
         return Check("pictures and videos", "warning", str(exc))
     ffmpeg = tools.ffmpeg(home)
