@@ -25,6 +25,7 @@
   are taken up again without being asked.
 - **Results in the conversation**: pictures, videos and sounds to look at, play and save.
 - `devflow doctor` says whether pictures and videos can be made.
+- A download of a skill, FFmpeg or the listening tools is tried again when the server is busy for a moment.
 
 Not tried yet: recording, the new Maya tools and the effects with the real programs. See
 KNOWN_LIMITATIONS.md.

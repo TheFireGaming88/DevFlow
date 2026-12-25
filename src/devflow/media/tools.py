@@ -24,6 +24,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from devflow.core.downloads import open_url
 from devflow.core.processes import run
 from devflow.desktop import find_browsers
 from devflow.errors import DevFlowError
@@ -109,7 +110,7 @@ def _download(
     fd, name = tempfile.mkstemp(dir=folder, prefix=".download-")
     try:
         digest, got = hashlib.sha256(), 0
-        with os.fdopen(fd, "wb") as out, urllib.request.urlopen(url, timeout=60) as r:
+        with os.fdopen(fd, "wb") as out, open_url(urllib.request.urlopen, url, 60) as r:
             while chunk := r.read(_CHUNK):
                 if stop.is_set():
                     raise DevFlowError("the download was stopped")

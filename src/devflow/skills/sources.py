@@ -37,6 +37,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from devflow.core.downloads import open_url
 from devflow.core.logging_setup import get_logger
 from devflow.core.processes import end_tree, launch_command, no_window, which
 from devflow.errors import DevFlowError, ValidationError
@@ -152,7 +153,8 @@ def fetch(url: str, accept: str | None, limit: int) -> bytes:
     _check_url(url)
     headers = {"User-Agent": USER_AGENT, **({"Accept": accept} if accept else {})}
     try:
-        with _opener.open(urllib.request.Request(url, headers=headers), timeout=TIMEOUT) as resp:
+        request = urllib.request.Request(url, headers=headers)
+        with open_url(_opener.open, request, TIMEOUT) as resp:
             data = bytes(resp.read(limit + 1))
     except urllib.error.HTTPError as exc:
         raise SourceError(_http_problem(exc)) from exc
