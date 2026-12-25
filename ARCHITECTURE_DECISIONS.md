@@ -1187,3 +1187,13 @@ Status: accepted. Effect meshes carry coordinates that run with the movement, so
 flows along them. `df.stage`, a small WebGL viewer, plays them in a page, and `media_render` films it:
 timing is tuned in seconds, without Studio. The guide names only documented Roblox properties and says
 where the documentation is silent.
+
+## ADR-067: Style is geometry first, written down in numbers
+
+Status: accepted. The first models of 1.2.0 were rejected as toy-like: melted balls and tubes look soft
+whatever is painted on them. Bodies are now drawn as an outline that travels through sections and is
+subdivided with creases (`form`, `blade`, `cage` in `maya_shapes.py`), as modellers do it by hand; melted
+skins are kept for soft and hidden parts. `styles.md` gives each style as measurable proportions, planes,
+sizes and a list of what is forbidden, with modern Roblox as the default, and the reviewer looks for the
+signs of a toy. Previews are lit and filmed with physically based light and many cheap layers, since a
+model or effect that looks flat in the preview cannot be judged.

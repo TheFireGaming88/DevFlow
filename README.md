@@ -162,12 +162,12 @@ DevFlow riconosce l'area da solo; puoi anche sceglierla tu nelle opzioni del mes
 | Modellazione 3D | Creature, pet, personaggi e oggetti rifiniti e colorati, costruiti nella tua scena, guardati da più lati e controllati nella geometria | Maya collegato |
 | Regia video | Trailer, clip brevi e titoli animati con suono, dalle riprese o disegnati | niente altro |
 | Immagini e miniature | Miniature, icone e copertine, controllate anche in piccolo | niente altro |
-| Effetti visivi | Fendenti, esplosioni, aure e portali con mesh animate fatte apposta, texture in movimento e particelle, con un'anteprima filmata | Roblox Studio; Maya per le mesh |
+| Effetti visivi | Fendenti, esplosioni, fulmini, aure e portali a molti strati: mesh animate fatte apposta, scintille, detriti, fumo, terreno che si crepa, con un'anteprima filmata | Roblox Studio; Maya per le mesh |
 | Mappe e mondi | Struttura, luci, arredo di base, prova in gioco | Roblox Studio collegato |
 | Rig e animazione | Scheletri, pose chiave, tween e controllo dal codice | Maya o Studio collegati |
 | Texture e materiali | Texture dipinte con sfumature di colore, motivi e materiali procedurali; nessuna fotografia | Maya o Studio collegati |
-| Sculpting 3D | Creature stilizzate rifinite, scolpite con script; non i pori e le rughe di una scultura realistica | Maya collegato |
-| Suoni | Effetti e musiche semplici creati da zero, dove e come suonano nel gioco; nessuna voce | niente altro |
+| Sculpting 3D | Creature, cavalcature e boss con piani netti, armature e posa, costruiti con script; non i pori e le rughe di una scultura realistica | Maya collegato |
+| Suoni | Effetti a più strati (impatti, tuoni, ruggiti, lame, magia) e musica da trailer creati da zero, dove e come suonano nel gioco; nessuna voce | niente altro |
 | Game design e testi | Economia, progressione, documenti, dialoghi, traduzioni | niente altro |
 
 ## Il gestore delle skill
@@ -229,19 +229,19 @@ scena: vedi la [guida](docs/guida-installazione.md).
 
 *Prima prova consigliata:* "Dimmi cosa c'è nella scena, poi crea una sfera chiamata prova".
 
-**Come nascono i modelli.** Claude parte da un'idea e dalle proporzioni, fonde il corpo in un'unica
-pelle, scolpisce viso, pieghe e muscoli, poi aggiunge ciò che cresce sopra: occhi vivi, corna, ali,
-squame, pelo, cristalli. Infine dipinge un'unica texture con sfumature di colore, macchie e ombre.
-Guarda il modello da più lati e corregge i tre punti più deboli. Un controllo cerca buchi, facce
-rovesciate, parti staccate e troppi triangoli per Roblox (20.000 per mesh). Per un risultato migliore
-allega un'immagine di riferimento e di' lo stile che vuoi.
+**Come nascono i modelli.** Claude sceglie prima lo stile e ne scrive i numeri. Se non chiedi altro è il
+*Roblox moderno*: piani netti con spigoli vivi, forme grandi che finiscono a punta, piastre a strati, una
+sola luce che brilla. Per gli altri stili (cucciolo tenero, dark fantasy, anime, low poly, studs, verso il
+realistico) basta una parola nella richiesta; se il progetto ha già dei modelli, segue quelli. Poi
+costruisce forme, viso, ciò che cresce e l'armatura, dipinge una sfumatura su ogni pezzo e una linea di
+luce su ogni spigolo, e mette il modello in posa. Lo guarda da più lati e corregge i tre punti più
+deboli. Un controllo cerca buchi, facce rovesciate e troppi triangoli per Roblox (20.000 per mesh). Per
+un risultato migliore allega un'immagine di riferimento.
 
-![Un cucciolo di drago con cristalli, una volpe con le code di fuoco e un'esplosione di energia viola](docs/images/creature-effetti.jpg)
+![Un ariete della tempesta con armatura dorata, corna ad anelli, lana fatta di lame e fulmini](docs/images/ariete-tempesta.jpg)
 
-*Il drago e l'effetto sono gli esempi che Claude riceve con la guida. La volpe l'ha creata Claude Sonnet
-in circa 3 minuti da "un pet volpe di fuoco spettacolare, con code fighissime e colori in gradiente".
-Sono mostrati dal visualizzatore 3D di DevFlow, senza Maya: lì e in Roblox Studio l'aspetto può
-cambiare un po'.*
+*Questo ariete è l'esempio che Claude riceve con la guida: due script, 42.000 triangoli. È mostrato dal
+visualizzatore 3D di DevFlow, senza Maya: lì e in Roblox Studio l'aspetto può cambiare un po'.*
 
 ## Tutte le funzioni
 

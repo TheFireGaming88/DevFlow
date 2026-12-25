@@ -15,13 +15,13 @@
 
 ## Areas of work
 
-- **Sound is made from simple synthesis.** Effects and short music, no voices and no recordings of
-  real instruments. Whether it sounds good is for you to judge.
-- **Sculpting means shaping geometry with scripts.** Finished stylised creatures, pets and props are
-  possible; the pores, wrinkles and folds of a realistic sculpture are not. How good a model gets
+- **Sound is synthesis.** Layered effects and trailer music, no voices and no recordings of real
+  instruments or animals. Whether it sounds good is for you to judge.
+- **Sculpting means shaping geometry with scripts.** Stylised creatures, mounts, armour and props with
+  clean planes are possible; the pores, wrinkles and folds of a realistic sculpture are not. How good a model gets
   depends on the model you choose and on how clear the request is.
 - **Creatures, painting and effect meshes were tried on a stand-in for Maya**, not in Maya 2027 itself.
-  Painting a 1024 texture takes about 15 seconds here, and Maya does not react meanwhile.
+  Painting takes 10 to 20 seconds here for a texture of 1024 to 2048, and Maya does not react meanwhile.
 - **Effects in Roblox are not tried in the real Studio.** The Roblox documentation does not say how a
   sliding `Texture` lies on a mesh, so Claude is told to try one in a playtest first. Effect meshes and
   pictures reach Roblox through Studio's importer, which needs you or a connected tool for it.

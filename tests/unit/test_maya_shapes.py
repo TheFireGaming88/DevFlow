@@ -73,6 +73,10 @@ def judged(mesh: Any) -> Report:
     ids=lambda mesh: None,
 )
 def test_every_shape_is_closed_and_faces_outward(mesh: Any) -> None:
+    assert_sound(mesh)
+
+
+def assert_sound(mesh: Any) -> None:
     said = "\n".join(judged(mesh).problems)
     for fault in ("hole", "shared by", "disagree", "inside out", "more than four", "loose"):
         assert fault not in said, said
@@ -306,3 +310,107 @@ def test_the_width_of_an_ear_lies_sideways(way: Any) -> None:
     low = [p for p in ear[0] if p[1] < 0.3]
     assert max(p[0] for p in low) - min(p[0] for p in low) > 0.8
     assert max(p[2] for p in low) - min(p[2] for p in low) < 0.4
+
+
+CUT = [(0, 1), (0.8, 0.7), (1, -0.1), (0, -1)]
+
+
+def test_a_crease_keeps_its_edge_and_the_rest_gets_round() -> None:
+    corners = [(x, y, z) for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)]
+    sides = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]
+    ring = [(2, 3), (3, 7), (7, 6), (6, 2)]
+    soft, _ = shapes.cage_mesh(corners, sides, smooth=3)
+    hard, faces = shapes.cage_mesh(corners, sides, ring, smooth=3, crisp=3)
+    assert max(y for _, y, _ in soft) < 0.9  # subdividing pulls a cube towards a ball
+    assert max(y for _, y, _ in hard) == pytest.approx(1)
+    assert len(faces) == 6 * 4**3 and all(len(f) == 4 for f in faces)
+    assert_sound((hard, faces))
+
+
+def test_a_form_has_the_width_of_its_sections_and_mirrors_its_outline() -> None:
+    steps = [((0, 0, -2), 0), ((0, 0, -1), 0.6, 0.8), ((0, 0, 1), 1.2, 0.9), ((0, 0, 2), 0)]
+    points, faces = shapes.form_mesh(CUT, steps, sharp=(1, 2))
+    assert_sound((points, faces))
+    wide = max(x for x, _, _ in points)
+    assert 0.8 < wide <= 1.2 and min(x for x, _, _ in points) == pytest.approx(-wide)
+    chest = max(x for x, _, z in points if z > 0.5)
+    assert chest > 1.5 * max(x for x, _, z in points if z < -0.8)
+    with pytest.raises(ValueError, match="two sections"):
+        shapes.form_mesh(CUT, steps[:1])
+
+
+@pytest.mark.parametrize("edge", [0, 0.5])
+def test_a_blade_ends_in_a_point_and_looks_where_it_should(edge: float) -> None:
+    path = [(0, 0, 0), (0, 1, 0.2), (0, 2, 0.8), (0, 2.6, 1.8)]
+    mesh = shapes.blade_mesh(path, [0.3, 0.4, 0.25, 0], 0.3, edge=edge, facets=bool(edge))
+    assert_sound(mesh)
+    assert min(math.dist(p, path[-1]) for p in mesh[0]) < 0.05
+    with pytest.raises(ValueError, match="one width"):
+        shapes.blade_mesh(path, [1, 0])
+
+
+def test_a_ring_of_locks_falls_one_way_and_no_two_are_equal() -> None:
+    ring = [(math.sin(a / 2), 0.0, math.cos(a / 2)) for a in range(-4, 5)]
+    points, faces = shapes.row_mesh(
+        BALL, ring, "lock", count=7, size=(0.3, 0.2, 1), lean=70, flow=(0, -1, 0), vary=0.5
+    )
+    pieces = shapes._pieces_of(points, faces)
+    low: dict[int, float] = {}
+    for piece, face in zip(pieces, faces, strict=True):
+        low[piece] = min(low.get(piece, 9.0), *(points[v][1] for v in face))
+    assert len(low) == 7 and all(y < -0.15 for y in low.values())
+    assert len({round(y, 3) for y in low.values()}) == 7
+
+
+def _painted(layers: Any, mesh: Any = BALL, size: int = 96, **more: Any) -> Any:
+    return shapes.paint_maps([mesh], shapes.unwrap([mesh]), [layers], size=size, shade=0, **more)
+
+
+def test_every_relief_gives_the_surface_depth() -> None:
+    for kind in shapes.RELIEFS:
+        maps = _painted([{"colour": "#808080"}, {"relief": kind, "size": 0.4}])
+        assert {"colour", "normal", "rough"} <= set(maps), kind
+        tilted = sum(abs(row[i] - 128) > 6 for row in maps["normal"] for i in range(0, 288, 3))
+        assert tilted > 200, kind
+    with pytest.raises(ValueError, match="scales"):
+        _painted([{"relief": "fluff"}])
+
+
+def test_roughness_metal_and_glow_are_pictures_of_their_own() -> None:
+    assert set(_painted({"colour": "#ff0000"})) == {"colour"}
+    top = {"facing": (0, 1, 0), "soft": 0.05}
+    maps = _painted(
+        [{"colour": "#404040"}, {**top, "colour": "#ffcc00", "metal": 1, "rough": 0.2, "glow": 1}],
+        roughness=0.8,
+    )
+    assert "normal" not in maps
+    for kind, low, high in (("rough", 51, 204), ("metal", 0, 255)):
+        values = {v for row in maps[kind] for v in row}
+        assert min(values) == low and max(values) == high, kind
+    assert max(v for row in maps["glow"] for v in row) > 200
+
+
+def test_a_light_line_lies_on_sharp_edges_only() -> None:
+    line = [{"colour": "#000000"}, {"edge": 1, "colour": "#ffffff"}]
+
+    def lit(mesh: Any) -> float:
+        rows = _painted(line, mesh, 128)["colour"]
+        values = [v for row in rows for v in row]
+        return sum(v > 128 for v in values) / len(values)
+
+    assert lit(shapes.ball_mesh(1, 12)) < 0.002
+    assert 0.01 < lit(shapes.box_mesh((2, 2, 2), 0.1, 1)) < 0.4
+
+
+def test_a_gradient_starts_anew_on_every_piece() -> None:
+    first = shapes.box_mesh((1, 1, 1), 0.1)
+    points, faces = shapes._join([first, ([(x, y + 5, z) for x, y, z in first[0]], first[1])])
+    uvs = shapes.unwrap([(points, faces)])
+
+    def top_of_the_lower(layer: Any) -> int:
+        rows = shapes.paint_texture([(points, faces)], uvs, [layer], size=128, shade=0)
+        found = pixels(rows, uvs[0], faces, points, lambda p: 0.45 < p[1] < 1)
+        return max(c[0] for c in found)
+
+    dark = {"colours": ["#000000", "#ffffff"], "along": "y"}
+    assert top_of_the_lower(dark) < 60 < 230 < top_of_the_lower({**dark, "each": True})

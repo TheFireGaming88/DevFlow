@@ -17,17 +17,20 @@ In `media/plan.md` or your answer, before any file:
   dangerous, when does it hit). One shape idea: crescent, spiral, column, star, ring, shards.
 - **Colours in three values**: a core near white, a saturated middle, a dark, shifted edge (cyan to
   blue to violet; yellow to orange to dark red). One hue family and one accent. Never one flat colour.
-- **The timing**, in seconds. This table is a strong start for a hit of about 1.2 s:
+- **At least eight layers for a big hit**, each with a job and a time of its own. One mesh with a glow
+  is a beginner's effect. This table is a strong start:
 
-| Phase | Time | What | Moves like |
+| Phase | Time | Layers | Moves like |
 |---|---|---|---|
-| Gather | 0 to .35 | whirl closing in, sparks drawn to the middle, light dims | slow, then faster |
-| Break | .35 to .42 | flash, white core, star of needles, everything at its largest speed | two or three frames, nothing in between |
-| Body | .38 to .8 | slash, dome, wave, column: the custom meshes | fast out, long brake (`ease.out`, Quint) |
-| Echo | .5 to 1.2 | smoke, embers, second thinner ring, shards that fall | slow, with gravity or drag |
-| Gone | overlapping | eaten away by noise, thinner, darker: never just fading together | each part at its own time |
+| Gather | -.5 to 0 | sparks drawn in, light dims, small arcs, dust lifts | slow, then faster |
+| Contact | 0 to .07 | two frames in black and white (`hit: 1`), then a flash: nothing else is seen | instantly |
+| Break | .07 to .25 | flare, needles, bolt, first ring, `rush` and `fringe`, camera `shake` | largest speed |
+| Body | .1 to .8 | wall or dome or slash meshes with `warp`, fire, second ring in the accent colour, a `wave` that bends the picture | fast out, long brake (`ease.out`) |
+| Debris | .05 to 1.6 | splinters with gravity, long sparks in two colours, ground that cracks and glows (`heat`) | thrown up, fall |
+| Echo | .4 to 2.5 | smoke lit by the fire, embers, arcs that jump again, cracks that cool | slow, with drag |
 
 The break is a contrast: something calm must come before it, and the biggest shape stays shortest.
+Every part goes in its own way (eaten away by `gone`, thinner, darker): never all fading together.
 Loops (auras, portals) breathe instead: two or three layers with different speeds (ratios such as
 1 : 1.6 : 2.3), so that nobody sees the repeat.
 
@@ -67,6 +70,7 @@ White on transparent, coloured in the game. `df.effect(canvas, kind, {seed, repe
 sharp})` draws, for meshes: `slash`, `streaks`, `energy`, `flame`, `trail` (no seam along u); for
 particles: `glow`, `spark`, `smoke`, `shock`. Your own with `df.paint` and `df.clouds`.
 
+- `df.effect` for shapes, `warp` and `gone` for life: two layers of one texture at different speeds.
 - 512 x 512, or 1024 x 256 for long meshes. Edges across v reach zero, or the mesh shows its border.
 - Large, middle and fine structure together; much black. Grey mush reads as fog, so sharpen.
 - **Flipbook**: `df.sheet(canvas, 8, (g, p, size, i) => ...)` draws 64 frames into a square sheet,
@@ -98,42 +102,68 @@ particles: `glow`, `spark`, `smoke`, `shock`. Your own with `df.paint` and `df.c
 
 ## 4. See it before it goes into the game
 
-`df.stage` plays the meshes with their textures on a page: tune the timing here, where a change
-takes seconds. `stage.effect(file, options)`; from frame to frame change `at`, `turn`, `scale`
-(one number or three), `alpha`, `scroll` `[u, v]`, `gone` (0 to 1: eaten away by noise), `edge` (1 glows
-at the rim, for domes), `ends` (`[.1, .2]`: fades at the first and last v), `hot` (core) and `cold`,
-`power`, `visible`. Models come in with `stage.load`.
+`df.stage` plays the whole effect on a page: tune the timing here, where a change takes seconds.
+It lights models as in a studio, adds light far above white and films it. `detail: .5` for drafts.
+
+| Call | Gives, with fields to change from frame to frame |
+|---|---|
+| `await stage.load(file, {at, turn, scale, glow})` | a model with its normal, roughness, metal and glow pictures |
+| `await stage.effect(file, {map, hot, cold, deep, power})` | an effect mesh: `at`, `turn`, `scale` (one number or three), `alpha`, `scroll` `[u, v]`, `warp` (0 to .3: it boils), `gone` (0 to 1: burnt away by noise), `edge` (1 glows at the rim), `ends` `[.1, .2]` (fades at first and last v), `visible` |
+| `stage.particles({kind, count, at, box, way, spread, speed, drag, fall, wander, swirl, born, life, size, grow, stretch, hot, cold, power, alpha, loop, seed})` | `kind`: `spark`, `smoke`, `fire`, `debris`, `glow`, `flare`. Pairs such as `life: [.4, 1.1]` are ranges; `spread` in degrees about `way`; `born: [1, 1.05]` when it starts. Set `.time = t` in every frame |
+| `stage.bolt({from, to, width, jag, branches, rate, cold, power})` | lightning; `.time`, `from`, `to`, `visible` |
+| `stage.light({at, colour, power, reach})` | a lamp the effect brings: floor and models light up. `power` 1 to 3 |
+
+`stage.draw({...})` takes the camera (`yaw`, `pitch`, `zoom`, `middle`, `roll`) and the film: `time`,
+`shake` (0 to .2), `flash`, `hit` (black and white), `rush` (blur towards `rushAt`), `fringe`,
+`waves: [{at, radius, width, power}]`, `exposure`, `bloom`, and
+`ground: {colour, cracks, wet, heat, reach, hot, scale}`: a real floor whose cracks glow with `heat`.
 
 ```html
-<!doctype html><meta charset="utf-8"><style>body { margin: 0; background: #111 }</style>
+<!doctype html><meta charset="utf-8"><style>body { margin: 0; background: #05060c }</style>
 <canvas id="c" width="1080" height="1080"></canvas>
 <script>
-  const map = (kind, w = 512, h = 512, o = {}) =>
-    df.effect(Object.assign(document.createElement("canvas"), { width: w, height: h }), kind, o);
+  const HIT = 0.6, { span, clamp, ease } = df;
+  const map = (kind, w = 512, h = 256, o = {}) =>
+    df.effect(Object.assign(document.createElement("canvas"), { width: w, height: h }), kind, { repeat: 6, ...o });
   window.ready = (async () => {
-    const stage = await df.stage(c, { sky: ["#2b2f63", "#0d0b22"], bloom: 0.45, middle: [0, 1.6, 0], size: 3.6 });
-    const whirl = await stage.effect("fx/Whirl.obj", { map: map("streaks", 1024, 256), cold: "#3fd8ff" });
-    const pillar = await stage.effect("fx/Pillar.obj", { map: map("flame", 1024, 512), cold: "#a03cff", ends: [0, 0.35] });
-    const wave = await stage.effect("fx/Wave.obj", { map: map("energy", 1024, 256), cold: "#4a6bff" });
-    const dome = await stage.effect("fx/Dome.obj", { map: map("energy", 1024, 512, { seed: 4 }), edge: 0.7, cold: "#5a7bff" });
-    const burst = await stage.effect("fx/Burst.obj", { map: map("trail", 512, 128), at: [0, 1.5, 0], cold: "#ff8ae8" });
-    const slash = await stage.effect("fx/Slash.obj", { map: map("slash", 1024, 256), at: [0, 1.4, 0], cold: "#ff4fd8" });
-    const { in: gather, out, linear } = df.ease, span = df.span;
+    const stage = await df.stage(c, { sky: ["#3a1c2a", "#120a14", "#050308"], middle: [0, 1.5, 0], size: 3.4, angle: 32, lit: 0.35 });
+    const blue = { hot: "#ffffff", cold: "#ff8a2a", deep: "#7a1408", power: 2.6 };
+    const wave = await stage.effect("fx/Wave.obj", { map: map("streaks"), ...blue, warp: 0.12, ends: [0.1, 0.1] });
+    const second = await stage.effect("fx/Wave.obj", { map: map("energy"), hot: "#ffffff", cold: "#ffd04a", deep: "#ff5a00", warp: 0.2 });
+    const pillar = await stage.effect("fx/Pillar.obj", { map: map("flame", 1024, 512), ...blue, warp: 0.25, ends: [0, 0.4] });
+    const slash = await stage.effect("fx/Slash.obj", { map: map("slash", 1024), at: [0, 1.4, 0], ...blue, power: 3 });
+    const burst = await stage.effect("fx/Burst.obj", { ...blue, at: [0, 1, 0], ends: [0, 0.7] });
+    const lamp = stage.light({ at: [0, 1.2, 0.5], colour: "#ff9a40", reach: 9, power: 0 });
+    const up = { at: [0, 0.3, 0], way: [0, 1, 0], born: [HIT, HIT + 0.05] };
+    const bits = [
+      { ...up, kind: "fire", count: 46, box: 0.5, spread: 85, speed: [2, 7], drag: 4, size: [0.6, 1.3], grow: [0.5, 1.5], life: [0.4, 0.9], power: 1.8 },
+      { ...up, kind: "smoke", count: 40, box: 0.8, spread: 85, speed: [2, 6], drag: 2.6, size: [0.7, 1.5], grow: [0.6, 1.8], life: [1, 2], hot: "#ff7a20", cold: "#2a2228", power: 1.2 },
+      { ...up, kind: "debris", count: 46, box: 1, spread: 60, speed: [4, 11], drag: 0.5, fall: 15, size: [0.05, 0.2], life: [1, 1.7], cold: "#4a3a3c" },
+      { ...up, kind: "spark", count: 160, spread: 86, speed: [6, 20], drag: 2.4, fall: 8, size: [0.025, 0.06], life: [0.3, 1.1], power: 7 },
+      { kind: "glow", count: 60, at: [0, 1.5, 0], box: [4, 2, 4], speed: [0.2, 0.8], drag: 0, wander: 0.3, size: [0.02, 0.05], life: [1.5, 3], born: [-3, 0], loop: true, hot: "#ffd9a0", power: 4 },
+      { ...up, kind: "flare", count: 1, at: [0, 1, 0], speed: 0, size: 6, grow: [1, 0.3], life: 0.2, power: 4 },
+    ].map((o, i) => stage.particles({ seed: i + 1, ...o }));
     df.play((t) => {
-      const g = span(t, 0, 0.45, gather), r = span(t, 0.45, 0.8, out), f = span(t, 0.65, 1.4, linear);
-      whirl.turn = [0, -t * 560, 0]; whirl.scroll = [-t * 1.5, 0];
-      whirl.scale = [1.7 - 0.7 * g, 0.4 + 0.7 * g, 1.7 - 0.7 * g];
-      whirl.alpha = span(t, 0, 0.15) * (1 - span(t, 0.45, 0.7)); whirl.gone = 0.9 * span(t, 0.42, 0.7);
-      for (const part of [pillar, wave, dome, burst]) part.visible = t > 0.45;
-      pillar.scale = [1.6 - f, 0.3 + r, 1.6 - f]; pillar.scroll = [t * 0.4, -t * 1.8]; pillar.gone = f;
-      wave.scale = [0.5 + 4 * r, 1 + 2 * r, 0.5 + 4 * r]; wave.alpha = 1 - span(t, 0.55, 1.1); wave.scroll = [t * 0.3, 0];
-      dome.scale = 0.7 + 2 * r; dome.alpha = 0.8 * (1 - f); dome.gone = f;
-      burst.scale = 0.4 + 1.1 * span(t, 0.45, 0.6); burst.alpha = 1 - span(t, 0.52, 0.72);
-      slash.visible = t > 0.7; slash.turn = [0, -140 + 280 * span(t, 0.7, 1), -18]; slash.gone = 0.95 * span(t, 0.85, 1.25);
-      stage.draw({ yaw: 30, pitch: 14 });
+      const since = t - HIT, kick = (length) => (since < 0 ? 0 : clamp(1 - since / length)), r = ease.out(clamp(since / 0.7));
+      for (const b of bits) b.time = t;
+      for (const [part, late, size] of [[wave, 0, 8], [second, 0.08, 5.5]]) {
+        const p = clamp((since - late) / 0.75); part.visible = since > late && p < 1;
+        part.scale = [1 + size * ease.out(p), 1.8, 1 + size * ease.out(p)]; part.gone = p; part.scroll = [t * (late ? -2 : 1.5), 0];
+      }
+      pillar.visible = since > 0 && since < 0.9; pillar.scale = [1 + 0.8 * r, 0.3 + r, 1 + 0.8 * r]; pillar.scroll = [t * 0.4, -t * 2]; pillar.gone = clamp(since / 0.9);
+      slash.visible = since > 0.12 && since < 0.7; slash.turn = [0, -140 + 260 * span(since, 0.12, 0.4), -16]; slash.gone = 0.95 * span(since, 0.25, 0.7);
+      burst.visible = since > 0 && since < 0.28; burst.scale = 1 + 2 * r; burst.alpha = 1 - span(since, 0.05, 0.28);
+      lamp.power = 3 * kick(0.9);
+      stage.draw({ yaw: 25 + t * 4, pitch: 9, time: t, shake: 0.18 * kick(0.7), hit: since >= 0 && since < 0.067 ? 1 : 0, flash: since > 0.066 ? 0.8 * kick(0.16) : 0, rush: 0.8 * kick(0.4), rushAt: [0, 1, 0], fringe: 0.2 + kick(0.5),
+        ground: { colour: "#4a4450", cracks: 0.9, heat: kick(2.2), reach: 0.5 + 4 * r, hot: "#ff6a1c", wide: 7 },
+        waves: [{ at: [0, 0.8, 0], radius: 0.4 + 7 * r, width: 0.8, power: kick(0.6) }] });
     });
   })();
-  window.soundtrack = (ctx) => { df.sound.riser(ctx, 0, { seconds: 0.45, volume: 0.3 }); df.sound.impact(ctx, 0.45, { volume: 0.8 }); df.sound.whoosh(ctx, 0.7, { seconds: 0.35 }); };
+  window.soundtrack = (ctx) => {
+    const S = df.sound, out = S.master(ctx);
+    S.suck(ctx, 0, { seconds: HIT, volume: 0.5 }, out); S.impact(ctx, HIT, { size: 1.7 }, out);
+    S.slash(ctx, HIT + 0.12, { metal: 0.8 }, out); S.thunder(ctx, HIT, { volume: 0.4, seconds: 2 }, out);
+  };
 </script>
 ```
 

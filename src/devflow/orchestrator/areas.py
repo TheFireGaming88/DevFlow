@@ -50,13 +50,13 @@ AREAS: tuple[Area, ...] = (
         "3D modelling",
         "Modellazione 3D",
         "Making or changing 3D models and props: meshes, topology, UVs, low poly assets, export.",
-        "A model made of bare boxes, balls and cylinders is a sketch, not a result. Start from "
-        "what makes the thing recognisable: its silhouette, its proportions in numbers, the "
-        "five to ten features nobody would leave out. Then work in passes, each complete before "
-        "the next: big masses, secondary forms, bevels and transitions, small details that tell "
-        "a story, UVs, materials. After every pass look at it from several sides, name the "
-        "three weakest things and fix them. Bodies and limbs flow into each other; hard "
-        "surfaces have bevelled edges and separate parts with thickness; detail is dense where "
+        "A model made of balls, tubes and boxes looks like a toy, however it is painted. Choose "
+        "the style first and write its numbers down; for a game on Roblox without another wish it "
+        "is the modern one: clean planes with crisp edges, big swept shapes that end in points, "
+        "layered plates, three sizes of detail, one glowing accent. Then work in passes, each "
+        "complete before the next: design with proportions in numbers, forms, face, what grows "
+        "and is worn, colour with a light line on every edge, pose. After every pass look at it "
+        "from several sides, name the three weakest things and fix them. Detail is dense where "
         "the eye goes and calm elsewhere. Finish clean: closed meshes, quads where possible, "
         "frozen transforms, sensible pivots and names. For Roblox one mesh may have at most "
         "20,000 triangles and must be watertight; report the triangle count.",
@@ -74,13 +74,15 @@ AREAS: tuple[Area, ...] = (
         "3D sculpting",
         "Sculpting 3D",
         "Organic high detail shapes: creatures, faces, muscles, cloth folds, rocks.",
-        "Work from large forms to small ones: one idea, the line of action and proportions "
-        "first, then the masses of muscle, fat and bone that show, then creases, ridges and what "
-        "grows on the skin. Build the body as one skin whose parts melt into each other, never as "
-        "separate balls. The face and the eyes decide: give them as much care as the rest. "
-        "Horns, claws, scales, fur, wings and crystals are parts of their own, in sizes that "
-        "swell and fade. Then paint it: a gradient on every part, darker hollows, one glowing "
-        "accent. Compare from the same angle after each stage and fix the weakest three things.",
+        "Choose the style first, from the request and the models the project already has, and "
+        "hold every part against its numbers: modern Roblox unless something else is wanted, cute "
+        "or realistic only when asked. Work from large forms to small ones: one idea, the "
+        "direction everything sweeps in, proportions; then head, chest and limbs as forms with a "
+        "top, a side and an under plane, thick and thin in turn, never balls or even tubes; then "
+        "horns, mane, claws, wings and armour as blades and plates in layers, in sizes that "
+        "differ. The face decides: a heavy brow over the eye. Then paint: a gradient on every "
+        "piece, light on every edge, one glowing accent; then a pose. Compare from the same "
+        "angle after each stage and fix the weakest three things.",
         "sculpt sculpting organic creature muscle face scolpire scultura creatura muscoli volto "
         "organico",
         ("devflow_maya",),
@@ -97,7 +99,8 @@ AREAS: tuple[Area, ...] = (
         "Texture e materiali",
         "Surfaces: colour gradients and palettes, PBR materials, texture setup, shading, baking.",
         "Colour a model with shapes.paint: gradients of three or four steps that shift in hue on "
-        "every part, darker hollows, one accent. Decide what the surface is made of and how worn "
+        "every piece, darker hollows, a light line on the edges, roughness and metal by layer, one "
+        "accent. Decide what the surface is made of and how worn "
         "it is before setting values. Keep "
         "metalness at 0 or 1 except in transitions, and vary roughness. A texture you draw with "
         "media_render must tile without a visible seam and hold up at the distance it is seen "
@@ -150,14 +153,16 @@ AREAS: tuple[Area, ...] = (
         "VFX",
         "Effetti visivi",
         "Particles, beams, trails, explosions, magic, weather, effect meshes and timing.",
-        "Tell a short story with force: gather, break, body, echo, gone, with times in seconds, "
-        "and the biggest shape the shortest. Build the body of the effect from meshes of its own "
-        "(slash, ring, dome, column, whirl, burst) with moving textures, and put particles, "
-        "light and a small shake around it. Core near white, saturated middle, dark shifted "
-        "edge. Film a preview on df.stage, watch the frames around the break and make it "
-        "stronger before it goes into the game. Keep it readable at gameplay distance and "
-        "cheap: few overlapping transparent layers, emitters off when unused, half on phones. "
-        "Then trigger it in a playtest and look at captures from several moments.",
+        "Tell a short story with force: gather, contact, break, body, debris, echo, with times in "
+        "seconds, and the biggest shape the shortest. A big hit has at least eight layers, each "
+        "with its own job and time: two frames of contact, flash and flare, meshes of its own "
+        "(slash, ring, dome, wall, column, burst) whose textures boil and burn away, lightning or "
+        "fire, splinters, long sparks, lit smoke, ground that cracks and glows, a lamp and a "
+        "small shake. Core near white, saturated middle, dark shifted edge. Film a preview on "
+        "df.stage, watch the frames around the break and make it stronger before it goes into the "
+        "game. Keep it readable at gameplay distance and cheap: few overlapping transparent "
+        "layers, emitters off when unused, half on phones. Then trigger it in a playtest and look "
+        "at captures from several moments.",
         "vfx particle effect explosion trail beam magic smoke fire effetto effetti particelle "
         "esplosione fumo fuoco magia scia",
         ("Roblox_Studio", "devflow_maya"),
@@ -174,10 +179,11 @@ AREAS: tuple[Area, ...] = (
         "Sound effects, music, mixing, audio code.",
         "You can make sound with code through media_render and listen with media_watch: it "
         "names what is heard and measures beat, hits and loudness, not beauty. Build an effect "
-        "from layers (attack, body, tail), vary repeated ones, and check that it is recognised "
-        "as what it should be. In the game set volume, distance, pitch variation, limits on how "
-        "many play at once, groups and ducking. Say which sounds a recording would do better, "
-        "and leave the last word on how it sounds to the user.",
+        "from a before, a hit, a body and an after, each layer in a range of its own (crack, "
+        "weight, sub, character, room), never a lone beep; vary repeated ones, and check that it "
+        "is recognised as what it should be. In the game set volume, distance, pitch variation, "
+        "limits on how many play at once, groups and ducking. Say which sounds a recording would "
+        "do better, and leave the last word on how it sounds to the user.",
         "sound sfx audio music mixing suono suoni musica effetto sonoro volume",
         ("Roblox_Studio",),
         "",

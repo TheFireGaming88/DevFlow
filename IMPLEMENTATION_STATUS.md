@@ -220,8 +220,8 @@ untrusted, capped context section.
 | Tool policy per server (ask, read, all) | done | `test_app_connections.py`, live permission check with a real CLI |
 | Scripts in Maya, one approval and one undo step each; viewport pictures | done against a stand-in for Maya's command port | `test_app_connections.py` |
 | Shapes for Maya, several views in one picture, geometry check | done against a stand-in for Maya | `test_maya_shapes.py`, `test_mesh_check.py`, `test_app_connections.py` |
-| Creatures: sculpted skin, eyes, wings, rows and covers of pieces; painted texture with gradients | done against a stand-in for Maya | `test_maya_shapes.py`; the whole dragon of the guide in `test_guide_examples.py` |
-| Effect meshes, moving textures, flipbooks, 3D stage for previews | done outside Roblox | `test_maya_shapes.py`, `test_media.py` (the guide's own pages, real browser) |
+| Models: forms with creased planes, blades, armour, rows of pieces, skins, pose; painted texture with gradients, edge light, relief, roughness, metal and glow | done against a stand-in for Maya | `test_maya_shapes.py`; the whole ram of the guide, below 20,000 triangles a mesh, in `test_guide_examples.py` |
+| Effect meshes, moving textures, particles, lightning, cracking ground, flipbooks, 3D stage for previews | done outside Roblox | `test_maya_shapes.py`, `test_media.py` (the guide's own pages, real browser) |
 | Watching and listening to videos and sounds, also attached ones | done; words tried in English only | `test_media.py`, `test_web.py`, `packaging/test_media.py` with the installed program |
 | Going on after the five-hour limit, number of windows per request | done against recorded messages of Claude Code | `test_usage_limit.py` |
 | Scenes rendered to pictures, video and sound; editing, looking, collecting | done | `test_media.py` with a real browser and FFmpeg on Windows, macOS and Linux; `packaging/test_media.py` with the installed program |

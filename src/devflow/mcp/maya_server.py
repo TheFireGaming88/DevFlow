@@ -124,9 +124,11 @@ TOOLS: list[dict[str, Any]] = [
         "description": (
             "Run a Python (maya.cmds as cmds) or MEL script in Maya after the user approved it "
             "in DevFlow. Returns what it printed, the value of `result`, or the error. Python "
-            "scripts also have `shapes`: bodies that melt into one skin, eyes, horns, wings, rows "
-            "and covers of scales, fur, spikes or crystals, creases, a painted texture with "
-            "gradients, effect meshes. The skills devflow-3d-modeling and devflow-vfx say how."
+            "scripts also have `shapes`: forms with planes and crisp edges, blades, armour plates, "
+            "horns, wings, rows of locks, scales, spikes or crystals, soft skins, a painted "
+            "texture with gradients, edge light and surface maps, a pose, effect meshes. The "
+            "skills devflow-3d-modeling and devflow-vfx say how. `math` and FOLDER, the project's "
+            "folder with forward slashes, are there too."
         ),
         "inputSchema": {
             "type": "object",
@@ -162,8 +164,10 @@ class MayaTools:
         *,
         port: int = maya_port.DEFAULT_PORT,
         ask: bool = True,
+        project: Path | None = None,
     ) -> None:
         self.asker = asker
+        self.project = (project or Path.cwd()).resolve().as_posix()
         self.port = port
         self.ask = ask
 
@@ -277,7 +281,7 @@ class MayaTools:
             if refused is not None:
                 return text(refused, error=True)
         notify("running in Maya")
-        answer = maya_port.run(code, language=language, port=self.port)
+        answer = maya_port.run(code, language=language, port=self.port, project=self.project)
         parts = [f"printed:\n{answer['stdout']}"] if answer.get("stdout") else []
         if not answer.get("ok"):
             return text("\n".join([*parts, f"error:\n{answer.get('error')}"]), error=True)

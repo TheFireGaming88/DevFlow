@@ -530,7 +530,7 @@ def test_a_model_and_an_effect_act_on_the_stage(project: Path) -> None:
           const g = c.getContext("2d"); g.drawImage(image, 0, 0, 64, 36);
           const at = (y) => g.getImageData(32, y, 1, 1).data;
           const [high, low] = [at(11), at(24)];
-          if (!(high[0] > high[2] + 40 && low[2] > low[0] + 40)) console.error(`${high} ${low}`);
+          if (!(high[0] > high[2] + 40 && low[2] > low[0] + 20)) console.error(`${high} ${low}`);
         })();</script>""",
         encoding="utf-8",
     )

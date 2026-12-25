@@ -46,7 +46,7 @@ class MayaError(DevFlowError):
 # Runs inside Maya. One undo step per script, so a single Ctrl+Z takes it back.
 _JOB = r"""
 def _devflow_job(folder):
-    import contextlib, io, json, os, traceback
+    import contextlib, io, json, math, os, traceback
     import maya.cmds as cmds
     with open(os.path.join(folder, "job.json"), encoding="utf-8") as fh:
         job = json.load(fh)
@@ -60,7 +60,8 @@ def _devflow_job(folder):
                 import maya.mel as mel
                 value = mel.eval(job["code"])
             else:
-                scope = {"__name__": "__devflow__", "cmds": cmds, "args": job["args"]}
+                scope = {"__name__": "__devflow__", "cmds": cmds, "args": job["args"],
+                         "math": math, "FOLDER": job["project"]}
                 if job["shapes"]:
                     import types
                     scope["shapes"] = types.ModuleType("shapes")
@@ -96,14 +97,17 @@ def run(
     undo: bool = True,
     port: int = DEFAULT_PORT,
     timeout: float = SCRIPT_TIMEOUT,
+    project: str = "",
 ) -> dict[str, Any]:
-    """Run a script in Maya: ``{"ok", "result", "stdout"}`` or ``{"ok": False, "error"}``."""
+    """Run a script in Maya: ``{"ok", "result", "stdout"}`` or ``{"ok": False, "error"}``.
+    ``project``: the folder a script finds as ``FOLDER``."""
     with tempfile.TemporaryDirectory(prefix="devflow-maya-") as tmp:
         folder = Path(tmp)
         # DevFlow's own functions for well-built geometry go along when a script uses them.
         shapes = SHAPES.read_text(encoding="utf-8") if re.search(r"\bshapes\b", code) else ""
         job = {
             "code": code, "language": language, "args": args or {}, "undo": undo, "shapes": shapes,
+            "project": project,
         }  # fmt: skip
         (folder / "job.json").write_text(json.dumps(job), encoding="utf-8")
         (folder / "job.py").write_text(_JOB, encoding="utf-8")

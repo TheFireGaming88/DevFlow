@@ -109,12 +109,12 @@ Italian): [docs/telefono.md](docs/telefono.md).
 | 3D modelling | Refined, painted creatures, pets, characters and props built in your scene, looked at from several sides, geometry checked | Maya |
 | Video direction | Trailers, short clips and animated titles with sound, recorded or drawn | nothing else |
 | Images and thumbnails | Thumbnails, icons and covers, checked at small size too | nothing else |
-| VFX | Slashes, explosions, auras and portals from animated meshes of their own, moving textures and particles, with a filmed preview | Roblox Studio; Maya for the meshes |
+| VFX | Slashes, explosions, lightning, auras and portals in many layers: animated meshes of their own, sparks, debris, smoke, ground that cracks, with a filmed preview | Roblox Studio; Maya for the meshes |
 | Levels and worlds | Layout, lighting, basic dressing, playtest | Roblox Studio |
 | Rigging and animation | Skeletons, key poses, tweens, control from code | Maya or Studio |
 | Materials | Painted textures with colour gradients, procedural materials; no photographs | Maya or Studio |
-| 3D sculpting | Finished stylised creatures sculpted by script, not realistic pores and wrinkles | Maya |
-| Sound | Simple effects and music made from scratch, where and how they play; no voices | nothing else |
+| 3D sculpting | Creatures, mounts and bosses with clean planes, armour and a pose, built by script; not realistic pores and wrinkles | Maya |
+| Sound | Layered effects (impacts, thunder, roars, blades, magic) and trailer music made from scratch, where and how they play; no voices | nothing else |
 | Game design and writing | Economy, progression, documents, dialogue, translations | nothing else |
 
 ## Also

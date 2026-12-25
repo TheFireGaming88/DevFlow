@@ -602,10 +602,13 @@ def test_a_script_makes_a_body_with_the_shapes(ctx: AppContext, maya: FakeMaya) 
 def test_an_example_of_the_modelling_guide_runs(ctx: AppContext, maya: FakeMaya) -> None:
     tools = MayaTools(InlineApprovals(ctx.approvals), port=maya.port, ask=False)
     guide = (GUIDES / "devflow-3d-modeling" / "SKILL.md").read_text(encoding="utf-8")
-    code = re.findall(r"```python\n(.*?)```", guide, re.DOTALL)[0]
+    code = re.findall(r"```python\n(.*?)```", guide, re.DOTALL)[1]
+    # Painting is tested elsewhere, on a scene that keeps its meshes.
+    code = re.sub(r"names = shapes\.paint\(.*?\n", "names = ['Blade']\nprint(FOLDER)\n", code)
     done = tools.call(
         "maya_run_script", {"purpose": "a", "code": code}, threading.Event(), lambda _: None
     )
-    assert done["content"][0]["text"] == 'result: ["Sword"]'
+    folder = Path.cwd().as_posix()
+    assert done["content"][0]["text"] == f'printed:\n{folder}\n\nresult: ["Sword"]'
     made = {k["name"] for n, _, k in maya.calls if n == "duplicate"}
-    assert {"Blade", "Guard", "Wrap_6"} <= made
+    assert {"Blade", "Guard_L", "Pommel"} <= made

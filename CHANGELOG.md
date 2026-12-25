@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.2.0 (2026-12-24)
+## 1.2.0 (2026-12-25)
 
 - **Goes on by itself after the usage limit.** At the five-hour limit DevFlow waits for the reset and
   continues in the same session. On by default; below the message box you choose how many five-hour
@@ -12,14 +12,18 @@
 - **Claude sees and hears videos**, its own and those you attach (up to 500 MB): frames from the moments
   that count and, on one time line, movement, cuts, loudness, beat, names of sounds and spoken words.
 - **Images.** Thumbnails, icons and covers, also checked at the size they are seen in a list.
-- **Sound.** Simple effects and music made from scratch, measured for loudness and peaks.
-- **Refined 3D creatures and models.** Bodies melted into one skin, sculpted creases and brows, living
-  eyes, ringed horns, wings, scales, fur, feathers and crystals; a picture from several sides at once
-  and a check of the geometry.
-- **Painted textures.** One texture for a whole model with colour gradients, bellies, spots, stripes
-  and shadows painted in, without seams.
-- **3D effects.** Slashes, shock waves, domes, columns, whirls and bursts as meshes of their own with
-  moving textures, flipbook sheets for particles, and a filmed preview before anything goes into Roblox.
+- **Sound.** Layered effects made from scratch (impacts, thunder, electricity, roars, blades, magic,
+  brass) and film music with a drop, measured for loudness and peaks.
+- **3D models in a style of their own, modern Roblox unless you say otherwise.** Forms with clean planes
+  and crisp edges, blades that end in points, layered armour, ringed horns, rings of wool and hair, a
+  pose. Each style (also cute, dark fantasy, anime, low poly, studs, towards realism) is written down in
+  numbers that Claude holds the model against. Soft skins, eyes, wings, scales and feathers as before.
+- **Painted textures.** One texture for a whole model: a gradient on every piece, a light line on every
+  edge, shadows, and where wanted relief, roughness, metal and glow as pictures of their own.
+- **3D effects in layers.** Slashes, shock waves, domes, columns and bursts as meshes with textures that
+  boil and burn away, lightning, sparks, splinters, lit smoke, ground that cracks and glows, impact
+  frames; flipbook sheets for particles; and a filmed preview before anything goes into Roblox.
+- Scripts for Maya know the project's folder (`FOLDER`).
 - **Requests aimed at the best result.** What you ask is read into points that you see under the
   message; Claude works through them, a separate reviewer looks at visual work, and points left open
   are taken up again without being asked.

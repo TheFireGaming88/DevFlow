@@ -33,6 +33,8 @@ NEEDED = (
     "devflow/media/clock.js",
     "devflow/media/kit.js",
     "devflow/media/stage.js",
+    "devflow/guides/devflow-3d-modeling/styles.md",
+    "devflow/guides/devflow-3d-modeling/ram.md",
     "devflow/mcp/maya_shapes.py",
     *(
         f"devflow/guides/devflow-{name}/SKILL.md"
