@@ -1275,7 +1275,7 @@ def outline_mesh(meshes, width=0.03):
     )
 
 
-def _block(place, axes, size):
+def _block(place, axes, size, dice=None):
     """A plain box of six faces: ``axes`` to its side, out of the surface and along."""
     x, y, z = axes
     if _dot(_cross(x, y), z) < 0:  # a mirrored box would be inside out
@@ -1290,8 +1290,38 @@ def _block(place, axes, size):
                     [1, 3, 7, 5]]  # fmt: skip
 
 
+def _lock(place, axes, size, dice):
+    """A pointed lock of hair: a keel under a ridge, widest near its root, the tip bent aside."""
+    x, y, z = axes
+    if _dot(_cross(x, y), z) < 0:
+        x = tuple(-c for c in x)
+    wide, thick, long = size
+    aside, points = dice.uniform(-0.22, 0.22) * long, []
+    for t, w in ((0, 0.62), (0.34, 1.0), (0.7, 0.58)):
+        middle = _add(_add(place, z, (t - 0.5) * long), x, aside * t * t)
+        middle = _add(middle, y, 0.1 * long * t * t)
+        for i, j in ((-0.5, 0), (0, -0.4), (0.5, 0), (0, 0.6)):
+            points.append(_add(_add(middle, x, i * w * wide), y, j * w * thick))
+    points.append(_add(_add(_add(place, z, long / 2), x, aside), y, 0.1 * long))
+    faces = [[3, 2, 1, 0]]
+    for row in (0, 4):
+        faces += [
+            [row + k, row + (k + 1) % 4, row + 4 + (k + 1) % 4, row + 4 + k] for k in range(4)
+        ]
+    return points, faces + [[8 + k, 8 + (k + 1) % 4, 12] for k in range(4)]
+
+
+def fur_mesh(sections, lock=(0.3, 0.14, 0.7), lap=1.7, tilt=14, vary=0.45, **more):
+    """Fur, hair or feathers as pointed locks that lie over each other, row over row, around a
+    body, a neck, a limb or a tail and point to the end of ``sections``: the coat of a stylised
+    animal. ``lock``: (width, thickness, length of a row); ``tilt``: how far the tips stand off;
+    ``part`` as in bricks_mesh, for a mane or the back of a leg only. Give the sections of the
+    limb below, a little smaller. 22 triangles a lock."""
+    return bricks_mesh(sections, lock, lap, tilt, vary, piece=_lock, **more)
+
+
 def bricks_mesh(sections, brick=(0.3, 0.1, 0.36), lap=1.25, tilt=9, vary=0.3, outline=None, up=None,
-                seed=1, smooth=6, part=(0, 360)):  # fmt: skip
+                seed=1, smooth=6, part=(0, 360), piece=_block):  # fmt: skip
     """A body laid out of flat blocks, row over row like scales or shingles: fish, dragons,
     cloaks, trunks, towers. ``sections``: (place, half width, half height) as in form_mesh, laid
     along a soft curve. ``brick``: (width, thickness, length) of one; ``lap``: how far each lies
@@ -1352,7 +1382,7 @@ def bricks_mesh(sections, brick=(0.3, 0.1, 0.36), lap=1.25, tilt=9, vary=0.3, ou
                 thick * (1 + vary * dice.uniform(-0.3, 0.6)),
                 far[-1] / count * lap * (1 + vary * dice.uniform(-0.2, 0.25)),
             )
-            out.append(_block(_add(p, y, lift), (_cross(y, z), y, z), size))
+            out.append(piece(_add(p, y, lift), (_cross(y, z), y, z), size, dice))
     return _join(out)
 
 
@@ -2731,6 +2761,8 @@ ribbon = _placed(ribbon_mesh)
 burst = _placed(burst_mesh)
 bricks = _placed(bricks_mesh, 20)
 fan = _placed(fan_mesh, 20)
+fur = _placed(fur_mesh, 50)
+merged = _join  # several (points, faces) as one, for `make`
 chain = _placed(chain_mesh, 20)
 
 

@@ -21,7 +21,7 @@ What front-page games show: clean planes, crisp edges, big swept shapes, armour 
 | Colour | dark body 60 %, light mass 25 %, warm metal 10 %, glow 5 %; a gradient on every single piece (`"each": True`), a light line on every edge (`"edge": 1`) |
 | Surface | roughness .45 to .6, metal .5 with roughness .35 on armour; planes stay calm, `relief` only as an accent |
 | Pose | walking, turned head, weight on one side: `shapes.pose` |
-| Budget | mount or boss 25,000 to 45,000 triangles, pet 8,000 to 15,000, weapon 2,000 to 6,000 |
+| Budget | mount or boss 25,000 to 45,000 triangles without its outline, pet 8,000 to 15,000, weapon 2,000 to 6,000 |
 | Forbidden | balls as body parts, equal cylinders, round button eyes, spots all over, rows of equal spikes, more than three colour families, standing like a table |
 
 ## The other styles
@@ -33,7 +33,7 @@ style**: the table says which; a model without them is not finished.
 | Style | Library model | Shadow painted in | Lines | Outline |
 |---|---|---|---|---|
 | Modern Roblox | (`ram.md`) | soft, `shade` .3 to .4, violet or blue | light line on edges | none |
-| Anime ink | `anime-ink-warrior`, `r15-figure` | hard step, coloured | tapered strokes, ink in creases | hull, .6 to 1 % |
+| Anime ink | `anime-ink-warrior`, `ink-werewolf`, `r15-figure` | hard step, coloured | tapered strokes, ink in creases | hull, .6 to 1 % |
 | Studded creature | `studded-drake` | strong, under every overlap | light on edges, dark in creases | none |
 | Built from blocks | `block-koi` | in the ramp of each brick, `shade` .75 | gaps between bricks | none |
 | Cute pet | `round-pet` | soft and warm (pink, violet) | none, or thin coloured ones | none or thin, coloured |
@@ -46,9 +46,12 @@ style**: the table says which; a model without them is not finished.
 that, big hands and feet; hair, cloak and fire are `blade`s in three lengths with points. Colour: two or
 three flat tones. The base, a shadow `{"dark": LIGHT, "bias": .3, "soft": .03, "wave": .16, "size": .35,
 "mix": "multiply"}`, a small light `{"light": LIGHT, "bias": .86, "soft": .05}`; `shade=0`. Lines inside
-with `strokes` where a muscle, a fold or a seam ends, thick in the middle; `{"ink": .8}` in the corners.
-`shapes.outline` last, its colour a very dark tint of the model, never pure black. Black cloth gets one
-sharp highlight. A figure stands with its weight on one leg.
+with `strokes` where a muscle, a fold or a seam ends, thick in the middle; `{"ink": .8}` in the corners
+of hard planes only.`shapes.outline` last, its colour a very dark tint of the model, never pure black. Black cloth gets one
+sharp highlight. A figure stands with its weight on one leg. **Beast people** (`ink-werewolf`): muzzle as long as
+the skull is wide, brow low over the eyes, neck forward, shoulders above the chin; the leg goes knee forward,
+heel back at a third of its height, toes forward; `fur` on shoulders, back of the arms, thighs and tail, chest
+and belly smooth.
 
 **Studded creature** ("studs", "studded"). The shape is a full modern creature: anatomy, planes, plates,
 leaves, crystals. Over the paint lies `{"relief": "studs", "size": .17, "depth": .014, "vary": .42}`: one size in

@@ -115,6 +115,8 @@ or Italian ("a wolf *in the studded creature style*").
 
 ![Nine styles of models](docs/images/stili-modelli.jpg)
 
+![Six places built by the kit for worlds](docs/images/ambienti.jpg)
+
 Behind every style lies finished work in the **library** (models, effects, clips, a kit for worlds, Luau
 modules): Claude starts from it, and keeps there what it builds well, for your other projects. Attach
 pictures or a video you like and ask for a style of your own. **Thumbs up or down** and your corrections

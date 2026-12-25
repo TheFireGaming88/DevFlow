@@ -102,7 +102,7 @@ return function(WorldKit: any, parent: Instance): ()
 	kit.close(pen, parent, floor)
 
 	-- the way in, and the walls of columns with falls of lava
-	kit.stairs(parent, CFrame.new(20, 0.4, -46) * CFrame.Angles(0, 0.42, 0), { width = 9, steps = 9, rise = 0.76, run = 2.2, ramp = ash, budget = 120 })
+	kit.stairs(parent, CFrame.new(20, 0.4, -46) * CFrame.Angles(0, 0.42, 0), { width = 9, steps = 9, rise = 0.76, run = 2.5, ramp = ash, budget = 120 })
 	kit.basalt(parent, CFrame.new(0, -1, 0) * CFrame.Angles(0, 0.1, 0), { radius = 96, hollow = 0.66, arc = 262, column = 6.6, low = 5, high = 50, ramp = basalt, hot = lava, seed = 3, budget = 2600 })
 	for i, foot in { Vector3.new(38, 0, 68), Vector3.new(-44, 0, 62), Vector3.new(-4, 0, 78) } do
 		kit.waterfall(parent, CFrame.lookAt(foot, Vector3.zero), { height = 34 + i * 4, width = 10, throw = 4, ramp = lava, foam = lava, glow = true, seed = i, budget = 320 })

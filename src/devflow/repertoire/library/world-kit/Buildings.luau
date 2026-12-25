@@ -278,8 +278,8 @@ function Buildings.lantern(parent: Instance, at: CFrame, options: LanternOptions
 		block(pen, "shape", v3(high * 0.56, high * 0.07, high * 0.56), at * CFrame.new(0, high * 0.91, 0) * Core.loose(pen, 3), tint(pen, ramp, 0.6))
 	else
 		local thin = if style == "street" then 0.24 else 0.34
-		Core.limb(pen, at, { v3(0, -0.5, 0), v3(0, high * 0.5, 0), v3(0, high, 0) }, thin * 1.3, thin, ramp, { kind = "solid", loose = if style == "street" then 0 else 3 })
-		block(pen, "solid", v3(1.5, 0.7, 1.5), at * CFrame.new(0, 0.3, 0) * Core.loose(pen, 3), tint(pen, ramps.stone, 0.4))
+		Core.limb(pen, at, { v3(0, -1.6, 0), v3(0, high * 0.5, 0), v3(0, high, 0) }, thin * 1.3, thin, ramp, { kind = "solid", loose = if style == "street" then 0 else 3 })
+		block(pen, "solid", v3(1.5, 2, 1.5), at * CFrame.new(0, -0.35, 0) * Core.loose(pen, 3), tint(pen, ramps.stone, 0.4))
 		local arm = high * 0.2
 		Core.limb(pen, at, { v3(0, high * 0.93, 0.4), v3(0, high * 0.97, -arm) }, thin * 0.7, thin * 0.55, ramp, { loose = 1 })
 		Core.limb(pen, at, { v3(0, high * 0.76, 0), v3(0, high * 0.94, -arm * 0.6) }, thin * 0.45, thin * 0.45, ramp, { kind = "detail", loose = 1 })
@@ -451,7 +451,7 @@ function Buildings.grave(parent: Instance, at: CFrame, options: GraveOptions?): 
 	local o: GraveOptions = options or {}
 	local pen = Core.open("Grave", o, 40)
 	local s, ramp = o.size or 4, o.ramp or ramps.stone
-	block(pen, "solid", v3(s * 0.95, s * 0.16, s * 0.5), at * CFrame.new(0, s * 0.05, 0) * Core.loose(pen, 3), tint(pen, ramp, 0.3))
+	block(pen, "solid", v3(s * 0.95, s * 0.6, s * 0.5), at * CFrame.new(0, -s * 0.17, 0) * Core.loose(pen, 3), tint(pen, ramp, 0.3))
 	local stone = at * CFrame.new(0, s * 0.1, 0) * Core.turn(between(pen, -9, 6), between(pen, -6, 6), between(pen, -8, 8))
 	if o.cross then
 		block(pen, "solid", v3(s * 0.2, s * 1.2, s * 0.18), stone * CFrame.new(0, s * 0.6, 0), tint(pen, ramp, 0.6))
@@ -872,6 +872,9 @@ function Buildings.neonBuilding(parent: Instance, at: CFrame, options: NeonOptio
 		local seed = (o.seed or 1) * 10 + i
 		if i % 2 == 1 then -- upright, out from the wall, to be read from both sides
 			local x, up = size.X * (if i % 4 == 1 then 0.36 else -0.36), size.Y * (0.24 + 0.09 * i)
+			for _, level in { up - size.Y * 0.09, up + size.Y * 0.09 } do -- brackets
+				block(pen, "shape", v3(0.24, 0.4, 2.4), at * CFrame.new(x, level, -size.Z / 2 - 1), ramp[#ramp])
+			end
 			for face = -1, 1, 2 do
 				local place = at * CFrame.new(x - face * 0.31, up, -size.Z / 2 - 1.9) * Core.turn(0, face * 90, 0)
 				Buildings.sign(pen.model, place, { width = 3, height = size.Y * 0.26, upright = true, colour = colour, second = second, seed = seed, light = if face == 1 then 18 else 0 })

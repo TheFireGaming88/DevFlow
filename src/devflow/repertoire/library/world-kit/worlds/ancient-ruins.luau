@@ -16,7 +16,7 @@ return function(WorldKit: any, parent: Instance): ()
 
 	-- the hill of the gate, in three terraces, with stairs through the middle
 	kit.terrace(parent, CFrame.new(0, 0.4, 34), { size = Vector2.new(92, 52), levels = 3, rise = 5, ramp = moss, wall = stone, budget = 1500, tufts = 0.5, seed = 2 })
-	kit.stairs(parent, CFrame.new(0, 0, -8), { width = 15, steps = 16, rise = 0.95, run = 1.9, ramp = stone, budget = 200 })
+	kit.stairs(parent, CFrame.new(0, 0, 3), { width = 15, steps = 11, rise = 0.95, run = 2.2, ramp = stone, budget = 200 })
 
 	-- the gate: two rings of stones, broken open at one shoulder
 	local gate = CFrame.new(0, 27, 34)
@@ -59,8 +59,8 @@ return function(WorldKit: any, parent: Instance): ()
 	kit.wall(parent, CFrame.new(-34, 0, -30) * CFrame.Angles(0, -0.7, 0), { length = 22, height = 9, broken = 0.7, ramp = stone, moss = moss, seed = 9 })
 
 	-- water that mirrors the light, and stones across it
-	kit.water(parent, CFrame.new(-7, 1.7, -46), { size = Vector2.new(24, 34), cell = 4, round = true, ramp = kit.palette({ "#3f5a4a", "#7c8f5e", "#ffe2a0" }, 5), glints = 0.6, seed = 3 })
-	kit.path(parent, CFrame.new(0, 1.8, 0), { Vector3.new(9, 0, -84), Vector3.new(6, 0, -52), Vector3.new(1, 0, -30), Vector3.new(0, -0.6, -9) }, { width = 7, stone = 2.6, ramp = stone, edge = stone, budget = 420 })
+	kit.water(parent, CFrame.new(-7, 1.7, -46), { size = Vector2.new(24, 34), cell = 2.6, round = true, ramp = kit.palette({ "#1d4a50", "#3f8a88", "#a8d8b0" }, 6), glints = 0.5, budget = 420, seed = 3 })
+	kit.path(parent, CFrame.new(0, 1.8, 0), { Vector3.new(9, 0, -84), Vector3.new(6, 0, -52), Vector3.new(1, 0, -30), Vector3.new(0, -0.6, 2) }, { width = 7, stone = 2.6, ramp = stone, edge = stone, budget = 420 })
 
 	-- trees: one giant that holds the hill with its roots, two that frame the view
 	kit.tree(parent, CFrame.new(-30, 9.5, 30), { height = 46, style = "broad", leaf = leaf, bark = bark, clump = 100, branches = 11, budget = 1300, seed = 2 })

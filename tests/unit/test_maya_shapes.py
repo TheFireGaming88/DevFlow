@@ -419,11 +419,12 @@ def test_a_gradient_starts_anew_on_every_piece() -> None:
 SPINE = [((0, 1, 1.5), 0.1, 0.1), ((0, 1, 0.5), 0.5, 0.6), ((0, 1, -1), 0.2, 0.25)]
 
 
-def test_bricks_fans_and_chains_are_many_sound_blocks() -> None:
+def test_bricks_fans_fur_and_chains_are_many_sound_blocks() -> None:
     scales = shapes.bricks_mesh(SPINE, brick=(0.25, 0.08, 0.3))
     bars = shapes.fan_mesh((0, 0, 0), (0, 0, -1), (0, 1, 0), 1.0, count=7, split=3)
     links = shapes.chain_mesh([(0, 0, 0), (0, 2, 0)])
-    for mesh, least in ((scales, 40), (bars, 21), (links, 5)):
+    coat = shapes.fur_mesh(SPINE, lock=(0.25, 0.1, 0.4))
+    for mesh, least in ((scales, 40), (bars, 21), (links, 5), (coat, 30)):
         report = judged(mesh)
         pieces = re.search(r"(\d+) parts", report.line)
         assert pieces and int(pieces[1]) >= least

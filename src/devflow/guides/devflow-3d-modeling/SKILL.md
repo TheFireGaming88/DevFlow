@@ -49,7 +49,7 @@ project's folder) are there as well; every script starts anew, only the scene st
 | Call | For |
 |---|---|
 | `shapes.form(name, outline, sections, sharp=(1, 3), smooth=2, crisp=1, up=None)` | **bodies, heads, limbs, horns, weapons, vehicles**: one cut with planes that travels through sections |
-| `shapes.blade(name, path, widths, thick=.35, bow=0, edge=0, up=None, facets=False)` | horns, claws, hair, wool, flames, fins, plates: a curved piece with keen edges that ends in a point |
+| `shapes.blade(name, path, widths, thick=.35, bow=0, edge=0, up=None, smooth=2, turn=0, facets=False)` | horns, claws, hair, wool, flames, fins, plates: a curved piece with keen edges that ends in a point |
 | `shapes.cage(name, points, faces, sharp=[(0, 1)], smooth=2, crisp=1)` | any coarse cage of your own, subdivided, with creased edges |
 | `shapes.skin(name, parts, blend=0.3, detail=32)` | soft or hidden things, rocks, realistic animals: parts melt into one skin |
 | `shapes.tube(name, path, radii, sides=12, smooth=4, ends="round", rings=0, depth=0.12)` | handles, pipes, cables, soft tails; radii one per point, each a number or `(width, height)`: height is up, on a path that climbs (ears) it is front to back; ends `round`, `point`, `flat` |
@@ -59,6 +59,7 @@ project's folder) are there as well; every script starts anew, only the scene st
 | `shapes.plate(name, outline, thickness, bevel=0)` | blades, ears, armour, signs; `(x, y)` points |
 | `shapes.loft(name, sections)`, `shapes.sheet(name, grid, thickness)` | hulls, sleeves; capes, fins, leaves, membranes over rows of points |
 | `shapes.bricks(name, sections, brick=(.3, .1, .36), lap=1.25, tilt=9, vary=.3, part=(0, 360))` | bodies, cloaks, water, towers laid out of overlapping blocks, row over row |
+| `shapes.fur(name, sections, lock=(.3, .14, .7), lap=1.7, tilt=14, part=(0, 360))` | **coats**: pointed locks row over row around a neck, limb or tail, pointing to its end. Sections of the limb below, a little smaller; `part` leaves muscles free. Fur of single blades looks like spikes stuck on |
 | `shapes.fan(name, at, way, side, length, spread=90, count=12, bar=(.12, .08), split=1, sweep=0)` | fins, tails, feathers, crests, rays out of bars |
 | `shapes.chain(name, path, link=.22, bar=.05)` | chains and jointed cables |
 | `shapes.outline(name, names, width=.03, colour="#0d0812")` | the dark line around drawn figures, as a hull of its own; last of all |
@@ -206,7 +207,9 @@ result = shapes.outline("Arm_outline", ["Arm"], 0.025, INK)
 ```
 
 In Roblox the outline works as a MeshPart of its own with `DoubleSided` off: only its far side is drawn. It
-needs no texture and no shadow (`CastShadow` off); keep it under 20,000 triangles.
+needs no texture and no shadow (`CastShadow` off). It copies what it wraps, so it costs the same triangles
+again: wrap the large forms, make two or three hulls if one passes 20,000, and leave out what glows (energy,
+eyes) and small parts inside.
 
 ## Colour: `shapes.paint`
 
@@ -253,7 +256,7 @@ the underside); `spots` (size) and `stripes` (distance, `along`) with `cover` 0 
   one accent; in realistic and dark ones two sizes over each other. Beside the PNG lie then
   `_normal`, `_rough`, `_metal` and `_glow`, already connected in Maya.
 - **Drawn styles**: `{"strokes": [path, path], "radius": .03, "colour": ink}` paints lines that swell and taper
-  (`taper` 0: even, for panel lines); `{"ink": .8}` fills corners between planes; `{"dark": direction,
+  (`taper` 0: even, for panel lines); `{"ink": .8}` fills corners between hard planes (on smooth limbs it gives broken stitches: use strokes); `{"dark": direction,
   "bias": .3, "soft": .03, "mix": "multiply"}` is a shadow with a hard border and `{"light": direction, "bias": .86}`
   its highlight (`wave` and `size` make the border lively); `"step": .6` gives `hollow` and `edge` a hard border.
 - **Studs**: `{"relief": "studs", "size": .17, "depth": .014, "vary": .42}`, the same size on every part.
@@ -274,10 +277,12 @@ A pattern that tiles (studs, wood, metal) comes from `media_render`, see devflow
 ## For Roblox
 
 One mesh takes at most 20,000 triangles and must be closed; 1 stud is about 0.28 m. A showpiece (boss,
-rare pet, model for a video) may have 25 to 35 thousand in several meshes. A pet that many players
+rare pet, model for a video) may have 25 to 45 thousand in several meshes. What costs: `smooth` 2 is sixteen
+times the faces of 0, so give hidden and small parts 1 or 0; a blade 60 to 250, a lock of `fur` 22. Count with
+`maya_check_model` after the first draft, not at the end. A pet that many players
 own at once: 5 to 15 thousand, with `detail` 26 to 34 and 6 to 8 `sides` on small parts; the paint
 carries the look. Join what moves together
-after painting: `shapes.join("Body", [...])`, and keep `Wing_L`, `Wing_R`, `Tail` and eyes that
+after painting: `shapes.join("Body", [...])` (while building: `shapes.make(name, shapes.merged([mesh, mesh]))`), and keep `Wing_L`, `Wing_R`, `Tail` and eyes that
 blink as objects of their own with the pivot at the joint
 (`cmds.xform("Wing_L", worldSpace=True, pivots=shoulder)`). Export FBX with the texture beside it;
 Studio's importer takes both. Look of the surface in the game: a `SurfaceAppearance` with `ColorMap`,

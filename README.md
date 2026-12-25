@@ -186,6 +186,8 @@ effetto dominio anime*".
 
 ![Nove stili di modelli](docs/images/stili-modelli.jpg)
 
+![Sei ambienti costruiti dal kit dei mondi](docs/images/ambienti.jpg)
+
 - **Ogni stile ha un lavoro finito alle spalle**: Claude parte da lì, non da zero. Ombre dipinte, tratti,
   studs o contorni fanno parte dello stile fin dall'inizio.
 - **Un tuo stile**: allega immagini o un video che ti piacciono e chiedi di farne uno stile. Lo trovi poi nel

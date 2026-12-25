@@ -26,7 +26,7 @@
 - **A repertoire of styles.** The new page **Repertoire** shows 30 styles for models, effects, animations
   and worlds: a picture or a short clip, what it is, the words that call it and a button that puts it
   into your request. A style is named in Italian or English; you can add your own.
-- **A library of finished work.** Nine models, seven cinematic effects, five character animations, a kit
+- **A library of finished work.** Ten models, seven cinematic effects, five character animations, a kit
   for worlds with seven examples and ten Luau modules (saved data, remotes, states, pools, springs, ...).
   Claude starts from them, and puts what it builds well there, for your other projects too.
 - **Models in very different styles, finished from the start**: ink strokes and outlines (anime), embossed

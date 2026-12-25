@@ -22,8 +22,8 @@ return function(WorldKit: any, parent: Instance): ()
 
 	-- the hill of the windmill
 	local hill = CFrame.new(-24, 0, 38)
-	kit.terrace(parent, hill, { size = Vector2.new(58, 42), levels = 3, rise = 3.6, ramp = grass, wall = stone, flowers = flowers, tufts = 0.5, budget = 800, seed = 3 })
-	kit.stairs(parent, CFrame.new(-12, 0, 12), { width = 6, steps = 9, rise = 0.82, run = 1.7, ramp = stone })
+	kit.terrace(parent, hill, { size = Vector2.new(58, 42), levels = 4, rise = 3.6, ramp = grass, wall = stone, flowers = flowers, tufts = 0.5, budget = 800, seed = 3 })
+	kit.stairs(parent, CFrame.new(-12, 0, 12), { width = 6, steps = 13, rise = 0.83, run = 1.75, ramp = stone })
 	local mill = CFrame.new(-26, 10.8, 42) * CFrame.Angles(0, -0.42, 0)
 	kit.tower(parent, mill, { height = 21, radius = 6, sides = 12, course = 1.5, ramp = cream, roof = pinks, timber = wood, glow = glow, moss = mints, budget = 640, seed = 2 })
 	local pen = kit.open("Sails", { seed = 3 }, 400)
@@ -91,7 +91,7 @@ return function(WorldKit: any, parent: Instance): ()
 
 	-- soft hills and clouds behind
 	for i, far in { Vector3.new(70, -4, 110), Vector3.new(-10, -2, 122), Vector3.new(-84, -4, 100) } do
-		kit.terrace(parent, CFrame.new(far), { size = Vector2.new(96, 50), levels = 4, rise = 6, cell = 7, ramp = mints, wall = mints, tufts = 0, budget = 420, seed = i })
+		kit.terrace(parent, CFrame.new(far), { size = Vector2.new(96, 50), levels = 3, rise = 8, cell = 10, ramp = mints, wall = mints, tufts = 0, budget = 420, seed = i })
 	end
 	for i, puff in { Vector3.new(56, 62, 130), Vector3.new(-30, 74, 150), Vector3.new(-104, 50, 130) } do
 		kit.cloud(parent, CFrame.new(puff), { size = Vector3.new(64, 16, 24), budget = 190, seed = i, ramp = kit.palette({ "#dcc4ea", "#ffeef2", "#fffaf2" }, 5) })

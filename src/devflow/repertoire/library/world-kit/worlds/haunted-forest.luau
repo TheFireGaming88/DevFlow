@@ -18,8 +18,8 @@ return function(WorldKit: any, parent: Instance): ()
 	kit.path(parent, CFrame.new(0, 1.2, 0), { Vector3.new(14, 0, -80), Vector3.new(7, 0, -52), Vector3.new(-2, 0, -34), Vector3.new(3, 0, -16), Vector3.new(-2, 0, 2) }, { width = 6, ramp = stone, edge = stone, budget = 420, seed = 2 })
 
 	-- the hill with the house
-	kit.terrace(parent, CFrame.new(-3, 0.4, 42), { size = Vector2.new(112, 64), levels = 3, rise = 5, ramp = earth, wall = stone, blade = pine, tufts = 0.6, budget = 900, seed = 4 })
-	kit.stairs(parent, CFrame.new(-2, 0.4, 1), { width = 7, steps = 18, rise = 0.88, run = 1.7, ramp = stone, budget = 200 })
+	kit.terrace(parent, CFrame.new(-3, 0.4, 42), { size = Vector2.new(112, 64), levels = 4, rise = 5, ramp = earth, wall = stone, blade = pine, tufts = 0.6, budget = 900, seed = 4 })
+	kit.stairs(parent, CFrame.new(-2, 0.4, 1), { width = 7, steps = 17, rise = 0.88, run = 2.1, ramp = stone, budget = 200 })
 	local home = CFrame.new(-5, 15.4, 46) * CFrame.Angles(0, -0.24, 0)
 	kit.house(parent, home, { size = Vector3.new(16, 10, 16), floors = 2, pitch = 63, wall = plank, timber = bark, roof = kit.palette({ "#0f1424", "#26304c", "#46587c" }, 6), stone = stone, shutters = bark, glow = amber, board = 1.5, budget = 1000, seed = 3 })
 	kit.tower(parent, home * CFrame.new(-14, 0, 3), { height = 27, radius = 4.6, sides = 10, course = 1.6, ramp = plank, roof = kit.palette({ "#0f1424", "#2c3856", "#4a5c82" }, 5), timber = bark, glow = amber, budget = 760, seed = 4 })
@@ -52,9 +52,9 @@ return function(WorldKit: any, parent: Instance): ()
 		{ 21, -44 }, { 27, -38 }, { 19, -52 }, { 31, -50 }, { 15, -18 }, { 23, -14 }, { 31, -20 }, { 13, -8 }, { 28, -6 },
 		{ -13, -44 }, { -20, -38 }, { -12, -20 }, { -20, -14 }, { -28, -22 }, { -14, -8 }, { -26, -6 }, { -30, -46 },
 	} do
-		kit.grave(parent, CFrame.new(g[1], 1.3, g[2]) * CFrame.Angles(0, math.sin(i * 7) * 0.5, 0), { size = 3.6 + (i % 3) * 0.7, cross = i % 4 == 0, ramp = stone, moss = moss, seed = i })
+		kit.grave(parent, CFrame.new(g[1], 0.6, g[2]) * CFrame.Angles(0, math.sin(i * 7) * 0.5, 0), { size = 3.6 + (i % 3) * 0.7, cross = i % 4 == 0, ramp = stone, moss = moss, seed = i })
 	end
-	for i, l in { Vector3.new(-9, 1.4, -46), Vector3.new(-7, 1.4, -14), Vector3.new(8, 1.4, -3) } do
+	for i, l in { Vector3.new(-9, 0.6, -46), Vector3.new(-7, 0.6, -14), Vector3.new(8, 0.4, -3) } do
 		kit.lantern(parent, CFrame.new(l) * CFrame.Angles(0, i * 2, 0), { height = 7.5, ramp = bark, glow = amber, seed = i, range = 22, brightness = 2 })
 	end
 
@@ -66,11 +66,11 @@ return function(WorldKit: any, parent: Instance): ()
 	end
 	for i = 1, 20 do
 		local side = if i % 2 == 0 then 1 else -1
-		kit.pine(parent, CFrame.new(side * (46 + (i * 17) % 34), 0, -36 + i * 7.6), { height = 28 + (i * 11) % 18, leaf = pine, bark = bark, layers = 8, budget = 100, seed = i })
+		kit.pine(parent, CFrame.new(side * (44 + (i * 17) % 28), 0, -36 + i * 5.3), { height = 28 + (i * 11) % 18, leaf = pine, bark = bark, layers = 8, budget = 100, seed = i })
 	end
 
 	-- small lights that should not be there
-	for i, m in { Vector3.new(24, 1.2, -47), Vector3.new(-16, 1.2, -49), Vector3.new(17, 1.2, -24), Vector3.new(-23, 1.2, -28) } do
+	for i, m in { Vector3.new(24, 0.4, -47), Vector3.new(-16, 0.4, -49), Vector3.new(17, 0.2, -24), Vector3.new(-23, 0.4, -28) } do
 		kit.mushroom(parent, CFrame.new(m), { height = 2.6 + i % 2, glow = ghost, cap = kit.palette({ "#1f3f6a", "#4f9ac8" }, 4), stem = stone, light = 12, seed = i, budget = 80 })
 	end
 	for i = 0, 4 do

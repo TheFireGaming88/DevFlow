@@ -213,6 +213,10 @@ local function patch(pen: Pen, at: CFrame, o: GroundOptions)
 	local ramp, under, seed = o.ramp or ramps.grass, o.under or ramps.soil, o.seed or 1
 	local thick, bumps = o.thick or 2, o.bumps or 0.6
 	local nx, nz = math.ceil(size.X / cell), math.ceil(size.Y / cell)
+	-- Spread what the budget leaves for grass over the whole patch, not over its first half.
+	local cells = nx * nz * (if o.round then 0.8 else 1)
+	local wanted = cells * (0.3 + (o.tufts or 0.35) * (if o.flowers then 13 else 6))
+	local tufts = (o.tufts or 0.35) * math.clamp((pen.budget - pen.count - cells * 1.3) / wanted, 0.15, 1)
 	for i = 0, nx - 1 do
 		for k = 0, nz - 1 do
 			local x = (i + 0.5) / nx * size.X - size.X / 2
@@ -234,7 +238,7 @@ local function patch(pen: Pen, at: CFrame, o: GroundOptions)
 				if chance(pen, 0.3) then
 					block(pen, "detail", v3(cell * between(pen, 0.3, 0.8), 0.24, cell * between(pen, 0.3, 0.8)), top * CFrame.new(between(pen, -0.4, 0.4) * cell, 0.04, between(pen, -0.4, 0.4) * cell) * Core.turn(0, between(pen, 0, 90), 0), tint(pen, ramp, tone + 0.2, 0.2), o.material)
 				end
-				if chance(pen, o.tufts or 0.35) then
+				if chance(pen, tufts) then
 					local spot = top * CFrame.new(between(pen, -0.45, 0.45) * cell, 0, between(pen, -0.45, 0.45) * cell)
 					for n = 1, 6 do
 						local tall = between(pen, 0.5, 2.1)
@@ -405,7 +409,7 @@ function Nature.tree(parent: Instance, at: CFrame, options: TreeOptions?): Model
 	local thick = high * (if crooked then 0.05 else 0.042) + 0.3
 
 	local spine = Core.curve({
-		v3(0, -0.5, 0),
+		v3(0, -2, 0), -- feet go deep: ground is never level
 		v3(between(pen, -bend, bend), high * 0.24, between(pen, -bend, bend) * 0.6),
 		v3(between(pen, -bend, bend), high * 0.48, between(pen, -bend, bend)),
 		v3(between(pen, -bend, bend) * 1.3, high * 0.74, between(pen, -bend, bend)),
@@ -463,7 +467,7 @@ function Nature.pine(parent: Instance, at: CFrame, options: PineOptions?): Model
 	local high = o.height or 24
 	local wide, layers = o.width or high * 0.42, o.layers or math.clamp(math.floor(high / 2.6), 6, 13)
 	local leaf, bark = o.leaf or ramps.leaf, o.bark or ramps.wood
-	Core.limb(pen, at, { v3(0, -0.5, 0), v3(between(pen, -0.3, 0.3), high * 0.45, 0), v3(0, high * 0.93, 0) }, high * 0.026 + 0.25, 0.16, bark, { kind = "solid" })
+	Core.limb(pen, at, { v3(0, -2, 0), v3(between(pen, -0.3, 0.3), high * 0.45, 0), v3(0, high * 0.93, 0) }, high * 0.026 + 0.25, 0.16, bark, { kind = "solid" })
 	for layer = 0, layers - 1 do
 		local t = layer / (layers - 1)
 		local y = high * (0.17 + 0.78 * t ^ 0.93)
@@ -612,7 +616,7 @@ function Nature.mushroom(parent: Instance, at: CFrame, options: MushroomOptions?
 	local stem = o.stem or Core.palette({ "#6c7fb8", "#c8d8f8" }, 4)
 	local glow = o.glow or Color3.fromHex("#6fe9ff")
 	local lean = v3(between(pen, -0.1, 0.1), 0, between(pen, -0.1, 0.1)) * high
-	local spine = Core.curve({ v3(0, -0.3, 0), v3(0, high * 0.4, 0) + lean * 1.4, v3(0, high * 0.8, 0) + lean }, 5)
+	local spine = Core.curve({ v3(0, -1.6, 0), v3(0, high * 0.4, 0) + lean * 1.4, v3(0, high * 0.8, 0) + lean }, 5)
 	Core.limb(pen, at, spine, wide * 0.1, wide * 0.065, stem, { kind = "solid", round = true, loose = 3 })
 	local top = at * CFrame.new(spine[#spine]) * Core.loose(pen, 7)
 	for n = 0, 3 do
