@@ -23,17 +23,25 @@
 - **3D effects in layers.** Slashes, shock waves, domes, columns and bursts as meshes with textures that
   boil and burn away, lightning, sparks, splinters, lit smoke, ground that cracks and glows, impact
   frames; flipbook sheets for particles; and a filmed preview before anything goes into Roblox.
-- **A repertoire of styles.** The new page **Repertoire** shows 30 styles for models, effects, animations
-  and worlds: a picture or a short clip, what it is, the words that call it and a button that puts it
-  into your request. A style is named in Italian or English; you can add your own.
-- **A library of finished work.** Ten models, seven cinematic effects, five character animations, a kit
-  for worlds with seven examples and ten Luau modules (saved data, remotes, states, pools, springs, ...).
+- **A repertoire of styles.** The new page **Repertoire** shows @STYLES@ styles for models, effects, animations,
+  worlds, interfaces and sound: a picture, a short clip or a sound, what it is, the words that call it and a
+  button that puts it into your request. A style is named in Italian or English; you can add your own.
+- **A library of finished work.** Eleven models, seven cinematic effects, eleven character animations, a cutscene,
+  kits for interfaces, sounds and worlds, and ten Luau modules (saved data, remotes, states, pools, springs, ...).
   Claude starts from them, and puts what it builds well there, for your other projects too.
 - **Models in very different styles, finished from the start**: ink strokes and outlines (anime), embossed
   studs, bodies laid from bricks, hand-painted, low poly, sci-fi; shadows painted in as the style asks.
-- **Animations** with a preview as film: key poses, parts that follow late, hit stop, sword trails; the same
-  clip plays in Roblox.
+- **As few triangles as the look allows.** Paint, shadows and lines are taken from the fine model, then every
+  triangle goes that nobody misses. The storm ram went from 42,144 to 7,656 at the same look, the others
+  to between a half and a twentieth.
+- **Animations in five styles**: realistic, anime, cartoon, exaggerated and heavy. Feet stay where they
+  stand, joints arrive one after the other, hair and cloth swing by themselves, faces change; the same clip
+  plays in the preview and in Roblox, on characters, skinned meshes and creatures.
+- **Cutscenes as a director makes them**: shots, actors, clips and cues in one file, seen as film first and
+  played in the game by the same data, with bars and a skip button.
 - **Effects as scenes**: the light of the world goes, gather, silence, impact frame, break; with a Luau player.
+- **Effects drawn like an anime**, picture by picture: auras in five kinds that lick round the body, blade
+  bands of water, fire, ice, shadow and wind, also as sheets for Roblox.
 - **Worlds** from a plan in data: terrain, buildings, plants, light and air, in layers of depth.
 - **Maya catches up with Blender**: look into objects and closed scenes, look up commands, x-ray, wire and
   flat views, several moments of an animation in one picture, free models and materials from Poly Haven

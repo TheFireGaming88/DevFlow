@@ -27,7 +27,8 @@ in that style is the best start, and what you build well goes back there with `l
 3. **Face.** Brow plates, a glowing or carved eye, nose, jaw, teeth. As much care as all the rest.
 4. **What grows and what is worn.** Horns, mane, claws, wings, armour: `blade`, `row`, `form` with
    rings. Three layers, sizes that differ, one flow. Model the left side, then `shapes.mirror`.
-5. **Colour.** `shapes.paint`: a gradient on every piece, a light line on every edge.
+5. **Colour.** `shapes.paint`: a gradient on every piece, a light line on every edge. It also takes off the
+   triangles nobody sees, see *For Roblox*.
 6. **Pose.** `shapes.pose`: a step, a turned head, weight. Then join the parts that move together.
 7. **Check.** `maya_check`, then `maya_views` from every side and once `low`, and the seven questions
    of `styles.md`. Name the three weakest things, fix them, look again, until the third is a
@@ -54,7 +55,7 @@ project's folder) are there as well; every script starts anew, only the scene st
 | `shapes.skin(name, parts, blend=0.3, detail=32)` | soft or hidden things, rocks, realistic animals: parts melt into one skin |
 | `shapes.tube(name, path, radii, sides=12, smooth=4, ends="round", rings=0, depth=0.12)` | handles, pipes, cables, soft tails; radii one per point, each a number or `(width, height)`: height is up, on a path that climbs (ears) it is front to back; ends `round`, `point`, `flat` |
 | `shapes.lathe(name, profile, sides=24, smooth=0)` | bottles, wheels, columns, helmets; `(radius, height)` from bottom to top |
-| `shapes.box(name, (x, y, z), radius=0.05, segments=2)` | every man-made block, edges rounded |
+| `shapes.box(name, (x, y, z), radius=0.05)` | every man-made block, edges rounded |
 | `shapes.ball(name, radius_or_three, detail=4)`, `shapes.cap(name, radius, spread, thickness)` | joints, studs; shells that lie on a ball: eyelids, shields |
 | `shapes.plate(name, outline, thickness, bevel=0)` | blades, ears, armour, signs; `(x, y)` points |
 | `shapes.loft(name, sections)`, `shapes.sheet(name, grid, thickness)` | hulls, sleeves; capes, fins, leaves, membranes over rows of points |
@@ -126,7 +127,7 @@ Sculpting on a finished skin:
 `shapes.material(name, colour, roughness=.6, metal=0, glow=0, texture=None)`,
 `shapes.join(name, names)`, `shapes.save(names, "C:/.../model.obj")`, and
 `shapes.finish(names, group="Dragon")`: no history, frozen, pivot at the base. Ordinary `cmds`
-work beside them (`polyBevel3`, `polyExtrudeFacet`, `polySmooth`, `polyReduce`). Booleans leave
+work beside them (`polyBevel3`, `polyExtrudeFacet`, `polySmooth`). Booleans leave
 poor topology: hard surfaces only, and check afterwards.
 
 ## A creature
@@ -207,9 +208,8 @@ result = shapes.outline("Arm_outline", ["Arm"], 0.025, INK)
 ```
 
 In Roblox the outline works as a MeshPart of its own with `DoubleSided` off: only its far side is drawn. It
-needs no texture and no shadow (`CastShadow` off). It copies what it wraps, so it costs the same triangles
-again: wrap the large forms, make two or three hulls if one passes 20,000, and leave out what glows (energy,
-eyes) and small parts inside.
+needs no texture and no shadow (`CastShadow` off). It is coarser than what it wraps, at most 40 percent on top;
+leave out what glows (energy, eyes) and small parts inside.
 
 ## Colour: `shapes.paint`
 
@@ -276,12 +276,20 @@ A pattern that tiles (studs, wood, metal) comes from `media_render`, see devflow
 
 ## For Roblox
 
-One mesh takes at most 20,000 triangles and must be closed; 1 stud is about 0.28 m. A showpiece (boss,
-rare pet, model for a video) may have 25 to 45 thousand in several meshes. What costs: `smooth` 2 is sixteen
-times the faces of 0, so give hidden and small parts 1 or 0; a blade 60 to 250, a lock of `fur` 22. Count with
-`maya_check_model` after the first draft, not at the end. A pet that many players
-own at once: 5 to 15 thousand, with `detail` 26 to 34 and 6 to 8 `sides` on small parts; the paint
-carries the look. Join what moves together
+**As few triangles as the look needs.** Room for a whole model: weapon 300 to 1,500, pet 1,500 to 4,000,
+character 3,000 to 7,000, mount 5,000 to 9,000, boss or showpiece 8,000 to 15,000, an outline on top. One mesh
+takes at most 20,000 and must be closed; 1 stud is about 0.28 m.
+
+- Build as fine as the form needs. `shapes.paint` and `shapes.tint` paint the full shape, then take off what nobody
+  misses: flat areas, what lies inside other parts, curves finer than the eye. The picture keeps the detail.
+- `triangles=4000` in `paint` fills a room; `fine={"Head": 2, "Cape": .7}` shares it out: what people look at finer.
+  Corners in a round outline: more `fine` for that part. `within=0` leaves the meshes alone.
+- A skin that bends keeps its loops with `joints=` (the joints of `shapes.rig`, or `[(place, radius)]`), its outline
+  with `triangles=0`.
+- Plain materials and models from elsewhere: `shapes.lighten(names, triangles=...)`, textures stay in place;
+  `shapes.drop_hidden(names)` takes only what is inside others. `maya_check` names the parts that cost most.
+
+Join what moves together
 after painting: `shapes.join("Body", [...])` (while building: `shapes.make(name, shapes.merged([mesh, mesh]))`), and keep `Wing_L`, `Wing_R`, `Tail` and eyes that
 blink as objects of their own with the pivot at the joint
 (`cmds.xform("Wing_L", worldSpace=True, pivots=shoulder)`). Export FBX with the texture beside it;

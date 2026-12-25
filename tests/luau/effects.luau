@@ -36,6 +36,26 @@ assert(#workspace:GetDescendants() >= 5, "copies of one part fly")
 for _ = 1, 30 do
 	RunService.PreRender:Fire(1 / 60)
 end
+-- a drawn cut runs through its pictures and an aura sits on the body until it is ended
+local slash, shown = Instance.new("MeshPart"), {}
+slash.Size, slash.Transparency = Vector3.one, 1
+local face = Instance.new("Decal")
+face.Transparency, face.Parent = 0, slash
+local flying = EffectPlayer.mesh(slash, { at = here, life = 0.4, pictures = { "a", "b", "c", "d" } })
+local hero = Instance.new("Model")
+local body = Instance.new("Part")
+body.Name, body.Size, body.CFrame, body.Parent, hero.Parent = "HumanoidRootPart", Vector3.one, here, hero, workspace
+local quench = EffectPlayer.aura(hero, "back", "front", { size = 8 })
+assert(#body.Aura:GetChildren() == 2 and body.Aura:GetChildren()[1]:GetAttribute("Emitted") == 1, "one picture behind, one before")
+quench()
+assert(body:FindFirstChild("Aura") == nil, "the aura goes")
+hero:Destroy()
+for _ = 1, 30 do
+	RunService.PreRender:Fire(1 / 60)
+	local now = flying.Decal.Texture
+	if now and shown[#shown] ~= now then table.insert(shown, now) end
+end
+assert(table.concat(shown) == "abcd", "every picture of the cut is seen once")
 assert(Lighting.ClockTime == 0, "the cut holds")
 restore()
 return HttpService:JSONEncode({ said = said, most = most, left = #workspace:GetChildren() - before, films = #Lighting:GetChildren(), marks = #target:GetChildren(), clock = Lighting.ClockTime, running = next(RunService.PreRender.calls) ~= nil, steps = steps, bound = next(RunService.steps) ~= nil })

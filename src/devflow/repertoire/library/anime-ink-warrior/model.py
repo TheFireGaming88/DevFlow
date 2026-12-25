@@ -300,6 +300,7 @@ plan = {
                  {"stripes": 0.2, "along": (0.3, 1, 0.2), "cover": 0.12, "wave": 0.5, "soft": 0.1,
                   "colour": INK}, contact],
 }  # fmt: skip
-names = shapes.paint(plan, FOLDER + "/warrior.png", "Warrior", SIZE, shade=0, roughness=0.9)
+names = shapes.paint(plan, FOLDER + "/warrior.png", "Warrior", SIZE, shade=0, roughness=0.9,
+                     triangles=6800, fine={"Head": 1.5, "Mask": 4, "Eye_?": 4, "Nose": 2, "Fist_?": 1.5, "Coat": 0.7})  # fmt: skip
 shapes.outline("Outline", names, 0.028)
 result = shapes.save([*names, "Outline"], FOLDER + "/warrior.obj")

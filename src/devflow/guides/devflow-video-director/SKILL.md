@@ -87,6 +87,24 @@ A model from Maya can act in the video itself: save it with `shapes.save(names, 
 `df.stage` lights, turns and films it on a page, with effects around it (see devflow-3d-modeling
 and devflow-vfx). A turning model with a reveal effect is a stronger hook than a still.
 
+**A scene with actors** is stronger than any turning model: two figures, a blow, an answer. `df.scene(data, figures,
+clips)` plays shots, actors, clips and faces from one JSON (`clip-player/scenes/clash.json` and `pages/scene.html` in the
+library are a finished duel; devflow-animation tells how to direct one). `df.shots(list)` is the camera alone, for any
+page with a stage: each shot has its length, a camera that starts and stops with weight, a hand that holds it, and may
+follow a joint of an actor. The same file plays in the game through `Director.luau`.
+
+What a director decides for every shot, before any number:
+
+| Decision | Ask | Typical |
+|---|---|---|
+| Whose shot is it? | who has the power now? | low camera: power; high: lost; at eye level: with them |
+| Size | place, action or feeling? | wide, then medium, then face; never the same size twice |
+| Lens and distance | pressed or lonely? | 28 to 34 degrees from afar: calm, noble; 50 to 65 from near: wild, fast |
+| Side | where does everyone look? | the hero always looks to the same side; cross that line only on purpose |
+| Movement | what does it reveal? | push in: it matters; pull back: how small; track: speed; still: before the blow |
+| Light | where does the eye go? | rim behind the subject, background darker or one hue away |
+| Cut | why now? | on the movement, on a look, on the beat; the last frame points to the next |
+
 ## 4. Draw scenes
 
 One page for each scene, at the size of the video, rendered with `media_render`. Everything is a

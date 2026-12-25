@@ -21,7 +21,7 @@ What front-page games show: clean planes, crisp edges, big swept shapes, armour 
 | Colour | dark body 60 %, light mass 25 %, warm metal 10 %, glow 5 %; a gradient on every single piece (`"each": True`), a light line on every edge (`"edge": 1`) |
 | Surface | roughness .45 to .6, metal .5 with roughness .35 on armour; planes stay calm, `relief` only as an accent |
 | Pose | walking, turned head, weight on one side: `shapes.pose` |
-| Budget | mount or boss 25,000 to 45,000 triangles without its outline, pet 8,000 to 15,000, weapon 2,000 to 6,000 |
+| Budget | triangles without the outline: weapon 300 to 1,500, pet 1,500 to 4,000, character 3,000 to 7,000, mount 5,000 to 9,000, boss 8,000 to 15,000 |
 | Forbidden | balls as body parts, equal cylinders, round button eyes, spots all over, rows of equal spikes, more than three colour families, standing like a table |
 
 ## The other styles
@@ -73,7 +73,7 @@ families. Refined, not swollen: cheeks, paws, ears and wool have planes, creases
 sweeps up and back; one thing broken or missing. Rolled edges on plates, torn cloth below them;
 `relief` `cracks`, `plates`, `strands`. Saturation low, one glow. It needs light from behind.
 
-**Low poly**. `smooth=0`, `soft=0`, 500 to 3,000 triangles, `shapes.tint(..., faces=True)`: one tone for a face.
+**Low poly**. `smooth=0`, `soft=0`, 300 to 1,500 triangles, `shapes.tint(..., faces=True)`: one tone for a face.
 The silhouette is everything: long lines against short ones. A small island finishes the piece.
 
 **Hand-painted**. Thick, slightly bent, wide bevels. Everything lies in the colour: gradient, light on

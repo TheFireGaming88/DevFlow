@@ -2,7 +2,7 @@
 // things Claude made that go from project to project.
 "use strict";
 
-const STYLE_KINDS = { model: "cube", vfx: "spark", animation: "motion", world: "world" };
+const STYLE_KINDS = { model: "cube", vfx: "spark", animation: "motion", world: "world", ui: "layout", sound: "sound" };
 const ITEM_ICONS = { code: "code", model: "cube", material: "palette", vfx: "spark", animation: "motion", world: "world", sound: "sound", ui: "layout", video: "play", other: "file" };
 const repertoire = { tab: local.get("repertoire", "model"), query: "", kind: "", styles: [], notes: [], items: [] };
 const inLanguage = (words) => words[Prefs.language()] || words.en;
@@ -65,6 +65,32 @@ function styleMedia(style) {
   return { frame, play };
 }
 
+// One sound at a time, and only when somebody asks for it: a second press or another card
+// stops it, and so does leaving the page.
+let heard = null;
+function stopSound() {
+  if (!heard) return;
+  heard.audio.pause();
+  heard.toggle.replaceChildren(icon("play"));
+  heard.toggle.setAttribute("aria-pressed", "false");
+  heard = null;
+}
+function soundToggle(style, title, cls = "style-play") {
+  const toggle = el("button", { type: "button", class: cls, "aria-pressed": "false", "aria-label": t("repertoire.listen", { title }), title: t("repertoire.listen", { title }) }, icon("play"));
+  toggle.addEventListener("click", () => {
+    const again = heard?.toggle === toggle;
+    stopSound();
+    if (again) return;
+    const audio = new Audio(style.sound);
+    heard = { audio, toggle };
+    toggle.replaceChildren(icon("stop"));
+    toggle.setAttribute("aria-pressed", "true");
+    audio.addEventListener("ended", stopSound);
+    audio.play().catch(stopSound);
+  });
+  return toggle;
+}
+
 // The words a card shows first: what was searched for, then those of the reader's language
 // (a style lists the English ones first).
 function wordsToShow(keywords) {
@@ -92,10 +118,12 @@ function styleCard(style) {
     open.addEventListener("focus", look(true));
     open.addEventListener("blur", look(false));
   }
+  if (style.sound) card.append(soundToggle(style, title));
   return card;
 }
 
 function openStyle(style) {
+  stopSound();
   const title = inLanguage(style.title);
   const { frame } = styleMedia({ ...style, clip: "" });
   if (style.clip) {
@@ -109,6 +137,7 @@ function openStyle(style) {
     body: el("div", { class: "style-view" }, frame, el("div", { class: "style-facts" },
       el("div", { class: "chips" }, chip(label("style", style.kind), "area", STYLE_KINDS[style.kind]), style.own ? chip(t("repertoire.own"), "accent") : null),
       el("p", { class: "why" }, inLanguage(style.about)),
+      style.sound ? el("audio", { src: style.sound, controls: true, preload: "none", "aria-label": title }) : null,
       el("div", {}, el("h4", {}, t("repertoire.keywords")), muted(t("repertoire.keywords_text"))),
       el("div", { class: "chips" }, style.keywords.map((k) =>
         el("button", { type: "button", class: "chip pick", title: t("common.copy"), onclick: () => copyText(k) }, k))),
@@ -177,6 +206,7 @@ function libraryTab() {
 // --- the page ------------------------------------------------------------------------
 
 function drawRepertoire() {
+  stopSound();
   const { tab, styles, items } = repertoire;
   const tabs = [...Object.entries(STYLE_KINDS).map(([kind, picture]) =>
     [kind, label("style", kind), picture, styles.filter((s) => s.kind === kind && styleMatches(s)).length]),

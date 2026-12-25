@@ -1,53 +1,44 @@
-<!doctype html><meta charset="utf-8"><title>Elemental blade: water and ice in three cuts</title><style>body { margin: 0; background: #000 } canvas { display: block; width: 100vw; height: 100vh }</style>
+<!doctype html><meta charset="utf-8"><title>Elemental blade: three cuts drawn with ink</title><style>body { margin: 0; background: #000 } canvas { display: block; width: 100vw; height: 100vh }</style>
 <canvas id="c" width="960" height="720"></canvas><script src="show.js"></script>
 <script>
-// Three cuts .25, .6, 1.05; the last one falls and freezes the ground. Change `look` for another element.
-const CUTS = [0.25, 0.6, 1.05], HIT = 1.05;
-const look = { hot: "#ffffff", cold: "#39c6ff", deep: "#0a2fb0", ink: "#04123f", stone: "#8adcff" };
-show({ angle: 34, sky: { top: "#0a1c44", horizon: "#3f7fae", under: "#101c30", stars: 0.5, nebula: ["#2a7ac0", "#1a2a70", 0.6] } }, async (stage, add) => {
-  const hero = await df.figure(stage), next = dice(5);
-  const poses = [
-    pose({ LowerTorso: [0, -50, 0], UpperTorso: [4, -34, 6], Head: [0, 74, 0], RightUpperArm: [58, -50, 58], RightLowerArm: [60, 0, 0], LeftUpperArm: [60, 10, -10], LeftLowerArm: [40, 0, 0] }, { Left: [[0, [-0.6, 0, -1], [0, 12, 0]]], Right: [[0, [0.8, 0, 0.9], [0, -60, 0]]] }),
-    pose({ LowerTorso: [-10, 34, -4], UpperTorso: [-10, 36, -6], Head: [12, -50, 0], RightUpperArm: [78, 60, -8], RightLowerArm: [8, 0, 0], LeftUpperArm: [-40, 0, -34], LeftLowerArm: [58, 0, 0] }, { Left: [[0, [-0.6, 0, -1.6], [0, 12, 0]]], Right: [[0, [0.7, 0.15, 0.6], [-26, -30, 0]]] }),
-    pose({ LowerTorso: [-10, -44, 5], UpperTorso: [-6, -42, 8], Head: [10, 64, 0], RightUpperArm: [88, -62, 34], RightLowerArm: [6, 0, 0], LeftUpperArm: [-20, 0, -52], LeftLowerArm: [44, 0, 0] }, { Left: [[0, [-0.6, 0, -1.6], [0, 12, 0]]], Right: [[0, [0.65, 0, -2], [0, -16, 0]]] }),
-    pose({ LowerTorso: [-34, 6, 0], UpperTorso: [-28, 8, 0], Head: [44, -8, 0], RightUpperArm: [36, 10, 0], RightLowerArm: [6, 0, 0], RightHand: [26, 0, 0], LeftUpperArm: [-40, 0, -38], LeftLowerArm: [40, 0, 0] }, { Left: [[0, [-0.65, 0, -1.6], [0, 10, 0]]], Right: [[0, [0.75, 0.22, 0.9], [-44, -20, 0]]] })];
-  poses[3].LowerTorso.at = [0, -0.95, -0.4];
-  const slashes = [], fine = tex("slash", 1024), flow = tex("energy", 1024, 256, { density: 1.2 }), foam = tex("streaks", 1024, 256);
-  for (const [i, [turn, size]] of [[[34, 0, 20], 1.35], [[30, 180, -24], 1.5], [[0, 90, 90], 1.7]].entries()) {
-    const layer = async (name, given, grow, late) => slashes.push({ part: await mesh(stage, name, { warp: 0.12, ends: [0.05, 0.1], ...given }), i, turn, size: size * grow, late });
-    await layer("Slash", { hot: look.cold, cold: look.deep, deep: look.ink, power: 1.3, added: 0.3, alpha: 0.75, ends: [0.15, 0.55] }, 1.12, 0);
-    await layer("Slash", { map: flow, hot: look.cold, cold: look.deep, deep: look.ink, power: 2.4, added: 0.25, warp: 0.25 }, 1.16, 0);
-    await layer("Slash", { map: fine, hot: look.hot, cold: look.cold, deep: look.deep, power: 4.4 }, 1, 0);
-    await layer("SlashThin", { map: foam, hot: "#ffffff", cold: look.stone, deep: look.cold, power: 3.5 }, 1.06, 0.03);
-    await layer("SlashThin", { map: flow, hot: look.stone, cold: look.cold, deep: look.deep, power: 2 }, 1.34, 0.06);
-    add({ kind: "spark", count: 70, at: [0, 2.6, -0.8], box: [2.4, 1, 2.4], spread: 180, speed: [3, 9], drag: 3, fall: 12, size: [0.03, 0.09], life: [0.4, 0.9], born: [CUTS[i], CUTS[i] + 0.16], cold: look.cold, power: 5 });
-  }
-  const ice = []; // long narrow crystals, leaning outwards
-  for (let i = 0; i < 26; i++) { const a = (i / 26) * 6.28 + next() * 0.2, r = i % 2 ? 2.4 + next() * 0.8 : 3.7 + next() * 1.2; const s = { a, r };
-    ice.push({ ...s, part: await stage.load(`${FX}Spike.obj`, { colour: "#58b4ea", gloss: 0.95, glow: 0.1, visible: false }), tall: 1.3 + next() * 2.1, late: HIT + 0.05 + (s.r - 2.4) * 0.035 }); }
-  const [ring, wave, burst] = [await mesh(stage, "Wave", { map: foam, hot: "#fff", cold: look.cold, deep: look.deep, power: 3, warp: 0.12 }), await mesh(stage, "Dome", { map: flow, hot: "#fff", cold: look.cold, deep: look.deep, power: 1.6, edge: 0.7, warp: 0.25 }), await mesh(stage, "Burst", { cold: look.stone, deep: look.deep, power: 3, ends: [0, 0.6] })];
-  const at = [0.6, 0.2, -2.6], up = { at, way: [0, 1, 0], born: [HIT, HIT + 0.06] }, lamp = stage.light({ at: [0.6, 1.5, -2], colour: look.cold, reach: 11, power: 0 });
-  add({ ...up, kind: "smoke", count: 46, box: 1.6, spread: 86, speed: [2, 8], drag: 2.6, size: [0.8, 2], grow: [0.6, 1.8], life: [0.8, 1.7], hot: "#e8faff", cold: "#6aa8d8", power: 1, alpha: 0.75 });
-  add({ ...up, kind: "debris", count: 60, box: 1.4, spread: 62, speed: [5, 14], drag: 0.4, fall: 17, size: [0.06, 0.22], life: [0.9, 1.6], cold: "#bff0ff" });
-  add({ ...up, kind: "spark", count: 150, spread: 84, speed: [6, 22], drag: 2.2, fall: 10, size: [0.03, 0.07], life: [0.4, 1.1], cold: look.cold, power: 6 });
-  add({ ...up, kind: "flare", count: 1, speed: 0, size: 8, grow: [1, 0.3], life: 0.2, cold: look.cold, power: 3 });
+// Cuts at .28 and .74, a leap, the last one falls at 1.52 and the ground answers.
+// ?style=water, fire, ice, shadow or wind.
+const style = new URLSearchParams(location.search).get("style") || "water", HIT = 1.66;
+const LOOK = {
+  water: { sky: { top: "#0a1c44", horizon: "#5a9ac8", under: "#1a2c48", clouds: 0.6 }, ground: "#56687e", light: "#6cc6ff", deep: "#0a2fb0", stone: "#bfe8ff" },
+  fire: { sky: { top: "#240a1c", horizon: "#c85a2a", under: "#2c1420", clouds: 0.8 }, ground: "#6a4a48", light: "#ff8a2a", deep: "#a01a00", stone: "#5a3a38" },
+  ice: { sky: { top: "#2a5a9a", horizon: "#d8f0ff", under: "#6a86a8", clouds: 0.5 }, ground: "#a8c0d8", light: "#a4e8ff", deep: "#2a6ac0", stone: "#d8f4ff" },
+  shadow: { sky: { top: "#07040f", horizon: "#3a1a5a", under: "#120a1e", clouds: 0.8 }, ground: "#3e3450", light: "#b45cff", deep: "#3a0a80", stone: "#3a2c4c" },
+  wind: { sky: { top: "#1a5a6a", horizon: "#c8f0d0", under: "#4a7a70", clouds: 0.7 }, ground: "#6a8a78", light: "#a0ffdc", deep: "#107a5a", stone: "#8aa890" },
+}[style];
+show({ angle: 33, sky: LOOK.sky }, async (stage, add) => {
+  const hero = await df.figure(stage), clip = df.clip(await (await fetch(df.library("clip-player/clips/blade-combo.json"))).json()), next = dice(5);
+  const sword = await stage.load("../fx/Sword.obj", { colour: "#dfe8ff", flat: 0.35, gloss: 0.8, at: [1.42, 1.94, -0.05] }); sword.parent = hero.joints.RightHand;
+  const cuts = [await df.arc(stage, { from: 0.27, at: [0.1, 2.3, -0.6], turn: [-24, 10, -12], radius: 3.9, wide: 2.2, style }), await df.arc(stage, { from: 0.73, at: [0, 2.3, -1.3], turn: [-22, -10, 16], radius: 4.1, wide: 2.4, back: true, style, seed: 8 }),
+    await df.arc(stage, { from: 1.5, long: 0.16, keep: 0.42, at: [0.7, 2.6, -2.2], turn: [0, 8, -84], radius: 4.4, wide: 2.5, sweep: 210, style, seed: 14 })];
+  const hues = { hot: "#ffffff", cold: LOOK.light, deep: LOOK.deep }, energy = tex("energy", 1024, 512);
+  const [ring, dome, star] = [await mesh(stage, "Wave", { map: tex("streaks", 1024, 256), ...hues, power: 2.6, warp: 0.12 }), await mesh(stage, "Dome", { map: energy, ...hues, power: 1.3, edge: 0.8, warp: 0.25 }), await mesh(stage, "Burst", { ...hues, power: 2.6, ends: [0, 0.6] })];
+  hero.pose(clip.at(HIT)); const at = hero.point("RightHand", [1.42, 2, -3.2]); at[1] = 0.1;
+  const spikes = []; // it breaks out of the ground in a crown, the near ones first
+  for (let i = 0; i < 22; i++) { const a = (i / 22) * 6.28 + next() * 0.2, far = i % 2 ? 1.9 + next() * 0.7 : 3 + next() * 1.1; spikes.push({ a, far, tall: 0.9 + next() * 1.7, late: HIT + 0.03 + (far - 1.9) * 0.05, part: await stage.load("../fx/Spike.obj", { colour: { water: "#58b4ea", ice: "#a8e4ff", fire: "#ff7a2a", shadow: "#5a1aa0", wind: "#7ae0b8" }[style], gloss: 0.9, glow: style === "fire" ? 0.8 : 0.15, visible: false }) }); }
+  const up = { at, way: [0, 1, 0], born: [HIT, HIT + 0.05] }, lamp = stage.light({ at: [at[0], 1.5, at[2]], colour: LOOK.light, reach: 11, power: 0 });
+  add({ ...up, kind: "smoke", count: 34, box: 1.2, spread: 87, speed: [3, 9], drag: 3, size: [0.6, 1.5], grow: [0.6, 1.8], life: [0.5, 1.1], hot: "#ffffff", cold: LOOK.light, power: 0.9, alpha: 0.6 });
+  add({ ...up, kind: "debris", count: 60, box: 1.2, spread: 62, speed: [5, 14], drag: 0.4, fall: 17, size: [0.06, 0.22], life: [0.9, 1.6], cold: LOOK.stone });
+  add({ ...up, kind: "spark", count: 140, spread: 84, speed: [6, 22], drag: 2.2, fall: 10, size: [0.03, 0.07], life: [0.4, 1], cold: LOOK.light, power: 6 });
+  for (const t of [0.42, 0.9]) { hero.pose(clip.at(t)); const p = hero.point("RightHand", [1.42, 2, -4]); add({ kind: "spark", count: 50, at: p, box: 0.6, spread: 180, speed: [4, 12], drag: 3, fall: 8, size: [0.03, 0.08], life: [0.25, 0.6], born: [t - 0.05, t + 0.05], cold: LOOK.light, power: 5 }); }
   return (t) => {
-    hero.pose(poses[CUTS.filter((c) => t >= c - 0.02).length]);
-    for (const { part, i, turn, size, late } of slashes) {
-      const age = t - CUTS[i] - late, p = clamp(age / 0.5); part.visible = age > 0 && p < 1; if (!part.visible) continue;
-      part.at = [0, i === 2 ? 2.2 : 2.7, i === 2 ? -1 : -0.3]; part.scale = size * (0.86 + 0.2 * ease.out(p)); part.turn = [turn[0], turn[1] + (i === 2 ? 0 : -110 + 170 * ease.out(p)), turn[2]]; part.scroll = [0.6 - 1.4 * ease.out(p), 0]; part.gone = clamp((p - 0.4) / 0.6) ** 1.4;
-      if (i === 2) part.turn = [0, 0, 0].map((_, k) => [0, 0, 90][k]), part.turn[0] = -100 + 150 * ease.out(p);
-    }
-    const since = t - HIT, r = ease.out(clamp(since / 0.7)), kick = (length, from = since) => (from < 0 ? 0 : clamp(1 - from / length));
-    for (const { part, a, r: far, tall, late } of ice) { const p = ease.back(clamp((t - late) / 0.18)), end = clamp((t - HIT - 1.3) / 0.4); part.visible = t > late && end < 1; part.at = [at[0] + Math.cos(a) * far, 0, at[2] + Math.sin(a) * far]; part.scale = [1.1 * p, Math.max(0.01, tall * 0.62 * p * (1 - end)), 1.1 * p]; part.turn = [Math.sin(a) * 26, a * 57, -Math.cos(a) * 26]; }
-    ring.visible = since > 0 && since < 0.8; ring.at = [at[0], 0.1, at[2]]; ring.scale = [1 + 8 * r, 2, 1 + 8 * r]; ring.gone = clamp(since / 0.8) ** 1.4; ring.scroll = [t * 1.6, 0];
-    wave.visible = since > 0 && since < 0.6; wave.at = [at[0], 0, at[2]]; wave.scale = 0.6 + 4.4 * r; wave.gone = clamp(since / 0.6); wave.scroll = [t, 0];
-    burst.visible = since > 0 && since < 0.26; burst.at = [at[0], 0.8, at[2]]; burst.scale = 1 + 2.6 * r; burst.alpha = 1 - clamp(since / 0.26);
-    lamp.power = Math.max(3 * kick(0.8), ...CUTS.map((c) => 1.6 * kick(0.3, t - c)));
-    stage.draw({ yaw: 214, pitch: 9, middle: [0.2, 2.5, -1.3], size: 5.2, time: t, lit: 0.55, rim: "#9fdcff", up: "#9ec8ee", down: "#4a5a7a", exposure: 0.95, bloom: 0.32, roll: 4 * Math.sin(t * 2),
-      shake: Math.max(0.15 * kick(0.6), 0.05 * kick(0.15, t - CUTS[0]), 0.05 * kick(0.15, t - CUTS[1])), hit: since >= 0 && since < 0.05 ? 1 : 0, flash: since > 0.05 ? 0.6 * kick(0.2) : 0, rush: 0.6 * kick(0.35), rushAt: at, fringe: 0.12 + 0.6 * kick(0.5),
-      ground: { colour: "#56687e", cracks: 0.8, heat: 1.3 * kick(1.7), at, reach: 0.5 + 5 * r, hot: look.cold, wide: 8 }, waves: since > 0 ? [{ at, radius: 0.4 + 8 * r, width: 1, power: kick(0.6) }] : [] });
+    const since = t - HIT, r = ease.out(clamp(since / 0.7)), kick = (length, from = since) => (from < 0 ? 0 : clamp(1 - from / length)), p = clip.at(t), waist = p.LowerTorso.at;
+    hero.pose(p, t); hero.face(t > 0.2 && t < 2.2 ? "shout" : "calm"); cuts.forEach((c) => c(t));
+    for (const { part, a, far, tall, late } of spikes) { const grown = ease.back(clamp((t - late) / 0.16)), end = clamp((t - HIT - 0.75) / 0.25); part.visible = t > late && end < 1; part.at = [at[0] + Math.cos(a) * far, 0, at[2] + Math.sin(a) * far]; part.scale = [grown, Math.max(0.01, tall * 0.62 * grown * (1 - end)), grown]; part.turn = [Math.sin(a) * 28, a * 57, -Math.cos(a) * 28]; }
+    ring.visible = since > 0 && since < 0.6; ring.at = at; ring.scale = [1 + 8 * r, 1.4, 1 + 8 * r]; ring.gone = clamp(since / 0.6) ** 1.4; ring.scroll = [t * 1.6, 0];
+    dome.visible = since > 0 && since < 0.45; dome.at = at; dome.scale = 0.6 + 4 * r; dome.gone = clamp(since / 0.45); dome.scroll = [t, 0];
+    star.visible = since > 0 && since < 0.2; star.at = [at[0], 0.8, at[2]]; star.scale = 1 + 3 * r; star.alpha = 1 - clamp(since / 0.2);
+    lamp.power = Math.max(3 * kick(0.8), 0.9 * kick(0.3, t - 0.3), 0.9 * kick(0.3, t - 0.78));
+    const leap = ease.inOut(clamp((t - 1.1) / 0.35)), land = ease.out(clamp(since / 0.3)); // the camera climbs with the leap and falls with the blow
+    stage.draw({ yaw: 212 + 24 * leap, pitch: 9 - 9 * leap * (1 - land), middle: [0.1, 2.7 + 1.3 * leap * (1 - land), -1.2 + waist[2] * 0.55], size: 5.6 + 0.6 * leap, time: t, lit: 0.72, rim: LOOK.light, up: "#c8d8f0", down: "#5a6080", exposure: 0.95, bloom: 0.26, roll: -5 * leap * (1 - land),
+      shake: Math.max(0.16 * kick(0.6), 0.05 * kick(0.15, t - 0.42), 0.05 * kick(0.15, t - 0.9)), hit: since >= 0 && since < 0.045 ? 1 : 0, flash: since > 0.045 ? 0.45 * kick(0.18) : 0, rush: Math.max(0.55 * kick(0.35), 0.35 * kick(0.12, t - 0.4), 0.35 * kick(0.12, t - 0.88)), rushAt: since > 0 ? at : [0, 2.8, -1.5], fringe: 0.08 + 0.5 * kick(0.5),
+      ground: { colour: LOOK.ground, cracks: 0.8, heat: 1.3 * kick(1.7), at, reach: 0.5 + 5 * r, hot: LOOK.light, wide: 8 }, waves: since > 0 ? [{ at, radius: 0.4 + 8 * r, width: 1, power: kick(0.6) }] : [] });
   };
 });
-window.soundtrack = (ctx) => { const S = df.sound, out = S.master(ctx); CUTS.forEach((c, i) => S.slash(ctx, c, { metal: 0.7, volume: 0.6 + 0.1 * i }, out)); S.impact(ctx, HIT, { size: 1.3 }, out); S.magic(ctx, HIT, { volume: 0.25, seconds: 1 }, out); };
+window.soundtrack = (ctx) => { const S = df.sound, out = S.master(ctx); [0.28, 0.74, 1.5].forEach((c, i) => S.slash(ctx, c, { metal: 0.6, volume: 0.6 + 0.1 * i }, out)); S.impact(ctx, HIT, { size: 1.3 }, out); };
 </script>

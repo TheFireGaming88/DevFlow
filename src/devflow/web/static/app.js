@@ -9,6 +9,7 @@ const VIEWS = {
 
 function show(view) {
   state.view = view;
+  stopSound();
   for (const name of Object.keys(VIEWS)) $(`view-${name}`).hidden = name !== view;
   for (const b of document.querySelectorAll("[data-view]")) {
     if (b.dataset.view === view) b.setAttribute("aria-current", "page");

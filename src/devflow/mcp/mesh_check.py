@@ -15,6 +15,10 @@ from itertools import pairwise
 from typing import Any
 
 ROBLOX_TRIANGLES = 20_000
+# What a whole model needs when the texture carries the detail; an outline comes on top.
+ROOM = {"weapon": 1_500, "pet": 4_000, "character": 7_000, "mount": 9_000, "boss": 15_000}
+ONE_MESH = 7_000  # a whole character; no single part needs more
+OUTLINE = 0.4  # of what it wraps
 SHOWN = 40  # meshes described one by one
 _DEFAULT = re.compile(
     r"(p(Cube|Sphere|Cylinder|Cone|Plane|Torus|Pyramid|Pipe|Prism|Helix|Disc)|polySurface|"
@@ -159,12 +163,14 @@ def check(mesh: dict[str, Any]) -> Report:
     problems += _node_problems(mesh, low, high, longest)
     if triangles > ROBLOX_TRIANGLES:
         problems.append(f"{triangles} triangles; Roblox takes at most {ROBLOX_TRIANGLES} per mesh")
+    elif triangles > ONE_MESH:
+        problems.append(f"{triangles} triangles are more than one mesh needs: shapes.lighten it")
     if boxes + tubes >= 3 and boxes + tubes >= len(shells) / 2:
         problems.append(
             f"{boxes + tubes} of {len(shells)} parts are plain boxes or cylinders with raw "
             "edges: bevel and shape the ones people see"
         )
-    elif not (boxes or tubes) and len(faces) > 12:
+    elif not (boxes or tubes) and triangles > max(60, 14 * len(shells)):  # not thorns or bricks
         sharp = _raw_edges(edges, normals)
         if sharp > 0.5:
             problems.append(f"{sharp:.0%} of the corners are razor sharp: bevel the visible ones")
@@ -250,6 +256,33 @@ def _node_problems(
     return out
 
 
+def _spent(reports: list[Report]) -> str:
+    """Whether the triangles suit the kind of model, and where most of them are."""
+    hull = sum(r.triangles for r in reports if "outline" in r.name.lower())
+    body = [r for r in reports if "outline" not in r.name.lower()]
+    total = sum(r.triangles for r in body)
+    if total <= ROOM["weapon"]:
+        return ""
+    kind = next((name for name, most in ROOM.items() if total <= most), None)
+    rooms = ", ".join(f"{name} {most:,}" for name, most in ROOM.items())
+    out = f"\n{total:,} triangles" + (" without the outline" if hull else "")
+    out += f" are enough for a {kind}" if kind else " are more than any one model needs"
+    out += f" (at most: {rooms}). Most are in "
+    costly = sorted(body, key=lambda r: -r.triangles)[:5]
+    out += ", ".join(f"{r.name.rpartition('|')[2]} {r.triangles:,}" for r in costly) + "."
+    advice = "`shapes.lighten(names, triangles=...)`, or `triangles=` in `shapes.paint`"
+    if kind:
+        out += f" If yours is a smaller kind: {advice}."
+    else:
+        out += f" Unless this is a place with many models: {advice}."
+    if hull > 1.05 * OUTLINE * total:
+        out += (
+            f" The outline has {hull:,}, more than {OUTLINE:.0%} of what it wraps: make it last, "
+            "with `shapes.outline`."
+        )
+    return out
+
+
 def summary(data: dict[str, Any]) -> str:
     """The whole answer for the model: totals, then each mesh with something to say."""
     up = str(data.get("up_axis") or "y")
@@ -262,6 +295,8 @@ def summary(data: dict[str, Any]) -> str:
         f"meshes: {len(reports)}, {total} triangles, units {data.get('unit', '?')}, {up} up. "
         + (f"{len(faulty)} with something to fix." if faulty else "Nothing to fix.")
     ]
+    if spent := _spent(reports):
+        lines.append(spent)
     for report in [*faulty, *(r for r in reports if not r.problems)][:SHOWN]:
         lines.append(f"\n{report.name}: {report.line}")
         lines += [f"- {p}" for p in report.problems]

@@ -1,0 +1,20 @@
+<!doctype html><meta charset="utf-8"><title>Drawn effects as textures for Roblox</title><style>body { margin: 0 } canvas { display: block }</style>
+<canvas id="c"></canvas>
+<script>
+// Render as transparent PNG. KIND "aura": 1024 x 1024, 4 x 4 pictures for EffectPlayer.aura (a second time
+// with FRONT). KIND "band": 1024 x 128, one of COUNT pictures of a cut for EffectPlayer.mesh({pictures});
+// render it with at: 0, 1, 2, ... for each of them.
+const KIND = "aura", STYLE = "super", FRONT = false, COUNT = 8;
+const make = (w, h) => Object.assign(document.createElement("canvas"), { width: w, height: h }), LOOP = 16 / 12;
+if (KIND === "aura") {
+  Object.assign(c, { width: 1024, height: 1024 });
+  const one = make(410, 512);
+  df.flipbook(c, 4, (to, p) => { const g = to.getContext("2d"); df.aura(one, p * LOOP, { style: STYLE, loop: LOOP, front: FRONT, seed: FRONT ? 9 : 5 }); g.clearRect(0, 0, 256, 256); g.drawImage(one, 25.5, 0, 205, 256); });
+}
+df.play((t) => {
+  if (KIND !== "band") return;
+  Object.assign(c, { width: 1024, height: 128 });
+  const p = Math.min(1, Math.round(t) / (COUNT - 1)); // out within two pictures, then it thins from the tail
+  df.band(c, p * 0.5, { style: STYLE, from: Math.max(0, p - 0.35) * 1.2, to: Math.min(1, 0.55 + p * 3), thin: Math.max(0, p - 0.3) / 0.7 });
+});
+</script>

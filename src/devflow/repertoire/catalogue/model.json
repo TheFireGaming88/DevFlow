@@ -1,0 +1,256 @@
+[
+  {
+    "id": "model-modern-roblox",
+    "kind": "model",
+    "title": {
+      "en": "Modern Roblox",
+      "it": "Roblox moderno"
+    },
+    "about": {
+      "en": "Clean planes, crisp edges, sweeping shapes and layered armour with one glow. The look of today's front-page games, and the default.",
+      "it": "Piani netti, spigoli vivi, forme slanciate e armature a strati con un solo bagliore. È lo stile dei giochi in prima pagina, ed è quello predefinito."
+    },
+    "keywords": [
+      "modern roblox",
+      "front page roblox",
+      "roblox moderno",
+      "stile roblox moderno"
+    ],
+    "say": {
+      "en": "in the modern Roblox style",
+      "it": "in stile Roblox moderno"
+    },
+    "recipe": "Read \"Modern Roblox\" in styles.md and follow its table of numbers; ram.md is a whole model in it.\nBuild from form, blade, row with lock, armor and shard; every part has a top, a side and an under plane.\nPaint a gradient on every single piece, a light line on every edge, shade baked in, one glow family.\nNever: balls as body parts, equal cylinders, button eyes, a pose like a table.",
+    "guide": "devflow-3d-modeling",
+    "picture": "model-modern-roblox.jpg"
+  },
+  {
+    "id": "model-anime-ink",
+    "kind": "model",
+    "title": {
+      "en": "Anime with ink lines",
+      "it": "Anime a inchiostro"
+    },
+    "about": {
+      "en": "Heroic figures with dark outlines, painted muscle and cloth strokes and hard-edged shadows, like a drawing you can walk around.",
+      "it": "Figure eroiche con contorni scuri, tratti dipinti su muscoli e stoffa e ombre dal bordo netto, come un disegno a cui girare intorno."
+    },
+    "keywords": [
+      "anime ink",
+      "anime style",
+      "cel shaded",
+      "cel shading",
+      "ink outline",
+      "manga style",
+      "stile anime",
+      "anime a inchiostro",
+      "contorno a inchiostro",
+      "stile manga"
+    ],
+    "say": {
+      "en": "in the anime ink style",
+      "it": "in stile anime a inchiostro"
+    },
+    "recipe": "Start from the library item anime-ink-warrior and read \"Anime ink\" in styles.md.\nSeven heads tall, broad shoulders, small waist, large hands; hair and cloak are pointed blades in three lengths.\nPaint two or three flat tones with a hard step (`shade` with `soft` 0, `step`), coloured shadow, no long gradient.\nDraw the inside lines with `strokes` (muscle, folds, seams) that taper at both ends; ink creases with `ink`.\nAdd the hull with `outline`: width 0.6 to 1 percent of the height, a dark tint of the colour below it, not pure black.\nBlack parts get one sharp highlight; a coloured rim line on the side away from the sun.",
+    "guide": "devflow-3d-modeling",
+    "picture": "model-anime-ink.jpg"
+  },
+  {
+    "id": "model-studded-creature",
+    "kind": "model",
+    "title": {
+      "en": "Studded creature",
+      "it": "Creatura con studs"
+    },
+    "about": {
+      "en": "Finely built creatures whose whole skin carries small embossed studs, with strong baked shadows, gradients and glowing details.",
+      "it": "Creature molto rifinite con piccoli studs in rilievo su tutta la pelle, ombre dipinte, sfumature e dettagli luminosi."
+    },
+    "keywords": [
+      "studded",
+      "stud texture",
+      "studs style",
+      "studs",
+      "stile studs",
+      "texture studs",
+      "con gli studs"
+    ],
+    "say": {
+      "en": "in the studded creature style",
+      "it": "in stile studs"
+    },
+    "recipe": "Start from the library item studded-drake and read \"Studded creature\" in styles.md.\nShape comes first: real anatomy, crisp planes, leaves, plates and spines in layers; the studs only cover it.\nLay the studs with relief \"studs\" at ONE size in studs on every part (depth about .014, vary about .42), aligned to the part.\nBake shade under every overlap, lighten the top planes, run a gradient along each limb; eyes, cracks and crystals glow.\nIn Roblox put colour, normal and roughness maps into a SurfaceAppearance on every mesh, head included; check each one.",
+    "guide": "devflow-3d-modeling",
+    "picture": "model-studded-creature.jpg"
+  },
+  {
+    "id": "model-block-built",
+    "kind": "model",
+    "title": {
+      "en": "Built from blocks",
+      "it": "Fatto di blocchi"
+    },
+    "about": {
+      "en": "Animals, water, cloth and buildings made of hundreds of small bricks that follow the form, two or three colours and one trim.",
+      "it": "Animali, acqua, stoffa ed edifici fatti di centinaia di mattoncini che seguono la forma, con due o tre colori e una finitura."
+    },
+    "keywords": [
+      "built from blocks",
+      "block built",
+      "brick built",
+      "made of bricks",
+      "fatto di blocchi",
+      "costruito a blocchi",
+      "fatto di mattoncini"
+    ],
+    "say": {
+      "en": "built from blocks",
+      "it": "fatto di blocchi"
+    },
+    "recipe": "Start from the library item block-koi and read \"Built from blocks\" in styles.md.\nLay bricks in rows over a guide form with `bricks` or `ramp_maps`: each brick turned to the surface, overlapping like tiles.\nTwo or three colours plus one trim; tint every brick a little differently; sizes shrink toward ends and tips.\nKeep a clear pattern (band, spot, edge) so that it reads from far; loose cubes around water, fire and dust.\nIn Roblox prefer a few merged meshes, or real parts when pieces must move on their own.",
+    "guide": "devflow-3d-modeling",
+    "picture": "model-block-built.jpg"
+  },
+  {
+    "id": "model-cute-pet",
+    "kind": "model",
+    "title": {
+      "en": "Cute pet",
+      "it": "Pet tenero"
+    },
+    "about": {
+      "en": "Big head, short legs, glossy eyes and soft pastel volumes with real shapes underneath. Made for pets and mascots.",
+      "it": "Testa grande, zampe corte, occhi lucidi e volumi pastello morbidi ma costruiti bene. Per pet e mascotte."
+    },
+    "keywords": [
+      "cute pet",
+      "cute style",
+      "kawaii",
+      "cartoon pet",
+      "pet simulator style",
+      "pet tenero",
+      "stile tenero",
+      "stile cartoon",
+      "carino e tenero"
+    ],
+    "say": {
+      "en": "in the cute pet style",
+      "it": "in stile pet tenero"
+    },
+    "recipe": "Start from the library item round-pet and read \"Cute pet\" in styles.md.\nHead 45 percent of the height, legs 20 percent; two colour families and one accent.\nEyes tall and glossy: dark gradient, coloured lower half, one large and one small highlight; small nose, low on the face.\nSoft does not mean swollen: cheeks, paws, wool and ears have planes, a crease and a direction.\nShade baked in with a warm coloured shadow, blush on the cheeks, a lighter belly.",
+    "guide": "devflow-3d-modeling",
+    "picture": "model-cute-pet.jpg"
+  },
+  {
+    "id": "model-dark-fantasy",
+    "kind": "model",
+    "title": {
+      "en": "Dark fantasy",
+      "it": "Dark fantasy"
+    },
+    "about": {
+      "en": "Tall, thin, armoured and menacing: layered plates, torn cloth, long spikes and one cold light in the dark.",
+      "it": "Alto, sottile, corazzato e minaccioso: piastre a strati, stoffa strappata, punte lunghe e una sola luce fredda nel buio."
+    },
+    "keywords": [
+      "dark fantasy",
+      "undead knight",
+      "soulslike",
+      "gothic armour",
+      "cavaliere non morto",
+      "fantasy oscuro",
+      "stile gotico"
+    ],
+    "say": {
+      "en": "in a dark fantasy style",
+      "it": "in stile dark fantasy"
+    },
+    "recipe": "Start from the library item grave-knight and read \"Dark fantasy\" in styles.md.\nSeven to eight heads tall, thin joints, long hands, spikes that all sweep up and back; one thing broken or missing.\nPlates in layers with a rolled edge, dark cloth in torn strips below them, worn bright metal only on the edges.\nSaturation low, roughness .35 to .7, one glow colour in visor, runes and blade.\nShow it with a light from behind and mist; otherwise the dark shapes melt into one.",
+    "guide": "devflow-3d-modeling",
+    "picture": "model-dark-fantasy.jpg"
+  },
+  {
+    "id": "model-low-poly",
+    "kind": "model",
+    "title": {
+      "en": "Low poly",
+      "it": "Low poly"
+    },
+    "about": {
+      "en": "Few large flat facets, clear colours, no texture. Light on the device and elegant when the silhouette is right.",
+      "it": "Poche facce grandi e piatte, colori chiari, niente texture. Leggero per il dispositivo ed elegante se la sagoma è giusta."
+    },
+    "keywords": [
+      "low poly",
+      "low-poly",
+      "faceted",
+      "flat shaded",
+      "poche facce",
+      "sfaccettato"
+    ],
+    "say": {
+      "en": "in a low poly style",
+      "it": "in stile low poly"
+    },
+    "recipe": "Start from the library item facet-fox and read \"Low poly\" in styles.md.\n500 to 3,000 triangles, hard normals, one colour for a group of faces; each facet has a reason.\nThe silhouette does the work: long lines against short ones, pointed ears, a tail with a sweep.\nColour in three values per hue (top light, side middle, under dark), chosen by the way the face looks.\nNo small details, no noise; a small island of ground makes it a finished piece.",
+    "guide": "devflow-3d-modeling",
+    "picture": "model-low-poly.jpg"
+  },
+  {
+    "id": "model-hand-painted",
+    "kind": "model",
+    "title": {
+      "en": "Hand-painted fantasy",
+      "it": "Fantasy dipinto a mano"
+    },
+    "about": {
+      "en": "Chunky shapes with every light, scratch and shadow painted into the texture, like classic fantasy adventure games.",
+      "it": "Forme robuste con luci, graffi e ombre dipinti nella texture, come nei classici giochi fantasy di avventura."
+    },
+    "keywords": [
+      "hand painted",
+      "hand-painted",
+      "painted texture",
+      "stylized fantasy",
+      "dipinto a mano",
+      "texture dipinta",
+      "fantasy stilizzato"
+    ],
+    "say": {
+      "en": "with a hand-painted texture",
+      "it": "con texture dipinta a mano"
+    },
+    "recipe": "Start from the library item painted-blade and read \"Hand-painted\" in styles.md.\nProportions thick and slightly bent; bevels wide enough to be painted.\nEverything is in the colour map: gradient from top to bottom, light on edges, shade in creases, a few broad scratches with `strokes`.\nHue moves with the value: shadows cooler, lights warmer; no grey shadow anywhere.\nRoughness high and even, no strong normal map; paint wood grain and leather folds as strokes, not as noise.",
+    "guide": "devflow-3d-modeling",
+    "picture": "model-hand-painted.jpg"
+  },
+  {
+    "id": "model-sci-fi",
+    "kind": "model",
+    "title": {
+      "en": "Sci-fi hard surface",
+      "it": "Fantascienza hard surface"
+    },
+    "about": {
+      "en": "Machines with panel lines, bevelled edges, visible joints and pistons, decals and small lights.",
+      "it": "Macchine con linee dei pannelli, bordi smussati, giunti e pistoni a vista, decalcomanie e piccole luci."
+    },
+    "keywords": [
+      "sci-fi",
+      "sci fi",
+      "mecha",
+      "hard surface",
+      "futuristic",
+      "fantascienza",
+      "fantascientifico",
+      "futuristico"
+    ],
+    "say": {
+      "en": "in a sci-fi hard surface style",
+      "it": "in stile fantascienza"
+    },
+    "recipe": "Start from the library item hover-mech and read \"Sci-fi hard surface\" in styles.md.\nFunction first: what carries the weight, what turns, what pushes; joints, pistons and vents follow from it.\nLarge calm panels against small dense places (joints, back, sensors), about 70 to 30.\nBevel every edge, cut panel lines as thin dark strokes, one accent colour on 5 to 10 percent, lights small and few.\nWear only on edges and feet; a number or stripe gives scale.",
+    "guide": "devflow-3d-modeling",
+    "picture": "model-sci-fi.jpg"
+  }
+]

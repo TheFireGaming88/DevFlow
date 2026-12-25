@@ -12,6 +12,9 @@
     back: (p) => 1 + 2.70158 * (p - 1) ** 3 + 1.70158 * (p - 1) ** 2,
     bounce: (p) => (p >= 1 ? 1 : 1 - 2 ** (-8 * p) * Math.cos(p * 9.5)),
   };
+  // The address of a file of the library that came with DevFlow, for fetch, load and img:
+  // df.library("clip-player/clips/run.json"). Nothing has to be copied for a page.
+  const library = (file) => `devflow/library/${file}`;
   // How far a move from `start` to `end` seconds is at time t: 0 before, 1 after.
   const span = (t, start, end, by = ease.out) => (by || ease.linear)(clamp((t - start) / (end - start)));
 
@@ -476,5 +479,5 @@
       return beats;
     },
   };
-  window.df = { clamp, mix, ease, span, noise, clouds, shake, play, split, fit, paint, normals, effect, sheet, sound };
+  window.df = { clamp, mix, ease, span, library, noise, clouds, shake, play, split, fit, paint, normals, effect, sheet, sound };
 })();

@@ -1,0 +1,30 @@
+<!doctype html><meta charset="utf-8"><title>A cutscene from its data</title><style>body { margin: 0; background: #000 } canvas { display: block; width: 100vw; height: 100vh } body::before, body::after { content: ""; position: fixed; left: 0; right: 0; height: 11vh; background: #000; z-index: 2 } body::before { top: 0 } body::after { bottom: 0 }</style>
+<canvas id="c" width="1280" height="720"></canvas><script src="devflow/library/effect-kit/pages/show.js"></script>
+<script>
+// Plays ../scenes/clash.json as Director.luau does in Roblox. The page adds what a cue stands for.
+const SCENE = "clash", FXKIT = df.library("effect-kit/fx/");
+show({ angle: 36, sky: { top: "#233a8a", horizon: "#ff9a5a", under: "#4a3450", clouds: 0.75 } }, async (stage, add) => {
+  const data = await (await fetch(`../scenes/${SCENE}.json`)).json(), clips = {};
+  for (const [, name] of Object.values(data.actors).flatMap((a) => a.plays)) clips[name] ??= df.clip(await (await fetch(`../clips/${name}.json`)).json());
+  const hero = await df.figure(stage), rival = await df.figure(stage, { tone: "hue-rotate(205deg) saturate(.8) brightness(.72)" }), play = df.scene(data, { hero, rival }, clips);
+  const cue = Object.fromEntries(data.cues.map(([t, name]) => [name, t])), HIT = cue.impact, here = [0, 0.1, -8.6], next = dice(4);
+  const ring = await stage.effect(`${FXKIT}Wave.obj`, { map: tex("streaks", 1024, 256), hot: "#fff", cold: "#ffd0a0", deep: "#c85a2a", power: 2.4, warp: 0.12, visible: false }), star = await stage.effect(`${FXKIT}Burst.obj`, { hot: "#fff", cold: "#ffe0a0", deep: "#ff7a2a", power: 3, ends: [0, 0.6], visible: false });
+  const rocks = Object.values(await stage.parts(`${FXKIT}Rocks.obj`, { colour: "#6a5058", gloss: 0.1 })).map((thing) => { const a = next() * 6.28, r = 0.8 + 1.6 * next(); return { thing, from: [here[0] + Math.cos(a) * r, 0, here[2] + Math.sin(a) * r], move: [Math.cos(a) * (3 + 4 * next()), 6 + 6 * next(), Math.sin(a) * (3 + 4 * next())], spin: [400 * next(), 300 * next(), 200], size: 0.4 + 0.6 * next() }; });
+  add({ kind: "smoke", count: 26, at: [0, 0.2, 0], way: [1, 0.05, -0.2], box: [26, 0.3, 26], spread: 14, speed: [0.8, 2.2], drag: 0, size: [2, 4.5], grow: [0.8, 1.4], life: [3, 5], born: [-4, 0], loop: true, hot: "#ffd0a8", cold: "#c89a90", alpha: 0.12 });
+  for (let k = 0; k < 6; k++) add({ kind: "smoke", count: 7, at: [k % 2 ? 0.3 : -0.3, 0.1, 8.6 - k * 2.1], way: [0, 0.4, 1], spread: 46, speed: [1, 3.4], drag: 3, size: [0.3, 0.8], grow: [0.6, 1.9], life: [0.3, 0.7], born: [cue.dash + k * 0.2, cue.dash + k * 0.2 + 0.04], hot: "#fff", cold: "#c8a498", alpha: 0.6 });
+  const boom = { at: here, way: [0, 1, 0], born: [HIT, HIT + 0.05] };
+  add({ ...boom, kind: "smoke", count: 46, box: 1.4, spread: 88, speed: [4, 13], drag: 2.8, size: [0.8, 2.1], grow: [0.6, 1.9], life: [0.8, 2], hot: "#fff0e0", cold: "#b88a80", alpha: 0.75 });
+  add({ ...boom, kind: "debris", count: 70, box: 1.2, spread: 64, speed: [6, 16], drag: 0.4, fall: 17, size: [0.05, 0.22], life: [0.9, 1.7], cold: "#6a5058" });
+  add({ ...boom, kind: "spark", count: 120, spread: 84, speed: [8, 24], drag: 2.4, fall: 9, size: [0.03, 0.07], life: [0.3, 0.9], cold: "#ffb060", power: 6 });
+  return (t) => {
+    const shot = play.at(t), since = t - HIT, r = df.ease.out(df.clamp(since / 0.7)), kick = (length) => (since < 0 ? 0 : df.clamp(1 - since / length));
+    ring.visible = since > 0 && since < 0.7; ring.at = here; ring.scale = [1 + 10 * r, 1.6, 1 + 10 * r]; ring.gone = df.clamp(since / 0.7) ** 1.4; ring.scroll = [t * 1.6, 0];
+    star.visible = since > 0 && since < 0.2; star.at = [0, 1.6, here[2]]; star.scale = 1 + 4 * r;
+    for (const { thing, from, move, spin, size } of rocks) { const s = Math.max(0, since), y = Math.max(0.12, from[1] + move[1] * s - 8 * s * s); thing.visible = since > 0; thing.at = [from[0] + move[0] * Math.min(s, 1.2), y, from[2] + move[2] * Math.min(s, 1.2)]; thing.turn = spin.map((v) => v * Math.min(s, 1.2)); thing.scale = size; }
+    const run = shot.shot === 3 ? df.clamp(shot.t / 0.5) : 0;
+    stage.draw({ ...shot, time: t, lit: 0.8, light: [-0.85, 0.35, -0.25], warm: "#ffc48a", rim: "#ffb070", up: "#8a8ac8", down: "#5a4050", exposure: 0.95, bloom: 0.28, rush: 0.45 * run + 0.5 * kick(0.35), rushAt: since > 0 ? [0, 2, here[2]] : null, hit: since >= 0 && since < 0.05 ? 1 : 0, flash: since > 0.05 ? 0.4 * kick(0.2) : 0, fringe: 0.06 + 0.5 * kick(0.5),
+      ground: { colour: "#8a6a62", cracks: 0.75, heat: 0.9 * kick(1.4), at: here, reach: 0.6 + 4 * r, hot: "#ff9a4a", wide: 12 }, waves: since > 0 ? [{ at: [0, 1.5, here[2]], radius: 0.4 + 10 * r, width: 1.2, power: kick(0.6) }] : [] });
+  };
+});
+window.soundtrack = (ctx) => { const S = df.sound, out = S.master(ctx); S.whoosh(ctx, 3.6, { seconds: 1, volume: 0.5 }, out); S.riser(ctx, 4.7, { seconds: 0.9, volume: 0.35 }, out); S.impact(ctx, 5.6, { size: 1.7 }, out); };
+</script>

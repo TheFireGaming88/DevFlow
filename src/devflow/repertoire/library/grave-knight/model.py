@@ -108,7 +108,7 @@ names = shapes.paint({
     "Cape": rags, "Cloth?": rags, "Fur": [{"colours": ["#1a1720", "#3e3848", "#8d859a"], "along": (0, -1, -0.4), "each": True}, grime],
     "Blade": steel, "Guard_?": trim, "Grip": {"colour": "#2a1820"}, "Pommel": trim,
     "Eye_?": {"colour": LIGHT, "glow": 1}, "Fuller": {"colour": LIGHT, "glow": 0.7},
-}, FOLDER + "/knight.png", "Knight", SIZE, shade=0.85, shadow=(0.1, 0.09, 0.2), roughness=0.6)
+}, FOLDER + "/knight.png", "Knight", SIZE, shade=0.85, shadow=(0.1, 0.09, 0.2), roughness=0.6, triangles=5500)
 # fmt: on
 head = ["Helm", "Visor", "Face*", "Browplate*", "Eye*", "Crown*"]
 shapes.pose(head, (0, 5.6, 0), turn=(8, -16, 0))

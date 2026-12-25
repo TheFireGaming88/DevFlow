@@ -2,14 +2,17 @@
 <canvas id="c" width="960" height="720"></canvas>
 <script>
 const CLIP = "heavy-punch"; // a file of ../clips
-const LOOK = { "fight-idle": { yaw: 208 }, run: { yaw: 142, speed: 12.4 }, "heavy-punch": { yaw: 128, middle: [0, 2.6, -1.4], size: 3.9 }, "blade-combo": { yaw: 214, middle: [0, 2.6, -1.6], size: 4.5, sword: true }, "power-rise": { yaw: 200, size: 4.4 } }[CLIP] ?? {};
+const LOOK = { "fight-idle": { yaw: 208 }, run: { yaw: 142, speed: 12.4 }, "heavy-punch": { yaw: 128, middle: [0, 2.6, -1.4], size: 3.9 }, "blade-combo": { yaw: 214, middle: [0, 2.6, -1.6], size: 4.5, sword: true }, "power-rise": { yaw: 200, size: 4.4 },
+  flurry: { yaw: 128, middle: [0, 2.7, -1.2], size: 4.2 }, "cartoon-jump": { yaw: 158, middle: [0, 4.2, 0], size: 5.4 }, "giant-smash": { yaw: 130, middle: [0, 3.4, -2], size: 5 }, "heavy-walk": { yaw: 215, speed: 1.36, size: 3.8 }, "real-walk": { yaw: 142, middle: [0, 2.9, 0], size: 3.7, speed: 2.49 }, knocked: { yaw: 150 } }[CLIP] ?? {};
+const FACES = { "heavy-punch": (t) => (t > 0.38 && t < 1.1 ? "shout" : "calm"), flurry: (t) => (t < 1.3 ? "shout" : "calm"), "giant-smash": (t) => (t > 0.5 && t < 1.6 ? "shout" : "calm"), "power-rise": (t) => (t > 0.9 ? "shout" : "calm"), "blade-combo": (t) => (t > 1.3 && t < 2 ? "shout" : "calm"), knocked: () => "hurt" }[CLIP] ?? (() => "calm");
 const { clamp, ease } = df;
 window.ready = (async () => {
   const stage = await df.stage(document.getElementById("c"), { angle: 32, sky: { top: "#2f7fe0", horizon: "#bfe4ff", under: "#6a7290", clouds: 0.6 } });
   const hero = await df.figure(stage), clip = df.clip(await (await fetch(`../clips/${CLIP}.json`)).json());
-  const at = (name) => clip.events.filter(([, n]) => n === name).map(([t]) => t), hits = at("hit"), slams = at("slam"), trails = [], bits = [];
+  const at = (...names) => clip.events.filter(([, n]) => names.includes(n)).map(([t]) => t), low = CLIP === "giant-smash", trails = [], bits = [], loops = clip.loop ? 3 : 1;
+  const hits = low ? [] : at("hit", "kick"), slams = low ? at("hit") : at("slam"), dust = [...at("stomp", "land")].flatMap((t) => [0, 1, 2].slice(0, loops).map((k) => t + k * clip.length));
   if (LOOK.sword) {
-    const hold = [1.42, 1.94, -0.05], sword = await stage.load("../../effect-kit/fx/Sword.obj", { colour: "#dfe8ff", flat: 0.35, gloss: 0.8, at: hold });
+    const hold = [1.42, 1.94, -0.05], sword = await stage.load(df.library("effect-kit/fx/Sword.obj"), { colour: "#dfe8ff", flat: 0.35, gloss: 0.8, at: hold });
     sword.parent = hero.joints.RightHand;
     for (const t of at("slash")) trails.push(await df.trail(stage, hero, clip, { joint: "RightHand", base: [1.42, 1.94, -1.4], tip: [1.42, 2.14, -4.05], from: t - 0.02, to: t + 0.17, keep: 0.14, hot: "#ffffff", cold: "#5fd0ff", deep: "#1a4ad0", power: 2 }));
   }
@@ -20,10 +23,11 @@ window.ready = (async () => {
     bits.push(stage.particles({ kind: "spark", count: 60, at: p, spread: 180, speed: [5, 16], drag: 4, size: [0.03, 0.08], life: [0.15, 0.4], born: [t, t + 0.02], cold: "#ffd86a", power: 5, seed: 3 }), stage.particles({ kind: "flare", count: 1, at: p, speed: 0, size: 3, grow: [1, 0.3], life: 0.14, born: [t, t], cold: "#ffe9b0", power: 3, seed: 4 }));
     if (slams.includes(t)) bits.push(stage.particles({ kind: "smoke", count: 24, at: p, way: [0, 1, 0], spread: 88, box: 0.6, speed: [3, 7], drag: 4, size: [0.5, 1.1], grow: [0.6, 1.7], life: [0.4, 0.9], born: [t, t + 0.03], hot: "#ffffff", cold: "#a8b4d0", alpha: 0.7, seed: 5 }));
   }
+  for (const t of dust) bits.push(stage.particles({ kind: "smoke", count: 14, at: [0, 0.1, -(LOOK.speed ?? 0) * t], way: [0, 1, 0], spread: 89, box: [1.4, 0.1, 0.8], speed: [2, 4.5], drag: 5, size: [0.25, 0.55], grow: [0.6, 1.7], life: [0.3, 0.6], born: [t, t + 0.02], hot: "#ffffff", cold: "#a8b4d0", alpha: 0.6, seed: 9 }));
   for (const t of at("step")) if (CLIP === "run") for (let k = 0; k < 3; k++) bits.push(stage.particles({ kind: "smoke", count: 5, at: [t > 0.3 ? -0.3 : 0.3, 0.1, -LOOK.speed * (t + k * clip.length) - 0.2], way: [0, 0.5, 1], spread: 50, speed: [0.8, 2.4], drag: 3, size: [0.2, 0.42], grow: [0.6, 1.6], life: [0.25, 0.45], born: [t + k * clip.length, t + k * clip.length + 0.03], hot: "#ffffff", cold: "#a8b0c8", alpha: 0.6, seed: k + 7 }));
   df.play((t) => {
     const far = -(LOOK.speed ?? 0) * t, kick = Math.max(0, ...[...hits, ...slams].map((h) => (t < h ? 0 : 1 - (t - h) / 0.22)));
-    hero.root.at = [0, 0, far]; hero.pose(clip.at(t));
+    hero.root.at = [0, 0, far]; hero.pose(clip.at(t), t); hero.face?.(FACES(t));
     for (const b of bits) b.time = t;
     for (const show of trails) show(t);
     const [x, y, z] = LOOK.middle ?? [0, 2.8, 0];

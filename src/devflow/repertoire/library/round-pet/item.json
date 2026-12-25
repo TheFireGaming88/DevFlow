@@ -11,7 +11,7 @@
     "mascot",
     "wool"
   ],
-  "use": "Copy model.py into the project, run it with maya_script (it starts from an empty group and leaves other things alone), look with maya_views, then change it: proportions first, then parts, colours last. It saves the model with its maps next to the scene. Shows glossy eyes, soft forms with creases and a warm baked shadow. 79,000 triangles as it is: for a pet in Roblox lower the wool first (its `lat`/`lon`), 8,000 to 15,000 is right.",
+  "use": "Copy model.py into the project, run it with maya_script (it starts from an empty group and leaves other things alone), look with maya_views, then change it: proportions first, then parts, colours last. It saves the model with its maps next to the scene. Shows glossy eyes, soft forms with creases and a warm baked shadow. 4,000 triangles.",
   "files": [
     "model.py"
   ],

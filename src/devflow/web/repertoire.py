@@ -41,7 +41,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
     def shown(style: Style, own: bool) -> dict[str, Any]:
         base = f"/api/styles/{style.id}/" if own else "/static/styles/"
         out = style.model_dump(exclude={"recipe", "guide"})
-        for key in ("picture", "clip"):
+        for key in ("picture", "clip", "sound"):
             there = styles.file(style, out[key]) is not None
             out[key] = base + out[key] if there else ""
         return {**out, "own": own}
@@ -58,7 +58,8 @@ def register(app: FastAPI, ctx: AppContext) -> None:
     @app.get("/api/styles/{style_id}/{name}")
     async def style_file(style_id: str, name: str) -> FileResponse:
         style = await call(styles.get, style_id)
-        path = styles.file(style, name) if name in (style.picture, style.clip) else None
+        known = (style.picture, style.clip, style.sound)
+        path = styles.file(style, name) if name in known else None
         if path is None:
             raise NotFoundError("this style has no such file")
         return FileResponse(path, headers=ONLY_SHOWN)

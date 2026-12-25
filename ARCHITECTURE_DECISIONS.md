@@ -1201,7 +1201,7 @@ model or effect that looks flat in the preview cannot be judged.
 ## ADR-068: A style is an entry with a finished work behind it
 
 Status: accepted. The user wants many different looks, each finished from the start, and a page to choose
-from. A style is data (`repertoire/styles.json`): title, words that call it in both languages, a recipe, a
+from. A style is data (`repertoire/catalogue`, one file per kind): title, words that call it in both languages, a recipe, a
 guide, a picture. Naming it in a request adds the recipe to the prompt; nothing else is paid for. Behind it
 lies an item of the library (`repertoire/library/<id>/item.json` and files) that Claude copies and changes,
 because starting from a finished script gives a far better result than a description. The user's own
@@ -1231,3 +1231,27 @@ page and can be removed. They guide; they never widen permissions.
 
 Status: accepted. A helper without write access reads larger changes once, after the checks have passed,
 with a short list of what goes wrong in this field. One round, so that the cost stays bounded.
+
+## ADR-073: Paint from the fine model, ship the light one
+
+Status: accepted. Shadows, lines and colours are painted while the model is fine; then triangles go where
+nobody misses them, and the paint stays because the texture is shared. The reduction keeps borders,
+sharp edges and the seams of the texture, takes a share per part and runs with the painting unless told
+not to; faces hidden inside other parts go with `drop_hidden`. The limit is the look: each library model was compared side by side with its
+fine version. Rejected: Maya's own `polyReduce`, whose result cannot be checked here, and a fixed number for
+every model, because a ram's horns and a flat blade need different shares.
+
+## ADR-074: A cutscene is one file that a page and Roblox play alike
+
+Status: accepted. A scene names its actors, the clips they play and when, their places and faces, the shots
+(what the camera follows, from where, how the lens and height change) and the cues for effects and sound.
+`df.scene` plays it on the preview page, `Director.luau` in the game with bars, a skip button and the
+camera given back. So a film is judged and corrected in seconds, and what was judged is what plays.
+Rejected: a cutscene as Luau code, which nobody can watch before it is in Studio.
+
+## ADR-075: Some effects are drawn, not simulated
+
+Status: accepted. Particles and moving noise looked like a game engine's default, above all an aura. An
+aura in an anime is a drawing that changes twelve times a second. `drawn.js` draws flames and blade
+bands as flat shapes with a hard rim, in sheets of sixteen pictures; the preview and Roblox (flipbook
+particles, or pictures on a mesh) show the same sheet.

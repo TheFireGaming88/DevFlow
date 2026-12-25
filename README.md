@@ -158,13 +158,13 @@ DevFlow riconosce l'area da solo; puoi anche sceglierla tu nelle opzioni del mes
 | Area | Cosa puoi aspettarti | Cosa serve |
 |---|---|---|
 | Programmazione | Il punto più solido: Luau e Roblox, ma anche altri linguaggi, con sistemi riutilizzabili, test, controlli e un revisore per le modifiche grandi | niente altro |
-| Design UI | Menu, HUD, negozi, adattati allo schermo piccolo; controllo a occhio dentro Studio | Roblox Studio collegato |
+| Design UI | Menu, HUD, negozi e interfacce 3D in nove stili pronti (simulator, neon, studs, anime, pixel fantasy e altri), con icone proprie e animazioni, adattati allo schermo piccolo; controllo a occhio dentro Studio | Roblox Studio collegato |
 | Modellazione 3D | Creature, pet, personaggi e oggetti rifiniti e colorati, costruiti nella tua scena, guardati da più lati e controllati nella geometria | Maya collegato |
 | Regia video | Trailer, clip brevi e titoli animati con suono, dalle riprese o disegnati | niente altro |
 | Immagini e miniature | Miniature, icone e copertine, controllate anche in piccolo | niente altro |
-| Effetti visivi | Fendenti, esplosioni, fulmini, aure e portali a molti strati: mesh animate fatte apposta, scintille, detriti, fumo, terreno che si crepa, con un'anteprima filmata | Roblox Studio; Maya per le mesh |
+| Effetti visivi | Fendenti, esplosioni, fulmini, aure e portali a molti strati: mesh animate fatte apposta, fiamme e lame disegnate fotogramma per fotogramma come in un anime, scintille, detriti, fumo, terreno che si crepa, con un'anteprima filmata | Roblox Studio; Maya per le mesh |
 | Mappe e mondi | Ambienti a strati di profondità da un piano con dati: terreno, edifici, piante, luce e aria, prova in gioco | Roblox Studio collegato |
-| Rig e animazione | Animazioni con peso, colpi con hit stop, combo con scia, creature in volo, viste come filmato prima di entrare nel gioco; scheletri | Maya o Studio collegati |
+| Rig e animazione | Animazioni fluide in più stili (realistico, anime, cartoon, esagerato, pesante), con piedi fermi a terra, capelli e vestiti che seguono e volti che cambiano; cutscene con più inquadrature e attori; tutto visto come filmato prima di entrare nel gioco; scheletri | Maya o Studio collegati |
 | Texture e materiali | Texture dipinte con sfumature di colore, motivi e materiali procedurali; nessuna fotografia | Maya o Studio collegati |
 | Sculpting 3D | Creature, cavalcature e boss con piani netti, armature e posa, costruiti con script; non i pori e le rughe di una scultura realistica | Maya collegato |
 | Suoni | Effetti a più strati (impatti, tuoni, ruggiti, lame, magia) e musica da trailer creati da zero, dove e come suonano nel gioco; nessuna voce | niente altro |
@@ -181,7 +181,7 @@ effetto dominio anime*".
 |---|---|
 | Modelli | Roblox moderno, anime a inchiostro, studs, fatto di blocchi, pet tenero, dark fantasy, low poly, dipinto a mano, fantascienza |
 | Effetti | dominio anime, aura di potere, cosmico, ingranaggi e tempo, lama elementale, colpo di tuono, scoppio cartoon |
-| Animazioni | posa da combattimento, corsa, colpo pesante, combo di spada, rimbalzo elastico, volo, assemblaggio |
+| Animazioni | realistica, anime, cartoon, esagerata, pesante, cutscene, posa da combattimento, corsa, colpo pesante, combo di spada, rimbalzo elastico, volo, assemblaggio |
 | Ambienti | canyon di blocchi, isole fluttuanti, rovine antiche, città al neon, villaggio tenero, foresta stregata, arena vulcanica |
 
 ![Nove stili di modelli](docs/images/stili-modelli.jpg)
@@ -279,7 +279,7 @@ un risultato migliore allega un'immagine di riferimento.
 
 ![Un ariete della tempesta con armatura dorata, corna ad anelli, lana fatta di lame e fulmini](docs/images/ariete-tempesta.jpg)
 
-*Questo ariete è l'esempio che Claude riceve con la guida: due script, 42.000 triangoli. È mostrato dal
+*Questo ariete è l'esempio che Claude riceve con la guida: due script, 7.700 triangoli. È mostrato dal
 visualizzatore 3D di DevFlow, senza Maya: lì e in Roblox Studio l'aspetto può cambiare un po'.*
 
 ## Tutte le funzioni

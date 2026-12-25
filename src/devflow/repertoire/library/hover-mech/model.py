@@ -101,6 +101,6 @@ names = shapes.paint(
         "Piston_?": [{"colour": "#c9d0dd", "metal": 0.9, "rough": 0.25}], "Ankle_?": frame, "Foot_?": white, "Toe*": white, "Heel_?": frame,
         "Visor": {"colours": ["#0a5a9a", LIGHT, "#d8fbff"], "glow": 0.75}, "Burn?": {"colour": "#8ff0ff", "glow": 1}, "Lens": {"colours": ["#0a5a9a", LIGHT], "glow": 0.8}, "Beacon": {"colour": "#ff3b2a", "glow": 1},
     },
-    FOLDER + "/walker.png", "Walker", SIZE, shade=0.7, shadow=(0.24, 0.27, 0.4), roughness=0.5,
+    FOLDER + "/walker.png", "Walker", SIZE, shade=0.7, shadow=(0.24, 0.27, 0.4), roughness=0.5, triangles=6000,
 )  # fmt: skip
 result = shapes.save(names, FOLDER + "/walker.obj")

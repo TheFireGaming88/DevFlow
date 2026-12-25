@@ -92,3 +92,19 @@ def test_the_answer_starts_with_the_faulty_meshes() -> None:
     assert said.startswith("meshes: 2, 24 triangles, units cm, y up. 1 with something to fix.")
     assert said.index("pCube1") < said.index("|crate")
     assert summary({"meshes": []}) == "no polygon meshes found"
+
+
+def strip(name: str, cubes: int) -> dict[str, Any]:
+    points = [[x + 3 * i, y, z] for i in range(cubes) for x, y, z in POINTS]
+    return mesh([[v + 8 * i for v in f] for i in range(cubes) for f in CUBE], points, name=name)
+
+
+def test_too_many_triangles_are_named_with_the_parts_that_cost_most() -> None:
+    said = summary({"meshes": [strip("|Mane", 500), strip("|Tail", 100)]})
+    assert "7,200 triangles are enough for a mount" in said
+    assert "Most are in Mane 6,000, Tail 1,200." in said and "shapes.lighten" in said
+    assert "are enough" not in summary({"meshes": [strip("|Sword", 100)]})
+    said = summary({"meshes": [strip("|Body", 300), strip("|Body_outline", 300)]})
+    assert "3,600 triangles without the outline" in said and "more than 40% of what" in said
+    assert "more than one mesh needs" in "".join(check(strip("|Body", 700)).problems)
+    assert "Roblox takes at most 20000" in "".join(check(strip("|Body", 1700)).problems)

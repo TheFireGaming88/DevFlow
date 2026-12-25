@@ -51,13 +51,13 @@
   // OBJ (with its MTL): one drawn piece for each object and material.
   const parse = async (url) => {
     const [points, corners, parts, paints] = [[], [], [], {}];
-    let [name, paint, part] = ["", "", null];
+    let [name, paint, part, first] = ["", "", null, 0]; // first: the number of the object's first point
     const near = (file) => new URL(file, new URL(url, location.href)).href;
     for (const line of (await text(url)).split(/\r?\n/)) {
       const [kind, ...rest] = line.trim().split(/\s+/);
       if (kind === "v") points.push(rest.slice(0, 3).map(Number));
       else if (kind === "vt") corners.push(rest.slice(0, 2).map(Number));
-      else if (kind === "o" || kind === "g") { name = rest.join(" "); part = null; }
+      else if (kind === "o" || kind === "g") { name = rest.join(" "); part = null; first = points.length; }
       else if (kind === "usemtl") { paint = rest.join(" "); part = null; }
       else if (kind === "mtllib") {
         let now = null;
@@ -71,14 +71,14 @@
           else if (now && MAPS[key]) now[MAPS[key]] = near(value.join(" "));
         }
       } else if (kind === "f") {
-        if (!part) parts.push((part = { name, paint, faces: [] }));
+        if (!part) parts.push((part = { name, paint, first, faces: [] }));
         part.faces.push(rest.map((c) => {
           const [v, t] = c.split("/").map(Number);
           return [v < 0 ? points.length + v : v - 1, t ? (t < 0 ? corners.length + t : t - 1) : -1];
         }));
       }
     }
-    return parts.map((p) => ({ name: p.name, ...(paints[p.paint] || {}), points, corners, faces: p.faces }));
+    return parts.map((p) => ({ name: p.name, ...(paints[p.paint] || {}), points, corners, first: p.first, faces: p.faces }));
   };
   // Triangles with normals that are soft up to `soft` degrees.
   const triangles = ({ points, corners, faces }, soft = 45) => {
@@ -94,22 +94,26 @@
     const units = own.map(V.unit);
     const around = new Map();
     faces.forEach((f, i) => f.forEach(([v]) => { if (!around.has(v)) around.set(v, []); around.get(v).push(i); }));
-    const out = [];
+    const out = [], who = []; // who: the point behind each corner, for a skin
     faces.forEach((f, i) => {
       const full = f.map(([v, t]) => {
         const n = [0, 0, 0];
         for (const j of around.get(v)) if (V.dot(units[i], units[j]) >= limit) for (let k = 0; k < 3; k++) n[k] += own[j][k];
         return [...points[v], ...V.unit(n), ...(t >= 0 ? corners[t] : [0, 0])];
       });
-      for (let k = 1; k < full.length - 1; k++) out.push(...full[0], ...full[k], ...full[k + 1]);
+      for (let k = 1; k < full.length - 1; k++) { out.push(...full[0], ...full[k], ...full[k + 1]); who.push(f[0][0], f[k][0], f[k + 1][0]); }
     });
-    return new Float32Array(out);
+    return Object.assign(new Float32Array(out), { who });
   };
 
   const VERTEX = `#version 300 es
-in vec3 p; in vec3 n; in vec2 t; uniform mat4 model, view, sun; uniform mat3 turn;
+in vec3 p; in vec3 n; in vec2 t; in vec4 who, how; uniform mat4 model, view, sun, bones[64]; uniform mat3 turn; uniform float skinned;
 out vec3 world, normal; out vec2 uv; out vec4 shade;
-void main() { vec4 w = model * vec4(p, 1.); world = w.xyz; normal = turn * n; uv = t; shade = sun * w; gl_Position = view * w; }`;
+void main() {
+  mat4 m = model; mat3 r = turn;
+  if (skinned > .5) { m = bones[int(who.x)] * how.x + bones[int(who.y)] * how.y + bones[int(who.z)] * how.z + bones[int(who.w)] * how.w; r = mat3(m); }
+  vec4 w = m * vec4(p, 1.); world = w.xyz; normal = r * n; uv = t; shade = sun * w; gl_Position = view * w;
+}`;
   const NOISE = `
 uniform sampler2D grain;
 float h(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -215,7 +219,7 @@ void main() {
 }`;
   const EFFECT = `#version 300 es
 precision highp float; in vec3 world, normal; in vec2 uv; out vec4 colour; ${NOISE}
-uniform vec3 eye, hot, cold, deep; uniform sampler2D map; uniform vec2 scroll, tile, ends; uniform float mapped, alpha, gone, edge, rough, power, added, warp, base;
+uniform vec3 eye, hot, cold, deep; uniform sampler2D map; uniform vec2 scroll, tile, ends; uniform float mapped, alpha, gone, edge, rough, power, added, warp, base, drawn;
 void main() {
   vec2 q = uv * tile + scroll; if (warp > 0.) q += warp * (vec2(cloud(uv * tile * 3. + scroll * 1.7), cloud(uv * tile * 3. - scroll * 1.3 + 5.)) - .5);
   vec4 paint = mapped > .5 ? texture(map, q) : vec4(1);
@@ -227,7 +231,8 @@ void main() {
   a *= (gone > 0. ? eaten : 1.) * mix(1., edge > 0. ? pow(1. - facing, 1.5) : pow(facing, 1.5), abs(edge)) * alpha;
   a *= smoothstep(0., max(ends.x, .0001), uv.y) * smoothstep(0., max(ends.y, .0001), 1. - uv.y) * smoothstep(-.02, .06, (world.y - base) + .06);
   float core = smoothstep(.5, 1.05, a); vec3 c = mix(mix(deep, cold, smoothstep(.02, .4, a)), hot, max(core * core, burning * .8)) * (mapped > .5 ? mix(vec3(1), paint.rgb / max(max(paint.r, max(paint.g, paint.b)), .001), .6) : vec3(1));
-  c = pow(c, vec3(2.2)) * power * (1. + 2. * core + 1.5 * burning); a = min(a, 1.); colour = vec4(c * a, a * (1. - added));
+  c = pow(c, vec3(2.2)) * power * (1. + 2. * core + 1.5 * burning); a = min(a, 1.);
+  if (drawn > .5) { a = paint.a * alpha * smoothstep(-.02, .06, (world.y - base) + .06); c = pow(paint.rgb, vec3(2.2)) * power; } colour = vec4(c * a, a * (1. - added));
 }`;
   // Particles and lightning: squares that face the camera, painted here. `kind` see KINDS.
   const BITS = `#version 300 es
@@ -292,7 +297,7 @@ void main() {
     const drawn = Object.assign(document.createElement("canvas"), { width, height });
     const gl = drawn.getContext("webgl2", { antialias: true, alpha: true, premultipliedAlpha: true, preserveDrawingBuffer: true });
     if (!gl) throw new Error("df.stage: this browser has no WebGL 2");
-    const program = (fragment, vertex = VERTEX, names = ["p", "n", "t"]) => {
+    const program = (fragment, vertex = VERTEX, names = ["p", "n", "t", "who", "how"]) => {
       const made = gl.createProgram();
       for (const [kind, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
         const shader = gl.createShader(kind);
@@ -383,13 +388,18 @@ void main() {
       pictures.set(from, made);
       return made;
     };
-    const buffer = (data) => {
+    const buffer = (data, shares = null) => {
       const array = gl.createVertexArray();
       gl.bindVertexArray(array);
       gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
       gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
       [[3, 0], [3, 12], [2, 24]].forEach(([size, start], i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, size, gl.FLOAT, false, 32, start); });
-      return { array, count: data.length / 8 };
+      if (shares) { // eight numbers for each corner: four joints and how much each of them pulls
+        gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+        gl.bufferData(gl.ARRAY_BUFFER, shares, gl.STATIC_DRAW);
+        [3, 4].forEach((i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 32, (i - 3) * 16); });
+      }
+      return { array, count: data.length / 8, skinned: Boolean(shares) };
     };
     const things = [];
     const add = async (parts, given) => {
@@ -401,7 +411,14 @@ void main() {
         const maps = {};
         for (const kind of Object.values(MAPS)) { const from = given[kind] ?? (kind === "map" || !given.map ? part[kind] : null); maps[kind] = from ? await picture(from) : null; }
         if (/outline/i.test(part.name)) Object.assign(part, { line: true });
-        pieces.push({ ...part, ...buffer(data), points: null, corners: null, faces: null, ...maps });
+        let shares = null;
+        if (given.skin) { // {object: [[joint, share, joint, share...] for each point]}
+          const own = given.skin[part.name] ?? given.skin[part.name.replace(/_outline$/i, "")];
+          if (!own) throw new Error(`df.stage: the rig says nothing about ${part.name}`);
+          shares = new Float32Array(data.who.length * 8);
+          data.who.forEach((v, i) => { const one = own[v - part.first]; for (let k = 0; k < one.length / 2; k++) { shares[i * 8 + k] = one[k * 2]; shares[i * 8 + 4 + k] = one[k * 2 + 1]; } });
+        }
+        pieces.push({ ...part, ...buffer(data, shares), points: null, corners: null, faces: null, ...maps });
       }
       const thing = { at: [0, 0, 0], turn: [0, 0, 0], scale: 1, visible: true, ...given, pieces, low, high };
       things.push(thing);
@@ -412,7 +429,8 @@ void main() {
     // strongly the normal map shows), soft, visible, flat (1: only its own colours, for paint
     // that holds its light already), parent (a thing it moves with), pivot (the point it turns
     // about), only (a pattern for the names of the objects to take). An object with "outline" in
-    // its name is drawn as a line around the rest: from inside, in the colour `ink`.
+    // its name is drawn as a line around the rest: from inside, in the colour `ink`. With `skin`
+    // and `bones` (things, in the order the shares count them) it bends: see df.figure.
     const files = new Map();
     const load = async (url, given = {}) => {
       if (!files.has(url)) files.set(url, await parse(url));
@@ -428,9 +446,12 @@ void main() {
       for (const [name, parts] of Object.entries(all)) all[name] = await add(parts, { ...given, ...(given.each?.[name] || {}) });
       return all;
     };
+    let camera = [0, 0, 1]; // where it is
     const modelOf = (t) => {
       const [x, y, z] = t.pivot || [0, 0, 0];
+      if (t.faces) t.turn = [t.faces === "all" ? Math.atan2(t.at[1] - camera[1], Math.hypot(camera[0] - t.at[0], camera[2] - t.at[2])) * 57.29578 : 0, Math.atan2(camera[0] - t.at[0], camera[2] - t.at[2]) * 57.29578, t.turn[2]];
       let m = placed(t);
+      if (t.ahead) { const way = V.unit(V.sub(camera, t.at)); for (let k = 0; k < 3; k++) m[12 + k] += way[k] * t.ahead; }
       if (t.pivot) m = times(times([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1], m), [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -x, -y, -z, 1]);
       return t.parent ? times(modelOf(t.parent), m) : m;
     };
@@ -438,9 +459,23 @@ void main() {
     // scroll [u, v], tile, alpha, gone (0 to 1: eaten away), edge (1: glows at the rim, -1: in the
     // middle), ends [first, last] (how much of v fades out there), hot, cold and deep (colours of
     // the core, the body and the faint rim), power, warp (0 to 1: the texture boils), added (1:
-    // adds light, 0: covers).
-    const loadEffect = async (url, given = {}) =>
-      add(await parse(url), { effect: true, scroll: [0, 0], tile: [1, 1], ends: [0, 0], alpha: 1, gone: 0, edge: 0, rough: 6, hot: "#ffffff", cold: "#4aa8ff", power: 1.4, added: 1, warp: 0, ...given });
+    // adds light, 0: covers), drawn (true: the colours of the picture as they are).
+    // A canvas as `map` may be painted again at any time: then call `renew()`.
+    const loadEffect = async (url, given = {}) => {
+      const one = await add(await parse(url), { effect: true, scroll: [0, 0], tile: [1, 1], ends: [0, 0], alpha: 1, gone: 0, edge: 0, rough: 6, hot: "#ffffff", cold: "#4aa8ff", power: 1.4, added: 1, warp: 0, ...given });
+      one.renew = () => { gl.bindTexture(gl.TEXTURE_2D, one.pieces[0].map); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, given.map); gl.generateMipmap(gl.TEXTURE_2D); };
+      return one;
+    };
+    // A flat picture in the scene, `size` [wide, high] about its lower middle, that always turns to
+    // the camera (`faces`: true about its own axis, "all" up and down too). `from`: a file, or a
+    // canvas. `ahead`: how far it stands nearer to
+    // the camera than its place. For drawn fire, smoke, signs.
+    const sheet = async (from, given = {}) => {
+      const [w, h] = given.size ?? [2, 2], low = given.middle ? -h / 2 : 0, code = [`v ${-w / 2} ${low} 0`, `v ${w / 2} ${low} 0`, `v ${w / 2} ${low + h} 0`, `v ${-w / 2} ${low + h} 0`, "vt 0 0", "vt 1 0", "vt 1 1", "vt 0 1", "f 1/1 2/2 3/3 4/4"].join("\n");
+      const url = URL.createObjectURL(new Blob([code])), one = await loadEffect(url, { map: from, drawn: true, added: 0, power: 1, faces: true, ...given, size: undefined, middle: undefined });
+      URL.revokeObjectURL(url);
+      return one;
+    };
     // A lamp an effect brings along: at, colour, power, reach. The four strongest are lit.
     const [lamps, clouds] = [[], []];
     const light = (given = {}) => { const lamp = { at: [0, 1, 0], colour: "#ffb060", power: 1, reach: 6, ...given }; lamps.push(lamp); return lamp; };
@@ -570,6 +605,7 @@ void main() {
       if (o.shake) middle = middle.map((v, i) => v + wobble(3 + i) * size * 0.25);
       const away = (size * Math.max(1, height / width)) / Math.sin((o.angle * Math.PI) / 360) / 1.12 / o.zoom;
       const eye = o.eye ? o.eye.map((v, i) => v + wobble(3 + i) * size * 0.1) : [middle[0] + away * Math.sin(yaw) * Math.cos(pitch), middle[1] + away * Math.sin(pitch), middle[2] + away * Math.cos(yaw) * Math.cos(pitch)];
+      camera = eye;
       const place = lookAt(eye, middle), tilt = ((o.roll + wobble(8) * 10) * Math.PI) / 180;
       const view = times(times(lens(o.angle, width / height, o.eye ? size / 200 : away / 50, o.eye ? size * 12 : away * 8), [Math.cos(tilt), Math.sin(tilt), 0, 0, -Math.sin(tilt), Math.cos(tilt), 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]), place);
       const [right, above] = [[place[0], place[4], place[8]], [place[1], place[5], place[9]]];
@@ -581,7 +617,7 @@ void main() {
       const shown = things.filter((t) => t.visible).map((t) => {
         const model = modelOf(t);
         // Normals want the matrix without its size: each column by its own length, squared.
-        return { t, model, turn: [0, 1, 2].flatMap((c) => { const l = model[c * 4] ** 2 + model[c * 4 + 1] ** 2 + model[c * 4 + 2] ** 2 || 1e-9; return [0, 1, 2].map((r) => model[c * 4 + r] / l); }) };
+        return { t, model, bones: t.bones ? t.bones.flatMap(modelOf) : null, turn: [0, 1, 2].flatMap((c) => { const l = model[c * 4] ** 2 + model[c * 4 + 1] ** 2 + model[c * 4 + 2] ** 2 || 1e-9; return [0, 1, 2].map((r) => model[c * 4 + r] / l); }) };
       });
       for (const p of [solid, effect, bits, behindAll]) { gl.useProgram(p.made); gl.uniform1i(p.at("grain"), 6); }
       gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, grain);
@@ -591,7 +627,8 @@ void main() {
       ["map", "depth", "normals", "roughs", "metals", "glows"].forEach((name, i) => { gl.uniform1i(solid.at(name), i); bind(i, null); });
       gl.bindFramebuffer(gl.FRAMEBUFFER, far); gl.viewport(0, 0, SIZE, SIZE); gl.clear(gl.DEPTH_BUFFER_BIT);
       set(solid, { view: sun, sun, ground: 0, has: [0, 0, 0, 0] });
-      for (const { t, model, turn } of shown) if (!t.effect && t.shadow !== false) for (const p of t.pieces) { if (p.line) continue; set(solid, { model, turn }); gl.bindVertexArray(p.array); gl.drawArrays(gl.TRIANGLES, 0, p.count); }
+      const pull = (p, bones) => { gl.uniform1f(solid.at("skinned"), p.skinned ? 1 : 0); if (p.skinned) gl.uniformMatrix4fv(solid.at("bones[0]"), false, bones); };
+      for (const { t, model, turn, bones } of shown) if (!t.effect && t.shadow !== false) for (const p of t.pieces) { if (p.line) continue; set(solid, { model, turn }); pull(p, bones); gl.bindVertexArray(p.array); gl.drawArrays(gl.TRIANGLES, 0, p.count); }
       gl.bindFramebuffer(gl.FRAMEBUFFER, smooth); gl.viewport(0, 0, fineW, fineH);
       gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       bind(1, depth);
@@ -616,16 +653,18 @@ void main() {
         fog: o.fog ? [...rgb(o.fog.colour), 1.2 / o.fog.far] : [0, 0, 0, 0], mist: o.mist ? [...rgb(o.mist.colour), 1 / o.mist.high] : [0, 0, 0, 0],
         lampAt: four.map((i) => (strong[i] ? [...strong[i].at, strong[i].reach] : [0, 0, 0, 0])), lampTint: four.map((i) => (strong[i] ? linear(strong[i].colour, strong[i].power) : [0, 0, 0])),
       });
+      gl.uniform1f(solid.at("skinned"), 0);
       if (o.floor && (o.ground || shown.some(({ t }) => !t.effect))) {
         // ground: {colour, tiles (a plain floor of squares this long), cracks 0-1, wet 0-1, heat 0-1 and reach: glowing cracks, hot, scale, wide}
         const g = o.ground && { colour: "#4a4550", cracks: 0.6, wet: 0, heat: 0, reach: size, hot: "#ff6a1c", scale: size * 0.45, wide: 4.5, tiles: 0, ...o.ground };
         gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
         set(solid, { model: placed({ at: [g ? 0 : middle[0], base - size * 0.002, g ? 0 : middle[2]], scale: size * (g ? g.wide : 3) }), turn: [1, 0, 0, 0, 1, 0, 0, 0, 1], ground: g ? 2 : 1, has: [0, 0, 0, 0], gloss: 0, metal: 0, glow: 0 });
         if (g) set(solid, { tint: rgb(g.colour), cracks: g.cracks, wet: g.wet, heat: g.heat, reach: g.reach, hot: rgb(g.hot), scale: g.scale, tiled: g.tiles });
-        gl.bindVertexArray(plane.array); gl.depthMask(false); gl.drawArrays(gl.TRIANGLES, 0, plane.count); gl.depthMask(true); gl.disable(gl.BLEND);
+        gl.bindVertexArray(plane.array); gl.depthMask(!!g); gl.drawArrays(gl.TRIANGLES, 0, plane.count); gl.depthMask(true); gl.disable(gl.BLEND);
         set(solid, { ground: 0 });
       }
-      for (const { t, model, turn } of shown) if (!t.effect) for (const p of t.pieces) {
+      for (const { t, model, turn, bones } of shown) if (!t.effect) for (const p of t.pieces) {
+        pull(p, bones);
         set(solid, {
           model, turn, tint: rgb(p.line ? t.ink ?? p.colour ?? "#170d16" : t.colour ?? (p.map ? [1, 1, 1] : p.colour ?? [0.7, 0.7, 0.72])), has: [p.map, p.normals, p.roughs, p.metals].map((m) => (m ? 1 : 0)), glowing: p.glows ? 1 : 0,
           glow: t.glow ?? p.glow ?? 0, gloss: t.gloss ?? p.gloss ?? 0.3, metal: t.metal ?? p.metal ?? 0, bump: t.bump ?? 1, unlit: p.line ? 1 : t.flat ?? 0,
@@ -639,7 +678,7 @@ void main() {
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
       set(effect, { view, eye, sun, base: o.floor && o.ground ? base : -1e6 });
       for (const { t, model, turn } of shown) if (t.effect) for (const p of t.pieces) {
-        set(effect, { model, turn, scroll: t.scroll, tile: t.tile, ends: t.ends, alpha: t.alpha, gone: t.gone, edge: t.edge, rough: t.rough, hot: rgb(t.hot), cold: rgb(t.cold), deep: rgb(t.deep ?? t.cold), power: t.power, added: t.added, warp: t.warp, mapped: p.map ? 1 : 0 });
+        set(effect, { model, turn, scroll: t.scroll, tile: t.tile, ends: t.ends, alpha: t.alpha, drawn: t.drawn ? 1 : 0, gone: t.gone, edge: t.edge, rough: t.rough, hot: rgb(t.hot), cold: rgb(t.cold), deep: rgb(t.deep ?? t.cold), power: t.power, added: t.added, warp: t.warp, mapped: p.map ? 1 : 0 });
         bind(0, p.map); gl.bindVertexArray(p.array); gl.drawArrays(gl.TRIANGLES, 0, p.count);
       }
       if (clouds.length) {
@@ -681,7 +720,7 @@ void main() {
       }
       out.drawImage(drawn, 0, 0);
     };
-    const stage = { load, parts: loadParts, effect: loadEffect, particles, bolt, light, draw, things };
+    const stage = { load, parts: loadParts, effect: loadEffect, sheet, picture, particles, bolt, light, draw, things };
     return stage;
   };
 })();

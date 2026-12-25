@@ -28,9 +28,11 @@ export type MeshOptions = {
 	spin: Vector3?, -- degrees over its life
 	drift: Vector3?, -- studs a second
 	hold: number?, -- share of the life before it fades
+	pictures: { string }?, -- a drawn effect: its pictures one after the other on the mesh's Decals
 	parent: Instance?,
 }
 export type ShatterOptions = { speed: number?, spread: Vector3?, gravity: number?, life: number?, count: number?, floor: number?, seed: number? }
+export type AuraOptions = { size: number?, offset: Vector3?, rate: number?, glow: number?, colour: Color3? }
 export type BoltOptions = { width: number?, jag: number?, branches: number?, life: number?, colour: Color3?, rate: number? }
 
 local EffectPlayer = {}
@@ -105,6 +107,7 @@ function EffectPlayer.mesh(template: BasePart, options: MeshOptions): BasePart
 			table.insert(pictures, { child, child.Transparency })
 		end
 	end
+	local drawn = options.pictures
 	local clear, base = piece.Transparency, template.Size
 	local from, to = size(options.from, base), size(options.to, base)
 	local spin, drift, hold = options.spin or Vector3.zero, options.drift or Vector3.zero, options.hold or 0.35
@@ -120,7 +123,11 @@ function EffectPlayer.mesh(template: BasePart, options: MeshOptions): BasePart
 			piece.Transparency = clear + (1 - clear) * fade
 		end
 		for _, picture in pictures do
-			picture[1].Transparency = picture[2] + (1 - picture[2]) * fade
+			if drawn then -- it ends by itself, in ink
+				(picture[1] :: Decal).Texture = drawn[math.min(#drawn, math.floor(p * #drawn) + 1)]
+			else
+				picture[1].Transparency = picture[2] + (1 - picture[2]) * fade
+			end
 		end
 		if p >= 1 then
 			piece:Destroy()
@@ -128,6 +135,40 @@ function EffectPlayer.mesh(template: BasePart, options: MeshOptions): BasePart
 		return p < 1
 	end)
 	return piece
+end
+
+-- A drawn aura around a character: two sheets of 4 x 4 pictures from pages/sheet.html, one burning
+-- behind the body and one with a few flames before it. Gives back the function that ends it.
+function EffectPlayer.aura(character: Model, back: string, front: string?, options: AuraOptions?): () -> ()
+	local given: AuraOptions = options or {}
+	local root = (character:FindFirstChild("HumanoidRootPart") or character.PrimaryPart) :: BasePart
+	local place = Instance.new("Attachment")
+	place.Name, place.Position = "Aura", given.offset or Vector3.new(0, 1.6, 0)
+	place.Parent = root
+	local flames = {}
+	for i, texture in { back, front } :: { string } do
+		local flame = Instance.new("ParticleEmitter")
+		flame.Texture = texture
+		flame.FlipbookLayout, flame.FlipbookMode = Enum.ParticleFlipbookLayout.Grid4x4, Enum.ParticleFlipbookMode.Loop
+		flame.FlipbookFramerate = NumberRange.new(given.rate or 12) -- on twos, as it is drawn
+		flame.Orientation = Enum.ParticleOrientation.FacingCameraWorldUp
+		-- One picture that stays: a second one comes only when the first has gone.
+		flame.Rate, flame.Lifetime, flame.Speed = 0, NumberRange.new(600), NumberRange.new(0)
+		flame.Rotation, flame.RotSpeed, flame.LockedToPart = NumberRange.new(0), NumberRange.new(0), true
+		flame.Size = NumberSequence.new(given.size or 9.5)
+		flame.Color = ColorSequence.new(given.colour or Color3.new(1, 1, 1))
+		flame.LightEmission, flame.LightInfluence, flame.Brightness = 0.35, 0, given.glow or 1.6
+		flame.ZOffset = if i == 1 then -1.2 else 1.2
+		flame.Parent = place
+		flame:Emit(1)
+		flames[i] = flame
+	end
+	return function()
+		for _, flame in flames do
+			flame:Clear()
+		end
+		place:Destroy()
+	end
 end
 
 -- Impact frame: the world loses its colour, the subject turns into a cut-out. Keep it under 0.1 s.

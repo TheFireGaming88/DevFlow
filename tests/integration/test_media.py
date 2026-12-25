@@ -544,12 +544,18 @@ def test_a_clip_moves_the_figure_and_an_effect_of_the_library_plays(project: Pat
     media = server(project)
     library = GUIDES.parent / "repertoire" / "library"
     shutil.copytree(library / "effect-kit", project / "kit")
+    shutil.copytree(library / "clip-player" / "clips", project / "clips")
+    (project / "scenes").mkdir()
+    shutil.copy(library / "clip-player" / "scenes" / "clash.json", project / "scenes")
+    (project / "pages").mkdir()
+    shutil.copy(library / "clip-player" / "pages" / "scene.html", project / "pages")
     (project / "punch.html").write_text(_examples("devflow-animation")[0], encoding="utf-8")
     size = {"width": 960, "height": 720}
     for page, out, moment in (
         ("punch.html", "punch.png", 0.33),
         ("kit/pages/pop.html", "pop.png", 0.5),
-        ("kit/pages/thunder.html", "thunder.png", 0.9),
+        ("kit/pages/aura.html", "aura.png", 1.5),  # its clip comes from DevFlow's own library
+        ("pages/scene.html", "scene.png", 4.2),
     ):
         said, _ = call(media, "media_render", page=page, out=out, **size, at=moment)
         assert "the page reported" not in said, f"{out}: {said}"

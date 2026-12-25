@@ -49,8 +49,8 @@ stone("Rock_c", (-1.2, 0.05, -1.1), (0.75, 0.5, 0.6), 12)
 for i in range(26):
     a, r = i * 2.4, 1.5 + 0.8 * dice.random()
     x, z, tall = r * math.cos(a), r * 1.15 * math.sin(a), 0.35 + 0.35 * dice.random()
-    shapes.blade("Grass%02d" % i, [(x, -0.02, z), (x * 1.05, tall * 0.6, z * 1.05), (x * 1.16, tall, z * 1.16)], [0.07, 0.06, 0],
-        0.4, facets=True, smooth=0)
+    rows = [[(x * lean + w * p, y, z * lean + w * q) for p, q in ((1, 0), (-0.5, 0.87), (-0.5, -0.87))] for lean, y, w in ((1, -0.02, 0.06), (1.05, tall * 0.6, 0.05))]
+    shapes.make("Grass%02d" % i, shapes.loft_mesh([*rows, [(x * 1.16, tall, z * 1.16)]]), soft=0)  # ten triangles a blade
 shapes.make("Ground", shapes.lathe_mesh([(0, -0.35), (1.7, -0.3), (2.7, -0.02), (2.5, 0.05), (0, 0.05)], 14), soft=0)
 # fmt: on
 fur = [{"colours": ["#c9501f", ORANGE, "#ffa24a"], "along": (0, 1, 0.2)}]

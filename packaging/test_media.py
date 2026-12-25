@@ -32,20 +32,31 @@ window.soundtrack = (ctx, seconds) => df.sound.kick(ctx, 0.1);
 NEEDED = (
     "devflow/media/clock.js",
     "devflow/media/kit.js",
+    "devflow/media/drawn.js",
     "devflow/media/stage.js",
     "devflow/media/motion.js",
-    "devflow/media/figure/figure.obj",
-    "devflow/media/figure/figure.mtl",
-    "devflow/media/figure/figure.png",
+    *(
+        f"devflow/media/figure/{file}"
+        for file in ("figure.obj", "figure.mtl", "figure.png", "figure.json", "shout.png")
+    ),
     "devflow/guides/devflow-3d-modeling/styles.md",
     "devflow/guides/devflow-3d-modeling/ram.md",
+    "devflow/guides/devflow-game-ui/styles.md",
     "devflow/mcp/maya_shapes.py",
     "devflow/skills/maya_commands.txt",
-    "devflow/repertoire/styles.json",
+    *(
+        f"devflow/repertoire/catalogue/{kind}.json"
+        for kind in ("model", "vfx", "animation", "world", "ui", "sound")
+    ),
     "devflow/repertoire/library/anime-ink-warrior/model.py",
+    "devflow/repertoire/library/clip-player/Director.luau",
+    "devflow/repertoire/library/clip-player/scenes/clash.json",
     "devflow/repertoire/library/effect-kit/meshes.py",
     "devflow/repertoire/library/effect-kit/EffectPlayer.luau",
     "devflow/repertoire/library/effect-kit/fx/Slash.obj",
+    "devflow/repertoire/library/ui-kit/UiKit.luau",
+    "devflow/repertoire/library/ui-kit/pages/fonts.css",
+    "devflow/repertoire/library/ui-kit/textures/shapes.png",
     "devflow/repertoire/library/world-kit/WorldKit.luau",
     "devflow/web/static/styles/model-anime-ink.jpg",
     *(
@@ -55,6 +66,7 @@ NEEDED = (
             "animation",
             "blender-to-maya",
             "code-craft",
+            "game-ui",
             "image-design",
             "sound-design",
             "vfx",

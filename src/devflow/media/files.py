@@ -78,7 +78,29 @@ def _hidden(path: Path, root: Path) -> bool:
 
 # The figure of motion.js, which a page asks for under devflow/figure/.
 FIGURE = Path(__file__).parent / "figure"
-FIGURE_FILES = ("figure.obj", "figure.mtl", "figure.png")
+FACES = ("calm", "shout", "hurt", "blink")
+FIGURE_FILES = (
+    "figure.obj",
+    "figure.mtl",
+    "figure.json",
+    "figure.png",
+    *(f"{f}.png" for f in FACES),
+)
+
+
+# The library that came with DevFlow, for every page under devflow/library/<item>/<file>, also
+# from the folder the page is in: <script src="devflow/library/effect-kit/pages/show.js">.
+LIBRARY = Path(__file__).parent.parent / "repertoire" / "library"
+
+
+def _shipped(name: str) -> Path | None:
+    """The file of DevFlow itself that a page asks for, if it is one."""
+    own = name.removeprefix("devflow/figure/")
+    if own != name:
+        return FIGURE / own if own in FIGURE_FILES else None
+    _, ours, own = f"/{name}".partition("/devflow/library/")
+    path = (LIBRARY / own).resolve()
+    return path if ours and path.is_relative_to(LIBRARY.resolve()) else None
 
 
 @contextlib.contextmanager
@@ -86,8 +108,8 @@ def served(places: Places) -> Iterator[str]:
     """The address of a server for the project's files, for as long as a page needs it.
 
     A page opened as a file could read every file of the computer; one that comes from here
-    gets the project and nothing else. The address holds a secret, so that no other program
-    or web page of this computer can use it."""
+    gets the project, what DevFlow brings along, and nothing else. The address holds a secret,
+    so that no other program or web page of this computer can use it."""
     secret = secrets.token_urlsafe(16)
 
     class Files(BaseHTTPRequestHandler):
@@ -99,8 +121,7 @@ def served(places: Places) -> Iterator[str]:
                 if not name.startswith(f"/{secret}/"):
                     raise DevFlowError("not here")
                 asked_for = name.removeprefix(f"/{secret}/")
-                own = asked_for.removeprefix("devflow/figure/")
-                path = FIGURE / own if own in FIGURE_FILES else places.source(asked_for)
+                path = _shipped(asked_for) or places.source(asked_for)
                 size = path.stat().st_size
             except (DevFlowError, OSError):
                 self.send_response(404)

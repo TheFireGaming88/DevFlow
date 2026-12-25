@@ -2,7 +2,7 @@
   "id": "effect-kit",
   "kind": "vfx",
   "title": "Effect kit: meshes, timing and player for cinematic effects",
-  "about": "Ready effect meshes (slashes, rings, dome, pillar, flames, gears, clock dial, splinters, rocks, puffs, sword), seven complete effects as preview pages with sound, and a Luau player with impact frame, shake, shatter, lightning and light cuts.",
+  "about": "Seven complete effects as preview pages with sound (domain, cosmic, clockwork, elemental cuts, thunder, power aura, cartoon pop), ready effect meshes, drawn auras and blade bands as textures, and a Luau player with impact frame, shake, shatter, lightning, aura and light cuts.",
   "tags": [
     "vfx",
     "effect",
@@ -23,7 +23,7 @@
     "fire",
     "ice"
   ],
-  "use": "1. Pick the page nearest to the wish (pages/domain, cosmic, clockwork, elemental, thunder, aura, pop), copy the folder into the project, change it and render it with media_render: judge the timing there, with sound, before anything goes to Studio.\n2. meshes.py builds the meshes in Maya (names in it); fx/ has them ready as OBJ. Change shape there; UVs run along the motion so that a scrolling texture works. Import them once, set Anchored, no collision, no shadow.\n3. EffectPlayer.luau plays it in Roblox on the client:\nEffectPlayer.sequence({ {0, function() EffectPlayer.mesh(fx.Wave, { at = here, from = 4, to = 1, life = 0.6 }) end}, {0.6, function() EffectPlayer.impact(0.08, target) EffectPlayer.shake(1, 0.5) EffectPlayer.shatter(fx.Shards, here) end} })\nAlso: flash(colour, seconds), light(place, colour, power, reach, seconds), bolt(from, to, { branches = 3 }), cut({ ClockTime = 0 }) which gives back the function that restores the light.\nThe server fires one event with kind and place; no effect runs on the server. EffectPlayer uses parts for everything, so pool or limit effects that many players start at once.",
+  "use": "1. Pick the page nearest to the wish (pages/domain, cosmic, clockwork, elemental, thunder, aura, pop), copy the folder into the project, change it and render it with media_render: judge the timing there, with sound, before anything goes to Studio.\n2. meshes.py builds the meshes in Maya (names in it); fx/ has them ready as OBJ. Change shape there; UVs run along the motion so that a scrolling texture works. Import them once, set Anchored, no collision, no shadow.\n3. EffectPlayer.luau plays it in Roblox on the client:\nEffectPlayer.sequence({ {0, function() EffectPlayer.mesh(fx.Wave, { at = here, from = 4, to = 1, life = 0.6 }) end}, {0.6, function() EffectPlayer.impact(0.08, target) EffectPlayer.shake(1, 0.5) EffectPlayer.shatter(fx.Shards, here) end} })\nDrawn effects: render pages/sheet.html (KIND, STYLE) as transparent PNG, upload, then EffectPlayer.aura(character, backId, frontId) gives back the function that ends it, and EffectPlayer.mesh(fx.Slash, { at = here, life = 0.4, pictures = ids }) runs the pictures of a cut over the Decal of the mesh.\nAlso: flash(colour, seconds), light(place, colour, power, reach, seconds), bolt(from, to, { branches = 3 }), cut({ ClockTime = 0 }) which gives back the function that restores the light.\nThe server fires one event with kind and place; no effect runs on the server. EffectPlayer uses parts for everything, so pool or limit effects that many players start at once.",
   "files": [
     "EffectPlayer.luau",
     "fx/Burst.obj",
@@ -55,6 +55,7 @@
     "pages/domain.html",
     "pages/elemental.html",
     "pages/pop.html",
+    "pages/sheet.html",
     "pages/show.js",
     "pages/thunder.html"
   ],

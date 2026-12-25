@@ -1,9 +1,14 @@
-newmtl FigureSG
+newmtl BodySG
 Kd 1.0000 1.0000 1.0000
 Ns 25
 map_Kd figure.png
 Pm 0.000
 newmtl ink_lineSG
-Kd 0.0510 0.0314 0.0706
+Kd 0.1020 0.0510 0.0863
 Ns 0
+Pm 0.000
+newmtl Face_calmSG
+Kd 1.0000 1.0000 1.0000
+Ns 25
+map_Kd calm.png
 Pm 0.000

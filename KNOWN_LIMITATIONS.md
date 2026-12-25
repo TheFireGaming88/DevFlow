@@ -531,8 +531,12 @@
 - **The examples were built and drawn without Maya and Roblox Studio.** Models, effects and clips were
   made by DevFlow's own geometry code and seen in its 3D viewer; the Luau modules ran in a real Luau with a
   stand-in for Roblox's classes. Light, bloom and textures look a little different in Studio.
-- **Some examples are heavier than a game wants**: the outline of the anime warrior has 53,000 triangles and
-  the lamb 79,000. Their cards say how to lower them.
+- **The reduction of triangles ran only in a stand-in scene**, not in Maya. It keeps the look from the usual
+  distance; very close, round forms such as the lamb's wool show slight corners.
+- **Cutscenes and drawn auras were played in a stand-in for Roblox's classes**, not in Studio. On a
+  phone an aura is several large see-through pictures over each other; turn its size down there.
+- **The pictures of an effect sheet reach Roblox through you or a connected tool**: DevFlow draws the
+  sheet, the upload gives it its number.
 - **The seven example worlds have 6,800 to 14,500 parts.** Frame rates were not measured, above all not on phones;
   the kit's `budget` lowers the count. The mist uses a smoke picture of Roblox that is not documented.
 - **A named style is a strong start, not a guarantee.** Results vary with the request and the model.

@@ -77,7 +77,8 @@ names = shapes.paint({
     "Eye_?": [{"colours": ["#6a4fd0", "#1c1230", "#120a20"], "from": 1.72, "to": 2.16}],
     "Shine_?": {"colour": "#ffffff", "glow": 0.3}, "Glint_?": {"colour": "#cfc4ff", "glow": 0.2},
     "Stem": {"colour": LEAF}, "Leaf*": [{"colours": ["#2f9a56", LEAF, "#c6f08a"], "along": (0, 1, 0.6)}, rim],
-}, FOLDER + "/lamb.png", "Lamb", SIZE, shade=0.55, shadow=(0.72, 0.36, 0.5), roughness=0.7)
+}, FOLDER + "/lamb.png", "Lamb", SIZE, shade=0.55, shadow=(0.72, 0.36, 0.5), roughness=0.7, triangles=4000,
+   fine={"Head": 1.5, "Eye*": 2.5, "Shine*": 2, "Muzzle": 1.5, "Body": 0.4, "Cap": 0.9})
 # fmt: on
 head = ["Head", "Muzzle", "Nose", "Ear*", "Cap", "Eye*", "Shine*", "Glint*", "Stem", "Leaf*"]
 shapes.pose(head, (0, 1.6, 0.3), turn=(-3, 10, 9))

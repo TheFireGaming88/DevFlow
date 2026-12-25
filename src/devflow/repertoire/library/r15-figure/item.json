@@ -1,17 +1,23 @@
 {
   "id": "r15-figure",
   "kind": "model",
-  "title": "R15 figure in anime style",
-  "about": "A complete Roblox R15 character in 15 parts with matching outlines, at the size and joints of a real rig.",
+  "title": "Anime fighter with an R15 rig",
+  "about": "A fighter drawn like an anime: real muscles, hard drawn shadows, ink outline, spiky hair and torn vest. One skin over the joints of R15, loose joints for hair and cloth, four faces (calm, shout, hurt, blink), 11,000 triangles with the outline.",
   "tags": [
     "r15",
     "character",
     "avatar",
     "npc",
     "rig",
-    "body"
+    "body",
+    "anime",
+    "fighter",
+    "hero",
+    "face",
+    "hair",
+    "skinned"
   ],
-  "use": "Copy model.py into the project, run it with maya_script (it starts from an empty group and leaves other things alone), look with maya_views, then change it: proportions first, then parts, colours last. It saves the model with its maps next to the scene. Part names, sizes and joints are those of R15, so clips of clip-player fit at once. The media pages load the same figure with df.figure. For a new character change the surface of each part and keep its joints.",
+  "use": "Copy model.py into the project, run it with maya_script (it starts from an empty group and leaves other things alone), look with maya_views, then change it: proportions first, then hair and clothes, faces, colours last. It saves the model, its textures, the pictures of the faces and figure.json (joints, weights, loose joints) next to the scene.\nIn the preview: df.figure(stage) is this figure; your own with df.figure(stage, { folder: \"media/hero/\" }). Every clip of clip-player fits, because joints and names are those of R15.\nFor Roblox: skin it in Maya with the joints of JOINTS (names of R15), export FBX, import as a rigged model; hair, coat and ribbon joints swing with ClipPlayer.loosen, faces are textures that change on the head.\nFor a new character keep JOINTS and change the shapes on them; TRIANGLES sets how fine it is.",
   "files": [
     "model.py"
   ],

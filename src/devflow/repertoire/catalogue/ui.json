@@ -1,0 +1,294 @@
+[
+  {
+    "id": "ui-glossy-simulator",
+    "kind": "ui",
+    "title": {
+      "en": "Glossy simulator UI",
+      "it": "Interfaccia simulator lucida"
+    },
+    "about": {
+      "en": "The look of the great simulators: saturated plates with studs in the colour, thick black ink, bands of gloss, icons like stickers, numbers that jump.",
+      "it": "L'aspetto dei grandi simulator: piastre sature con gli studs nel colore, inchiostro nero spesso, riflessi lucidi, icone come adesivi, numeri che saltano."
+    },
+    "keywords": [
+      "glossy simulator",
+      "simulator ui",
+      "simulator hud",
+      "studs ui",
+      "tycoon ui",
+      "interfaccia simulator",
+      "ui simulator",
+      "hud simulator",
+      "interfaccia con studs",
+      "ui con studs",
+      "interfaccia lucida"
+    ],
+    "say": {
+      "en": "with a glossy simulator interface",
+      "it": "con un'interfaccia simulator lucida"
+    },
+    "recipe": "Start from the library item ui-kit with the theme `glossy-simulator` (UiKit.new({ theme = \"glossy-simulator\" })); pages/glossy-simulator.html shows a whole interface and its timing. Numbers of the style: devflow-game-ui, styles.md, section glossy-simulator.\nSide buttons in two columns left, boosts right, hotbar below, shop in the middle; money rolls and pops.\nInk 4 units everywhere, one light from above, green only buys.\nWindow pops open (0.4 s), cards follow, a band of light crosses the offer; coins fly to the counter after a purchase.",
+    "guide": "devflow-game-ui",
+    "picture": "ui-glossy-simulator.jpg",
+    "clip": "ui-glossy-simulator.mp4"
+  },
+  {
+    "id": "ui-neon-glass",
+    "kind": "ui",
+    "title": {
+      "en": "Neon glass UI",
+      "it": "Interfaccia vetro al neon"
+    },
+    "about": {
+      "en": "Dark violet glass with a glowing rim, cut corners and a ribbon title; rarity lights up the cards and one lime button calls.",
+      "it": "Vetro viola scuro con bordo luminoso, angoli tagliati e titolo a nastro; la rarità accende le carte e un solo pulsante lime chiama."
+    },
+    "keywords": [
+      "neon glass",
+      "neon ui",
+      "neon interface",
+      "glass ui",
+      "cyber ui",
+      "sci-fi ui",
+      "interfaccia neon",
+      "ui neon",
+      "interfaccia di vetro",
+      "vetro al neon",
+      "interfaccia sci-fi"
+    ],
+    "say": {
+      "en": "with a neon glass interface",
+      "it": "con un'interfaccia di vetro al neon"
+    },
+    "recipe": "Start from the library item ui-kit with the theme `neon-glass` (UiKit.new({ theme = \"neon-glass\" })); pages/neon-glass.html shows a whole interface and its timing. Numbers of the style: devflow-game-ui, styles.md, section neon-glass.\nGrid of cards left, the chosen thing large on the right with its numbers and the only lime button.\nGlow on the window's rim and the main button, nowhere else.\nIt drops in, cards follow row by row, light runs over the chosen card.",
+    "guide": "devflow-game-ui",
+    "picture": "ui-neon-glass.jpg",
+    "clip": "ui-neon-glass.mp4"
+  },
+  {
+    "id": "ui-studded-slab",
+    "kind": "ui",
+    "title": {
+      "en": "3D studded shop",
+      "it": "Negozio 3D con studs"
+    },
+    "about": {
+      "en": "The shop as a real object: a thick block in the world with bevelled plates, embossed studs, cast letters and stickers that stand before it.",
+      "it": "Il negozio come oggetto vero: un blocco spesso nel mondo con piastre smussate, studs in rilievo, lettere fuse e adesivi che sporgono."
+    },
+    "keywords": [
+      "studded slab",
+      "3d shop",
+      "3d ui",
+      "3d interface",
+      "surface gui shop",
+      "blocky shop",
+      "negozio 3d",
+      "interfaccia 3d",
+      "ui 3d",
+      "negozio con studs",
+      "bacheca con studs"
+    ],
+    "say": {
+      "en": "as a 3D shop made of studded slabs",
+      "it": "come negozio 3D con studs"
+    },
+    "recipe": "Start from the library item ui-kit with the theme `studded-slab` (UiKit.new({ theme = \"studded-slab\" })); pages/studded-slab.html shows a whole interface and its timing. Numbers of the style: devflow-game-ui, styles.md, section studded-slab.\nWorld.shop builds body, header, plates and price plates with their faces; turn it 15 to 25 degrees from the first view.\nIt falls in and lands with a bump, plates snap on from the front, stickers last; it leans with the pointer.\nThickness, bevel and light from the upper left make it; flat plates ruin it.",
+    "guide": "devflow-game-ui",
+    "picture": "ui-studded-slab.jpg",
+    "clip": "ui-studded-slab.mp4"
+  },
+  {
+    "id": "ui-editorial-slant",
+    "kind": "ui",
+    "title": {
+      "en": "Editorial slanted menu",
+      "it": "Menu editoriale inclinato"
+    },
+    "about": {
+      "en": "White and ink sheets hung in perspective, great condensed type, ghost icons, one blue block and one hot orange line.",
+      "it": "Fogli bianchi e neri appesi in prospettiva, grandi caratteri stretti, icone fantasma, un blocco azzurro e una sola riga arancione."
+    },
+    "keywords": [
+      "editorial slant",
+      "editorial menu",
+      "slanted menu",
+      "magazine ui",
+      "flat perspective menu",
+      "menu editoriale",
+      "menu inclinato",
+      "interfaccia da rivista",
+      "menu in prospettiva",
+      "interfaccia editoriale"
+    ],
+    "say": {
+      "en": "with an editorial slanted menu",
+      "it": "con un menu editoriale inclinato"
+    },
+    "recipe": "Start from the library item ui-kit with the theme `editorial-slant` (UiKit.new({ theme = \"editorial-slant\" })); pages/editorial-slant.html shows a whole interface and its timing. Numbers of the style: devflow-game-ui, styles.md, section editorial-slant.\nHang the whole board with World.panel (yaw 15, pitch -4), the scene blurred behind it.\nSheets of different width in rows; title three times as large as the rest; badges break the edges.\nSheets slide in one after the other and lean 4 degrees with the pointer; the orange line draws itself last.",
+    "guide": "devflow-game-ui",
+    "picture": "ui-editorial-slant.jpg",
+    "clip": "ui-editorial-slant.mp4"
+  },
+  {
+    "id": "ui-torn-ink",
+    "kind": "ui",
+    "title": {
+      "en": "Torn ink HUD",
+      "it": "HUD a inchiostro strappato"
+    },
+    "about": {
+      "en": "A HUD painted into the air: a torn stroke of black ink, thin ice-blue light, diamonds and damage numbers for duels and bosses.",
+      "it": "Un HUD dipinto nell'aria: una pennellata strappata di inchiostro nero, luce sottile color ghiaccio, rombi e numeri di danno per duelli e boss."
+    },
+    "keywords": [
+      "torn ink",
+      "ink hud",
+      "ink ui",
+      "brush hud",
+      "boss hud",
+      "fight hud",
+      "hud a inchiostro",
+      "inchiostro strappato",
+      "interfaccia a inchiostro",
+      "hud per boss",
+      "hud da combattimento"
+    ],
+    "say": {
+      "en": "with a torn ink HUD",
+      "it": "con un HUD a inchiostro strappato"
+    },
+    "recipe": "Start from the library item ui-kit with the theme `torn-ink` (UiKit.new({ theme = \"torn-ink\" })); pages/torn-ink.html shows a whole interface and its timing. Numbers of the style: devflow-game-ui, styles.md, section torn-ink.\nLife, skill charges and combo on one stroke low in the picture, the enemy's bar on a small one above.\nThe stroke wipes in, the bar fills, hits shake the ink by 6 units and the white rest of the bar follows 0.25 s later.\nOne cold light and the enemy's red; nothing else has colour.",
+    "guide": "devflow-game-ui",
+    "picture": "ui-torn-ink.jpg",
+    "clip": "ui-torn-ink.mp4"
+  },
+  {
+    "id": "ui-pixel-fantasy",
+    "kind": "ui",
+    "title": {
+      "en": "Pixel dark fantasy UI",
+      "it": "Interfaccia fantasy in pixel"
+    },
+    "about": {
+      "en": "Bronze frames drawn pixel by pixel, blackletter titles, a satchel of small treasures and embers in the dark.",
+      "it": "Cornici di bronzo disegnate pixel per pixel, titoli gotici, una bisaccia di piccoli tesori e braci nel buio."
+    },
+    "keywords": [
+      "pixel fantasy",
+      "pixel art ui",
+      "pixel interface",
+      "dark fantasy ui",
+      "medieval ui",
+      "rpg inventory",
+      "interfaccia pixel",
+      "ui pixel art",
+      "interfaccia fantasy",
+      "interfaccia medievale",
+      "inventario fantasy"
+    ],
+    "say": {
+      "en": "with a pixel fantasy interface",
+      "it": "con un'interfaccia pixel fantasy"
+    },
+    "recipe": "Start from the library item ui-kit with the theme `pixel-fantasy` (UiKit.new({ theme = \"pixel-fantasy\" })); pages/pixel-fantasy.html shows a whole interface and its timing. Numbers of the style: devflow-game-ui, styles.md, section pixel-fantasy.\nOne size of pixel for frames, icons, text and movement; pictures with ResampleMode Pixelated.\nBanner with the name of the place first, then satchel and the thing in the hand; text appears letter by letter.\nEverything moves in 20 steps a second without overshoot.",
+    "guide": "devflow-game-ui",
+    "picture": "ui-pixel-fantasy.jpg",
+    "clip": "ui-pixel-fantasy.mp4"
+  },
+  {
+    "id": "ui-anime-store",
+    "kind": "ui",
+    "title": {
+      "en": "Anime store UI",
+      "it": "Negozio in stile anime"
+    },
+    "about": {
+      "en": "A full violet screen split by lightning, clouds with swirls, leaning cards with rays and halftone, lime price buttons.",
+      "it": "Uno schermo viola diviso da un fulmine, nuvole con riccioli, carte inclinate con raggi e retino, pulsanti lime con il prezzo."
+    },
+    "keywords": [
+      "anime store",
+      "anime shop",
+      "anime ui",
+      "gacha shop",
+      "manga ui",
+      "negozio anime",
+      "interfaccia anime",
+      "ui anime",
+      "negozio gacha",
+      "interfaccia manga"
+    ],
+    "say": {
+      "en": "with an anime store interface",
+      "it": "con un negozio anime"
+    },
+    "recipe": "Start from the library item ui-kit with the theme `anime-store` (UiKit.new({ theme = \"anime-store\" })); pages/anime-store.html shows a whole interface and its timing. Numbers of the style: devflow-game-ui, styles.md, section anime-store.\nGround, stars, bolt, clouds as layers that move by different amounts with the pointer; three leaning cards, the first half as large again.\nThe bolt strikes, cards slam in one after the other, sparkles and a flash on purchase.\nItalic heavy type with gradient and ink; every price button is the same lime.",
+    "guide": "devflow-game-ui",
+    "picture": "ui-anime-store.jpg",
+    "clip": "ui-anime-store.mp4"
+  },
+  {
+    "id": "ui-anime-index",
+    "kind": "ui",
+    "title": {
+      "en": "Anime index UI",
+      "it": "Indice di personaggi anime"
+    },
+    "about": {
+      "en": "A collection screen: torn comic header, halftone, figures in cards by rarity, a bar of what is found and a reveal with rays.",
+      "it": "Una schermata collezione: testata da fumetto strappata, retino, personaggi in carte per rarità, barra dei trovati e rivelazione con raggi."
+    },
+    "keywords": [
+      "anime index",
+      "collection ui",
+      "character index",
+      "unit index",
+      "pokedex ui",
+      "indice anime",
+      "interfaccia collezione",
+      "schermata collezione",
+      "indice dei personaggi"
+    ],
+    "say": {
+      "en": "with an anime index screen",
+      "it": "con un indice anime"
+    },
+    "recipe": "Start from the library item ui-kit with the theme `anime-index` (UiKit.new({ theme = \"anime-index\" })); pages/anime-index.html shows a whole interface and its timing. Numbers of the style: devflow-game-ui, styles.md, section anime-index.\nCards in rows of five, sorted by rarity, missing ones as dark outlines with a lock; progress and bonus at the foot.\nA new figure: the world goes dark, rays, the card turns up with a flash, then flies to its place and the bar grows.\nFigures all cut at the chest and lit from the same side.",
+    "guide": "devflow-game-ui",
+    "picture": "ui-anime-index.jpg",
+    "clip": "ui-anime-index.mp4"
+  },
+  {
+    "id": "ui-cosmic-profile",
+    "kind": "ui",
+    "title": {
+      "en": "Cosmic profile UI",
+      "it": "Profilo cosmico"
+    },
+    "about": {
+      "en": "A leaning neon frame in deep violet, a broken header with great stars, chrome bars and glowing buttons for profiles, skills and ranks.",
+      "it": "Una cornice al neon inclinata nel viola profondo, testata spezzata con grandi stelle, barre cromate e pulsanti luminosi per profili, abilità e gradi."
+    },
+    "keywords": [
+      "cosmic profile",
+      "cosmic ui",
+      "galaxy ui",
+      "profile screen",
+      "skill tree ui",
+      "profilo cosmico",
+      "interfaccia cosmica",
+      "schermata profilo",
+      "ui galattica",
+      "interfaccia abilità"
+    ],
+    "say": {
+      "en": "with a cosmic profile screen",
+      "it": "con un profilo cosmico"
+    },
+    "recipe": "Start from the library item ui-kit with the theme `cosmic-profile` (UiKit.new({ theme = \"cosmic-profile\" })); pages/cosmic-profile.html shows a whole interface and its timing. Numbers of the style: devflow-game-ui, styles.md, section cosmic-profile.\nFigure left, three numbers with chrome bars right, three buttons below with the good one largest.\nThe frame slides in and settles, the header breaks in two, stars swell, bars fill one after the other; an upgrade sends a ring of light out.\nThe stars are thin and large; four at most.",
+    "guide": "devflow-game-ui",
+    "picture": "ui-cosmic-profile.jpg",
+    "clip": "ui-cosmic-profile.mp4"
+  }
+]

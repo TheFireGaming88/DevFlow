@@ -20,6 +20,7 @@ local game, workspace, task, typeof = roblox.game, roblox.workspace, roblox.task
 rawset(game:GetService("HttpService"), "JSONDecode", function(_, s) return json.decode(s) end)
 rawset(game:GetService("HttpService"), "JSONEncode", function(_, s) return json.encode(s) end)
 local modules = {}
+local script, require = { Parent = modules }, function(module) return module end
 local function need(name) return modules[name] end
 ${files.map((f) => `modules[${JSON.stringify(basename(f, ".luau"))}] = (function() ${text(f).replace(/^--!strict/, "")} end)()`).join("\n")}
 local input = ${quote(process.stdin.isTTY ? "" : readFileSync(0, "utf8"))}

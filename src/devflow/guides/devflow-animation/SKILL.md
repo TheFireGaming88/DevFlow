@@ -1,6 +1,6 @@
 ---
 name: devflow-animation
-description: Make polished animations - idles, runs, attacks, sword combos, emotes, pet hops, flying creatures, assembling machines, doors, chests, camera moves - as data that plays in Roblox and can be previewed as film before it goes into the game. Load it for any animation or movement, of characters, creatures or objects.
+description: Make polished animations - idles, runs, attacks, sword combos, emotes, pet hops, flying creatures, assembling machines, doors, chests, camera moves, cutscenes - in realistic, anime, cartoon, exaggerated or heavy style, as data that plays in Roblox and can be previewed as film before it goes into the game. Load it for any animation, movement or cutscene, of characters, creatures or objects.
 ---
 
 # Movement with weight
@@ -12,15 +12,38 @@ frozen moment where the force lands. Decide those four before the first number.
 
 1. **Say it in one line**: who moves, how heavy, how do they feel, what must the player read (when does it
    hit, when may I act again)?
-2. **Look into the library**: `library_get("clip-player")` has five finished R15 clips (fighting stance, run,
-   heavy punch, blade combo, power rise), pages for a pet hop, a dragon flight and an assembly, and the
-   Luau player. Copy the nearest and change it: that is faster and better than from nothing.
-3. **Three to five key poses**, each strong enough for a picture: line of action through the whole body, hips
+2. **Look into the library**: `library_get("clip-player")` has eleven finished R15 clips (stance, run, punch,
+   blade combo, flurry, smash, power rise, knocked back, cartoon jump, two walks), a cutscene, pages for a pet hop,
+   a dragon flight and an assembly, and the Luau players. Copy the nearest and change it: that is faster and better than from nothing.
+3. **Choose the style** (table below) from the game, not from habit, and keep it for everything in that game.
+4. **Three to five key poses**, each strong enough for a picture: line of action through the whole body, hips
    and chest turned against each other, weight clearly on one foot, hands never at the same height.
-4. **Timing**: write the seconds between the poses. Long, short, long: never even.
-5. **Followers**: `lag` for chest, head, arms, hands, tail, ears, cloth (table below).
-6. **Render** the page as a sheet of ten moments and as a clip, look, change numbers, look again. Two rounds.
-7. **Into the game**, with events for sound, trail and damage, and a playtest at real camera distance.
+5. **Timing**: write the seconds between the poses. Long, short, long: never even.
+6. **Followers**: `lag` for chest, head, arms, hands, tail, ears, cloth (table below).
+7. **Render** the page as a sheet of ten moments and as a clip, look, change numbers, look again. Two rounds.
+8. **Into the game**, with events for sound, trail and damage, and a playtest at real camera distance.
+
+## Five styles
+
+`"style"` in the clip bakes them in, the same in the preview and in Roblox; poses and seconds must fit too.
+
+| `style` | Between the poses | Past the end | Holds | For |
+|---|---|---|---|---|
+| `realistic` | soft in and out, .15 s and more | 0 to 3 degrees | none, weight shifts | story, horror, simulation |
+| `anime` | 2 to 3 frames | small, then dead still | .1 to .3 s, a poster each | fights, abilities |
+| `cartoon` | long wind-up, 4 frames | far, one swing back | anticipation .3 s | pets, simulators, emotes |
+| `exaggerated` | huge arc, hangs at the top | far | after the blow .3 to .5 s | ultimates, bosses |
+| `heavy` | slow up, fast down | sinks on, shivers | weight on one foot | golems, mechs, giants |
+
+Why something looks mechanical, and what cures it:
+
+- **Everything starts and stops together**: offset the joints (`lag`), and let each one arrive at its own time.
+- **Straight ways**: add a key in the middle, off the line; hands and feet draw arcs.
+- **Same time for every pose**: write the seconds between the poses in a row; no two alike.
+- **Feet that slide or float**: give `feet` keys `[s, [x, y, z], [pitch, yaw, roll]]` and the legs follow by themselves.
+- **Mirrored body**: turn hips against chest, one hand higher, weight on one leg.
+- **Stiff hair and cloth**: bones of their own and `ClipPlayer.loosen`; never keys by hand.
+- **Too many keys**: take out every one whose absence nobody sees. Four good poses beat twelve middling ones.
 
 ## Numbers that work
 
@@ -99,11 +122,41 @@ to -Z as in Roblox. Creatures and machines bring joints of their own: `{Wing: ["
 ```
 
 - `df.clip(data, joints?)` gives `at(t)`, `length`, `events`; `df.figure(stage)` is a ready R15 figure with
-  `pose(...)`, `root.at`, `root.turn` and `point(joint, place)`; `df.trail` draws the band a weapon sweeps.
+  `pose(clip.at(t), t)` (the time lets hair and cloth swing), `face("calm" | "shout" | "hurt" | "blink")`,
+  `root.at`, `root.turn` and `point(joint, place)`; `{tone: "hue-rotate(200deg)"}` makes a rival of it.
+  `df.trail` draws the band a weapon sweeps, `df.arc` the clean drawn cut of an anime blade.
 - **A model of your own**: `stage.load(file, {only: "^Wing_L"})` for each part, `df.rig(things, joints)`; the
   pages `bounce`, `flight` and `assemble` of the clip-player show it with a pet, a dragon and a statue.
 - Render it with `media_render` as a clip of one or two loops, then look at 10 frames with `media_watch`. Ask at
   every frame: does this pose read in black? At the hit: do I feel it? In the loop: where is the seam?
+
+## Cutscenes: be the director
+
+A cutscene is data: shots, actors, cues. `clip-player/scenes/clash.json` is a duel in seven shots; `pages/scene.html`
+shows it, `Director.luau` plays the same file in the game.
+
+```json
+{ "shots": [
+    { "long": 1.7, "eye": [[0, [25, 1, 4]], [1.7, [21.5, 1.4, 1.5]]], "look": [0, 4.2, 0], "angle": 33, "sway": 0.5 },
+    { "long": 1.1, "eye": { "of": "hero", "joint": "LowerTorso", "off": [-7, -1.3, -2] }, "look": { "of": "hero", "joint": "Head" }, "angle": 45, "late": 0.06, "shake": 0.01 } ],
+  "actors": { "hero": { "at": [[0, [0, 0, 9]], [1.7, [0, 0, 9], "linear"], [2.8, [0, 0, -3]]], "plays": [[0, "fight-idle"], [1.7, "run"]], "faces": [[1.7, "shout"]] } },
+  "cues": [[1.7, "dash"]] }
+```
+
+1. **One line of story**, then a list: what does the viewer *learn* in each shot? A shot that tells nothing goes.
+2. **Order of sizes**: wide (where are we), close (who, what do they feel), low or tracking (power, speed), profile
+   (the hit), wide or over the shoulder (what it changed). Two alike in a row look like a mistake.
+3. **Length**: 1.5 to 2 s to arrive, shorter and shorter towards the hit (.6 s), then the longest one. Silence and
+   stillness before the blow make it large.
+4. **The line**: the camera stays on one side of the two actors, so that left stays left.
+5. **Cut on movement**: the leap starts in one shot and lands in the next; the eye lands where it already was.
+6. **Lens**: 28 to 34 degrees for faces, 45 to 60 low and near for power; `roll` 4 to 9 for tension, 0 for calm.
+   Eyes on the upper third, room in the direction of the look, something near in front and something far behind.
+7. **A camera has weight**: it starts late and stops late (`late`), a hand holds it (`sway`), it jumps only at hits.
+8. **Look at it** as a sheet of 30 small pictures: is every one readable alone? Then as film. Move the actors, not only
+   the camera. Dust, wind and light must live in every shot.
+9. In the game: a skip button, copies of the characters instead of the players' own, players safe while it runs, the
+   server decides the result. Under 10 s, and only at moments that matter.
 
 ## In Roblox
 
@@ -120,6 +173,9 @@ local playing = ClipPlayer.play(character, punch, {
 })
 ```
 
+- `ClipPlayer.play` moves R15, the Bones of a skinned mesh and creatures without a Humanoid (set a PrimaryPart).
+- `local rest = ClipPlayer.loosen(model, { Tail1 = { stiff = 90, drag = 8 }, Tail2 = { stiff = 60, drag = 7 } })`
+  lets bones swing behind the body, on the client; `rest()` ends it. `stiff` 40 (silk) to 200 (stiff hair).
 - For characters of players publish it: `ClipPlayer.toKeyframeSequence(clip, ClipPlayer.rig(character))` gives
   a KeyframeSequence that the user saves as an animation in Studio; then `Animator:LoadAnimation` with priority `Action` (attack),
   `Movement` (run), `Idle`. It then replicates and blends by itself. Say that this step needs their account.

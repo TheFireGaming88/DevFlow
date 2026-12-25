@@ -1,0 +1,382 @@
+[
+  {
+    "id": "animation-anime-flurry",
+    "kind": "animation",
+    "title": {
+      "en": "Anime",
+      "it": "Anime"
+    },
+    "about": {
+      "en": "Strong poses held for a moment, blows that arrive in two frames, frozen impact and a face that shouts.",
+      "it": "Pose forti tenute un istante, colpi che arrivano in due fotogrammi, impatto congelato e il viso che urla."
+    },
+    "keywords": [
+      "anime animation",
+      "anime style animation",
+      "anime fight",
+      "animazione anime",
+      "animazioni anime",
+      "stile anime animato",
+      "combattimento anime"
+    ],
+    "say": {
+      "en": "with anime style animation",
+      "it": "con animazioni in stile anime"
+    },
+    "recipe": "Start from clip-player/clips/flurry.json (\"style\": \"anime\").\nPose, snap, hold: a pose stands 4 to 8 frames with only breath and hair moving, then the body is in the next one within 2 to 3 frames.\nThe hit stops everything .05 to .1 s; flash, lines and shake go on. The pose after it is the poster: held .2 s or longer.\nHips drive, the free arm pulls back as far as the fist goes out, the back arches; the face changes (calm, shout, hurt) with the blow.\nHair and cloth hang on ClipPlayer.loosen and arrive last.",
+    "guide": "devflow-animation",
+    "picture": "animation-anime-flurry.jpg",
+    "clip": "animation-anime-flurry.mp4"
+  },
+  {
+    "id": "animation-cartoon",
+    "kind": "animation",
+    "title": {
+      "en": "Cartoon",
+      "it": "Cartoon"
+    },
+    "about": {
+      "en": "Squash before the jump, stretch in the air, bounce at the landing. Everything overshoots and swings back.",
+      "it": "Si schiaccia prima del salto, si allunga in aria, rimbalza all'atterraggio. Tutto va oltre e torna indietro."
+    },
+    "keywords": [
+      "cartoon animation",
+      "cartoony animation",
+      "squash and stretch",
+      "bouncy animation",
+      "animazione cartoon",
+      "animazioni cartoon",
+      "schiaccia e allunga"
+    ],
+    "say": {
+      "en": "with cartoon animation, squash and stretch",
+      "it": "con animazioni cartoon, schiaccia e allunga"
+    },
+    "recipe": "Start from clip-player/clips/cartoon-jump.json (\"style\": \"cartoon\").\nSquash first (hips down 25 to 35 %, arms far back), stretch on the way, normal at the top, squash again at the landing, one small bounce.\nVolume stays: lower means wider. On R15 fake it with knees, spine and arms; a pet or a prop takes real scale.\nHold the anticipation longer than feels right (.3 s), do the action in 3 to 4 frames.\nArms and ears drag a third of a circle behind. Even a small nod has a wind-up.",
+    "guide": "devflow-animation",
+    "picture": "animation-cartoon.jpg",
+    "clip": "animation-cartoon.mp4"
+  },
+  {
+    "id": "animation-exaggerated",
+    "kind": "animation",
+    "title": {
+      "en": "Exaggerated",
+      "it": "Esagerato"
+    },
+    "about": {
+      "en": "A huge wind-up, a leap with a bent back, a smash with the whole body and a slow rise. For ultimates and bosses.",
+      "it": "Caricamento enorme, salto con la schiena arcuata, schianto con tutto il corpo e ripresa lenta. Per ultimate e boss."
+    },
+    "keywords": [
+      "exaggerated animation",
+      "over the top animation",
+      "ground smash",
+      "ultimate animation",
+      "animazione esagerata",
+      "animazioni esagerate",
+      "schianto a terra"
+    ],
+    "say": {
+      "en": "with exaggerated animation",
+      "it": "con animazioni esagerate"
+    },
+    "recipe": "Start from clip-player/clips/giant-smash.json (\"style\": \"exaggerated\").\nPush every pose until it is wrong, then take back a tenth: back bent 40 degrees and more, fists behind the head, knees at the chest.\nLong, short, long: wind-up .5 to .7 s, blow .1 s, hold .3 to .5 s, rise .6 s.\nHang at the top of the leap: 5 frames with almost no movement, then down in 3.\nThe world answers: hit stop .1 s, shake, cracks, dust, stones; see devflow-vfx.",
+    "guide": "devflow-animation",
+    "picture": "animation-exaggerated.jpg",
+    "clip": "animation-exaggerated.mp4"
+  },
+  {
+    "id": "animation-realistic",
+    "kind": "animation",
+    "title": {
+      "en": "Realistic",
+      "it": "Realistico"
+    },
+    "about": {
+      "en": "Weight goes from foot to foot, the hips carry it, arms swing by themselves and the head stays calm.",
+      "it": "Il peso passa da un piede all'altro, il bacino lo porta, le braccia oscillano da sole e la testa resta calma."
+    },
+    "keywords": [
+      "realistic animation",
+      "realistic walk",
+      "natural movement",
+      "lifelike animation",
+      "animazione realistica",
+      "animazioni realistiche",
+      "camminata realistica",
+      "movimenti naturali"
+    ],
+    "say": {
+      "en": "with realistic animation",
+      "it": "con animazioni realistiche"
+    },
+    "recipe": "Start from clip-player/clips/real-walk.json (\"style\": \"realistic\").\nNothing overshoots by more than 3 degrees, nothing snaps. Every start and stop takes .15 s or more, because a body has mass.\nWalk: heel down, foot flat, heel up, toe off (`feet` with a turn for each). Hips sink .1 stud at the contact, shift over the standing foot and turn against the chest.\nArms are pendulums: a tenth of a second late, elbow a little later. The head stays level and looks where it goes.\nBreak the mirror: one arm swings less, one step is 2 % longer.\nSpeed of the way = stride divided by time; feet never slide.",
+    "guide": "devflow-animation",
+    "picture": "animation-realistic.jpg",
+    "clip": "animation-realistic.mp4"
+  },
+  {
+    "id": "animation-heavy",
+    "kind": "animation",
+    "title": {
+      "en": "Heavy and giant",
+      "it": "Pesante e gigante"
+    },
+    "about": {
+      "en": "Slow lift, falling step, a body that sinks and shakes after each stomp. For golems, mechs and bosses.",
+      "it": "Si alza lento, il passo cade, il corpo affonda e vibra a ogni pestone. Per golem, mech e boss."
+    },
+    "keywords": [
+      "heavy animation",
+      "giant walk",
+      "golem walk",
+      "mech walk",
+      "stomp animation",
+      "animazione pesante",
+      "camminata pesante",
+      "camminata da gigante",
+      "passo pesante"
+    ],
+    "say": {
+      "en": "with heavy, giant movement",
+      "it": "con movimenti pesanti da gigante"
+    },
+    "recipe": "Start from clip-player/clips/heavy-walk.json (\"style\": \"heavy\").\nSize is time: twice as tall moves 1.4 times slower. Lift slowly, let the foot fall fast.\nAt the contact the hips go on down for .15 s, chest .1 s after them, arms after that; then a small shiver.\nWeight stands fully on one foot before the other leaves the ground: shift first, lift then.\nStomp event: shake by distance, dust ring, deep sound, small things on the ground jump.",
+    "guide": "devflow-animation",
+    "picture": "animation-heavy.jpg",
+    "clip": "animation-heavy.mp4"
+  },
+  {
+    "id": "animation-cutscene",
+    "kind": "animation",
+    "title": {
+      "en": "Cutscene",
+      "it": "Cutscene"
+    },
+    "about": {
+      "en": "Seven shots in eight seconds: a duel told with wide, close, low and tracking cameras. As data, for film and for the game.",
+      "it": "Sette inquadrature in otto secondi: un duello raccontato con camere larghe, strette, basse e in corsa. Come dati, per il film e per il gioco."
+    },
+    "keywords": [
+      "cutscene",
+      "cut scene",
+      "cinematic scene",
+      "boss intro",
+      "intro cinematic",
+      "camera shots",
+      "cinematica",
+      "scena cinematica",
+      "scene cinematiche",
+      "intro del boss",
+      "filmato di gioco",
+      "regia della camera"
+    ],
+    "say": {
+      "en": "as a directed cutscene",
+      "it": "come cutscene con una vera regia"
+    },
+    "recipe": "Start from clip-player: scenes/clash.json (shots, actors, cues), pages/scene.html to see it, Director.luau to play the same data in Roblox.\nFirst the story in one line, then a list of shots: what do we learn in each? Wide (where), close (who, feeling), low (power), tracking (speed), profile (hit), wide again (what it did).\n.6 to 2 s for a shot, shorter towards the hit, longest after it. Size of the subject jumps at each cut; the camera stays on one side of the line between the two.\nCut on the movement: the blow begins in one shot and lands in the next.\nCamera with weight: `late` .05 to .1 when it follows, `sway` .3 to 1, 28 to 34 degrees for faces, 45 to 60 low and near for power, roll 4 to 9 for tension.\nBars, skip button, players frozen and safe while it runs; the server decides what happened, not the scene.",
+    "guide": "devflow-animation",
+    "picture": "animation-cutscene.jpg",
+    "clip": "animation-cutscene.mp4"
+  },
+  {
+    "id": "animation-fight-idle",
+    "kind": "animation",
+    "title": {
+      "en": "Fighting stance",
+      "it": "Posa da combattimento"
+    },
+    "about": {
+      "en": "Low weight, raised guard and a breath that runs through the whole body. The base every attack returns to.",
+      "it": "Peso basso, guardia alta e un respiro che attraversa tutto il corpo. È la base a cui torna ogni attacco."
+    },
+    "keywords": [
+      "fighting stance",
+      "fight stance",
+      "combat idle",
+      "posa da combattimento",
+      "idle da combattimento",
+      "guardia di combattimento"
+    ],
+    "say": {
+      "en": "with a fighting stance",
+      "it": "con una posa da combattimento"
+    },
+    "recipe": "Start from clip-player/clips/fight-idle.json in the library.\nWeight on the back leg, knees bent, hips and chest turned against each other, chin low, guard at two heights.\nBreath 1.6 s: hips lead, chest 0.08 s later, arms 0.15 s, head last and in the other direction.\nNothing is ever fully still and nothing moves more than 6 degrees.",
+    "guide": "devflow-animation",
+    "picture": "animation-fight-idle.jpg",
+    "clip": "animation-fight-idle.mp4"
+  },
+  {
+    "id": "animation-run-cycle",
+    "kind": "animation",
+    "title": {
+      "en": "Run with weight",
+      "it": "Corsa con peso"
+    },
+    "about": {
+      "en": "Contact, down, pass and up poses, hips that lead and arms that lag. Feet stay where they land.",
+      "it": "Pose di contatto, peso, passaggio e spinta, bacino che guida e braccia in ritardo. I piedi restano dove appoggiano."
+    },
+    "keywords": [
+      "run cycle",
+      "running animation",
+      "sprint animation",
+      "animazione di corsa",
+      "ciclo di corsa",
+      "corsa con peso"
+    ],
+    "say": {
+      "en": "with a run cycle that has weight",
+      "it": "con una corsa con peso"
+    },
+    "recipe": "Start from clip-player/clips/run.json in the library.\nFour poses for each step: contact, down (lowest, knee takes the weight), pass, up (both feet in the air).\nHips turn and tilt with the leg, chest turns against them, head stays level; lean 10 to 15 degrees.\nMatch the speed to the stride: way of one cycle divided by its length is WalkSpeed; feet must not slide.\nDust at each contact, footstep event in the clip.",
+    "guide": "devflow-animation",
+    "picture": "animation-run-cycle.jpg",
+    "clip": "animation-run-cycle.mp4"
+  },
+  {
+    "id": "animation-heavy-hit",
+    "kind": "animation",
+    "title": {
+      "en": "Heavy hit",
+      "it": "Colpo pesante"
+    },
+    "about": {
+      "en": "A long wind-up, two frames of attack, a frozen moment of impact and a slow follow-through.",
+      "it": "Caricamento lungo, due fotogrammi di attacco, un attimo congelato sull'impatto e un finale lento."
+    },
+    "keywords": [
+      "heavy hit",
+      "heavy punch",
+      "hit stop",
+      "strong attack",
+      "colpo pesante",
+      "pugno pesante",
+      "attacco pesante"
+    ],
+    "say": {
+      "en": "with a heavy hit",
+      "it": "con un colpo pesante"
+    },
+    "recipe": "Start from clip-player/clips/heavy-punch.json in the library.\nWind-up 0.3 to 0.4 s and against the way of the blow, whole body, a hold of 0.05 s at its end.\nAttack 0.06 to 0.1 s: hips, chest, shoulder, fist one after another; the body goes past the target.\nHit stop 0.06 to 0.1 s for both figures, with shake and flare in the same frame.\nFollow-through and settle 0.5 s or more, weight comes back last.",
+    "guide": "devflow-animation",
+    "picture": "animation-heavy-hit.jpg",
+    "clip": "animation-heavy-hit.mp4"
+  },
+  {
+    "id": "animation-blade-combo",
+    "kind": "animation",
+    "title": {
+      "en": "Blade combo",
+      "it": "Combo di spada"
+    },
+    "about": {
+      "en": "Linked cuts where each ends in the wind-up of the next, with trails, steps and a heavy last blow.",
+      "it": "Fendenti legati, dove la fine di uno carica il successivo, con scie, passi e un ultimo colpo pesante."
+    },
+    "keywords": [
+      "blade combo",
+      "sword combo",
+      "combo attack",
+      "combo di spada",
+      "combo di fendenti",
+      "combo con la spada"
+    ],
+    "say": {
+      "en": "with a blade combo",
+      "it": "con una combo di spada"
+    },
+    "recipe": "Start from clip-player/clips/blade-combo.json in the library.\nTwo or three light cuts and a heavy one; the end pose of a cut is the wind-up of the next.\nThe edge leads, the wrist follows late; the feet step with every cut, hips turn first.\nPauses differ: short, short, long, blow. The trail lives 0.1 to 0.15 s and is widest at the tip.\nEvents in the clip: slash, hit, step, and a window in which the next press is accepted.",
+    "guide": "devflow-animation",
+    "picture": "animation-blade-combo.jpg",
+    "clip": "animation-blade-combo.mp4"
+  },
+  {
+    "id": "animation-squash-bounce",
+    "kind": "animation",
+    "title": {
+      "en": "Squash and stretch",
+      "it": "Rimbalzo elastico"
+    },
+    "about": {
+      "en": "Hops with bounce: crouch, stretch, flip, flat landing and ears that arrive late. For pets and mascots.",
+      "it": "Saltelli elastici: si schiaccia, si allunga, gira, atterra piatto e le orecchie arrivano dopo. Per pet e mascotte."
+    },
+    "keywords": [
+      "squash and stretch",
+      "bouncy animation",
+      "cute hop",
+      "rimbalzo elastico",
+      "animazione elastica",
+      "saltello tenero"
+    ],
+    "say": {
+      "en": "with squash and stretch",
+      "it": "con un rimbalzo elastico"
+    },
+    "recipe": "Start from clip-player/pages/bounce.html in the library.\nVolume stays: height 0.74 means width 1.17. Flat before the jump and on landing, long on the way up and down, normal at the top.\nHang at the top for a third of the jump; land in one frame, two smaller bounces after it.\nEars, tail and leaf follow 0.05 to 0.09 s late and swing past their end.\nEvery second hop differs (higher, with a turn).",
+    "guide": "devflow-animation",
+    "picture": "animation-squash-bounce.jpg",
+    "clip": "animation-squash-bounce.mp4"
+  },
+  {
+    "id": "animation-wing-flight",
+    "kind": "animation",
+    "title": {
+      "en": "Wing flight",
+      "it": "Volo con le ali"
+    },
+    "about": {
+      "en": "Slow heavy wing beats: the body rises on the down stroke, sinks on the up stroke, tail and legs trail behind.",
+      "it": "Battiti lenti e pesanti: il corpo sale quando le ali scendono, cala quando salgono, coda e zampe seguono."
+    },
+    "keywords": [
+      "wing flight",
+      "flying creature",
+      "wing flap",
+      "dragon flight",
+      "volo con le ali",
+      "battito d'ali",
+      "volo del drago"
+    ],
+    "say": {
+      "en": "with a heavy wing flight",
+      "it": "con un volo con le ali"
+    },
+    "recipe": "Start from clip-player/pages/flight.html in the library.\nDown stroke 40 percent of the beat, fast, wing wide and front edge low; up stroke folded and slower.\nThe body rises during the down stroke and falls during the up stroke; the larger the creature, the slower (1 s and more).\nHead stays almost level; tail 0.12 s late as a wave; legs folded back.\nMix in a glide of two or three seconds and a bank before each turn.",
+    "guide": "devflow-animation",
+    "picture": "animation-wing-flight.jpg",
+    "clip": "animation-wing-flight.mp4"
+  },
+  {
+    "id": "animation-assembly",
+    "kind": "animation",
+    "title": {
+      "en": "Assembly",
+      "it": "Assemblaggio"
+    },
+    "about": {
+      "en": "Pieces fly in from all sides, turn, overlap and lock with a small bounce, from the base to the last detail.",
+      "it": "I pezzi arrivano da ogni lato, girano, si sovrappongono e si incastrano con un piccolo rimbalzo, dalla base all'ultimo dettaglio."
+    },
+    "keywords": [
+      "assembly animation",
+      "pieces assemble",
+      "build animation",
+      "assemblaggio",
+      "si assembla",
+      "pezzi che si assemblano"
+    ],
+    "say": {
+      "en": "with an assembly animation",
+      "it": "con un'animazione di assemblaggio"
+    },
+    "recipe": "Start from clip-player/pages/assemble.html in the library.\nOrder from the ground up and from inside out; each piece starts before the last has landed (0.03 to 0.07 s apart).\nWay: fast arrival with overshoot, turn runs out, a pinch of 8 percent at the lock, one click of sound for groups.\nLarge pieces few and slow, small ones many and quick; the camera orbits a little all the time.\nFinish with one move of the whole thing, so that it is alive and not only complete.",
+    "guide": "devflow-animation",
+    "picture": "animation-assembly.jpg",
+    "clip": "animation-assembly.mp4"
+  }
+]

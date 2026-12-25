@@ -34,8 +34,21 @@ def node(*args: str | Path) -> Any:
 @needs_luau
 def test_clips_play_in_roblox_as_they_do_in_the_preview() -> None:
     seen = node(LUAU / "compare.mjs", RUNTIME)
-    assert seen["clips"] == 5 and seen["values"] > 5000
+    assert seen["clips"] == 11 and seen["values"] > 12000
     assert seen["worst"] < 0.001
+
+
+@needs_luau
+def test_a_cutscene_runs_to_its_end_and_gives_the_camera_back() -> None:
+    kit = LIBRARY / "clip-player"
+    seen = node(LUAU / "scene.mjs", RUNTIME)
+    scene = json.loads((kit / "scenes/clash.json").read_text(encoding="utf-8"))
+    assert seen["cues"][: len(scene["cues"])] == [name for _, name in scene["cues"]]
+    assert seen["shots"] >= len(scene["shots"]) - 1  # it cuts, it does not glide
+    assert seen["ended"] == [True, False]
+    assert seen["shown"] == 1 and seen["left"] == 0 and seen["back"]
+    assert seen["widest"] > 30  # the bones of a creature follow a clip as well
+    assert seen["swung"] > 10 and seen["settled"] < 0.5  # a loose tail swings, then rests
 
 
 @needs_luau
@@ -56,7 +69,7 @@ def test_clips_are_whole() -> None:
     }
     words = {None, "linear", "in", "out", "inout", "snap", "back", "hold", "smooth"}
     clips = sorted((LIBRARY / "clip-player/clips").glob("*.json"))
-    assert len(clips) == 5
+    assert len(clips) == 11
     for file in clips:
         clip = json.loads(file.read_text(encoding="utf-8"))
         assert set(clip["tracks"]) <= parts, file.name

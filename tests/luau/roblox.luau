@@ -159,6 +159,8 @@ function M.GetChildren(self) return table.clone(self._c) end
 function M.GetDescendants(self) local out = {} for _, c in self._c do table.insert(out, c) for _, d in c:GetDescendants() do table.insert(out, d) end end return out end
 function M.FindFirstChild(self, name) for _, c in self._c do if c._p.Name == name then return c end end return nil end
 function M.FindFirstChildOfClass(self, class) for _, c in self._c do if c._p.ClassName == class then return c end end return nil end
+M.WaitForChild = M.FindFirstChild
+function M.FindFirstChildWhichIsA(self, class) for _, c in self._c do if c:IsA(class) then return c end end return nil end
 function M.SetAttribute(self, k, v) self._a[k] = v end
 function M.GetAttribute(self, k) return self._a[k] end
 function M.AddTag(self, tag) self._a["#" .. tag] = true end
@@ -170,19 +172,28 @@ function M.Clone(self)
 end
 function M.Destroy(self) self.Parent = nil self._gone = true end
 function M.ClearAllChildren(self) for _, c in table.clone(self._c) do c.Parent = nil end end
-function M.PivotTo(self, frame) self._p.CFrame = frame end
+function M.PivotTo(self, frame)
+	local first = self._p.PrimaryPart
+	if first then
+		local move = frame * first._p.CFrame:Inverse()
+		for _, part in self:GetDescendants() do if part:IsA("BasePart") then part._p.CFrame = move * part._p.CFrame end end
+	end
+	self._p.CFrame = frame
+end
 function M.AddPose(self, p) p.Parent = self end
 function M.AddSubPose(self, p) p.Parent = self end
 function M.AddMarker(self, p) p.Parent = self end
 function M.AddKeyframe(self, p) p.Parent = self end
 function M.Fire(self, ...) self.Event:Fire(...) end
+function M.Clear(self) self._a.Emitted = 0 end
 function M.Emit(self, n) self._a.Emitted = (self._a.Emitted or 0) + n end
 I.__index = function(self, key)
 	if M[key] then return M[key] end
 	local value = rawget(self, "_p")[key]
-	if value == nil and key == "Event" then value = signal() self._p.Event = value end
+	if value == nil and (key == "Event" or key == "Activated") then value = signal() self._p[key] = value end
 	if value ~= nil then return value end
 	if key == "Position" and self._p.CFrame then return self._p.CFrame.Position end
+	if key == "TransformedWorldCFrame" then local up = self.Parent return (if up.ClassName == "Bone" then up.TransformedWorldCFrame else up.CFrame) * self.CFrame * self.Transform end
 	return M.FindFirstChild(self, key)
 end
 I.__newindex = function(self, key, value)

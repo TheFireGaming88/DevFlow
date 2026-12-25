@@ -110,7 +110,7 @@ or Italian ("a wolf *in the studded creature style*").
 |---|---|
 | Models | modern Roblox, anime ink, studded, built from blocks, cute pet, dark fantasy, low poly, hand-painted, sci-fi |
 | Effects | anime domain, power aura, cosmic, clockwork, elemental blade, thunder strike, cartoon pop |
-| Animations | fighting stance, run, heavy hit, blade combo, squash and stretch, wing flight, assembly |
+| Animations | realistic, anime, cartoon, exaggerated, heavy, cutscene, fighting stance, run, heavy hit, blade combo, squash and stretch, wing flight, assembly |
 | Worlds | block-built ravine, floating islands, ancient ruins, neon city, cute village, haunted forest, volcanic arena |
 
 ![Nine styles of models](docs/images/stili-modelli.jpg)
@@ -127,7 +127,7 @@ become short rules for the project, which you can change or remove under **Exper
 | Area | What to expect | Needs |
 |---|---|---|
 | Programming | The strongest part: Luau and Roblox, other languages too, with reusable systems, tests, checks and a reviewer for larger changes | nothing else |
-| UI design | Menus, HUDs, shops that fit small screens, looked at inside Studio | Roblox Studio |
+| UI design | Menus, HUDs, shops and 3D interfaces in nine finished styles (simulator, neon, studs, anime, pixel fantasy and more), with own icons and motion, that fit small screens, looked at inside Studio | Roblox Studio |
 | 3D modelling | Refined, painted creatures, pets, characters and props built in your scene, looked at from several sides, geometry checked | Maya |
 | Video direction | Trailers, short clips and animated titles with sound, recorded or drawn | nothing else |
 | Images and thumbnails | Thumbnails, icons and covers, checked at small size too | nothing else |

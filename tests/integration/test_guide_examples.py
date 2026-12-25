@@ -10,7 +10,8 @@ from typing import Any
 import pytest
 
 from devflow.mcp import maya_shapes as shapes
-from devflow.mcp.mesh_check import check
+from devflow.mcp.mesh_check import OUTLINE, ROOM, check
+from devflow.repertoire.library import SHIPPED
 from devflow.skills.service import GUIDES
 from tests.maya_scene import Scene, scene
 
@@ -58,7 +59,7 @@ def test_the_ram_is_built_painted_posed_and_saved(tmp_path: Path) -> None:
             own = sum(len(f) - 2 for f in now.meshes[name]["faces"])
             assert own < 20_000, f"{name} has {own}: more than Roblox takes in one mesh"
             triangles += own
-        assert 25_000 < triangles < 45_000
+        assert 5_000 < triangles <= ROOM["mount"]
         assert now.attributes["Ram_file.fileTextureName"].endswith("textures/ram.png")
     for kind in ("", "_rough", "_metal", "_glow"):
         picture = tmp_path / "textures" / f"ram{kind}.png"
@@ -97,3 +98,52 @@ def test_the_guides_name_only_functions_that_exist(file: str) -> None:
     text = (GUIDES / file).read_text(encoding="utf-8")
     named = set(re.findall(r"shapes\.([a-z_]+)\(", text))
     assert len(named) >= 6 and all(callable(getattr(shapes, n, None)) for n in named), named
+
+
+LIBRARY = {  # the finished models, what they are, and the room they have
+    "anime-ink-warrior": "character",
+    "ink-werewolf": "boss",
+    "studded-drake": "mount",
+    "block-koi": "boss",
+    "round-pet": "pet",
+    "grave-knight": "character",
+    "facet-fox": "weapon",
+    "painted-blade": "character",
+    "hover-mech": "character",
+}
+
+
+@pytest.mark.parametrize("name", LIBRARY)
+def test_a_finished_model_asks_for_no_more_than_its_room(name: str) -> None:
+    script = (SHIPPED / name / "model.py").read_text(encoding="utf-8")
+    asked = [int(n) for n in re.findall(r"triangles=(\d+)", script)]
+    assert all(n <= ROOM[LIBRARY[name]] for n in asked)
+    assert "within=0" not in script and "triangles=0" not in script
+
+
+@pytest.mark.parametrize("name", ["facet-fox", "ink-werewolf"])
+def test_a_finished_model_stays_in_its_room(name: str, tmp_path: Path) -> None:
+    script = (SHIPPED / name / "model.py").read_text(encoding="utf-8")
+    with scene() as now:
+        run(re.sub(r"(?m)^SIZE = \d+", "SIZE = 64", script), tmp_path)
+        count = {n: sum(len(f) - 2 for f in m["faces"]) for n, m in now.meshes.items()}
+    hull = sum(k for n, k in count.items() if "utline" in n)
+    body = sum(count.values()) - hull
+    assert min(count.values()) > 0 and 0.4 * ROOM[LIBRARY[name]] < body <= ROOM[LIBRARY[name]]
+    assert hull <= 1.02 * OUTLINE * body
+
+
+def test_a_finished_object_is_lightened_in_place(tmp_path: Path) -> None:
+    with scene() as now:
+        shapes.make("Ball", shapes.ball_mesh(1.0, 14))
+        shapes.make("Core", shapes.ball_mesh(0.4, 8))
+        full = {n: len(m["faces"]) for n, m in now.meshes.items()}
+        plan = {"Ball": [{"colour": "#c04030"}], "Core": [{"colour": "#202020"}]}
+        shapes.paint(plan, (tmp_path / "ball.png").as_posix(), "Ball", 64, within=0)
+        assert {n: len(m["faces"]) for n, m in now.meshes.items()} == full
+        assert shapes.drop_hidden(["Ball", "Core"]) == ["Ball", "Core"]
+        assert len(now.meshes["Ball"]["faces"]) > 0.8 * full["Ball"]
+        shapes.lighten("Ball", triangles=300)
+        ball = now.meshes["Ball"]
+        assert 150 < sum(len(f) - 2 for f in ball["faces"]) <= 300 and now.sets["Ball"] == "BallSG"
+        assert not [p for p in problems(now, "Ball") if "hole" in p or "disagree" in p]

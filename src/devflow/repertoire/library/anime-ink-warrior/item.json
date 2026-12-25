@@ -13,7 +13,7 @@
     "cel",
     "warrior"
   ],
-  "use": "Copy model.py into the project, run it with maya_script (it starts from an empty group and leaves other things alone), look with maya_views, then change it: proportions first, then parts, colours last. It saves the model with its maps next to the scene. Shows strokes, step, ink creases, blades for hair and shapes.outline. The outline has 53,000 triangles: for Roblox export it in two or three meshes (limit 20,000 each) or lower the detail of what it wraps.",
+  "use": "Copy model.py into the project, run it with maya_script (it starts from an empty group and leaves other things alone), look with maya_views, then change it: proportions first, then parts, colours last. It saves the model with its maps next to the scene. Shows strokes, step, ink creases, blades for hair and shapes.outline. 6,700 triangles and an outline of 2,600.",
   "files": [
     "model.py"
   ],

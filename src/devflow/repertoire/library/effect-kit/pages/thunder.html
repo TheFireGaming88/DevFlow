@@ -4,8 +4,13 @@
 // Gather .0, feelers from the ground .5, strike .8, second strike .95, the ground glows and cools.
 const HIT = 0.8;
 show({ angle: 34, sky: { top: "#070a1a", horizon: "#2a3560", under: "#0c1020", stars: 0.2, nebula: ["#4a5ac0", "#1a2050", 0.9] } }, async (stage, add) => {
-  const hero = await df.figure(stage, { flat: 0.2 }); hero.root.at = [4.4, 0, 1.2]; hero.root.turn = [0, 72, 0];
-  hero.pose(pose({ LowerTorso: [-4, 0, 0], UpperTorso: [-8, 14, 0], Head: [8, -10, 0], RightUpperArm: [104, -10, 0], RightLowerArm: [8, 0, 0], RightHand: [-40, 0, 0], LeftUpperArm: [-30, 0, -26], LeftLowerArm: [60, 0, 0] }, { Left: [[0, [-0.6, 0, -0.8], [0, 10, 0]]], Right: [[0, [0.7, 0, 0.8], [0, -40, 0]]] }));
+  const hero = await df.figure(stage); hero.root.at = [-3.1, 0, 5.6]; hero.root.turn = [0, -24, 0];
+  const call = df.clip({ length: 3, style: "anime", tracks: { // calls with a raised hand, throws the arm down with the strike
+    LowerTorso: { at: [[0, [0, -0.1, 0]], [0.45, [0, 0.05, 0.1], "in"], [HIT, [0, -0.55, -0.25]], [3, [0, -0.5, -0.2]]], turn: [[0, [0, -8, 0]], [0.45, [8, -24, 0], "in"], [HIT, [-16, 18, 0]], [3, [-12, 14, 0]]] },
+    UpperTorso: { turn: [[0, [0, 0, 0]], [0.45, [8, -14, 0], "in"], [HIT, [-14, 20, 0]], [3, [-10, 16, 0]]] }, Head: { turn: [[0, [6, 0, 0]], [0.45, [14, 16, 0]], [HIT, [16, -22, 0]], [3, [12, -16, 0]]] },
+    RightUpperArm: { turn: [[0, [20, 0, 24]], [0.4, [168, 0, 14], "in"], [HIT, [62, 0, 18]], [3, [56, 0, 20]]] }, RightLowerArm: { turn: [[0, [30, 0, 0]], [0.4, [10, 0, 0], "in"], [HIT, [6, 0, 0]], [3, [12, 0, 0]]] },
+    LeftUpperArm: { turn: [[0, [10, 0, -20]], [0.4, [-24, 0, -34], "in"], [HIT, [-52, 0, -40]], [3, [-46, 0, -38]]] }, LeftLowerArm: { turn: [[0, [30, 0, 0]], [HIT, [66, 0, 0]], [3, [60, 0, 0]]] } },
+    feet: { Left: [[0, [-0.6, 0, -0.8], [0, 10, 0]]], Right: [[0, [0.8, 0, 0.9], [0, -34, 0]]] } });
   const next = dice(9), goal = [0, 0, 0], blue = { hot: "#ffffff", cold: "#5a9bff", deep: "#1a1f9a" }, gold = { hot: "#ffffff", cold: "#ffd24a", deep: "#8a3a00" };
   const strikes = [];
   for (const [late, x, z, width, look, life] of [[0, 0.6, -0.4, 0.34, blue, 0.34], [0.02, -0.3, 0.3, 0.16, gold, 0.26], [0.15, 1.4, 0.8, 0.2, blue, 0.24], [0.2, -1.5, -0.6, 0.13, gold, 0.2], [0.34, 0.2, 0.5, 0.18, blue, 0.18]])
@@ -16,7 +21,7 @@ show({ angle: 34, sky: { top: "#070a1a", horizon: "#2a3560", under: "#0c1020", s
   const slabs = await pieces(stage, "Rocks", { colour: "#4a4f66", gloss: 0.15 }, (i, n) => { const a = (i / 14) * 6.28 + n(), r = 0.9 + n() * 1.6; return { from: [Math.cos(a) * r, 0, Math.sin(a) * r], move: [Math.cos(a) * (3 + 4 * n()), 6 + 7 * n(), Math.sin(a) * (3 + 4 * n())], spin: [500 * n(), 300 * n(), 400 * n()], size: [0.5 + n() * 0.6, 0.25 + 0.3 * n(), 0.5 + 0.6 * n()], fall: 17, late: 0.03, low: 0.12, life: 2 }; });
   const lamp = stage.light({ at: [0, 2, 0], colour: "#8ab8ff", reach: 18, power: 0 }), up = { at: goal, way: [0, 1, 0], born: [HIT + 0.02, HIT + 0.08] };
   add({ kind: "spark", count: 90, at: [0, 0.1, 0], box: [4, 0.1, 4], spread: 12, speed: [0.6, 3], drag: 0, wander: 0.5, size: [0.02, 0.05], life: [0.3, 0.7], born: [0, HIT], loop: false, cold: "#7ab0ff", power: 6 });
-  add({ ...up, kind: "smoke", count: 50, box: 1.4, spread: 88, speed: [3, 9], drag: 2.2, size: [1, 2.4], grow: [0.6, 1.9], life: [1, 2.1], hot: "#8ab4ff", cold: "#20243c", power: 1.1 });
+  add({ ...up, kind: "smoke", count: 50, box: 1.4, spread: 88, speed: [3, 9], drag: 2.2, size: [0.9, 2.1], grow: [0.6, 1.7], life: [0.8, 1.7], hot: "#8ab4ff", cold: "#20243c", power: 0.9, alpha: 0.7 });
   add({ ...up, kind: "debris", count: 80, box: 1.2, spread: 62, speed: [6, 17], drag: 0.4, fall: 17, size: [0.05, 0.22], life: [1.1, 1.9], cold: "#4a4f66" });
   add({ ...up, kind: "spark", count: 260, spread: 84, speed: [8, 30], drag: 2.4, fall: 12, size: [0.03, 0.08], life: [0.4, 1.4], cold: "#ffcf5a", power: 8 });
   add({ ...up, kind: "flare", count: 1, at: [0, 0.8, 0], speed: 0, size: 8, grow: [1, 0.3], life: 0.16, cold: "#9ac4ff", power: 5 });
@@ -24,12 +29,14 @@ show({ angle: 34, sky: { top: "#070a1a", horizon: "#2a3560", under: "#0c1020", s
     const since = t - HIT, r = ease.out(clamp(since / 0.8)), kick = (length, late = 0) => (since < late ? 0 : clamp(1 - (since - late) / length)), gather = clamp(t / HIT);
     for (const { late, life, bolt } of strikes) { bolt.time = t; bolt.visible = since >= late && since < late + life; bolt.alpha = kick(life, late) ** 0.4; }
     crawl.forEach(({ bolt, a }, i) => { bolt.time = t + i; const far = since < 0 ? 3.4 * (1 - gather) + 0.5 : 1.4 + 4.6 * r; bolt.visible = Math.sin(t * 34 + i * 2.4) > (since < 0 ? 0.9 - gather : 0.1 + since * 0.6); bolt.from = [Math.cos(a) * far * 0.35, 0.12, Math.sin(a) * far * 0.35]; bolt.to = [Math.cos(a + 0.5) * far, since < 0 ? 0.1 + gather : 0.12, Math.sin(a + 0.5) * far]; });
-    column.visible = since > 0 && since < 0.55; column.scale = [0.9 + 0.7 * r, 3.4, 0.9 + 0.7 * r]; column.scroll = [0, t * 6]; column.gone = clamp(since / 0.55) ** 1.5;
+    column.visible = since > 0 && since < 0.55; column.scale = [0.55 + 0.4 * r, 4.4, 0.55 + 0.4 * r]; column.scroll = [0, t * 6]; column.gone = clamp(since / 0.55) ** 1.5;
     for (const [part, late, size] of [[ring, 0.02, 10], [second, 0.15, 7]]) { const p = clamp((since - late) / 0.8); part.visible = since > late && p < 1; part.at = [0, 0.08 + late * 3, 0]; part.scale = [1 + size * ease.out(p), 2, 1 + size * ease.out(p)]; part.gone = p ** 1.4; part.scroll = [t * 1.7, 0]; }
-    dome.visible = since > 0.02 && since < 0.7; dome.scale = 0.6 + 5 * r; dome.gone = clamp(since / 0.7) ** 1.2; dome.scroll = [t, 0];
+    dome.visible = since > 0.02 && since < 0.7; dome.scale = 0.5 + 3.6 * r; dome.gone = clamp(since / 0.7) ** 1.2; dome.scroll = [t, 0];
     burst.visible = since > 0 && since < 0.26; burst.at = [0, 0.8, 0]; burst.scale = 1.3 + 3.4 * r; burst.alpha = kick(0.26);
-    slabs(since); lamp.power = Math.max(2.4 * kick(0.4), 1.8 * kick(0.25, 0.15), 1.2 * kick(1.6), 0.25 * gather);
-    stage.draw({ yaw: 28 + 5 * t, pitch: 7, middle: [0, 3.1, 0], size: 6, time: t, lit: 0.22, rim: "#8ab4ff", up: "#4a5a94", down: "#1c2036", exposure: 1.05, bloom: 0.42,
+    hero.pose(call.at(t), t); hero.face(t > 0.3 ? "shout" : "calm"); slabs(since); lamp.power = Math.max(2.4 * kick(0.4), 1.8 * kick(0.25, 0.15), 1.2 * kick(1.6), 0.25 * gather);
+    // Over the shoulder: the one who calls stands dark and near, the strike lights the edge of him.
+    const back = ease.out(clamp(since / 0.5)); // the blow pushes the camera
+    stage.draw({ eye: [-0.9 + 0.5 * gather, 1.5, 17.6 - 1.4 * gather + 1.3 * back], look: [0.3, 4.3 + 0.5 * back, 0], roll: 3 * back - 2 * gather, time: t, lit: 0.26, rim: "#8ab4ff", up: "#4a5a94", down: "#1c2036", exposure: 1.05, bloom: 0.42,
       shake: 0.2 * Math.max(kick(0.6), 0.5 * kick(0.3, 0.15)) + 0.02 * gather, hit: since >= 0 && since < 0.055 ? 1 : 0, flash: since > 0.055 ? Math.max(0.5 * kick(0.12), 0.25 * kick(0.1, 0.15)) : 0, rush: 0.3 * kick(0.25), rushAt: [0, 0.8, 0], fringe: 0.2 + kick(0.5),
       ground: { colour: "#4b5270", cracks: 1, wet: 0.5, heat: since < 0 ? 0.3 * gather : 1.5 * kick(2.2), reach: since < 0 ? 1.4 : 1 + 6 * r, hot: "#6aa8ff", wide: 8 }, waves: since > 0 ? [{ at: [0, 0.8, 0], radius: 0.4 + 9 * r, width: 1.1, power: kick(0.6) }] : [] });
   };

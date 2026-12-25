@@ -150,17 +150,20 @@ AREAS: tuple[Area, ...] = (
         "UI design",
         "Design UI",
         "Interfaces: menus, HUDs, shops, layouts, icons placement, responsive screens.",
-        "Settle hierarchy, spacing scale, type sizes and a small colour set before building, "
-        "and reuse the project's own components. Design for the smallest screen first: sizes in "
-        "scale with limits, touch targets that are large enough, safe areas, and text that "
-        "stays readable. Cover empty, loading, disabled and error states. Look at a real "
-        "capture at more than one size and fix what overlaps, clips or lacks contrast.",
+        "Pick one style and carry it into every corner: the repertoire has nine, and the library's "
+        "ui-kit builds them in Roblox (windows, buttons, cards, bars, icons, motion, slabs in the "
+        "world). Settle rank, spacing, type sizes and a small colour set first, and reuse the "
+        "project's own components. Smallest screen first: targets that are large enough, safe "
+        "areas, text that fits in every language. Cover empty, loading, disabled and error "
+        "states. Look at a real capture at more than one size, beside the style's picture, and "
+        "fix what overlaps, clips, lacks contrast or looks plainer than it.",
         "ui ux hud menu button interface layout screen gui interfaccia schermata pulsante "
         "bottone negozio inventario grafica",
         ("Roblox_Studio",),
         "",
         "Claude checks the result by eye only where it can take a picture of it, such as in "
         "Roblox Studio or a web page that opens from your files.",
+        guides=("devflow-game-ui",),
         media=True,
         seen=True,
     ),

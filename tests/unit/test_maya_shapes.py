@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import math
 import re
+import time
 import zlib
+from itertools import pairwise
 from typing import Any
 
 import pytest
@@ -496,3 +498,125 @@ def test_studs_stand_out_of_the_surface() -> None:
         abs(row[i] - 128) > 20 for row in maps["normal"] for i in range(0, len(row) - 2, 3)
     )
     assert leaning > 200
+
+
+def test_a_lighter_mesh_stays_closed_and_near_the_old_one() -> None:
+    knot = shapes.tube_mesh([(0, 0, 0), (0, 2, 0), (1, 4, 0), (3, 5, 1)], [0.8, 0.6, 0.4, 0], 12)
+    for mesh in (shapes.ball_mesh(1.0, 8), knot, shapes.box_mesh((2, 1, 3), 0.2, 4)):
+        size = max(max(c) - min(c) for c in zip(*mesh[0], strict=True))
+        counts = []
+        for within in (size / 1000, size / 250, size / 60):
+            ((points, faces),) = shapes.lighten_meshes([mesh], within)
+            assert_sound((points, faces))
+            low = [min(c) for c in zip(*points, strict=True)]
+            full = [min(c) for c in zip(*mesh[0], strict=True)]
+            assert low == pytest.approx(full, abs=1.5 * within)
+            counts.append(sum(len(f) - 2 for f in faces))
+        assert counts == sorted(counts, reverse=True)
+        assert counts[1] < 0.6 * sum(len(f) - 2 for f in mesh[1])
+
+
+def test_a_lighter_ball_keeps_the_distance_that_was_allowed() -> None:
+    ball = shapes.ball_mesh(1.0, 20)
+    for within in (0.004, 0.02):
+        ((points, faces),) = shapes.lighten_meshes([ball], within)
+        for face in faces:  # the middle of a flat face lies deepest under the round skin
+            middle = [sum(points[v][i] for v in face) / len(face) for i in range(3)]
+            assert 1 - 3 * within < math.hypot(*middle) < 1 + within
+
+
+def test_hard_edges_and_flat_sides_survive_with_the_fewest_triangles() -> None:
+    assert len(shapes.box_mesh((2, 1, 3), 0)[1]) == 6
+    lines = [[at + h * k / 4 for k in range(-4, 5)] for at, h in ((3, 1), (0, 0.5), (0, 1.5))]
+    block = shapes._cube_grid(lines, lambda *p: p)  # a plain block of far too many faces
+    ((points, faces),) = shapes.lighten_meshes([block], 0.01)
+    corners = {tuple(round(abs(c), 2) for c in p) for p in points}
+    assert corners == {(x, 0.5, 1.5) for x in (2.0, 4.0)}
+    assert sum(len(f) - 2 for f in faces) == 12
+    star = shapes.plate_mesh(STAR, 0.4, 0.05)
+    ((points, faces),) = shapes.lighten_meshes([star], 0.01)
+    tips = [p for p in star[0] if math.hypot(p[0], p[1]) > 1.9]
+    assert all(min(math.dist(p, q) for q in points) < 0.02 for p in tips)
+
+
+def test_a_symmetric_mesh_stays_symmetric() -> None:
+    steps = [((0, 0, z / 4), 1.2 - abs(z) / 8, 1.0) for z in range(-8, 9)]
+    mesh = shapes.form_mesh(CUT, steps, smooth=2)
+    ((points, faces),) = shapes.lighten_meshes([mesh], 0.02)
+    assert len(faces) < 0.5 * len(mesh[1])
+    spots = {tuple(round(c, 5) + 0.0 for c in p) for p in points}
+    assert spots == {(-x + 0.0, y, z) for x, y, z in spots}
+
+
+def row_of_balls(count: int, detail: int, start: float = 0) -> Any:
+    points, faces = shapes.ball_mesh(1.0, detail)
+    each = [([(x + start + 3 * i, y, z) for x, y, z in points], faces) for i in range(count)]
+    return shapes.merged(each)
+
+
+def test_a_budget_is_filled_and_shared_out() -> None:
+    balls = [row_of_balls(1, 12), row_of_balls(1, 12, 4)]
+    even = shapes.lighten_meshes(balls, triangles=400)
+    count = [sum(len(f) - 2 for f in m[1]) for m in even]
+    assert 280 < sum(count) <= 400 and abs(count[0] - count[1]) < 60
+    finer = shapes.lighten_meshes(balls, triangles=400, fine=[3, 1])
+    first, second = (len(m[1]) for m in finer)
+    assert first > 1.7 * second
+
+
+def test_what_lies_inside_goes_and_nothing_opens() -> None:
+    body, core = shapes.ball_mesh(2.0, 10), shapes.ball_mesh(0.5, 6)
+    both = shapes.merged([body, core])
+    ((points, faces),) = shapes.lighten_meshes([both], 1e-4)
+    assert min(math.hypot(*p) for p in points) > 1.9  # the core is gone
+    assert_sound((points, faces))
+    alone = shapes.lighten_meshes([body, core], 0.01)
+    assert alone[1][1]  # an object of its own never vanishes: a script may move it
+    horn = shapes.tube_mesh([(0, 1, 0), (0, 4, 0)], [0.4, 0.1], 12, smooth=8)
+    of_body, of_horn = shapes.buried([body, horn])
+    for p, deep in zip(horn[0], of_horn, strict=True):  # only its root is out of sight
+        if abs(math.hypot(*p) - 2) > 0.1:
+            assert (deep > 0) == (math.hypot(*p) < 2)
+    assert all(math.hypot(p[0], p[2]) < 0.4 for p, d in zip(body[0], of_body, strict=True) if d)
+
+
+def test_the_loops_of_a_joint_stay() -> None:
+    arm = shapes.tube_mesh([(0, i / 4, 0) for i in range(17)], 0.4, 12, ends="flat")
+
+    def near(mesh: Any) -> int:
+        return sum(abs(p[1] - 2) < 0.5 for p in mesh[0])
+
+    (plain,) = shapes.lighten_meshes([arm], 0.02)
+    (bent,) = shapes.lighten_meshes([arm], 0.02, joints=[((0, 2, 0), 0.8)])
+    assert near(plain) < 12 and near(bent) > 2 * near(plain)
+
+
+def test_texture_coordinates_travel_with_the_mesh() -> None:
+    mesh = shapes.ball_mesh(1.0, 14)
+    (corners,) = shapes.unwrap([mesh])
+    ((points, faces, now),) = shapes.lighten_meshes([(*mesh, corners)], 0.01)
+    assert len(faces) < 0.6 * len(mesh[1]) and [len(f) for f in faces] == [len(c) for c in now]
+    assert all(-1e-6 <= v <= 1 + 1e-6 for uvs in now for uv in uvs for v in uv)
+    old = [
+        (p, uv)
+        for f, uvs in zip(mesh[1], corners, strict=True)
+        for p, uv in zip((mesh[0][v] for v in f), uvs, strict=True)
+    ]
+    for face, uvs in zip(faces, now, strict=True):  # each corner shows the picture it showed
+        for v, uv in zip(face, uvs, strict=True):
+            near = [q for p, q in old if math.dist(p, points[v]) < 0.12]
+            assert min(math.dist(q, uv) for q in near) < 0.05
+
+    def way(uvs: Any) -> float:
+        return sum(a[0] * b[1] - b[0] * a[1] for a, b in pairwise([*uvs, uvs[0]]))
+
+    assert {way(uvs) > 0 for uvs in now} == {way(uvs) > 0 for uvs in corners}  # none turned over
+
+
+def test_many_triangles_take_seconds() -> None:
+    pieces = [row_of_balls(1, 22, 2.5 * i) for i in range(2)]
+    assert sum(len(f) - 2 for m in pieces for f in m[1]) > 11_000
+    start = time.perf_counter()
+    out = shapes.lighten_meshes(pieces)
+    assert time.perf_counter() - start < 30  # one or two on a quiet machine
+    assert sum(len(f) - 2 for m in out for f in m[1]) < 4_000

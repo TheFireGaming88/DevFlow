@@ -1,0 +1,212 @@
+[
+  {
+    "id": "world-block-ravine",
+    "kind": "world",
+    "title": {
+      "en": "Block-built ravine",
+      "it": "Canyon sommerso a blocchi"
+    },
+    "about": {
+      "en": "An underwater ravine of thousands of blocks: every depth has its own colours and light, from a bright reef down to a glowing abyss with a giant creature.",
+      "it": "Un canyon sottomarino di migliaia di blocchi: ogni profondità ha colori e luce propri, dalla barriera luminosa all'abisso con una creatura gigante."
+    },
+    "keywords": [
+      "underwater",
+      "ravine",
+      "abyss",
+      "deep sea",
+      "biomes",
+      "sott'acqua",
+      "canyon",
+      "abisso",
+      "fondale",
+      "biomi"
+    ],
+    "say": {
+      "en": "an underwater ravine with a different biome at every depth",
+      "it": "un canyon sottomarino con un bioma diverso a ogni profondità"
+    },
+    "recipe": "Start from the kit world block-ravine. Five depths, one colour family each: reef #46c0c8 with purple coral #d85fd8, kelp #23805a, wreck #96562c, fire #6a1f22 with lava, abyss #1b356e. Walls of upright slabs 5 to 7 studs wide in three layers, with ledges, tilt up to 3 degrees and 6 tints. Shelves step from side to side, joined by rope bridges. One giant creature of your own design at the bottom, with glowing eyes, lit skin and limbs that reach two depths up. ClockTime 13, Brightness 1.6, Atmosphere density .42 #4fb6cf, bloom .9. Avoid one blue for everything, a creature too dark to read, and bare walls.",
+    "guide": "devflow-worlds",
+    "picture": "world-block-ravine.jpg"
+  },
+  {
+    "id": "world-floating-islands",
+    "kind": "world",
+    "title": {
+      "en": "Floating islands",
+      "it": "Isole fluttuanti"
+    },
+    "about": {
+      "en": "Green islands with stepped rock below, a great blossom tree, a waterfall into the clouds and rope bridges in late afternoon light.",
+      "it": "Isole verdi con la roccia a gradoni sotto, un grande albero in fiore, una cascata tra le nuvole e ponti di corda nella luce del pomeriggio."
+    },
+    "keywords": [
+      "floating islands",
+      "sky islands",
+      "sea of clouds",
+      "waterfall",
+      "isole fluttuanti",
+      "isole nel cielo",
+      "cascata",
+      "nuvole"
+    ],
+    "say": {
+      "en": "on floating islands above a sea of clouds",
+      "it": "su isole fluttuanti sopra un mare di nuvole"
+    },
+    "recipe": "Start from the kit world floating-islands. Make each island a flat top with stepped rock slabs below, .8 to 1.5 times as deep as the top is wide, longest in the middle. Grass #4d8a4c, rock #6f6f90 with cool shadows, blossom #f093b4, lamps #ffc46a. One landmark tree or tower on the largest island and a waterfall that drops off its edge. Place the next goal so that it is always visible from the last one; rope bridges sag. Three depths: dark near edge, full colour in the middle, pale outlines far away, clouds below. ClockTime 16.6, Brightness 3, density .32, bloom .45. Avoid smooth cones, lime green grass and an empty sky.",
+    "guide": "devflow-worlds",
+    "picture": "world-floating-islands.jpg"
+  },
+  {
+    "id": "world-ancient-ruins",
+    "kind": "world",
+    "title": {
+      "en": "Overgrown ruins",
+      "it": "Rovine nella vegetazione"
+    },
+    "about": {
+      "en": "A broken ring gate above mossy stairs, columns, vines and giant trees, with the low golden sun behind it.",
+      "it": "Un portale ad anello spezzato sopra scale coperte di muschio, colonne, liane e alberi giganti, con il sole basso e dorato alle spalle."
+    },
+    "keywords": [
+      "ruins",
+      "temple",
+      "ancient",
+      "overgrown",
+      "jungle",
+      "rovine",
+      "tempio",
+      "antico",
+      "giungla"
+    ],
+    "say": {
+      "en": "in overgrown ancient ruins at sunset",
+      "it": "tra antiche rovine coperte di vegetazione al tramonto"
+    },
+    "recipe": "Start from the kit world ancient-ruins. Limestone #a0947a in 6 tints, moss #4f7a3c, leaves #567430 to #b0a848, light #ffca7a, shadows cool and green. One landmark on a terraced hill (ring gate, arch, statue) with the sun behind it and stairs that lead there. Columns and walls end in broken outlines, with their own pieces beside them; moss on every ledge, vines from every edge, one tree far larger than the rest. ClockTime 17.3, Brightness 3.2, density .38 #e8cf98, sun rays .22, motes in the air. Avoid one yellow over everything, columns that hide the landmark, and clean straight tops.",
+    "guide": "devflow-worlds",
+    "picture": "world-ancient-ruins.jpg"
+  },
+  {
+    "id": "world-neon-city",
+    "kind": "world",
+    "title": {
+      "en": "Neon city at night",
+      "it": "Città al neon di notte"
+    },
+    "about": {
+      "en": "A narrow wet street between dark towers, with signs, cables and shop windows, leading to a sun made of light.",
+      "it": "Una strada stretta e bagnata tra torri scure, con insegne, cavi e vetrine, che porta a un sole fatto di luce."
+    },
+    "keywords": [
+      "neon city",
+      "cyberpunk",
+      "night",
+      "rain",
+      "signs",
+      "città al neon",
+      "notte",
+      "pioggia",
+      "insegne"
+    ],
+    "say": {
+      "en": "in a neon city at night in the rain",
+      "it": "in una città al neon di notte sotto la pioggia"
+    },
+    "recipe": "Start from the kit world neon-city. Dark masses #17162a to #474a6c, signs in #ff2f92, #38e0ff and #ffb238, a third of the windows lit. Street 20 to 26 studs wide, houses 40 to 85 high with setbacks, fins, pipes and ledges; signs stand out from the walls towards the player, cables hang across, a bridge crosses further back, and one huge light closes the street. Wet ground: thin neon plates, transparency .8 to .95, drawn out towards the viewer below each sign. ClockTime 0, Brightness .6, density .36 #3a2a66, bloom 1.1, threshold .9. Avoid glow on everything: dark walls must stay between the lights. No real brand names.",
+    "guide": "devflow-worlds",
+    "picture": "world-neon-city.jpg"
+  },
+  {
+    "id": "world-cute-village",
+    "kind": "world",
+    "title": {
+      "en": "Cute pastel village",
+      "it": "Villaggio pastello"
+    },
+    "about": {
+      "en": "Small timber houses with pastel roofs, round blossom trees, a stream with a humpback bridge and a windmill on the hill.",
+      "it": "Casette di legno con tetti pastello, alberi tondi in fiore, un ruscello con un ponticello ad arco e un mulino sulla collina."
+    },
+    "keywords": [
+      "cute village",
+      "pastel",
+      "cozy",
+      "windmill",
+      "kawaii",
+      "villaggio",
+      "carino",
+      "mulino",
+      "accogliente"
+    ],
+    "say": {
+      "en": "in a cute pastel village with a windmill",
+      "it": "in un villaggio pastello carino con un mulino"
+    },
+    "recipe": "Start from the kit world cute-village. Grass #76b070, cream walls #f6e4c8, roofs in pink #f7a9ba, mint #7cc3a0, lilac #c3a4e6 and peach #ffc48f, warm wood #b98062, windows #ffdc8a. Houses 11 to 12 studs wide with timber frames, flower boxes, shutters and roofs of overlapping boards, each turned a little to the path. Round trees in clumps of 50 small blocks, a winding path, a stream with stones on both banks, strings of lights, one landmark on the hill. ClockTime 15.4, Brightness 2.8, density .28 #ffe4ea, bloom .5. Avoid washed out light, saturated greens, square water and equal houses in a row.",
+    "guide": "devflow-worlds",
+    "picture": "world-cute-village.jpg"
+  },
+  {
+    "id": "world-haunted-forest",
+    "kind": "world",
+    "title": {
+      "en": "Haunted forest",
+      "it": "Foresta stregata"
+    },
+    "about": {
+      "en": "A crooked house on a hill in front of a huge moon, with an iron gate, graves, bare trees and warm lanterns in blue fog.",
+      "it": "Una casa storta sulla collina davanti a una luna enorme, con un cancello di ferro, tombe, alberi spogli e lanterne calde nella nebbia blu."
+    },
+    "keywords": [
+      "haunted forest",
+      "halloween",
+      "spooky",
+      "graveyard",
+      "horror",
+      "foresta stregata",
+      "cimitero",
+      "casa infestata",
+      "paura"
+    ],
+    "say": {
+      "en": "in a haunted forest with a house on the hill",
+      "it": "in una foresta stregata con una casa sulla collina"
+    },
+    "recipe": "Start from the kit world haunted-forest. Night blue #2c4350 to #486a70, stone #465670, bark #232638, and one warm accent #ff9a3c for windows and lanterns. The house stands on a hill and cuts its outline out of a huge pale moon; a path of loose slabs leads from the iron gate to the stairs. Bare crooked trees frame the view on both sides, graves lean, no two alike; ghost lights #8fe0ff in small numbers. ClockTime .6, Brightness 1.1, density .48 #4a6690, bloom .8, saturation -.08, mist low on the ground. Avoid black without colour, fog that hides the house, and light without a lantern.",
+    "guide": "devflow-worlds",
+    "picture": "world-haunted-forest.jpg"
+  },
+  {
+    "id": "world-volcanic-arena",
+    "kind": "world",
+    "title": {
+      "en": "Volcanic arena",
+      "it": "Arena vulcanica"
+    },
+    "about": {
+      "en": "A round stone arena on a lake of lava, with fire bowls, basalt columns and a giant sword held by chains.",
+      "it": "Un'arena di pietra rotonda su un lago di lava, con bracieri, colonne di basalto e una spada gigante tenuta da catene."
+    },
+    "keywords": [
+      "volcano",
+      "lava",
+      "arena",
+      "boss fight",
+      "basalt",
+      "vulcano",
+      "arena vulcanica",
+      "catene",
+      "boss"
+    ],
+    "say": {
+      "en": "in a volcanic arena above a lake of lava",
+      "it": "in un'arena vulcanica sopra un lago di lava"
+    },
+    "recipe": "Start from the kit world volcanic-arena. Basalt #1c1a24 to #645c66 as six-sided columns, ash stone #625860, lava #f0500c with hot spots #ffa028, steel #868a98. The floor is a round of ringed slabs 52 studs across, flat enough to fight on, with teeth around its rim and rock that hangs below. One giant landmark in the middle or behind, held by chains from pillars with fire bowls. Lava shows in cracks between dark crust plates, falls of lava light the walls. ClockTime 18.2, Brightness 1.2, density .40 #6a2c22, bloom 1, embers. Give the stone a cold edge light. Avoid a sheet of plain yellow, red rock in red light, and small objects on the floor.",
+    "guide": "devflow-worlds",
+    "picture": "world-volcanic-arena.jpg"
+  }
+]

@@ -1,8 +1,10 @@
-"""The styles a request can name: how a model, an effect, an animation or a place looks.
+"""The styles a request can name: how a model, an effect, an animation, a place or an
+interface looks, and how a game sounds.
 
-The built-in ones are in ``styles.json``, with their pictures in the web interface's own
-files. The user's are in the DevFlow home, one folder each, with the picture beside the
-description; one that cannot be read is left out with a note and never stops anything.
+The built-in ones are in ``catalogue``, one file for each kind, with their pictures, clips
+and sounds in the web interface's own files. The user's are in the DevFlow home, one folder
+each, with the picture beside the description; one that cannot be read is left out with a
+note and never stops anything.
 """
 
 from __future__ import annotations
@@ -24,10 +26,11 @@ from devflow.domain.models import Record
 from devflow.errors import NotFoundError, ValidationError
 from devflow.repertoire import FOLDER, to_trash
 
-Kind = Literal["model", "vfx", "animation", "world"]
+Kind = Literal["model", "vfx", "animation", "world", "ui", "sound"]
 KINDS: tuple[Kind, ...] = get_args(Kind)
 PER_KIND = 2  # styles of one kind that one request can name
 FILE = "style.json"
+CATALOGUE = Path(__file__).parent / "catalogue"
 PICTURES = Path(__file__).parent.parent / "web" / "static" / "styles"
 PICTURE_ENDINGS = (".jpg", ".jpeg", ".png", ".webp")
 MAX_PICTURE = 5 * 1024 * 1024
@@ -52,6 +55,7 @@ class Style(Record):
     guide: str = ""
     picture: str = ""
     clip: str = ""
+    sound: str = ""  # heard only when somebody presses play
 
     @field_validator("id")
     @classmethod
@@ -60,7 +64,7 @@ class Style(Record):
             raise ValueError("small letters, digits and hyphens only")
         return value
 
-    @field_validator("picture", "clip")
+    @field_validator("picture", "clip", "sound")
     @classmethod
     def _beside_it(cls, value: str) -> str:
         if value and not re.fullmatch(r"\w[\w-]*(\.\w+)+", value):
@@ -132,8 +136,11 @@ def _read(path: Path) -> Style:
 
 @lru_cache(maxsize=1)
 def built_in() -> tuple[Style, ...]:
-    data = json.loads((Path(__file__).parent / "styles.json").read_text(encoding="utf-8"))
-    return tuple(Style.model_validate(entry) for entry in data)
+    return tuple(
+        Style.model_validate(entry)
+        for kind in KINDS
+        for entry in json.loads((CATALOGUE / f"{kind}.json").read_text(encoding="utf-8"))
+    )
 
 
 class Styles:
@@ -174,7 +181,7 @@ class Styles:
         raise NotFoundError(f"there is no style {style_id!r}")
 
     def file(self, style: Style, name: str) -> Path | None:
-        """Where the style's picture or clip is, when there is one."""
+        """Where the style's picture, clip or sound is, when there is one."""
         if not name:
             return None
         own = self.root / style.id

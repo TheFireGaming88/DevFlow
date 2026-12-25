@@ -1,6 +1,6 @@
 # A storm ram: a mount in the modern style, from nothing to its pose
 
-42,000 triangles, two scripts. The idea: a ram in golden armour whose wool is made of blades, with
+7,700 triangles, two scripts. The idea: a ram in golden armour whose wool is made of blades, with
 lightning in its eyes and crest. Look with `maya_views` after each script. Copy the way it is
 built, not its shape: every body part is a `form` with planes, everything that grows is a `blade` or
 a `row` of them, and only the left side is modelled.
@@ -160,7 +160,8 @@ shapes.paint({
     "Eye_?": glow, "Inlay*": glow,
     "Crest*": [{"colours": ["#1b4dff", "#30b8ff", "#e8ffff"], "along": (0, 1, -.4), "each": True}, light("#ffffff", .8),
                {"colour": "#4fd8ff", "facing": (0, 1, 0), "amount": .5, "glow": .25}],
-}, FOLDER + "/textures/ram.png", material_name="Ram", size=1536, shade=.38, shadow=(.2, .22, .5), roughness=.5)
+}, FOLDER + "/textures/ram.png", material_name="Ram", size=1536, shade=.38, shadow=(.2, .22, .5), roughness=.5,
+    triangles=8000, fine={"Head": 2, "Jaw": 1.5, "Ear_?": 2})
 
 # A pose: it walks and looks aside.
 head = ["Head", "Jaw", "Beard*", "Nostril*", "Nose", "Brow*", "Cheek*", "Eye*", "Ear*", "Horn*"]

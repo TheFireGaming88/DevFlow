@@ -54,8 +54,12 @@ beats, and render it before you build anything in Studio.
 - **Cut the camera** at take over, impact and break: near, very wide, near. Between cuts it always moves a
   little; `roll` 5 to 12 degrees in the build.
 - **Two colours and black.** A third colour is born only in the break.
+- **Show the size**: camera low behind the figure's shoulder, the figure dark and large at the side with a
+  rim of light, the effect far and as high as the sky. An effect alone on a floor is a sample, not a scene.
+- **The figure plays along** (`df.figure`, clips of the clip-player, `face("shout")`): it winds up before,
+  freezes at the impact, its hair and cloth answer. Half of the force of an effect is in the body.
 - **A drawn style** (anime, cartoon): hard borders, ink splats, speed lines, shapes with an outline that
-  shrink instead of fading. **A lit style** (cosmic, clockwork): metal that reflects, thin rims, mist, stars.
+  shrink instead of fading; section 3 has auras and blade bands drawn picture by picture. **A lit style** (cosmic, clockwork): metal that reflects, thin rims, mist, stars.
 - Give it back at the end: light, camera, and control to the player.
 
 ## 2. Effect meshes, in Maya
@@ -100,6 +104,17 @@ particles: `glow`, `spark`, `smoke`, `shock`. Your own with `df.paint` and `df.c
 - **Flipbook**: `df.sheet(canvas, 8, (g, p, size, i) => ...)` draws 64 frames into a square sheet,
   each with its origin in its middle: smoke that rolls, a flame that licks, a flash that cracks.
   Movement in the frames plus movement of the particle is what makes a few particles enough.
+
+- **Drawn like an anime**, new pictures on every second frame, with ink, flat steps of colour and shapes
+  that split and curl. This is what separates an anime effect from a glowing texture:
+  - `df.aura(canvas, t, {style, power, loop, front})` on a canvas 4 wide and 5 high: flames in tongues round a
+    standing body. `style`: `super`, `spirit`, `cursed`, `fury`, `holy`; `power` 0 to 2; `front: true` the few
+    flames before the body. Put it into the scene with `stage.sheet(canvas, {size: [7.8, 9.75], ahead: -1.4})`, a
+    second one with `ahead: 1.6` for the front, and call its `renew()` after each drawing.
+  - `df.arc(stage, {from, long, at, turn, radius, wide, sweep, style})` gives `show(t)`: the clean arc of a cut with a
+    band of `water`, `fire`, `ice`, `shadow` or `wind`; the band alone is `df.band(canvas, t, {style, from, to, thin})`.
+  - `df.flipbook(canvas, 4, (one, p) => df.aura(one, p * 1.33, {loop: 1.33}))` lays 16 of them on a sheet for a
+    ParticleEmitter. `effect-kit/pages/sheet.html` makes the sheets for `EffectPlayer.aura` and `.mesh`.
 
 ```html
 <!doctype html><meta charset="utf-8"><style>body { margin: 0 } canvas { display: block }</style>
@@ -238,6 +253,10 @@ local function strike(here: CFrame, target: Model?)
 end
 ```
 
+
+Drawn auras and cuts: `local rest = EffectPlayer.aura(character, backSheetId, frontSheetId)` and
+`EffectPlayer.mesh(fx.Slash, { at = here, life = 0.4, pictures = bandIds })`; preload the ids with
+`ContentProvider:PreloadAsync`, or the first cut flickers.
 
 Play effects on the client: the server sends one event with place and kind. Let two or three pieces of
 the same mesh follow each other by .05 s, a little turned and larger: it looks like far more work.

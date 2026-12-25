@@ -23,7 +23,7 @@ def koi(name, start, size=1.0):
     girth = [(0.0, 0.2), (0.05, 0.34), (0.14, 0.62), (0.28, 0.8), (0.45, 0.78), (0.62, 0.6), (0.78, 0.38), (0.9, 0.22),
              (1.0, 0.16)]  # tail to head is t from 0 to 0.62 of the path; the fish swims up
     body = [(way(0.62 * (1 - t), start), w * 0.78 * size, w * size) for t, w in reversed(girth)]
-    shapes.bricks(name + "_scales", body, (0.27 * size, 0.09, 0.34 * size), lap=1.45, tilt=13, vary=0.35, seed=start)
+    shapes.bricks(name + "_scales", body, (0.31 * size, 0.09, 0.38 * size), lap=1.45, tilt=13, vary=0.35, seed=start)
     head, back = way(0.62, start), way(0.55, start)
     go = shapes._unit(shapes._sub(head, back))
     side = shapes._unit(shapes._cross((0, 1, 0), go))
@@ -46,7 +46,7 @@ def koi(name, start, size=1.0):
             at(s * 0.75, -0.85, 0.35), at(s * 0.7, -1.1, 0.0)], [0.045 * size, 0.04 * size, 0.03 * size, 0], 0.8)
         fin = shapes._unit(tuple(s * a * 0.9 - b * 0.25 - c * 0.6 for a, b, c in zip(side, up, go)))
         shapes.fan("%s_fin%d" % (name, s), at(s * 0.5, -0.25, -0.85), fin, tuple(-c for c in go), 1.75 * size, 80, 11,
-            (0.15 * size, 0.06), split=4, sweep=0.35 * s, seed=start + s)
+            (0.15 * size, 0.06), split=3, sweep=0.35 * s, seed=start + s)
     for n, (t, long, spread) in enumerate(((0.36, 1.1, 60), (0.3, 1.25, 60), (0.24, 0.95, 60))):  # the fin on the back
         p, q = way(t, start), way(t + 0.02, start)
         g = shapes._unit(shapes._sub(q, p))
@@ -54,13 +54,13 @@ def koi(name, start, size=1.0):
         root = tuple(a + b * 0.62 * size for a, b in zip(p, u))
         lean = shapes._unit(tuple(a - b * 0.75 for a, b in zip(u, g)))
         shapes.fan("%s_back%d" % (name, n), root, lean, tuple(-c for c in g), long * size, spread, 7,
-            (0.12 * size, 0.05), split=3, seed=start + n)
+            (0.12 * size, 0.05), split=2, seed=start + n)
     p, q = way(0.0, start), way(0.03, start)
     g = shapes._unit(shapes._sub(p, q))
     for n, (turn, long) in enumerate(((0.75, 2.4), (-0.75, 2.4), (0.0, 1.8))):  # the veil of the tail
         lean = shapes._unit((g[0], g[1] + turn, g[2]))
-        shapes.fan("%s_tail%d" % (name, n), p, lean, (0, 1, 0) if turn else side, long * size, 66, 12, (0.17 * size, 0.06),
-            split=5, sweep=0.3 + 0.2 * n, seed=start + 7 * n)
+        shapes.fan("%s_tail%d" % (name, n), p, lean, (0, 1, 0) if turn else side, long * size, 66, 11, (0.185 * size, 0.06),
+            split=3, sweep=0.3 + 0.2 * n, seed=start + 7 * n)
 
 
 koi("KoiA", 0, 1.0)
@@ -68,11 +68,11 @@ koi("KoiB", 180, 0.94)
 
 # The column of water: rows of tiles that rise, with foam, on a stone basin.
 column = [((0, 0.4, 0), 1.25), ((0, 1.6, 0), 0.92), ((0, 4.6, 0), 0.72), ((0, 7.4, 0), 0.86), ((0, 8.6, 0), 1.3), ((0, 9.1, 0), 1.75)]
-shapes.bricks("Water", column, (0.3, 0.12, 0.42), lap=1.2, tilt=-10, vary=0.6, seed=5)
-shapes.bricks("Core", [((0, 0.4, 0), 0.9), ((0, 4.6, 0), 0.5), ((0, 8.8, 0), 0.9)], (0.4, 0.2, 0.5), lap=1.1, tilt=0, vary=0.1)
+shapes.bricks("Water", column, (0.34, 0.12, 0.45), lap=1.2, tilt=-10, vary=0.6, seed=5)
+shapes.make("Core", shapes.lathe_mesh([(0, 0.2), (0.95, 0.4), (0.55, 4.6), (0.95, 8.8), (0, 8.9)], 10), soft=20)  # no light through the gaps
 dice = shapes.random.Random(3)
 drops, stones = [], []
-for i in range(70):
+for i in range(40):
     a, t = dice.uniform(0, 6.283), dice.random() ** 0.6
     r = 1.0 + 1.1 * dice.random() + (1.4 * t if t > 0.8 else 0)
     s = dice.choice((0.07, 0.1, 0.16))
