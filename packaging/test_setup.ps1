@@ -321,7 +321,12 @@ $conversation = (Invoke-Cli @("chat", "new", "--project", "game", "--title", "My
 # Nobody is signed in to Claude Code, so the task fails; the message and the task stay.
 Invoke-Cli @("chat", "send", $conversation, "Add a save system") | Out-Null
 Invoke-Cli @("task", "submit", "Write the notes", "--project", "game") | Out-Null
-Invoke-Cli @("skill", "install", "anthropics/skills@skills/skill-creator", "--yes") | Out-Null
+# 1.0.0 gives up when GitHub is busy, and keeps the files it has: later versions go on by themselves.
+foreach ($attempt in 1..8) {
+    $said = Invoke-Cli @("skill", "install", "anthropics/skills@skills/skill-creator", "--yes")
+    if ($said -notmatch "answered (429|5\d\d)") { break }
+    Start-Sleep -Seconds 15
+}
 $config = Join-Path $userData "config.toml"
 $text = [IO.File]::ReadAllText($config).Replace("port = 8765", "port = $port").Replace("max_parallel = 2 ", "max_parallel = 3 ")
 [IO.File]::WriteAllText($config, $text)
