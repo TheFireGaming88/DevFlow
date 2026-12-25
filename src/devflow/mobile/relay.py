@@ -85,8 +85,8 @@ def _origin(url: str) -> tuple[str, str]:
 
 
 class Relay:
-    """``receive(topic, envelope)`` gets what arrives, ``sent()`` is told of each published
-    message and ``missed()`` when a live one could not be delivered."""
+    """``receive(topic, envelope)`` gets what arrives, ``sent()`` is told of each message
+    that left, and ``missed()`` when a live one could not be delivered."""
 
     def __init__(
         self,
@@ -283,6 +283,14 @@ class Relay:
                 return Problem("limit", "HTTP 429"), True
             return Problem("server", f"HTTP {exc.code}"), exc.code >= 500
         except (OSError, http.client.HTTPException) as exc:
+            if not isinstance(exc, urllib.error.URLError):  # it left; only the answer is missing
+                self._count()
             return Problem("network", str(exc) or type(exc).__name__), True
-        self._sent()
+        self._count()
         return None, False
+
+    def _count(self) -> None:
+        try:
+            self._sent()
+        except Exception:  # a full disk or a locked file: the messages go on
+            log.exception("a message to a phone could not be counted")

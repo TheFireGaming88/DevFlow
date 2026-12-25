@@ -34,6 +34,7 @@ class FakeNtfy:
         self.refuse: list[int] = []  # HTTP codes for the next publishes
         self.refuse_all: int | None = None
         self.quiet = False  # accept a stream and say nothing at all
+        self.lose_answers = 0  # take this many messages and end the connection instead
         self.port = 0
         self.start()
 
@@ -127,8 +128,14 @@ class _Handler(BaseHTTPRequestHandler):
             ntfy.changed.notify_all()
         if code:
             self._answer(code, b'{"error":"no"}')
+            return
+        event = ntfy.add(topic, body)
+        with ntfy.changed:
+            lost, ntfy.lose_answers = ntfy.lose_answers > 0, max(ntfy.lose_answers - 1, 0)
+        if lost:
+            self.close_connection = True
         else:
-            self._answer(200, json.dumps(ntfy.add(topic, body)).encode())
+            self._answer(200, json.dumps(event).encode())
 
     def do_GET(self) -> None:
         parts = self._path()

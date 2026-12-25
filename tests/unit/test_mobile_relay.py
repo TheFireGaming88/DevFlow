@@ -173,6 +173,32 @@ def test_messages_leave_in_order_without_a_title(ntfy: FakeNtfy, client: Client)
     assert not {"title", "x-title", "tags", "x-tags"} & set(headers)
 
 
+def test_a_message_whose_answer_is_lost_counts(ntfy: FakeNtfy, client: Client) -> None:
+    client.relay.start(["in"])
+    ntfy.lose_answers = 1
+    client.relay.publish("out", "live", live=True)  # the relay has it, DevFlow cannot know
+    ntfy.until(lambda: client.missed == 1)
+    assert client.sent == len(ntfy.messages) == 1
+    ntfy.lose_answers = 1
+    client.relay.publish("out", "kept")  # comes twice, which the phone sees by its number
+    ntfy.until(lambda: client.sent == 3)
+    assert [m["message"] for m in ntfy.messages] == ["live", "kept", "kept"]
+
+
+def test_a_fault_while_counting_does_not_end_the_messages(ntfy: FakeNtfy) -> None:
+    def full() -> None:
+        raise PermissionError("a virus scanner has the file open")
+
+    relay = Relay(ntfy.url, receive=lambda *_: None, sent=full, missed=lambda: None)
+    relay.start(["in"])
+    try:
+        relay.publish("out", "one")
+        relay.publish("out", "two")
+        ntfy.until(lambda: len(ntfy.messages) == 2, 5)
+    finally:
+        relay.stop()
+
+
 def test_the_limit_is_said_and_not_run_against(
     ntfy: FakeNtfy, client: Client, monkeypatch: pytest.MonkeyPatch
 ) -> None:

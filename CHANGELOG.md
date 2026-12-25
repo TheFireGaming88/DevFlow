@@ -27,6 +27,7 @@
 - `devflow doctor` says whether pictures and videos can be made.
 - A download of a skill, FFmpeg or the listening tools is tried again when the server is busy for a moment;
   a skill then also comes through GitHub's API.
+- A locked file or a full disk on the PC no longer ends the messages to the phone.
 
 Not tried yet: recording, the new Maya tools and the effects with the real programs. See
 KNOWN_LIMITATIONS.md.

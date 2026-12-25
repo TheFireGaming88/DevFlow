@@ -668,8 +668,11 @@ def test_updates_come_while_the_phone_watches(
     phone.wait("notify")
     phone.data("bye")
     assert phone.got("update") == []
-    down = [m for m in ntfy.messages if m["topic"] == phone.down]
-    ntfy.until(lambda: devflow.state()["used_today"] == len(down))
+
+    def down() -> int:
+        return sum(m["topic"] == phone.down for m in ntfy.messages)
+
+    ntfy.until(lambda: devflow.state()["used_today"] == down())
     assert devflow.state()["daily_limit"] == 250
 
 
