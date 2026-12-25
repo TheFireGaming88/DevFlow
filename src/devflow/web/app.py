@@ -54,6 +54,7 @@ from devflow.media import results
 from devflow.mobile.service import MobileService
 from devflow.orchestrator.changes import revert_task, store_dir, task_changes, task_patch
 from devflow.orchestrator.collector import result_branch
+from devflow.orchestrator.intake import BUILDING
 from devflow.orchestrator.intake import EVENT as INTAKE_EVENT
 from devflow.orchestrator.limits import MAX_WINDOWS
 from devflow.orchestrator.notices import latest_event_id, notices_after
@@ -73,11 +74,12 @@ from devflow.runtimes.usage import last_reading
 from devflow.storage.deletion import delete_conversation, remove_project
 from devflow.storage.repositories import conversations as conversations_repo
 from devflow.storage.repositories import events as events_repo
+from devflow.storage.repositories import library as library_repo
 from devflow.storage.repositories import projects as projects_repo
 from devflow.storage.repositories import sessions as sessions_repo
 from devflow.storage.repositories import workflows as workflows_repo
 from devflow.vcs.folder import clean_up as clean_up_snapshots
-from devflow.web import extras, phone
+from devflow.web import extras, phone, repertoire
 from devflow.web.runs import RunManager
 from devflow.web.turns import Turns
 
@@ -573,6 +575,7 @@ def create_app(
 
     extras.register(app, ctx)
     phone.register(app, mobile)
+    repertoire.register(app, ctx)
 
     # --- conversations ----------------------------------------------------------------
 
@@ -624,12 +627,20 @@ def create_app(
             messages = [m.model_dump(mode="json") for m in ordered]
             with ctx.db.read() as conn:
                 last_event = events_repo.latest_id(conn)
+                rated = library_repo.ratings(conn, conv.id)
+                built: set[str] = set()
+                seen: set[str] = set()
                 for m in messages:
                     if m["role"] == "user" and m["task_id"]:
                         read = events_repo.latest_payload(conn, m["task_id"], INTAKE_EVENT)
                         if read:
                             m["metadata"]["areas"] = read.get("areas", [])
                             m["metadata"]["asked"] = read.get("asked", [])
+                            if read.get("kind") in BUILDING:
+                                built.add(m["task_id"])
+                        if m["task_id"] not in seen:  # under the message that asked for it
+                            seen.add(m["task_id"])
+                            m["learned"] = repertoire.learned_in(conn, m["task_id"], "message")
             shown = {
                 task_id: [i.id for i in ctx.images.for_task(task_id)]
                 for task_id in {m["task_id"] for m in messages if m["role"] == "assistant"}
@@ -637,10 +648,16 @@ def create_app(
             }
             answered: set[str] = set()
             for m in reversed(messages):  # under the last answer of their task
-                if m["role"] == "assistant" and m["task_id"] not in answered:
-                    answered.add(m["task_id"])
-                    m["images"] = shown.get(m["task_id"], [])
-                    m["made"] = [_made_json(m["task_id"], f) for f in made_by(m["task_id"])]
+                task_id = m["task_id"]
+                if m["role"] == "assistant" and task_id not in answered:
+                    answered.add(task_id)
+                    m["images"] = shown.get(task_id, [])
+                    m["made"] = [_made_json(task_id, f) for f in made_by(task_id)]
+                    if task_id in built and m["metadata"].get("task_state") == "completed":
+                        m["rating"] = rated.get(task_id, 0)
+                        with ctx.db.read() as conn:
+                            m["learned"] = repertoire.learned_in(conn, task_id, "rating")
+                            m["saved"] = repertoire.saved_in(conn, task_id)
             attached: dict[str, list[dict[str, Any]]] = {}
             for a in ctx.attachments.for_conversation(conv.id):
                 if a.message_id:

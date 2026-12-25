@@ -131,7 +131,9 @@ Dependency-ordered. Each milestone ends with passing tests and updated status do
   recording), videos built on a hook, watching and listening to videos, refined and painted creatures
   in Maya (shape kit, several views, mesh check), 3D effect meshes with a filmed preview, requests read
   into points, open points taken up again, a reviewer for visual work, results shown in the
-  conversation, going on after the five-hour limit.
+  conversation, going on after the five-hour limit; a repertoire of styles with a library of finished
+  work, clips and effects that play alike in the preview and in Roblox, a kit for worlds, Maya tools that
+  close the gap to Blender, adapted Blender skills, and rules learned from feedback.
 
 ## Next
 

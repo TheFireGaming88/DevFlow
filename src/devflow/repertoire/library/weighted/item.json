@@ -1,0 +1,27 @@
+{
+  "id": "weighted",
+  "kind": "code",
+  "title": "Weighted: picks by chance",
+  "about": "Picks a name from a table of weights, for loot, eggs, spawns and rewards, with luck that favours what is rare and the exact chances to show to the player.",
+  "tags": [
+    "loot",
+    "random",
+    "weight",
+    "weighted",
+    "chance",
+    "drop",
+    "egg",
+    "rarity",
+    "gacha",
+    "luck",
+    "spawn",
+    "reward",
+    "odds",
+    "probability"
+  ],
+  "use": "local egg = Weighted.new({ Dog = 60, Cat = 39, Dragon = 1 }); egg:Pick(luck) gives a name; egg:Chances(luck) gives what to show in percent.\nPick on the server. Random.new(seed) as second argument gives the same picks again.",
+  "files": [
+    "Weighted.luau"
+  ],
+  "styles": []
+}

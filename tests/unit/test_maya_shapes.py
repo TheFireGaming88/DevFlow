@@ -414,3 +414,84 @@ def test_a_gradient_starts_anew_on_every_piece() -> None:
 
     dark = {"colours": ["#000000", "#ffffff"], "along": "y"}
     assert top_of_the_lower(dark) < 60 < 230 < top_of_the_lower({**dark, "each": True})
+
+
+SPINE = [((0, 1, 1.5), 0.1, 0.1), ((0, 1, 0.5), 0.5, 0.6), ((0, 1, -1), 0.2, 0.25)]
+
+
+def test_bricks_fans_and_chains_are_many_sound_blocks() -> None:
+    scales = shapes.bricks_mesh(SPINE, brick=(0.25, 0.08, 0.3))
+    bars = shapes.fan_mesh((0, 0, 0), (0, 0, -1), (0, 1, 0), 1.0, count=7, split=3)
+    links = shapes.chain_mesh([(0, 0, 0), (0, 2, 0)])
+    for mesh, least in ((scales, 40), (bars, 21), (links, 5)):
+        report = judged(mesh)
+        pieces = re.search(r"(\d+) parts", report.line)
+        assert pieces and int(pieces[1]) >= least
+        assert not [p for p in report.problems if "hole" in p or "inside out" in p]
+    assert scales == shapes.bricks_mesh(SPINE, brick=(0.25, 0.08, 0.3))  # the same every time
+
+
+def test_an_open_cloak_of_bricks_leaves_its_front_free() -> None:
+    whole, cloak = (shapes.bricks_mesh(SPINE, part=part) for part in ((0, 360), (90, 270)))
+    assert len(cloak[1]) < 0.7 * len(whole[1])
+    assert max(p[1] for p in cloak[0]) < max(p[1] for p in whole[0])  # 0 degrees is the top
+
+
+def test_an_outline_is_a_larger_copy_turned_inside_out() -> None:
+    ball = shapes.ball_mesh(1.0)
+    line = shapes.outline_mesh([ball], 0.05)
+    assert len(line[1]) == len(ball[1])
+    assert max(p[1] for p in line[0]) == pytest.approx(1.05, abs=0.01)
+    assert any("inside out" in p for p in judged(line).problems)
+
+
+def test_a_ramp_gives_every_piece_one_colour_with_its_shadow_painted_in() -> None:
+    fan = shapes.fan_mesh((0, 0, 0), (0, 0, -1), (0, 1, 0), 1.0, count=6)
+    layers = [{"tints": ["#d8402f", "#ffffff", "#2b1d2c"]}]
+    (corners,), rows = shapes.ramp_maps([fan], [layers])
+    assert len(rows) <= 512  # thousands of pieces share one small picture
+    assert len(corners[0]) and all(-1e-6 <= v <= 1 + 1e-6 for uv in corners[0] for v in uv)
+    hard = shapes.ramp_maps([fan], [layers], steps=3)[1]
+    assert len({bytes(r) for r in hard}) <= len({bytes(r) for r in rows})
+    with pytest.raises(ValueError):
+        shapes.ramp_maps([fan], [[{"colour": "no colour"}]])
+
+
+def painted(layers: list[dict[str, Any]], **more: Any) -> dict[str, Any]:
+    mesh = shapes.ball_mesh(1.0)
+    maps: dict[str, Any] = shapes.paint_maps(
+        [mesh], shapes.unwrap([mesh]), [layers], size=128, **more
+    )
+    return maps
+
+
+def colours(maps: dict[str, Any]) -> dict[tuple[int, ...], int]:
+    count: dict[tuple[int, ...], int] = {}
+    for row in maps["colour"]:
+        for i in range(0, len(row) - 2, 3):
+            key = tuple(row[i : i + 3])
+            count[key] = count.get(key, 0) + 1
+    return count
+
+
+def test_drawn_styles_have_hard_shadows_and_lines() -> None:
+    base = {"colour": "#e08040"}
+    plain = colours(painted([base], shade=0))
+    shadow = {"dark": (0, 1, 0), "bias": 0.0, "soft": 0.01, "colour": "#603020"}
+    toned = colours(painted([base, shadow], shade=0))
+    two = sorted(toned.values(), reverse=True)[:2]  # the rest is their border
+    assert len(plain) <= 2 and sum(two) > 0.6 * sum(toned.values())  # two flat tones
+    path = [(-0.7, 0.2, 0.7), (0, 0.4, 0.95), (0.7, 0.2, 0.7)]
+    line = {"strokes": [path], "radius": 0.08, "colour": "#000000"}
+    inked = colours(painted([base, line], shade=0))
+    dark = sum(n for c, n in inked.items() if sum(c) < 60)
+    assert 0 < dark < 0.1 * sum(inked.values())
+
+
+def test_studs_stand_out_of_the_surface() -> None:
+    maps = painted([{"colour": "#4060a0"}, {"relief": "studs", "size": 0.6, "depth": 0.08}])
+    assert "normal" in maps
+    leaning = sum(
+        abs(row[i] - 128) > 20 for row in maps["normal"] for i in range(0, len(row) - 2, 3)
+    )
+    assert leaning > 200

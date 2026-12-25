@@ -42,6 +42,8 @@ class SkillCandidate(Record):
     flags: list[Flag] = Field(default_factory=list)
     changes: list[str] = Field(default_factory=list)  # what DevFlow alters when installing
     automatic: bool = True  # whether Claude may pick it up by itself
+    made_for: str | None = None  # another program than the user's: "Blender"
+    adapt_to: str | None = None  # "Maya": DevFlow installs an adapted copy
     score: float = 0.0
 
     @property
@@ -100,6 +102,11 @@ class InstalledSkill(Record):
         return self.latest_commit is not None and self.latest_commit != self.current.commit
 
     @property
+    def adapted(self) -> bool:
+        """Whether DevFlow changed it from Blender to Maya, or added how to read it there."""
+        return any(c.startswith("made for Blender") for c in self.current.changes)
+
+    @property
     def url(self) -> str:
         folder = f"{self.path}/" if self.path else ""
         return f"https://github.com/{self.repo}/blob/{self.current.commit}/{folder}SKILL.md"
@@ -109,6 +116,7 @@ class InstalledSkill(Record):
             **self.model_dump(mode="json"),
             "url": self.url,
             "update_available": self.update_available,
+            "adapted": self.adapted,
             "current": self.current.model_dump(mode="json"),
         }
 

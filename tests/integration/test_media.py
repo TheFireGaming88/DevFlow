@@ -539,6 +539,24 @@ def test_a_model_and_an_effect_act_on_the_stage(project: Path) -> None:
 
 
 @needs_browser
+@needs_ffmpeg
+def test_a_clip_moves_the_figure_and_an_effect_of_the_library_plays(project: Path) -> None:
+    media = server(project)
+    library = GUIDES.parent / "repertoire" / "library"
+    shutil.copytree(library / "effect-kit", project / "kit")
+    (project / "punch.html").write_text(_examples("devflow-animation")[0], encoding="utf-8")
+    size = {"width": 960, "height": 720}
+    for page, out, moment in (
+        ("punch.html", "punch.png", 0.33),
+        ("kit/pages/pop.html", "pop.png", 0.5),
+        ("kit/pages/thunder.html", "thunder.png", 0.9),
+    ):
+        said, _ = call(media, "media_render", page=page, out=out, **size, at=moment)
+        assert "the page reported" not in said, f"{out}: {said}"
+        assert (project / out).stat().st_size > 20_000, out
+
+
+@needs_browser
 def test_a_stage_says_what_is_missing_and_a_page_what_is_cut_off(project: Path) -> None:
     media = server(project)
     head = "<style>body { margin: 0 }</style><canvas id=c width=300 height=100></canvas><script>"

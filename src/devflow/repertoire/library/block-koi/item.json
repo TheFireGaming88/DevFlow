@@ -1,0 +1,22 @@
+{
+  "id": "block-koi",
+  "kind": "model",
+  "title": "Koi pair built from blocks",
+  "about": "Two koi that circle a water column, laid from hundreds of bricks in rows, on a round stone pool.",
+  "tags": [
+    "koi",
+    "fish",
+    "statue",
+    "blocks",
+    "bricks",
+    "water",
+    "fountain"
+  ],
+  "use": "Copy model.py into the project, run it with maya_script (it starts from an empty group and leaves other things alone), look with maya_views, then change it: proportions first, then parts, colours last. It saves the model with its maps next to the scene. Shows bricks over a guide form, a colour pattern per brick (faces=) and loose cubes. Head, scales, fins and tail are separate meshes: they can assemble or swim.",
+  "files": [
+    "model.py"
+  ],
+  "styles": [
+    "model-block-built"
+  ]
+}

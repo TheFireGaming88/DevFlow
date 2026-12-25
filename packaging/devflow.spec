@@ -52,10 +52,15 @@ def analysis(script, excludes=(), hidden=()):
     return Analysis(
         [str(ROOT / "packaging" / script)],
         pathex=[str(ROOT / "src")],
-        # maya_shapes.py is sent to Maya as text, so it goes along as a file too.
+        # maya_shapes.py and the scripts of the library are sent to Maya as text, so they go
+        # along as files too; PyInstaller leaves .py files out by itself.
         datas=[
             *collect_data_files("devflow"),
             (str(ROOT / "src/devflow/mcp/maya_shapes.py"), "devflow/mcp"),
+            *[
+                (str(file), file.parent.relative_to(ROOT / "src").as_posix())
+                for file in (ROOT / "src/devflow/repertoire/library").rglob("*.py")
+            ],
         ],
         hiddenimports=[*collect_submodules("devflow"), *hidden],
         excludes=[*excludes, "pytest", "_pytest", "setuptools", "pip"],

@@ -1,0 +1,22 @@
+{
+  "id": "hover-mech",
+  "kind": "model",
+  "title": "Walker mech",
+  "about": "A two-legged machine with cockpit, side pods, pistons, panel lines and small lights.",
+  "tags": [
+    "mech",
+    "mecha",
+    "robot",
+    "vehicle",
+    "walker",
+    "sci-fi",
+    "machine"
+  ],
+  "use": "Copy model.py into the project, run it with maya_script (it starts from an empty group and leaves other things alone), look with maya_views, then change it: proportions first, then parts, colours last. It saves the model with its maps next to the scene. Shows panel lines as dark strokes, joints with a visible axis, pistons and decals. Legs are chains of separate meshes with their joints at the hinge, ready for a rig.",
+  "files": [
+    "model.py"
+  ],
+  "styles": [
+    "model-sci-fi"
+  ]
+}

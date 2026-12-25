@@ -216,7 +216,9 @@ def test_a_task_gets_only_the_servers_chosen_for_it(
         "allowed": [],
     }
     seen = fake_claude.calls()[-1]["mcp_config"]
-    assert isinstance(seen, dict) and list(seen["content"]["mcpServers"]) == ["search"]
+    assert isinstance(seen, dict) and [
+        name for name in seen["content"]["mcpServers"] if name != "devflow_library"
+    ] == ["search"]  # besides DevFlow's own
 
     none = ctx.tasks.submit("Reply with ok", project="game", runtime="claude-cli")
     ctx.capabilities.set_task_scope(none.id, "game", [])
@@ -347,4 +349,5 @@ def test_chat_send_flags_choose_servers(
     code, _, _ = run(capsys, "chat", "send", conv, "hi", "--mcp", "search", "--quiet")
     assert code == 0
     seen = configured.calls()[-1]["mcp_config"]
-    assert isinstance(seen, dict) and list(seen["content"]["mcpServers"]) == ["search"]
+    assert isinstance(seen, dict)
+    assert set(seen["content"]["mcpServers"]) == {"search", "devflow_library"}  # DevFlow's own

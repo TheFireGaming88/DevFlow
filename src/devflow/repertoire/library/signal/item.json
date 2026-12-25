@@ -1,0 +1,21 @@
+{
+  "id": "signal",
+  "kind": "code",
+  "title": "Signal: an event of your own",
+  "about": "An event for code that must not know who listens: Connect, Once, Wait, Fire. Safe when handlers connect, disconnect, wait or fail while it fires.",
+  "tags": [
+    "signal",
+    "event",
+    "callback",
+    "connect",
+    "observer",
+    "decouple",
+    "module",
+    "luau"
+  ],
+  "use": "Put it in ReplicatedStorage/Shared.\nlocal changed: Signal.Signal<string, number> = Signal.new()\nchanged:Connect(function(name, value) end); changed:Fire(\"coins\", 5)\nDestroy() lets every handler go. Works on the server and on the client, not between them: use net for that.",
+  "files": [
+    "Signal.luau"
+  ],
+  "styles": []
+}

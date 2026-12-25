@@ -1,0 +1,44 @@
+{
+  "id": "clip-player",
+  "kind": "animation",
+  "title": "ClipPlayer: animations as data",
+  "about": "Five polished R15 clips (fighting stance, run, heavy punch, blade combo, power rise) as short JSON, a Luau player for them, and preview pages, also for a pet hop, a dragon flight and an assembly.",
+  "tags": [
+    "animation",
+    "clip",
+    "r15",
+    "idle",
+    "run",
+    "punch",
+    "attack",
+    "combo",
+    "sword",
+    "keyframe",
+    "motor6d",
+    "bounce",
+    "flight",
+    "assemble"
+  ],
+  "use": "A clip holds for each joint keys [seconds, [x, y, z], ease] of turn (degrees), at and scale, `lag` per joint and events (hit, slash, step).\nPreview first: render a page of pages/ with media_render (figure.html: set CLIP), look at a sheet of ten moments, change the JSON, look again. df.clip and df.rig in the page give the same values as the Luau player.\nIn Roblox: local clip = ClipPlayer.load(json); ClipPlayer.play(ClipPlayer.rig(character), clip, { speed = 1, onEvent = function(name) end }). To publish it as a normal Animation: ClipPlayer.toKeyframeSequence(clip), save it in Studio, use the id with an Animator.\nPlayer attacks: play on the client at once, tell the server, which checks time and distance itself.\nbounce, flight and assemble load the models of round-pet, studded-drake and block-koi: build those first or put in your own.",
+  "files": [
+    "ClipPlayer.luau",
+    "clips/blade-combo.json",
+    "clips/fight-idle.json",
+    "clips/heavy-punch.json",
+    "clips/power-rise.json",
+    "clips/run.json",
+    "pages/assemble.html",
+    "pages/bounce.html",
+    "pages/figure.html",
+    "pages/flight.html"
+  ],
+  "styles": [
+    "animation-fight-idle",
+    "animation-run-cycle",
+    "animation-heavy-hit",
+    "animation-blade-combo",
+    "animation-squash-bounce",
+    "animation-wing-flight",
+    "animation-assembly"
+  ]
+}

@@ -124,6 +124,7 @@ function renderMessages(messages) {
       queuedAt: state.queued.indexOf(m.task_id), thread: tasks.size > 1 && !state.thread, last: last.get(m.task_id) === m.id,
       active: state.activeTask?.id === m.task_id && m.task_id ? state.activeTask.state : "",
       intake: state.intake[m.task_id] || null, lang: Prefs.language(), areas: state.areas.length,
+      asking: state.asking === m.task_id && m.rating === -1,
     };
     const signature = JSON.stringify([m, context]);
     const old = before.get(m.id);
@@ -213,15 +214,58 @@ function messageNode(m, context) {
     actions.push(button(t("changes.show"), () => showChanges(m.task_id, changes), { icon: "file", kind: "quiet" }));
   }
   if (m.role === "assistant") actions.push(button(t("common.copy"), () => copyText(m.content), { icon: "copy", kind: "quiet" }));
+  if (m.rating !== undefined) actions.push(thumb(m, 1), thumb(m, -1));
   if (mine && m.task_id && context.thread && !meta.live) {
     actions.push(button(t("thread.show"), () => showThread(m.task_id), { icon: "thread", kind: "quiet", title: t("thread.title") }));
   }
   if (actions.length || facts.length) {
     node.append(el("div", { class: "actions" }, actions, facts.length ? el("span", { class: "facts-line" }, facts.join("  ·  ")) : null));
   }
-  node.append(changes);
+  if (context.asking) node.append(askWhatWasWrong(m));
+  if (m.saved?.length) node.append(el("p", { class: "learned" }, icon("book"), el("span", {}, t("msg.saved", { names: m.saved.join(", ") })),
+    button(t("msg.see_library"), () => { repertoire.tab = "library"; show("repertoire"); }, { kind: "quiet" })));
+  node.append(...(m.learned || []).map(learnedLine), changes);
   return node;
 }
+
+// --- what the user thinks of an answer, and what DevFlow learns from it -----------------
+
+// A second click on the same thumb takes the opinion back.
+function thumb(m, value) {
+  const on = m.rating === value;
+  return button("", async () => {
+    await post(`/api/tasks/${m.task_id}/rating`, { rating: on ? 0 : value });
+    m.rating = on ? 0 : value;
+    state.asking = m.rating === -1 ? m.task_id : null;
+    renderMessages(state.lastMessages || []);
+    if (state.asking) document.querySelector(".what-was-wrong input")?.focus();
+    else if (m.rating) toast(t("msg.rated_good"));
+  }, { icon: value > 0 ? "up" : "down", kind: "quiet rate", title: t(value > 0 ? "msg.good" : "msg.bad"),
+    attrs: { "aria-label": t(value > 0 ? "msg.good" : "msg.bad"), "aria-pressed": String(on) } });
+}
+
+function askWhatWasWrong(m) {
+  const input = el("input", { type: "text", maxlength: 2000, placeholder: t("msg.what_was_wrong"), "aria-label": t("msg.what_was_wrong") });
+  const close = () => { state.asking = null; renderMessages(state.lastMessages || []); };
+  const tell = button(t("msg.tell"), async () => {
+    const text = input.value.trim();
+    if (!text) return close();
+    const { learned } = await post(`/api/tasks/${m.task_id}/rating`, { rating: -1, text });
+    close();
+    if (learned.length) refreshConversation();
+    else toast(t("msg.noted"));
+  }, { kind: "primary" });
+  return el("form", { class: "what-was-wrong", onsubmit: (e) => { e.preventDefault(); tell.click(); } },
+    input, tell, button(t("msg.skip"), close, { kind: "quiet" }));
+}
+
+const learnedLine = (lesson) => el("p", { class: "learned" }, icon("bulb"),
+  el("span", { title: t("msg.your_words", { text: lesson.quote }) }, t("msg.learned", { text: lesson.statement })),
+  button(t("msg.undo"), async () => {
+    await post(`/api/experience/${lesson.id}/invalidate`, { reason: "taken back in the conversation" });
+    toast(t("msg.forgotten"));
+    refreshConversation();
+  }, { kind: "quiet" }));
 
 function showThread(taskId) {
   state.thread = taskId;
@@ -428,7 +472,10 @@ function describeEvent(event) {
     case "task.interrupted": return bad(t("event.interrupted"));
     case "task.resume": return t(p.after === "interrupted" ? "event.resumed_after" : "event.resumed");
     case "task.state_changed": return t("event.state", { state: label("task", p.to) });
-    case "learning.done": return p.created?.length ? tn("event.lessons", p.created.length) : null;
+    case "learning.done": return p.created?.length ? tn("event.lessons", p.created.length)
+      : p.validated?.length ? tn("event.lessons_hold", p.validated.length) : null;
+    case "lessons.learned": return p.lessons?.length ? t("msg.learned", { text: p.lessons.map((l) => l.statement).join("; ") }) : null;
+    case "library.saved": return t("msg.saved", { names: p.title });
     default: return null;
   }
 }
@@ -500,7 +547,7 @@ function setConnection(kind) {
 
 const REFRESH_ON = ["task.state_changed", "limit.waiting", "limit.over", "approval.requested", "task.response", "workflow.paused", "task.interrupted",
   "task.resume", "task.queued", "task.dequeued", "task.brief", "task.awaiting_input", "task.input_received",
-  "research.bundle", "research.failed", "plan.revised", "chat.reply", "runtime.message_read"];
+  "research.bundle", "research.failed", "plan.revised", "chat.reply", "runtime.message_read", "lessons.learned"];
 
 function closeStream() {
   if (state.source) state.source.close();

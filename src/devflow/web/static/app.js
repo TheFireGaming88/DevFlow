@@ -3,7 +3,7 @@
 "use strict";
 
 const VIEWS = {
-  chat: null, skills: renderSkills, approvals: renderApprovals, experience: renderExperience,
+  chat: null, skills: renderSkills, repertoire: renderRepertoire, approvals: renderApprovals, experience: renderExperience,
   projects: renderProjects, runtimes: renderRuntimes, settings: renderSettings, phone: renderPhone,
 };
 

@@ -123,6 +123,7 @@ precision highp float; precision highp sampler2D; precision highp sampler2DShado
 in vec3 world, normal; in vec2 uv; in vec4 shade; out vec4 colour; ${NOISE}
 uniform vec3 eye, light, warm, tint, rim, rimway, up, down, hot; uniform vec4 has, lampAt[4]; uniform vec3 lampTint[4];
 uniform sampler2DShadow depth; uniform sampler2D map, normals, roughs, metals, glows;
+uniform vec4 fog, mist; uniform float unlit, shown, tiled;
 uniform float glowing, glow, gloss, metal, bump, lit, ground, dark, wet, cracks, heat, reach, scale;
 const float PI = 3.14159265;
 vec3 lin(vec3 c) { return pow(c, vec3(2.2)); }
@@ -167,6 +168,7 @@ void main() {
     float split = cracks * smoothstep(.09, .0, gap);
     base *= mix(.45, 1.5, a) * (1. - .85 * split); n = normalize(vec3(-slope.x * .55, 1., -slope.y * .55));
     float pool = wet * smoothstep(.52, .4, cloud(g * .8 + 3.)); rough = mix(mix(.95, .6, a), .06, pool); n = normalize(mix(n, vec3(0, 1, 0), pool)); base *= 1. - .5 * pool;
+    if (tiled > 0.) { vec2 w = world.xz / tiled, l = abs(fract(w) - .5), d = fwidth(w); float line = smoothstep(.5 - .012 - max(d.x, d.y), .5, max(l.x, l.y)); base = lin(tint) * mix(.86, 1.08, mod(floor(w.x) + floor(w.y), 2.)) * (1. - .22 * line * smoothstep(.6, .1, max(d.x, d.y))); n = vec3(0, 1, 0); rough = .85; }
     float near = length(world.xz) / max(reach, .001); float burnt = heat * smoothstep(1., .25, near + (cloud(g * 3.) - .5) * .6);
     fire = lin(hot) * burnt * (smoothstep(.16, .0, gap) * 9. + smoothstep(.45, 0., gap) * .5) * step(.001, heat); base *= 1. - .6 * min(burnt, 1.);
     alpha = smoothstep(1., .3, away);
@@ -188,7 +190,28 @@ void main() {
   vec3 r = reflect(-v, n); float nv = max(dot(n, v), 0.); vec4 k = rough * vec4(-1., -.0275, -.572, .022) + vec4(1., .0425, 1.04, -.04);
   float g = min(k.x * k.x, exp2(-9.28 * nv)) * k.x + k.y; vec2 share = vec2(-1.04, 1.04) * g + k.zw;
   c += around(r, rough) * (f0 * share.x + share.y) * mix(.55, 1., seen);
-  colour = vec4(c + fire, 1) * alpha;
+  if (unlit > 0.) { vec3 y = min(base * mix(.8, 1., seen), .86), a = 2.51 - 2.43 * y, b = .03 - .59 * y; c = mix(c, (sqrt(b * b + .56 * a * y) - b) / (2. * a) / shown, unlit); } // undoes the film's curve
+  c += fire;
+  if (ground < .5 || ground > 1.5) { float far = length(eye - world); c = mix(c, lin(fog.rgb), 1. - exp(-pow(far * fog.a, 1.5))); if (mist.a > 0.) c = mix(c, lin(mist.rgb), .85 * exp(-max(world.y, 0.) * mist.a)); }
+  colour = vec4(c, 1) * alpha;
+}`;
+  // What lies behind everything: sky with sun and clouds, or space with stars and nebulas.
+  const BEHIND = `#version 300 es
+precision highp float; in vec2 uv; out vec4 colour; ${NOISE}
+uniform vec3 right, above, ahead, top, horizon, under, sunway, suntint, nebulaA, nebulaB; uniform float wide, tall, sunsize, stars, nebula, clouds, drift, band;
+float deep(vec3 d, float s) { vec3 w = pow(abs(d), vec3(4.)); w /= w.x + w.y + w.z; return cloud(d.yz * s + 3.) * w.x + cloud(d.xz * s) * w.y + cloud(d.xy * s + 7.) * w.z; }
+float dots(vec3 d, float s, float few) { vec3 a = abs(d); vec2 q = a.x > a.y && a.x > a.z ? d.yz / a.x + 3. : a.y > a.z ? d.xz / a.y + 7. : d.xy / a.z + 11.; q *= s; vec2 c = floor(q); float own = h(c);
+  vec2 o = .5 + .7 * (vec2(h(c + 3.1), h(c + 9.7)) - .5); float r = length(fract(q) - o); float big = .02 + .09 * pow(h(c + 5.5), 12.); return step(few, own) * (smoothstep(big, 0., r) * 1.6 + .25 * smoothstep(big * 4., 0., r) * step(.05, big)); }
+void main() {
+  vec3 d = normalize(ahead + right * (uv.x * 2. - 1.) * wide + above * (uv.y * 2. - 1.) * tall);
+  vec3 c = d.y > 0. ? mix(horizon, top, pow(clamp(d.y * 1.15, 0., 1.), .55)) : mix(horizon, under, pow(clamp(-d.y * 3., 0., 1.), .5));
+  c += horizon * band * exp(-abs(d.y) * 26.);
+  if (nebula > 0.) { float a = deep(d + .12 * deep(d, 3.), 1.7), b = deep(d * 1.1 + 2., 4.1); float m = smoothstep(.45, .85, a * .75 + b * .35); c += nebula * m * mix(nebulaA, nebulaB, smoothstep(.3, .7, deep(d + 5., 1.3))) * (.4 + 1.3 * pow(b, 2.)); }
+  if (stars > 0.) { vec3 t = mix(vec3(.6, .75, 1.), vec3(1., .85, .6), deep(d, 9.)); c += stars * t * (dots(d, 34., .75) + dots(d + .01, 70., .7) * .7 + dots(d, 11., .93) * 1.6) * smoothstep(-.02, .1, d.y + .3); }
+  if (clouds > 0. && d.y > .01) { vec2 q = d.xz / (d.y + .16) * 1.3 + drift; float a = cloud(q) * .6 + cloud(q * 2.7 + 3.) * .28 + cloud(q * 6.3) * .12; float m = smoothstep(.62 - clouds * .3, .86 - clouds * .22, a) * smoothstep(.01, .16, d.y);
+    float lit = clamp(.65 + 2. * (a - (cloud(q + sunway.xz * .12) * .6 + cloud((q + sunway.xz * .12) * 2.7 + 3.) * .28 + .06)), .25, 1.3); c = mix(c, mix(horizon * .8, suntint, .55) * lit, m * .92); }
+  if (sunsize > 0.) { float s = dot(d, sunway), r = cos(sunsize * .0175); c += suntint * (smoothstep(r - .0006, r + .0004, s) * 5. + pow(max(s, 0.), 220.) * .9 + pow(max(s, 0.), 18.) * .22); }
+  colour = vec4(c, 1);
 }`;
   const EFFECT = `#version 300 es
 precision highp float; in vec3 world, normal; in vec2 uv; out vec4 colour; ${NOISE}
@@ -244,10 +267,11 @@ void main() { vec4 c = vec4(0); for (int i = -1; i <= 1; i++) for (int j = -1; j
   // What a film camera and a grade add: the glow of bright things, waves that bend the picture,
   // a rush towards one point, colour fringes, a flash, the two-tone frame of a hit.
   const FILM = `#version 300 es
-precision highp float; in vec2 uv; out vec4 colour; uniform sampler2D from, halo; uniform vec4 wave[4]; uniform vec2 rushAt; uniform float wavePower[4], wide, bloom, exposure, flash, hit, rush, fringe, contrast, colourful;
+precision highp float; in vec2 uv; out vec4 colour; uniform sampler2D from, halo; uniform vec4 wave[4]; uniform vec2 rushAt; uniform vec4 hole; uniform float wavePower[4], wide, bloom, exposure, flash, hit, rush, fringe, contrast, colourful;
 vec3 film(vec3 x) { return clamp(x * (2.51 * x + .03) / (x * (2.43 * x + .59) + .14), 0., 1.); }
 void main() {
-  vec2 q = uv; for (int i = 0; i < 4; i++) if (wavePower[i] != 0.) { vec2 d = (uv - wave[i].xy) * vec2(wide, 1.); float l = length(d), x = (l - wave[i].z) / wave[i].w; q -= normalize(d + 1e-5) / vec2(wide, 1.) * wavePower[i] * x * exp(-x * x) * .08; }
+  vec2 q = uv; if (hole.w > 0.) { vec2 d = (uv - hole.xy) * vec2(wide, 1.); float l = max(length(d), hole.z * .7); q -= normalize(d + 1e-5) / vec2(wide, 1.) * hole.w * hole.z * hole.z / l * exp(-l / (hole.z * 5.)); }
+  for (int i = 0; i < 4; i++) if (wavePower[i] != 0.) { vec2 d = (uv - wave[i].xy) * vec2(wide, 1.); float l = length(d), x = (l - wave[i].z) / wave[i].w; q -= normalize(d + 1e-5) / vec2(wide, 1.) * wavePower[i] * x * exp(-x * x) * .08; }
   vec4 c = vec4(0); vec2 way = q - rushAt; float side = fringe * .012 + rush * .004;
   if (rush > 0. || side > 0.) { float total = 0.; for (int i = 0; i < 10; i++) { float k = float(i) / 9., w = 1. - .6 * k; vec2 o = q - way * k * rush * .16; vec4 s = texture(from, o); if (side > 0.) { s.r = texture(from, o - way * side).r; s.b = texture(from, o + way * side).b; } c += s * w; total += w; if (rush <= 0.) break; } c /= total; }
   else c = texture(from, q);
@@ -282,6 +306,7 @@ void main() {
       return { made, at: (name) => (places[name] ??= gl.getUniformLocation(made, name)) };
     };
     const [solid, effect] = [program(SOLID), program(EFFECT)];
+    const behindAll = program(BEHIND, SCREEN, ["p"]);
     const bits = program(BIT, BITS, ["p", "t", "hotIn", "coldIn", "info"]);
     const [less, more, film] = [LESS, MORE, FILM].map((code) => program(code, SCREEN, ["p"]));
     // Light is added up in numbers far above white, where the computer can: only so does it glow.
@@ -375,6 +400,7 @@ void main() {
         for (let i = 0; i < data.length; i += 8) for (let k = 0; k < 3; k++) { low[k] = Math.min(low[k], data[i + k]); high[k] = Math.max(high[k], data[i + k]); }
         const maps = {};
         for (const kind of Object.values(MAPS)) { const from = given[kind] ?? (kind === "map" || !given.map ? part[kind] : null); maps[kind] = from ? await picture(from) : null; }
+        if (/outline/i.test(part.name)) Object.assign(part, { line: true });
         pieces.push({ ...part, ...buffer(data), points: null, corners: null, faces: null, ...maps });
       }
       const thing = { at: [0, 0, 0], turn: [0, 0, 0], scale: 1, visible: true, ...given, pieces, low, high };
@@ -383,8 +409,31 @@ void main() {
     };
     // A model with the pictures of its material (colour, normals, roughs, metals, glows).
     // Options: at, turn, scale, map, colour, glow, gloss (1 - roughness), metal, bump (1: how
-    // strongly the normal map shows), soft, visible.
-    const load = async (url, given = {}) => add(await parse(url), given);
+    // strongly the normal map shows), soft, visible, flat (1: only its own colours, for paint
+    // that holds its light already), parent (a thing it moves with), pivot (the point it turns
+    // about), only (a pattern for the names of the objects to take). An object with "outline" in
+    // its name is drawn as a line around the rest: from inside, in the colour `ink`.
+    const files = new Map();
+    const load = async (url, given = {}) => {
+      if (!files.has(url)) files.set(url, await parse(url));
+      const parts = files.get(url).filter((p) => !given.only || new RegExp(given.only).test(p.name));
+      if (!parts.length) throw new Error(`df.stage: ${url} has no object named like ${given.only}`);
+      return add(parts.map((p) => ({ ...p })), given);
+    };
+    // The model with every object as a thing of its own, by name: for parts that move.
+    const loadParts = async (url, given = {}) => {
+      if (!files.has(url)) files.set(url, await parse(url));
+      const all = {};
+      for (const p of files.get(url)) (all[p.name.replace(/_outline$/i, "")] ??= []).push({ ...p });
+      for (const [name, parts] of Object.entries(all)) all[name] = await add(parts, { ...given, ...(given.each?.[name] || {}) });
+      return all;
+    };
+    const modelOf = (t) => {
+      const [x, y, z] = t.pivot || [0, 0, 0];
+      let m = placed(t);
+      if (t.pivot) m = times(times([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1], m), [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -x, -y, -z, 1]);
+      return t.parent ? times(modelOf(t.parent), m) : m;
+    };
     // An effect mesh, drawn light on light. Change its fields from frame to frame:
     // scroll [u, v], tile, alpha, gone (0 to 1: eaten away), edge (1: glows at the rim, -1: in the
     // middle), ends [first, last] (how much of v fades out there), hot, cold and deep (colours of
@@ -504,7 +553,7 @@ void main() {
     const draw = (given = {}) => {
       const o = {
         yaw: 30, pitch: 12, zoom: 1, angle: 28, light: [-0.55, 0.75, 0.5], warm: "#ffe2c0", lit: 1, rim: "#7fb4ff", rimway: null, up: "#8fa3c8", down: "#3a3038",
-        floor: true, ground: null, dark: 0.7, bloom: 0.35, exposure: 1, contrast: 0.25, colourful: 1.05, flash: 0, hit: 0, rush: 0, rushAt: null, fringe: 0, waves: [], shake: 0, time: 0, roll: 0,
+        floor: true, ground: null, dark: 0.7, bloom: 0.35, exposure: 1, contrast: 0.25, colourful: 1.05, flash: 0, hit: 0, rush: 0, rushAt: null, fringe: 0, waves: [], hole: null, fog: null, mist: null, eye: null, shake: 0, time: 0, roll: 0,
         middle: null, size: null, ...options, ...given,
       };
       const [low, high] = [[1e9, 1e9, 1e9], [-1e9, -1e9, -1e9]];
@@ -520,9 +569,9 @@ void main() {
       const [yaw, pitch] = [o.yaw + wobble(1) * 12, o.pitch + wobble(2) * 8].map((d) => (d * Math.PI) / 180);
       if (o.shake) middle = middle.map((v, i) => v + wobble(3 + i) * size * 0.25);
       const away = (size * Math.max(1, height / width)) / Math.sin((o.angle * Math.PI) / 360) / 1.12 / o.zoom;
-      const eye = [middle[0] + away * Math.sin(yaw) * Math.cos(pitch), middle[1] + away * Math.sin(pitch), middle[2] + away * Math.cos(yaw) * Math.cos(pitch)];
+      const eye = o.eye ? o.eye.map((v, i) => v + wobble(3 + i) * size * 0.1) : [middle[0] + away * Math.sin(yaw) * Math.cos(pitch), middle[1] + away * Math.sin(pitch), middle[2] + away * Math.cos(yaw) * Math.cos(pitch)];
       const place = lookAt(eye, middle), tilt = ((o.roll + wobble(8) * 10) * Math.PI) / 180;
-      const view = times(times(lens(o.angle, width / height, away / 50, away * 8), [Math.cos(tilt), Math.sin(tilt), 0, 0, -Math.sin(tilt), Math.cos(tilt), 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]), place);
+      const view = times(times(lens(o.angle, width / height, o.eye ? size / 200 : away / 50, o.eye ? size * 12 : away * 8), [Math.cos(tilt), Math.sin(tilt), 0, 0, -Math.sin(tilt), Math.cos(tilt), 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]), place);
       const [right, above] = [[place[0], place[4], place[8]], [place[1], place[5], place[9]]];
       const lightway = V.unit(o.light);
       // The edge light comes from behind, on the side the key does not light.
@@ -530,11 +579,11 @@ void main() {
       const rimway = o.rimway ? V.unit(o.rimway) : V.unit(behind.map((v, i) => v * 0.75 + right[i] * across * 0.75 + (i === 1 ? 0.55 : 0)));
       const sun = times(flat(size * 1.7, size * 8), lookAt(middle.map((v, i) => v + lightway[i] * size * 4), middle));
       const shown = things.filter((t) => t.visible).map((t) => {
-        const model = placed(t);
-        const s = Array.isArray(t.scale) ? t.scale : [t.scale, t.scale, t.scale];
-        return { t, model, turn: [0, 1, 2].flatMap((c) => [0, 1, 2].map((r) => model[c * 4 + r] / (s[c] * s[c] || 1e-9))) };
+        const model = modelOf(t);
+        // Normals want the matrix without its size: each column by its own length, squared.
+        return { t, model, turn: [0, 1, 2].flatMap((c) => { const l = model[c * 4] ** 2 + model[c * 4 + 1] ** 2 + model[c * 4 + 2] ** 2 || 1e-9; return [0, 1, 2].map((r) => model[c * 4 + r] / l); }) };
       });
-      for (const p of [solid, effect, bits]) { gl.useProgram(p.made); gl.uniform1i(p.at("grain"), 6); }
+      for (const p of [solid, effect, bits, behindAll]) { gl.useProgram(p.made); gl.uniform1i(p.at("grain"), 6); }
       gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, grain);
       const bind = (unit, texture) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, texture); };
       gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.depthMask(true);
@@ -542,34 +591,50 @@ void main() {
       ["map", "depth", "normals", "roughs", "metals", "glows"].forEach((name, i) => { gl.uniform1i(solid.at(name), i); bind(i, null); });
       gl.bindFramebuffer(gl.FRAMEBUFFER, far); gl.viewport(0, 0, SIZE, SIZE); gl.clear(gl.DEPTH_BUFFER_BIT);
       set(solid, { view: sun, sun, ground: 0, has: [0, 0, 0, 0] });
-      for (const { t, model, turn } of shown) if (!t.effect) for (const p of t.pieces) { set(solid, { model, turn }); gl.bindVertexArray(p.array); gl.drawArrays(gl.TRIANGLES, 0, p.count); }
+      for (const { t, model, turn } of shown) if (!t.effect && t.shadow !== false) for (const p of t.pieces) { if (p.line) continue; set(solid, { model, turn }); gl.bindVertexArray(p.array); gl.drawArrays(gl.TRIANGLES, 0, p.count); }
       gl.bindFramebuffer(gl.FRAMEBUFFER, smooth); gl.viewport(0, 0, fineW, fineH);
       gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       bind(1, depth);
+      const space = o.sky && !Array.isArray(o.sky) ? { top: "#3f7fe0", horizon: "#bfe0ff", under: null, sun: null, stars: 0, nebula: null, clouds: 0, band: 0, drift: 0, ...o.sky } : null;
+      if (space) {
+        const l = (c) => rgb(c).map((v) => v ** 2.2), tan = Math.tan((o.angle * Math.PI) / 360), c = Math.cos(tilt), n = Math.sin(tilt);
+        gl.useProgram(behindAll.made); gl.disable(gl.DEPTH_TEST); gl.depthMask(false);
+        set(behindAll, {
+          right: right.map((v, i) => v * c + above[i] * -n), above: above.map((v, i) => v * c + right[i] * n), ahead: V.unit(V.sub(middle, eye)), wide: (tan * width) / height, tall: tan,
+          top: l(space.top), horizon: l(space.horizon), under: l(space.under ?? space.horizon), sunway: V.unit(space.sun?.way ?? o.light), suntint: l(space.sun?.colour ?? "#fff1d0").map((v) => v * (space.sun?.power ?? 1)), sunsize: space.sun ? space.sun.size ?? 1.4 : 0,
+          stars: space.stars, nebula: space.nebula ? space.nebula[2] ?? 1 : 0, nebulaA: l(space.nebula?.[0] ?? "#000000"), nebulaB: l(space.nebula?.[1] ?? "#000000"), clouds: space.clouds, drift: space.drift, band: space.band,
+        });
+        gl.bindVertexArray(whole); gl.drawArrays(gl.TRIANGLES, 0, 3);
+        gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.useProgram(solid.made);
+      }
       const strong = lamps.filter((l) => l.power > 0).sort((a, b) => b.power * b.reach - a.power * a.reach).slice(0, 4);
       const linear = (c, by = 1) => rgb(c).map((v) => v ** 2.2 * by);
       const four = [0, 1, 2, 3], base = stage.low[1];
       set(solid, {
-        view, sun, eye, light: lightway, warm: linear(o.warm), rim: rgb(o.rim), rimway, up: rgb(o.up), down: rgb(o.down), lit: o.lit, dark: o.dark, glowing: 0,
+        view, sun, eye, light: lightway, warm: linear(o.warm), rim: rgb(o.rim), rimway, up: rgb(o.up), down: rgb(o.down), lit: o.lit, dark: o.dark, glowing: 0, unlit: 0, shown: o.exposure, tiled: 0,
+        // fog: {colour, far}: at that distance most is gone; mist: {colour, high}: lies on y = 0
+        fog: o.fog ? [...rgb(o.fog.colour), 1.2 / o.fog.far] : [0, 0, 0, 0], mist: o.mist ? [...rgb(o.mist.colour), 1 / o.mist.high] : [0, 0, 0, 0],
         lampAt: four.map((i) => (strong[i] ? [...strong[i].at, strong[i].reach] : [0, 0, 0, 0])), lampTint: four.map((i) => (strong[i] ? linear(strong[i].colour, strong[i].power) : [0, 0, 0])),
       });
       if (o.floor && (o.ground || shown.some(({ t }) => !t.effect))) {
-        // ground: {colour, cracks 0-1, wet 0-1, heat 0-1 and reach: glowing cracks, hot, scale, wide}
-        const g = o.ground && { colour: "#4a4550", cracks: 0.6, wet: 0, heat: 0, reach: size, hot: "#ff6a1c", scale: size * 0.45, wide: 4.5, ...o.ground };
+        // ground: {colour, tiles (a plain floor of squares this long), cracks 0-1, wet 0-1, heat 0-1 and reach: glowing cracks, hot, scale, wide}
+        const g = o.ground && { colour: "#4a4550", cracks: 0.6, wet: 0, heat: 0, reach: size, hot: "#ff6a1c", scale: size * 0.45, wide: 4.5, tiles: 0, ...o.ground };
         gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
         set(solid, { model: placed({ at: [g ? 0 : middle[0], base - size * 0.002, g ? 0 : middle[2]], scale: size * (g ? g.wide : 3) }), turn: [1, 0, 0, 0, 1, 0, 0, 0, 1], ground: g ? 2 : 1, has: [0, 0, 0, 0], gloss: 0, metal: 0, glow: 0 });
-        if (g) set(solid, { tint: rgb(g.colour), cracks: g.cracks, wet: g.wet, heat: g.heat, reach: g.reach, hot: rgb(g.hot), scale: g.scale });
+        if (g) set(solid, { tint: rgb(g.colour), cracks: g.cracks, wet: g.wet, heat: g.heat, reach: g.reach, hot: rgb(g.hot), scale: g.scale, tiled: g.tiles });
         gl.bindVertexArray(plane.array); gl.depthMask(false); gl.drawArrays(gl.TRIANGLES, 0, plane.count); gl.depthMask(true); gl.disable(gl.BLEND);
         set(solid, { ground: 0 });
       }
       for (const { t, model, turn } of shown) if (!t.effect) for (const p of t.pieces) {
         set(solid, {
-          model, turn, tint: rgb(t.colour ?? (p.map ? [1, 1, 1] : p.colour ?? [0.7, 0.7, 0.72])), has: [p.map, p.normals, p.roughs, p.metals].map((m) => (m ? 1 : 0)), glowing: p.glows ? 1 : 0,
-          glow: t.glow ?? p.glow ?? 0, gloss: t.gloss ?? p.gloss ?? 0.3, metal: t.metal ?? p.metal ?? 0, bump: t.bump ?? 1,
+          model, turn, tint: rgb(p.line ? t.ink ?? p.colour ?? "#170d16" : t.colour ?? (p.map ? [1, 1, 1] : p.colour ?? [0.7, 0.7, 0.72])), has: [p.map, p.normals, p.roughs, p.metals].map((m) => (m ? 1 : 0)), glowing: p.glows ? 1 : 0,
+          glow: t.glow ?? p.glow ?? 0, gloss: t.gloss ?? p.gloss ?? 0.3, metal: t.metal ?? p.metal ?? 0, bump: t.bump ?? 1, unlit: p.line ? 1 : t.flat ?? 0,
         });
+        if (p.line) { gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); } else gl.disable(gl.CULL_FACE);
         [p.map, null, p.normals, p.roughs, p.metals, p.glows].forEach((m, i) => { if (i !== 1) bind(i, m); });
         gl.bindVertexArray(p.array); gl.drawArrays(gl.TRIANGLES, 0, p.count);
       }
+      gl.disable(gl.CULL_FACE);
       gl.useProgram(effect.made); gl.uniform1i(effect.at("map"), 0);
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
       set(effect, { view, eye, sun, base: o.floor && o.ground ? base : -1e6 });
@@ -599,22 +664,24 @@ void main() {
       gl.disable(gl.BLEND);
       const seen = (p) => { const q = [0, 1, 2, 3].map((r) => view[r] * p[0] + view[4 + r] * p[1] + view[8 + r] * p[2] + view[12 + r]); return [q[0] / q[3] / 2 + 0.5, q[1] / q[3] / 2 + 0.5]; };
       // waves: [{at: [x, y, z], radius, width, power}], in the units of the scene
-      const unit = 1 / (2 * away * Math.tan((o.angle * Math.PI) / 360));
+      const unit = 1 / (2 * (o.eye ? Math.hypot(...V.sub(middle, eye)) : away) * Math.tan((o.angle * Math.PI) / 360));
       gl.useProgram(film.made); gl.uniform1i(film.at("halo"), 1); bind(1, (halos[0] || picturePlane).texture);
       pass(film, picturePlane, null, {
         wide: width / height, bloom: o.bloom * 0.3, exposure: o.exposure, flash: o.flash, hit: o.hit, rush: o.rush, fringe: o.fringe, contrast: o.contrast, colourful: o.colourful, rushAt: o.rushAt ? seen(o.rushAt) : [0.5, 0.5],
         wave: four.map((i) => (o.waves[i] ? [...seen(o.waves[i].at), o.waves[i].radius * unit, Math.max(o.waves[i].width * unit, 1e-4)] : [0, 0, 0, 1])),
         wavePower: four.map((i) => [o.waves[i]?.power ?? 0]),
+        // hole: {at, radius, power}: bends what is seen around it, as a black hole does
+        hole: o.hole ? [...seen(o.hole.at), o.hole.radius * unit, o.hole.power ?? 1] : [0, 0, 0, 0],
       });
       if (!o.keep) out.clearRect(0, 0, width, height);
-      if (o.sky && !o.keep) {
+      if (o.sky && !space && !o.keep) {
         const g = out.createRadialGradient(width / 2, height * 0.45, 0, width / 2, height * 0.45, Math.hypot(width, height) * 0.6);
         o.sky.forEach((c, i) => g.addColorStop(i / Math.max(o.sky.length - 1, 1), c));
         out.fillStyle = g; out.fillRect(0, 0, width, height);
       }
       out.drawImage(drawn, 0, 0);
     };
-    const stage = { load, effect: loadEffect, particles, bolt, light, draw, things };
+    const stage = { load, parts: loadParts, effect: loadEffect, particles, bolt, light, draw, things };
     return stage;
   };
 })();

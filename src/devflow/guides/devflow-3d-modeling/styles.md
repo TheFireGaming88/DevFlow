@@ -24,23 +24,68 @@ What front-page games show: clean planes, crisp edges, big swept shapes, armour 
 | Budget | mount or boss 25,000 to 45,000 triangles, pet 8,000 to 15,000, weapon 2,000 to 6,000 |
 | Forbidden | balls as body parts, equal cylinders, round button eyes, spots all over, rows of equal spikes, more than three colour families, standing like a table |
 
-## Others, by request
+## The other styles
 
-- **Cute pet** ("cute", "carino", "tenero", "kawaii"): the same planes and layers, but head 45 % of the
-  height, legs 20 %, points rounded (`smooth=2, crisp=1`), eyes tall with a glossy gradient and one
-  highlight, two colour families. Refined, not swollen: cheeks and paws have planes too.
-- **Dark fantasy** (demon, undead, corrupted): 7 heads tall, thin joints, long hands, asymmetry (one
-  horn broken, one arm larger); bone plates over torn cloth or `sheet`; `relief` `cracks`, `plates`,
-  `strands` at `amount` .8; saturation low, one glow in the cracks, roughness .7.
-- **Anime** (sword fighters, spirits): clean large planes, hair and cloth as 12 to 20 `blade`s in
-  three lengths, two tones with a hard step (`soft` .05) instead of long gradients, coloured shadow.
-- **Low poly**: `smooth=0`, `soft=0`, one colour for each face group, 500 to 3,000 triangles, no
-  texture detail; the silhouette is everything.
-- **Studs and blocks** (classic Roblox): `box` with `radius` .02 on a grid of whole studs, the studs
-  picture at one scale on every part, no gradients across parts.
-- **Towards realism** (animal, dinosaur): `skin` at `detail` 56 or more for the body, `form` for the
-  skull, `relief` `scales`, `pebbles`, `wrinkles` in two sizes, saturation under 45 %, wet eyes with
-  `eye`. Say that pores, real fur and scanned skin are beyond scripts.
+Each has a finished model in the library that shows how it is done: `library_search("anime ink")`,
+`library_get`, then copy its `model.py` and change it. **Shade, strokes and outline are part of every
+style**: the table says which; a model without them is not finished.
+
+| Style | Library model | Shadow painted in | Lines | Outline |
+|---|---|---|---|---|
+| Modern Roblox | (`ram.md`) | soft, `shade` .3 to .4, violet or blue | light line on edges | none |
+| Anime ink | `anime-ink-warrior`, `r15-figure` | hard step, coloured | tapered strokes, ink in creases | hull, .6 to 1 % |
+| Studded creature | `studded-drake` | strong, under every overlap | light on edges, dark in creases | none |
+| Built from blocks | `block-koi` | in the ramp of each brick, `shade` .75 | gaps between bricks | none |
+| Cute pet | `round-pet` | soft and warm (pink, violet) | none, or thin coloured ones | none or thin, coloured |
+| Dark fantasy | `grave-knight` | deep, nearly black | worn bright edges | none |
+| Low poly | `facet-fox` | one tone for each face | none | none |
+| Hand-painted | `painted-blade` | all of it, cooler hue | broad scratches, wood, folds | none |
+| Sci-fi hard surface | `hover-mech` | soft, in gaps and joints | panel lines | none |
+
+**Anime ink** ("anime", "manga", "cel"). Seven heads tall, shoulders three heads wide, waist half of
+that, big hands and feet; hair, cloak and fire are `blade`s in three lengths with points. Colour: two or
+three flat tones. The base, a shadow `{"dark": LIGHT, "bias": .3, "soft": .03, "wave": .16, "size": .35,
+"mix": "multiply"}`, a small light `{"light": LIGHT, "bias": .86, "soft": .05}`; `shade=0`. Lines inside
+with `strokes` where a muscle, a fold or a seam ends, thick in the middle; `{"ink": .8}` in the corners.
+`shapes.outline` last, its colour a very dark tint of the model, never pure black. Black cloth gets one
+sharp highlight. A figure stands with its weight on one leg.
+
+**Studded creature** ("studs", "studded"). The shape is a full modern creature: anatomy, planes, plates,
+leaves, crystals. Over the paint lies `{"relief": "studs", "size": .17, "depth": .014, "vary": .42}`: one size in
+studs of the world on **every** part, head, ears and tail included. Big studs on small parts look like
+buttons: about 12 to 16 across the chest. Shade strong, light from above, glow in eyes and cracks.
+If a mesh shows no studs in Studio, its SurfaceAppearance, its texture ID or its UVs are missing:
+check every mesh by name, do not trust the first look.
+
+**Built from blocks** ("bricks", "voxel animal", "made of blocks"). Not a grid of cubes: bricks that turn
+with the form, in rows, overlapping (`shapes.bricks`), `fan` for fins and wings, `chain` for chains. Two or
+three colours in clear patches, one trim, `tints` for uneven bricks. Loose cubes around it. Paint with
+`shapes.tint`: seconds, one tiny texture for thousands of bricks.
+
+**Cute pet** ("cute", "kawaii", "carino"). Head 45 % of the height, legs 20 %, eyes low on the face and a third
+of its height, one large and one small highlight. Points rounded (`smooth=2, crisp=1`), two colour
+families. Refined, not swollen: cheeks, paws, ears and wool have planes, creases and one direction.
+
+**Dark fantasy** (demon, undead, knight). Seven to eight heads tall, thin joints, long hands, everything
+sweeps up and back; one thing broken or missing. Rolled edges on plates, torn cloth below them;
+`relief` `cracks`, `plates`, `strands`. Saturation low, one glow. It needs light from behind.
+
+**Low poly**. `smooth=0`, `soft=0`, 500 to 3,000 triangles, `shapes.tint(..., faces=True)`: one tone for a face.
+The silhouette is everything: long lines against short ones. A small island finishes the piece.
+
+**Hand-painted**. Thick, slightly bent, wide bevels. Everything lies in the colour: gradient, light on
+edges, cool shadows, warm lights, scratches as `strokes`; roughness .8 everywhere, no normal map.
+
+**Sci-fi**. What carries, what turns, what pushes: joints, pistons and vents follow. 70 % calm panels, 30 %
+dense places. Panel lines are dark `strokes` with `taper` 0; one accent colour, few small lights.
+
+**Towards realism** (animal, dinosaur): `skin` at `detail` 56 or more for the body, `form` for the skull,
+`relief` `scales`, `pebbles`, `wrinkles` in two sizes, saturation under 45 %, wet eyes with `eye`. Say that
+pores, real fur and scanned skin are beyond scripts.
+
+**A style from pictures or videos of the user**: read off heads tall, widths, number of tones, colour and
+width of lines, size of the surface pattern, kind of shadow; write them into the design and, when the
+user likes the result, keep it with `library_save_style`: then one word is enough next time.
 
 ## Before you call it finished
 
@@ -53,3 +98,4 @@ Look at `maya_views` and answer each with yes; every no is work to do.
 5. Are the sizes of repeated pieces really different, and do they follow one flow?
 6. Would the face look dangerous, proud or sly (as the design says) without any colour?
 7. Does nothing look like a balloon, a sausage or a button?
+8. Are shadow, lines and outline there as the table of the style says, on every part?

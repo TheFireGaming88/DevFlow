@@ -1,0 +1,38 @@
+<!doctype html><meta charset="utf-8"><title>Aura: power that cannot be held</title><style>body { margin: 0; background: #000 } canvas { display: block; width: 100vw; height: 100vh }</style>
+<canvas id="c" width="960" height="720"></canvas><script src="show.js"></script>
+<script>
+// Crouch and gather .0, burst .9, then a loop: flames in two layers, stones that rise, arcs.
+const HIT = 0.9;
+show({ angle: 34, sky: { top: "#3a1448", horizon: "#ff9a5a", under: "#3a1c30", clouds: 0.9 } }, async (stage, add) => {
+  const hero = await df.figure(stage, { flat: 0.65 }), next = dice(3);
+  const clip = df.clip({ length: 2.4, tracks: {
+    LowerTorso: { at: [[0, [0, -0.7, 0.1]], [0.75, [0, -0.95, 0.12], "snap"], [0.95, [0, 0, 0]], [2.4, [0, 0.1, 0]]], turn: [[0, [-28, 0, 0]], [0.75, [-34, 0, 0], "snap"], [0.95, [6, 0, 0]], [2.4, [3, 0, 0]]] },
+    UpperTorso: { turn: [[0, [-24, 0, 0]], [0.75, [-32, 0, 0], "snap"], [0.97, [20, 0, 0]], [1.4, [6, 0, 0]], [2.4, [8, 0, 0]]] }, Head: { turn: [[0, [-18, 0, 0]], [0.75, [-24, 0, 0], "snap"], [0.98, [30, 0, 0]], [1.5, [2, 0, 0]], [2.4, [4, 0, 0]]] },
+    RightUpperArm: { turn: [[0, [44, 26, 0]], [0.75, [52, 32, 0], "snap"], [0.96, [-26, 0, 60]], [1.5, [-6, 0, 36]], [2.4, [-8, 0, 38]]] }, RightLowerArm: { turn: [[0, [104, 0, 0]], [0.75, [116, 0, 0], "snap"], [0.98, [20, 0, 0]], [1.5, [58, 0, 0]], [2.4, [56, 0, 0]]] },
+    LeftUpperArm: { turn: [[0, [44, -26, 0]], [0.75, [52, -32, 0], "snap"], [0.96, [-26, 0, -60]], [1.5, [-6, 0, -36]], [2.4, [-8, 0, -38]]] }, LeftLowerArm: { turn: [[0, [104, 0, 0]], [0.75, [116, 0, 0], "snap"], [0.98, [20, 0, 0]], [1.5, [58, 0, 0]], [2.4, [56, 0, 0]]] } },
+    feet: { Left: [[0, [-0.75, 0, -0.2], [0, 16, 0]]], Right: [[0, [0.75, 0, 0.2], [0, -22, 0]]] } });
+  const flame = tex("flame", 1024, 512, { density: 1.6 }), streaks = tex("streaks", 1024, 512), gold = { hot: "#fffbe0", cold: "#ffc21c", deep: "#d23a00" };
+  const coats = [];
+  for (const [size, tall, speed, given] of [[1.8, 2.1, 2.0, { map: flame, hot: "#ffb52a", cold: "#ff5a10", deep: "#7a0f10", power: 2.6, added: 0.35, tile: [1, 1] }], [1.4, 1.85, 2.9, { map: flame, ...gold, power: 3.4, tile: [2, 1] }], [1.0, 1.25, 3.8, { map: across(streaks), hot: "#ffffff", cold: "#ffe27a", deep: "#ff8a1c", power: 1.8 }], [1.6, 1.9, 2.4, { map: tex("energy", 1024, 512, { density: 1.4 }), ...gold, cold: "#ff9a1c", power: 2.4, tile: [2, 1], ends: [0.05, 0.7] }]])
+    coats.push({ size, tall, speed, part: await mesh(stage, "Flames", { warp: 0.3, ends: [0.02, 0.35], rough: 9, ...given }) });
+  const [ring, dome, base] = [await mesh(stage, "Wave", { map: streaks, ...gold, power: 3, warp: 0.12 }), await mesh(stage, "Dome", { map: tex("energy", 1024, 512), ...gold, power: 1.8, edge: 0.7, warp: 0.25 }), await mesh(stage, "Wave", { map: flame, ...gold, power: 2, warp: 0.3 })];
+  const stones = await pieces(stage, "Rocks", { colour: "#5a4250", gloss: 0.15 }, () => { const a = next() * 6.28, r = 2 + next() * 2.2; return { from: [Math.cos(a) * r, 0.05, Math.sin(a) * r], move: [0, 0.9 + 1.6 * next(), 0], spin: [90 * next(), 120 * next(), 60 * next()], size: 0.18 + 0.45 * next(), drag: 0.25, late: next() * 0.7, life: 9 }; });
+  const arcs = [0, 1, 2, 3].map((i) => stage.bolt({ width: 0.045, jag: 0.45, branches: 2, rate: 20, cold: "#ffd84a", power: 6, seed: 30 + i })), lamp = stage.light({ at: [0, 2.4, 0], colour: "#ffb52a", reach: 10, power: 0 });
+  add({ kind: "spark", count: 90, at: [0, 0.2, 0], box: [2.2, 0.2, 2.2], spread: 10, speed: [2, 6], drag: 0.3, wander: 0.3, swirl: 70, size: [0.03, 0.08], life: [0.5, 1.1], born: [-1, HIT + 0.5], loop: true, cold: "#ffb52a", power: 6 });
+  add({ kind: "smoke", count: 34, at: [0, 0.1, 0], way: [0, 1, 0], box: 1.4, spread: 89, speed: [6, 12], drag: 3, size: [0.8, 1.8], grow: [0.6, 1.8], life: [0.7, 1.4], born: [HIT, HIT + 0.05], hot: "#ffc27a", cold: "#7a5a68", power: 1, alpha: 0.7 });
+  add({ kind: "debris", count: 50, at: [0, 0.1, 0], way: [0, 1, 0], box: 1.4, spread: 66, speed: [5, 13], drag: 0.4, fall: 16, size: [0.05, 0.18], life: [0.9, 1.6], born: [HIT, HIT + 0.05], cold: "#5a4250" });
+  return (t) => {
+    const since = t - HIT, on = since >= 0, r = ease.out(clamp(since / 0.7)), kick = (length) => (on ? clamp(1 - since / length) : 0), swell = on ? 1 + 0.35 * kick(0.4) : 0.32 + 0.2 * clamp(t / HIT);
+    hero.pose(clip.at(t));
+    coats.forEach(({ part, size, tall, speed }, i) => { const breath = 1 + 0.05 * Math.sin(t * (9 + i * 4)); part.visible = true; part.at = [0, -0.15, 0]; part.scale = [size * swell * breath, tall * swell, size * swell * breath]; part.scroll = [t * 0.35 * (i % 2 ? -1 : 1), i < 2 ? 0 : -t * speed * 0.45]; part.turn = [0, t * 60 * (i % 2 ? -1 : 1), 0]; part.gone = 0.04 + 0.05 * Math.sin(t * 13 + i); });
+    base.visible = on; base.at = [0, 0.08, 0]; base.scale = [2.6, 1, 2.6]; base.scroll = [t * 1.2, 0]; base.gone = 0.35;
+    ring.visible = on && since < 0.7; ring.at = [0, 0.1, 0]; ring.scale = [1 + 9 * r, 2, 1 + 9 * r]; ring.gone = clamp(since / 0.7) ** 1.4; ring.scroll = [t * 1.6, 0];
+    dome.visible = on && since < 0.55; dome.scale = 0.6 + 5 * r; dome.gone = clamp(since / 0.55) ** 1.2; dome.scroll = [t, 0];
+    stones(t); arcs.forEach((b, i) => { b.time = t + i; b.visible = Math.sin(t * 27 + i * 2.1) > (on ? 0 : 0.7); const a = i * 1.57 + Math.floor(t * 9) * 0.8; b.from = [Math.cos(a) * 0.7, 1 + (i % 3), Math.sin(a) * 0.7]; b.to = [Math.cos(a + 0.6) * 1.9, 0.2 + ((i * 2.3 + Math.floor(t * 9)) % 5), Math.sin(a + 0.6) * 1.9]; });
+    lamp.power = on ? 1.5 + 1.5 * kick(0.5) + 0.2 * Math.sin(t * 24) : 0.6;
+    stage.draw({ yaw: 200 + 6 * t, pitch: 4, middle: [0, 3, 0], size: 4.9, zoom: on ? 1 : 1 + 0.12 * clamp(t / HIT), time: t, lit: 0.6, rim: "#ffc04a", up: "#b06a8a", down: "#5a3040", exposure: 0.98, bloom: 0.34, shake: 0.015 + 0.16 * kick(0.6), hit: on && since < 0.05 ? 1 : 0, flash: since > 0.05 ? 0.6 * kick(0.2) : 0, rush: 0.6 * kick(0.4), rushAt: [0, 2.6, 0], fringe: 0.1 + 0.7 * kick(0.5),
+      ground: { colour: "#7a5a66", cracks: 0.9, heat: on ? 0.8 + 0.7 * kick(1) : 0.3, reach: on ? 1.5 + 3 * r : 1.2, hot: "#ff9a1c", wide: 8 }, waves: on ? [{ at: [0, 1.5, 0], radius: 0.4 + 9 * r, width: 1.1, power: kick(0.6) }] : [] });
+  };
+});
+window.soundtrack = (ctx) => { const S = df.sound, out = S.master(ctx); S.riser(ctx, 0, { seconds: HIT, volume: 0.35 }, out); S.impact(ctx, HIT, { size: 1.4 }, out); S.electric(ctx, HIT, { seconds: 1.4, volume: 0.35 }, out); S.whoosh(ctx, HIT, { seconds: 1, volume: 0.5 }, out); };
+</script>

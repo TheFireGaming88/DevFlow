@@ -1,0 +1,26 @@
+{
+  "id": "pool",
+  "kind": "code",
+  "title": "Pool: parts, models and effects used again",
+  "about": "Keeps copies of a part, model or effect ready instead of making and destroying them, and fires particle effects that come back by themselves.",
+  "tags": [
+    "pool",
+    "pooling",
+    "object pool",
+    "performance",
+    "recycle",
+    "reuse",
+    "bullet",
+    "projectile",
+    "coin",
+    "particle",
+    "emitter",
+    "effect",
+    "burst"
+  ],
+  "use": "local sparks = Pool.new(original, { parent = workspace.Effects, size = 10 }).\nTake(cframe) and Give(item), GiveIn(item, seconds), Burst(cframe) for a thing with ParticleEmitters (attribute EmitCount on each).\nPut back in reset what you change while it is used. Effects belong on the client.",
+  "files": [
+    "Pool.luau"
+  ],
+  "styles": []
+}

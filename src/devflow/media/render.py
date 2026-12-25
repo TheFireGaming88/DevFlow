@@ -102,7 +102,7 @@ def render(
         if shot.transparent:
             clear = {"r": 0, "g": 0, "b": 0, "a": 0}
             view.call("Emulation.setDefaultBackgroundColorOverride", color=clear)
-        for name in ("clock.js", "kit.js", "stage.js"):
+        for name in ("clock.js", "kit.js", "stage.js", "motion.js"):
             source = files("devflow.media").joinpath(name).read_text(encoding="utf-8")
             view.call("Page.addScriptToEvaluateOnNewDocument", source=source)
         opened = view.call("Page.navigate", url=address(base, places, page))

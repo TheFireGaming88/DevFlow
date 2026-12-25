@@ -429,6 +429,55 @@ details.fold { display: block; }
 .segments input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .segments .icon { width: 16px; height: 16px; }
 
+/* --- repertoire ------------------------------------------------------------------ */
+#view-repertoire > * { max-width: 1240px; }
+.repertoire-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }
+#repertoire-tabs { min-width: 0; max-width: 100%; overflow-x: auto; scrollbar-width: none; padding: 3px; margin: -3px; }
+#repertoire-tabs .segments { width: max-content; max-width: none; }
+#repertoire-tabs label { position: relative; } /* holds its hidden input, which would widen the page */
+.tab-count { min-width: 1.4em; padding-top: 1px; font-size: 11.5px; font-weight: 600; color: var(--muted); text-align: center; font-variant-numeric: tabular-nums; }
+.repertoire-bar .search-box { flex: 1 1 260px; }
+#repertoire-list { display: grid; gap: 14px; }
+.style-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 258px), 1fr)); gap: 18px; }
+.style-card { position: relative; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); box-shadow: var(--shadow); overflow: hidden; transition: border-color .15s, box-shadow .15s, transform .15s; }
+.style-card:hover, .style-card:focus-within { border-color: var(--accent); box-shadow: var(--lift); transform: translateY(-2px); }
+.style-media { position: relative; display: grid; place-items: center; aspect-ratio: 4 / 3; overflow: hidden; background: var(--sunken); color: var(--muted); }
+.style-media img, .style-media video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: opacity .2s, transform .4s; }
+.style-media .icon { width: 34px; height: 34px; }
+.style-card:hover .style-media img { transform: scale(1.03); }
+.style-card .style-media video { opacity: 0; } .style-card .style-media.playing video { opacity: 1; }
+.style-text { flex: 1; display: flex; flex-direction: column; gap: 6px; padding: 13px 15px 15px; }
+.style-text h3 { font-size: 15px; }
+.style-open { display: inline; min-height: 0; padding: 0; border: 0; background: none; font: inherit; letter-spacing: inherit; text-align: left; color: inherit; }
+.style-open:hover:not(:disabled) { background: none; }
+.style-open::after { content: ""; position: absolute; inset: 0; border-radius: var(--radius); }
+.style-open:focus-visible { outline: 0; } .style-open:focus-visible::after { outline: 2px solid var(--accent-ink); outline-offset: -2px; }
+.style-text .clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--soft); font-size: 13px; }
+.style-text .chips { margin-top: auto; padding-top: 5px; }
+.style-text .chip { background: var(--sunken); font-weight: 500; }
+.chip.own { position: absolute; top: 10px; left: 10px; box-shadow: var(--shadow); }
+.style-play { position: absolute; z-index: 1; top: 10px; right: 10px; width: 32px; min-height: 32px; padding: 0; border: 0; border-radius: 50%; background: rgb(10 12 19 / .6); color: #fff; }
+.style-play:hover:not(:disabled) { background: rgb(10 12 19 / .85); }
+.style-play .icon { width: 15px; height: 15px; color: inherit; } .style-media.playing ~ .style-play { opacity: 0; } .style-media.playing ~ .style-play:focus-visible { opacity: 1; }
+.style-view { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.style-view .style-media { border-radius: var(--radius-s); border: 1px solid var(--line); }
+.style-facts { display: grid; gap: 14px; min-width: 0; } .style-facts h4 { margin-bottom: 3px; }
+.dialog-body p > .remark { margin-top: 12px; }
+.say { padding: 8px 12px; border-radius: var(--radius-s); background: var(--accent-soft); overflow-wrap: anywhere; }
+.chip.pick[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); border-color: var(--accent); }
+.card.item > .actions { margin-top: auto; padding-top: 4px; }
+.item .file-list code { overflow-wrap: anywhere; }
+
+/* --- what was learned -------------------------------------------------------------- */
+.learned { display: flex; align-items: flex-start; gap: 8px; font-size: 12.5px; color: var(--muted); }
+.learned .icon { flex: none; width: 15px; height: 15px; margin-top: 2px; color: var(--accent-ink); }
+.learned span { min-width: 0; overflow-wrap: anywhere; } .learned button { flex: none; min-height: 26px; margin: -3px 0 -4px; padding-block: 0; font-size: 12.5px; }
+.rate { padding-inline: 8px; } .rate + .rate { margin-left: -6px; } .rate .icon { width: 17px; height: 17px; }
+.rate[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); }
+.what-was-wrong { display: flex; flex-wrap: wrap; gap: 8px; max-width: 620px; } .what-was-wrong input { flex: 1 1 220px; width: auto; }
+.lesson h3 { font-size: 14.5px; font-weight: 600; line-height: 1.45; }
+.your-words { display: grid; gap: 1px; margin: 0; padding-left: 12px; border-left: 3px solid var(--accent); font-size: 13.5px; color: var(--soft); overflow-wrap: anywhere; }
+
 /* --- on top --------------------------------------------------------------------- */
 dialog { width: min(520px, calc(100vw - 32px)); max-width: none; max-height: calc(100dvh - 48px); padding: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--text); box-shadow: var(--lift); overflow: hidden; }
 dialog.wide { width: min(860px, calc(100vw - 32px)); }
@@ -473,7 +522,10 @@ dialog.viewer[open] { display: flex; flex-direction: column; }
   .page-head { flex-direction: column; gap: 12px; }
   .segments { max-width: 100%; } .segments label { padding-inline: 10px; }
   .step { grid-template-columns: 1fr; gap: 10px; padding: 14px; }
+  .repertoire-bar .search-box { flex-basis: 100%; }
+  .style-view { grid-template-columns: 1fr; gap: 16px; }
 }
+@media (max-width: 480px) { .style-grid { gap: 14px; } .dialog-foot:has(.spacer) button { flex: 1 1 auto; } .dialog-foot .spacer { display: none; } }
 @media (max-width: 420px) { #options-toggle span:first-of-type { display: none; } #view-project { display: none; } }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: .01ms !important; animation-duration: 2.5s !important; }

@@ -1,0 +1,21 @@
+{
+  "id": "painted-blade",
+  "kind": "model",
+  "title": "Hand-painted axe",
+  "about": "A thick fantasy axe in a tree stump, all light and wear painted into the colour map.",
+  "tags": [
+    "axe",
+    "weapon",
+    "tool",
+    "stump",
+    "mushroom",
+    "hand painted"
+  ],
+  "use": "Copy model.py into the project, run it with maya_script (it starts from an empty group and leaves other things alone), look with maya_views, then change it: proportions first, then parts, colours last. It saves the model with its maps next to the scene. Shows wide bevels, hue that moves with the value, wood grain and scratches as strokes. Axe and stump are separate: use the axe as a Tool with a Handle.",
+  "files": [
+    "model.py"
+  ],
+  "styles": [
+    "model-hand-painted"
+  ]
+}

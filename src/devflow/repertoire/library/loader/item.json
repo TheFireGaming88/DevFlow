@@ -1,0 +1,24 @@
+{
+  "id": "loader",
+  "kind": "code",
+  "title": "Loader: starts the parts of a game in order",
+  "about": "Starts all services or controllers from one script: requires the modules of a folder, runs every Init after those it needs, then every Start, and says by name what went wrong.",
+  "tags": [
+    "loader",
+    "framework",
+    "service",
+    "controller",
+    "bootstrap",
+    "init",
+    "start",
+    "structure",
+    "architecture",
+    "modules",
+    "single script"
+  ],
+  "use": "One Script in ServerScriptService and one with RunContext Client in ReplicatedStorage, each calls Loader.start(folder).\nEach ModuleScript in the folder returns a table with Needs = { \"Data\" }, Init(self) and Start(self), all optional. Init prepares, Start works and may wait.",
+  "files": [
+    "Loader.luau"
+  ],
+  "styles": []
+}

@@ -10,13 +10,16 @@ from __future__ import annotations
 
 from typing import Any
 
+from devflow.orchestrator import areas
 from devflow.orchestrator.areas import programs_note
 from devflow.orchestrator.intake import Intake
+from devflow.skills import adapt
 from devflow.skills.models import SkillCandidate, SkillProposal
-from devflow.skills.service import flag_lines
+from devflow.skills.service import flag_lines, tokens
 
 EXCERPT = 1800
 SHORTLIST = 12
+MAX_BLENDER = 2  # searches more, for a user of Maya
 ENOUGH = 4  # better known candidates, for the ones hardly anyone uses to be left out
 
 NOTE = (
@@ -38,7 +41,9 @@ def schema(limit: int) -> dict[str, Any]:
                 "there is one. It is worth it whenever the result will be seen, played or kept, "
                 "also when the request is short. Leave a part out when no candidate is made for "
                 "it; never fill it with one for another engine or program, or with one about "
-                "everything in general. Never two for the same part. If one says it needs "
+                "everything in general. One marked as adapted counts as made for the user's "
+                "program: its commands are rewritten, so judge what it knows about the work. "
+                "Never two for the same part. If one says it needs "
                 "another skill, prefer one that stands on its own, or pick both. Of two that "
                 "fit alike, take the better known one; one that hardly anyone uses yet only "
                 "when no other is made for the part.",
@@ -69,10 +74,43 @@ def little_known(candidate: SkillCandidate) -> bool:
     return (candidate.stars or 0) < 10 and (candidate.installs or 0) < 50
 
 
-def shortlist(candidates: list[SkillCandidate]) -> list[SkillCandidate]:
+def adapts_to(request: str, intake: Intake) -> str | None:
+    """``Maya`` when a skill made for Blender is worth proposing: DevFlow then adapts it.
+    Whoever works in Blender itself gets such a skill as it is."""
+    in_blender = "blender" in request.lower() or adapt.BLENDER in intake.programs
+    if in_blender or adapt.MAYA not in intake.programs or not adapt.AREAS & set(intake.areas):
+        return None
+    return adapt.MAYA
+
+
+def queries(request: str, intake: Intake) -> list[str]:
+    """What to search for. Most skills for 3D work are written for Blender, so for a user of
+    Maya those parts are looked up for Blender as well."""
+    out = [s.query for s in intake.searches]
+    if not adapts_to(request, intake):
+        return out
+    words = {w for a in areas.AREAS if a.id in adapt.AREAS for w in tokens(a.words)}
+    words |= {"3d", "character", "sculpting", "maya"}
+    more = []
+    for query in out:
+        if words & set(tokens(query)) and "blender" not in query.lower():
+            kept = [w for w in query.split() if w.lower() not in ("maya", "autodesk", "roblox")]
+            more.append(" ".join(["blender", *kept]))
+    return list(dict.fromkeys([*out, *more[:MAX_BLENDER]]))
+
+
+def shortlist(
+    candidates: list[SkillCandidate], adapt_to: str | None = None
+) -> list[SkillCandidate]:
     """The candidates to compare, best first. Nobody but its author has tried a skill that
-    hardly anyone uses, so it is left to the user's own search unless there is little else."""
+    hardly anyone uses, so it is left to the user's own search unless there is little else.
+    ``adapt_to``, from ``adapts_to``: those for Blender are marked, to be adapted."""
     usable = [c for c in candidates if c.automatic and not (c.dangerous or c.archived)]
+    if adapt_to:
+        for candidate in usable:
+            if candidate.made_for:
+                candidate.adapt_to = adapt_to
+                candidate.changes = [adapt.WILL, *candidate.changes]
     known = [c for c in usable if not little_known(c)]
     return (known if len(known) >= ENOUGH else usable)[:SHORTLIST]
 
@@ -96,6 +134,9 @@ def prompt(request: str, intake: Intake, shortlist: list[tuple[SkillCandidate, s
             "hardly anyone uses it yet" if little_known(candidate) else "",
             f"last change {candidate.pushed_at[:10]}" if candidate.pushed_at else "",
             f"license {candidate.license}" if candidate.license else "no license stated",
+            f"made for {candidate.made_for}, will be adapted to {candidate.adapt_to}"
+            if candidate.adapt_to
+            else "",
         ]
         parts.append(
             f'<candidate number="{number}">\nname: {candidate.name}\nfrom: {candidate.repo} '

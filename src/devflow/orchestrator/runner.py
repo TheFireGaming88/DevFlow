@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import sqlite3
 import threading
 import time
 from collections.abc import Callable, Iterable, Iterator
@@ -33,6 +34,7 @@ from devflow.capabilities.usage import TOOLS_EVENT
 from devflow.chat.attachments import is_media
 from devflow.chat.attachments import prompt_section as attachment_section
 from devflow.config.settings import RoutingRule
+from devflow.context.builder import experience_section
 from devflow.core.clock import utcnow, utcnow_iso
 from devflow.core.logging_setup import get_logger
 from devflow.core.processes import own_command, process_running
@@ -41,6 +43,7 @@ from devflow.domain.enums import (
     ActionCategory,
     ApprovalState,
     CleanupState,
+    KnowledgeStatus,
     LearningState,
     SessionState,
     TaskState,
@@ -79,8 +82,14 @@ from devflow.orchestrator.collector import (
     response_text,
 )
 from devflow.orchestrator.images import ImageService
+from devflow.orchestrator.intake import (
+    BUILDING,
+    Intake,
+    recorded_intake,
+    request_section,
+    styles_of,
+)
 from devflow.orchestrator.intake import EVENT as INTAKE_EVENT
-from devflow.orchestrator.intake import recorded_intake, request_section
 from devflow.orchestrator.interpreter import (
     BRIEF_SCHEMA,
     INTERPRETER_NOTE,
@@ -105,11 +114,13 @@ from devflow.orchestrator.outcome_schema import (
 )
 from devflow.orchestrator.routing import RouteDecision, route
 from devflow.orchestrator.task_service import TaskService
-from devflow.orchestrator.team import CRITIC, CRITIC_NOTE, team
+from devflow.orchestrator.team import CRITIC, CRITIC_NOTE, REVIEWER, REVIEWER_NOTE, team
 from devflow.orchestrator.team import GUIDANCE as TEAM_GUIDANCE
 from devflow.policy.approvals import ApprovalService
 from devflow.policy.inline import INLINE
 from devflow.policy.rules import SHELLS, allow_rule
+from devflow.repertoire import SERVER as LIBRARY_SERVER
+from devflow.repertoire.styles import Style, Styles
 from devflow.research.bundle import research_section
 from devflow.runtimes import model_catalog
 from devflow.runtimes.base import (
@@ -125,7 +136,7 @@ from devflow.runtimes.base import (
     ValidatedRun,
 )
 from devflow.runtimes.registry import RuntimeRegistry
-from devflow.skills.service import RunSkills, SkillService
+from devflow.skills.service import GUIDES, RunSkills, SkillService
 from devflow.storage.db import Database
 from devflow.storage.repositories import attachments as attachments_repo
 from devflow.storage.repositories import capabilities as capabilities_repo
@@ -182,6 +193,15 @@ UNDONE_NOTE = (
     "Note from DevFlow: since your last answer the user undid changes you had made. Read a "
     "file again before you rely on what you remember of it."
 )
+LIBRARY_NOTE = (
+    "devflow_library keeps reusable pieces from all of the user's projects. Before you build "
+    "something of a general nature (a system, a framework, a builder script, an effect, a clip, "
+    "a map kit), search it once, and take and adapt what fits. When you have made and checked "
+    "something like that which other projects could use too, make it general (no names of this "
+    "project, the settings at the top, a short description in it) and keep it with library_save. "
+    "Nothing trivial and nothing that only this project needs."
+)
+LESSONS_EVENT = "task.lessons"  # the lessons the task's session has read, for later messages
 
 FINISH_ROUNDS = 2
 FINISH_EVENT = "run.finishes_points"
@@ -263,6 +283,7 @@ class ExecutionRunner:
         self.capabilities = capabilities
         self.skills = skills
         self.styles = tuple(styles)  # how every run answers and writes code
+        self.catalogue = Styles(db.path.parent)  # how what it makes can look
         self.images = images
         self.permission_mode = permission_mode  # for conversations that chose none
         self.workers = workers
@@ -383,9 +404,11 @@ class ExecutionRunner:
         )
         fresh = None
         previous = self._session_to_continue(task, adapter, validated)
-        if previous is not None:
+        if previous is None:
+            self._note_lessons(task.id, self._lessons_in_context(task.id))
+        else:
             # The session knows everything up to here: only the new request goes in.
-            prompt = self._prompt(task, None, adapter)
+            prompt = self._prompt(task, self._news(task, previous), adapter, going_on=True)
             if self._undone_since(previous):
                 prompt = f"{UNDONE_NOTE}\n\n{prompt}"
             going_on = {"prompt": prompt, "resume_session_id": previous.external_handle}
@@ -430,13 +453,11 @@ class ExecutionRunner:
         """What a session was started with. Another model, tool or instruction means that
         everything is read again at full price, or that the old one no longer applies."""
         r = run.request
-        instructions = lesson = None
-        with self.db.read() as conn:
-            if task.project_id:
+        instructions = None
+        if task.project_id:
+            with self.db.read() as conn:
                 project = projects_repo.get(conn, task.project_id)
-                instructions = [project.description, project.instructions]
-            newest = experience_repo.recent_validated(conn, project_id=task.project_id, limit=1)
-            lesson = newest[0].id if newest else None
+            instructions = [project.description, project.instructions]
         parts = [
             runtime,
             run.model,
@@ -449,10 +470,54 @@ class ExecutionRunner:
             r.workers,
             r.approval_server is not None,
             instructions,
-            lesson,
         ]
         text = json.dumps(parts, sort_keys=True, ensure_ascii=False)
         return hashlib.sha256(text.encode()).hexdigest()
+
+    def _lessons_in_context(self, task_id: str) -> list[str]:
+        with self.db.read() as conn:
+            built = events_repo.latest_payload(conn, task_id, "context.built") or {}
+        return [
+            i
+            for part in built.get("sections") or []
+            if part.get("name") == "validated_knowledge" and part.get("chars")
+            for i in part.get("items") or []
+        ]
+
+    def _note_lessons(self, task_id: str, ids: list[str]) -> None:
+        if ids:
+            self.tasks.add_event(task_id, LESSONS_EVENT, {"ids": ids})
+
+    def _news(self, task: Task, previous: ExecutionSession) -> str | None:
+        """What a session that goes on has not read yet: lessons learned since it started or
+        that only matter for this request, and which of the ones it read no longer hold."""
+        with self.db.read() as conn:
+            read = events_repo.latest_payload(conn, previous.task_id, LESSONS_EVENT) or {}
+            known = [str(i) for i in read.get("ids") or []]
+            intake = recorded_intake(conn, task.id) or Intake()
+            fitting = experience_repo.for_request(
+                conn,
+                f"{task.request_text}\n\n{intake.english}",
+                project_id=task.project_id,
+                areas=intake.areas,
+                styles=[s.id for s in self._styles_now(conn, task)],
+            )
+            gone = [
+                r.statement
+                for r in experience_repo.of_ids(conn, known)
+                if r.status != KnowledgeStatus.VALIDATED
+            ]
+        new = [r for r in fitting if r.id not in known]
+        self._note_lessons(task.id, [*known, *(r.id for r in new)])
+        parts = [experience_section(new)] if new else []
+        if gone:
+            parts.append("These rules no longer hold:\n" + "\n".join(f"- {s}" for s in gone))
+        return "\n\n".join(parts) or None
+
+    def _styles_now(self, conn: sqlite3.Connection, task: Task) -> list[Style]:
+        """The styles that hold for the task: its own and those of the conversation so far."""
+        asked = events_repo.payloads_of_conversation(conn, task, INTAKE_EVENT)
+        return styles_of(asked, self.catalogue.all())
 
     def _undone_since(self, previous: ExecutionSession) -> bool:
         with self.db.read() as conn:
@@ -608,6 +673,7 @@ class ExecutionRunner:
             cwd = self._session_cwd(previous) or self.work_folder(task)
         else:
             prompt = f"{INTERRUPTED_RESTART_NOTE}\n\n{self._prompt(task, context_text, adapter)}"
+            self._note_lessons(task.id, self._lessons_in_context(task.id))
             cwd = self.work_folder(task)
         request = RunRequest(
             prompt=prompt,
@@ -1006,6 +1072,7 @@ class ExecutionRunner:
                 if fresh is not None and result.error_type == "session_gone":
                     self._finish_session(session_id, SessionState.FAILED, result)
                     run = fresh
+                    self._note_lessons(task_id, self._lessons_in_context(task_id))
                     session_id = self._open_session(task_id, adapter, run)
                     result = self._run_work(adapter, run, task_id, session_id, on_event, cancel)
                 session_id, run, result = self._finish_open_points(
@@ -1211,6 +1278,12 @@ class ExecutionRunner:
                 "env": {**env, "DEVFLOW_MEDIA_ASK": "0" if auto else "1"},
             }
             launch.allowed.append(f"mcp__{MEDIA_SERVER}__*")
+        if folder is not None and caps.mcp == "devflow" and self._built(task):
+            launch.servers[LIBRARY_SERVER] = {
+                **own_command("mcp-server", "library", "--folder", str(folder)),
+                "env": env,
+            }
+            launch.allowed.append(f"mcp__{LIBRARY_SERVER}__*")
         skills = self._skills_for(task, adapter)
         inline = self.inline_approvals and caps.inline_approvals
         note = WORKER_NOTE.format(
@@ -1218,10 +1291,15 @@ class ExecutionRunner:
             shell=SHELL_FREE if auto else SHELL_ASKS,
         )
         seen = any(a.seen for a in areas)
-        helpers = team(model, critic=seen) if self.workers and caps.workers else {}
+        code = any(a.id == "programming" for a in self._areas(task))
+        helpers = team(model, critic=seen, reviewer=code) if self.workers and caps.workers else {}
         guidance = [note, *([TEAM_GUIDANCE] if helpers else [])]
         if CRITIC in helpers:
             guidance.append(CRITIC_NOTE)
+        if REVIEWER in helpers:
+            guidance.append(REVIEWER_NOTE)
+        if LIBRARY_SERVER in launch.servers:
+            guidance.append(LIBRARY_NOTE)
         if caps.result_retrieval == "inline":
             guidance.append(REPORT_NOTE)
             if MEDIA_SERVER in launch.servers:
@@ -1248,14 +1326,17 @@ class ExecutionRunner:
             else None,
         }
 
-    def _areas(self, task: Task) -> list[Area]:
-        """The areas of the whole conversation up to now. What a session is given follows
-        them, and it must not come and go with every message: that ends the session."""
+    def _built(self, task: Task) -> list[dict[str, Any]]:
+        """The requests of the conversation up to now that build something. What a session is
+        given follows them, and it must not come and go with every message: that ends the
+        session."""
         with self.db.read() as conn:
             found = events_repo.payloads_of_conversation(conn, task, INTAKE_EVENT)
-        ids = dict.fromkeys(
-            i for p in found if p.get("kind") in ("make", "change") for i in p.get("areas") or []
-        )
+        return [p for p in found if p.get("kind") in BUILDING]
+
+    def _areas(self, task: Task) -> list[Area]:
+        """The areas of the whole conversation up to now."""
+        ids = dict.fromkeys(i for p in self._built(task) for i in p.get("areas") or [])
         return [AREAS_BY_ID[i] for i in ids if i in AREAS_BY_ID]
 
     def _skills_for(self, task: Task, adapter: RuntimeAdapter) -> TaskSkills:
@@ -1265,9 +1346,15 @@ class ExecutionRunner:
             return out
         if not adapter.capabilities().skills:
             return out
+        named = {i for p in self._built(task) for i in p.get("styles") or []}
         guides = sorted(
             {guide for a in self._areas(task) for guide in a.guides}
             | ({WATCHING_GUIDE} if self._sent_media(task) else set())
+            | {
+                s.guide
+                for s in (self.catalogue.all() if named else [])
+                if s.id in named and s.guide and (GUIDES / s.guide).is_dir()
+            }
         )
         try:
             found = self.skills.for_run(task, guides)
@@ -1821,11 +1908,21 @@ class ExecutionRunner:
         return assess(brief.capability_needs, context)
 
     def _prompt(
-        self, task: Task, context_text: str | None, adapter: RuntimeAdapter | None = None
+        self,
+        task: Task,
+        context_text: str | None,
+        adapter: RuntimeAdapter | None = None,
+        *,
+        going_on: bool = False,
     ) -> str:
+        """``going_on``: the session has read the conversation's earlier requests."""
         with self.db.read() as conn:
             research = research_section(research_repo.list_for_task(conn, task.id))
             intake = recorded_intake(conn, task.id)
+            asked = events_repo.payloads_of_conversation(conn, task, INTAKE_EVENT)
+        styles = self.catalogue.all() if any(p.get("styles") for p in asked) else []
+        read = [s.id for s in styles_of(asked[:-1], styles)] if going_on else []
+        now = styles_of(asked, styles) if intake and intake.builds else []
         brief = brief_section(task.brief) if task.brief else None
         needs = needs_section(self.check_needs(task, task.brief, adapter)) if task.brief else None
         attached = self._attachment_text(task)
@@ -1834,9 +1931,15 @@ class ExecutionRunner:
             how = area_section(known_areas(intake.areas), intake.programs)
         parts = [p for p in (context_text, brief, needs, research, how, attached) if p]
         translated = intake is not None and intake.language != "en"
-        if not parts and not translated:
+        if not parts and not translated and not now:
             return task.request_text
-        return "\n\n".join([*parts, request_section(task.request_text, intake)])
+        request = request_section(
+            task.request_text,
+            intake,
+            recipes=[s for s in now if s.id not in read],
+            going_on=[s for s in now if s.id in read],
+        )
+        return "\n\n".join([*parts, request])
 
 
 # --- pure functions (unit tested) ---------------------------------------------

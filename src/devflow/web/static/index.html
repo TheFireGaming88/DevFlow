@@ -52,6 +52,13 @@
     <symbol id="i-layout" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M3.5 9.5h17M9.5 9.5V19"/></symbol>
     <symbol id="i-thread" viewBox="0 0 24 24"><path d="M5 5.5h14v9.5h-7l-4 3.5V15H5z"/></symbol>
     <symbol id="i-phone" viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2.2"/><path d="M11 18h2"/></symbol>
+    <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.3 0 1.9-.9 1.6-2-.4-1.5.5-2.7 2.1-2.7h1.8a3 3 0 0 0 3-3c0-5.1-3.8-9.3-8.5-9.3z"/><path d="M7.8 12.3v.2M9.8 8.2v.2M14.4 7.6v.2M17 11v.2" stroke-width="2.6"/></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3.5v4M12 16.5v4M3.5 12h4M16.5 12h4M6 6l2.8 2.8M15.2 15.2 18 18M18 6l-2.8 2.8M8.8 15.2 6 18"/></symbol>
+    <symbol id="i-motion" viewBox="0 0 24 24"><circle cx="15.5" cy="12" r="5"/><path d="M3.5 8.5h5M2.5 12h5M3.5 15.5h5"/></symbol>
+    <symbol id="i-world" viewBox="0 0 24 24"><path d="M3 19.5 9.5 8l4 7 2-3.2 5.5 7.7z"/><circle cx="17" cy="6.5" r="2"/></symbol>
+    <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 10v4h3.5l4.5 4V6L7.5 10zM15.5 9.5a4 4 0 0 1 0 5M18 7a7.5 7.5 0 0 1 0 10"/></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24"><path d="M7.5 11v8.5h-3V11zM7.5 11l4-7a2.2 2.2 0 0 1 2.2 2.2V10h4.6a1.9 1.9 0 0 1 1.9 2.3l-1.3 5.7a1.9 1.9 0 0 1-1.9 1.5H7.5"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M16.5 13V4.5h3V13zM16.5 13l-4 7a2.2 2.2 0 0 1-2.2-2.2V14H5.7a1.9 1.9 0 0 1-1.9-2.3L5.1 6A1.9 1.9 0 0 1 7 4.5h9.5"/></symbol>
     <symbol id="i-file" viewBox="0 0 24 24"><path d="M13.5 4h-6A1.5 1.5 0 0 0 6 5.5v13A1.5 1.5 0 0 0 7.5 20h9a1.5 1.5 0 0 0 1.5-1.5V8.5zM13.5 4v4.5H18"/></symbol>
   </svg>
 
@@ -83,6 +90,7 @@
       <div id="claude-update" role="status" hidden></div>
       <nav class="nav-links" data-i18n-label="nav.sections">
         <button type="button" data-view="skills"><svg class="icon" aria-hidden="true"><use href="#i-skill"></use></svg><span data-i18n="view.skills">Skills</span><span id="skill-count" class="badge calm" hidden></span></button>
+        <button type="button" data-view="repertoire"><svg class="icon" aria-hidden="true"><use href="#i-palette"></use></svg><span data-i18n="view.repertoire">Repertoire</span></button>
         <button type="button" data-view="approvals"><svg class="icon" aria-hidden="true"><use href="#i-shield"></use></svg><span data-i18n="view.approvals">Approvals</span><span id="approval-count" class="badge" hidden></span></button>
         <button type="button" data-view="projects"><svg class="icon" aria-hidden="true"><use href="#i-folder"></use></svg><span data-i18n="view.projects">Projects</span></button>
         <button type="button" data-view="phone"><svg class="icon" aria-hidden="true"><use href="#i-phone"></use></svg><span data-i18n="view.phone">Phone</span></button>
@@ -214,6 +222,7 @@
       </section>
 
       <section id="view-skills" class="view page" hidden></section>
+      <section id="view-repertoire" class="view page" hidden></section>
       <section id="view-approvals" class="view page" hidden></section>
       <section id="view-experience" class="view page" hidden></section>
       <section id="view-projects" class="view page" hidden></section>
@@ -229,6 +238,7 @@
   <script src="/static/chat.js"></script>
   <script src="/static/skills.js"></script>
   <script src="/static/views.js"></script>
+  <script src="/static/repertoire.js"></script>
   <script src="/static/welcome.js"></script>
   <script src="/static/phone.js"></script>
   <script src="/static/update.js"></script>

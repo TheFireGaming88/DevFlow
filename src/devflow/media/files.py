@@ -76,6 +76,11 @@ def _hidden(path: Path, root: Path) -> bool:
     )
 
 
+# The figure of motion.js, which a page asks for under devflow/figure/.
+FIGURE = Path(__file__).parent / "figure"
+FIGURE_FILES = ("figure.obj", "figure.mtl", "figure.png")
+
+
 @contextlib.contextmanager
 def served(places: Places) -> Iterator[str]:
     """The address of a server for the project's files, for as long as a page needs it.
@@ -93,7 +98,9 @@ def served(places: Places) -> Iterator[str]:
             try:
                 if not name.startswith(f"/{secret}/"):
                     raise DevFlowError("not here")
-                path = places.source(name.removeprefix(f"/{secret}/"))
+                asked_for = name.removeprefix(f"/{secret}/")
+                own = asked_for.removeprefix("devflow/figure/")
+                path = FIGURE / own if own in FIGURE_FILES else places.source(asked_for)
                 size = path.stat().st_size
             except (DevFlowError, OSError):
                 self.send_response(404)

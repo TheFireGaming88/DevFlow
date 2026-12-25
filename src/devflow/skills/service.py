@@ -24,7 +24,7 @@ from devflow.core.ids import new_id
 from devflow.core.logging_setup import get_logger
 from devflow.domain.models import Task
 from devflow.errors import DevFlowError, InvalidTransitionError, NotFoundError, ValidationError
-from devflow.skills import inspect
+from devflow.skills import adapt, inspect
 from devflow.skills.models import (
     Flag,
     InstalledSkill,
@@ -49,11 +49,12 @@ from devflow.storage.repositories import skills as skills_repo
 
 log = get_logger("skills")
 
-MAX_QUERIES = 4
+MAX_QUERIES = 6  # GitHub answers ten searches a minute to somebody without an account
 MAX_REPOS = 12
 MAX_PER_REPO = 5
 MAX_READ = 48
 KEEP_VERSIONS = 5
+ORIGINAL = "_original"  # beside an adapted skill: what was published. No skill has such a name.
 MAX_DIFF = 200_000  # characters of an update shown to the user
 GUIDES = Path(__file__).parents[1] / "guides"  # DevFlow's own, one folder for each
 RUN_FOLDER = "devflow-skills"  # Claude Code uses it as a prefix when two names clash
@@ -140,6 +141,9 @@ class SkillService:
         self.root = home / "skills"
         self.runs = home / "skill-runs"
         self.catalog = catalog or Catalog(home / "cache" / "skills")
+        # One short call to a model, set by the one who has it. Without it a skill for
+        # Blender keeps its own words, behind a note for Maya.
+        self.ask: adapt.Ask | None = None
 
     # --- finding -------------------------------------------------------------------
 
@@ -260,6 +264,7 @@ class SkillService:
             flags=inspect.flags(meta, files, {SKILL_FILE: text}),
             changes=inspect.prepare(text, inspect.folder_name(str(meta.get("name") or "x")))[1],
             automatic=meta.get("disable-model-invocation") is not True,
+            made_for=adapt.made_for(str(meta.get("name") or ""), folder, text),
         )
 
     def look_up(self, ref: str, *, fresh: bool = False) -> SkillCandidate:
@@ -429,6 +434,8 @@ class SkillService:
         if existing is not None:
             same = (existing.repo, existing.path) == (candidate.repo, candidate.path)
             if same:
+                if existing.adapted:
+                    checked = checked.model_copy(update={"adapt_to": adapt.MAYA})
                 kept = self._folder(existing.id, existing.version, existing.name)
                 sound = kept.is_dir() and fingerprint(kept) == existing.current.fingerprint
                 if existing.current.commit != candidate.commit or not sound:
@@ -471,17 +478,25 @@ class SkillService:
         text = _text(contents[SKILL_FILE])
         if text is None:
             raise ValidationError(f"{candidate.ref}: its SKILL.md is not text")
-        ready, changes = inspect.prepare(text, name)
         target = self._folder(skill_id, version, name)
-        contents[SKILL_FILE] = ready.encode("utf-8")
+        found, original, adapted = candidate.flags, {}, []
+        if candidate.adapt_to:
+            made = adapt.adapt(candidate, contents, self.ask)
+            original, contents, adapted = contents, made.contents, made.changes
+            text = contents[SKILL_FILE].decode("utf-8")
+            texts = {n: t for n, d in contents.items() if (t := _text(d)) is not None}
+            found = inspect.flags(inspect.parse(text)[0], made.files, texts)
+        ready, changes = inspect.prepare(text, name)
+        contents = {**contents, SKILL_FILE: ready.encode("utf-8")}
         try:
             shutil.rmtree(target.parent, ignore_errors=True)
-            for relative, data in contents.items():
-                path = target / relative
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_bytes(data)
+            for folder, files in ((target, contents), (target.parent / ORIGINAL, original)):
+                for relative, data in files.items():
+                    path = folder / relative
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_bytes(data)
             for file in candidate.files:
-                if file.executable:
+                if file.executable and file.path in contents:
                     (target / file.path).chmod(0o755)
             written = fingerprint(target)
         except OSError as exc:  # a full disk, or a path too long for Windows
@@ -490,9 +505,9 @@ class SkillService:
         return SkillVersion(
             version=version,
             commit=candidate.commit,
-            files=candidate.files,
-            flags=candidate.flags,
-            changes=changes,
+            files=candidate.files,  # the published ones, by which an update is noticed
+            flags=found,
+            changes=[*adapted, *changes],
             fingerprint=written,
             installed_at=utcnow_iso(),
         )
@@ -664,6 +679,8 @@ class SkillService:
         if _ids(candidate.files) == _ids(skill.current.files):
             raise ValidationError(f"{skill.name} is up to date")
         self._refuse_danger(candidate, accept_danger)
+        if skill.adapted:
+            candidate = candidate.model_copy(update={"adapt_to": adapt.MAYA})
         return self._add_version(skill, candidate)
 
     def roll_back(self, skill_id: str, version: int | None = None) -> InstalledSkill:
@@ -694,6 +711,8 @@ class SkillService:
             skills = [s for s in skills_repo.for_project(conn, task.project_id) if s.enabled]
         self.release(task)
         base = self.runs / _run_name(task) / RUN_FOLDER
+        if any(s.adapted for s in skills):
+            guides = list(dict.fromkeys([*guides, adapt.GUIDE]))
         for name in guides:
             shutil.copytree(GUIDES / name, base / ".claude" / "skills" / name)
             out.folder = base

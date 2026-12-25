@@ -1,0 +1,21 @@
+{
+  "id": "facet-fox",
+  "kind": "model",
+  "title": "Low poly fox",
+  "about": "A fox of few large facets on a small island with a rock and grass.",
+  "tags": [
+    "fox",
+    "animal",
+    "low poly",
+    "island",
+    "grass",
+    "rock"
+  ],
+  "use": "Copy model.py into the project, run it with maya_script (it starts from an empty group and leaves other things alone), look with maya_views, then change it: proportions first, then parts, colours last. It saves the model with its maps next to the scene. Shows how to choose colours by the way a face looks and how a base finishes the piece. Under 3,000 triangles.",
+  "files": [
+    "model.py"
+  ],
+  "styles": [
+    "model-low-poly"
+  ]
+}

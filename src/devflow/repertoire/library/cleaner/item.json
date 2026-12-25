@@ -1,0 +1,23 @@
+{
+  "id": "cleaner",
+  "kind": "code",
+  "title": "Cleaner: lets everything go at once",
+  "about": "Remembers connections, instances, functions, threads and tables, and cleans them together, so that nothing leaks when a round, a tool, a character or a player ends.",
+  "tags": [
+    "cleanup",
+    "clean",
+    "maid",
+    "janitor",
+    "trove",
+    "memory",
+    "leak",
+    "connection",
+    "destroy",
+    "lifecycle"
+  ],
+  "use": "One Cleaner for each thing that ends: local cleaner = Cleaner.new().\ncleaner:Add(event:Connect(f)); local part = cleaner:Add(Instance.new(\"Part\")); cleaner:Add(function() end)\ncleaner:Clean() at the end, cleaner:LinkTo(instance) to do it when that is destroyed, Destroy() when nothing may come after.",
+  "files": [
+    "Cleaner.luau"
+  ],
+  "styles": []
+}

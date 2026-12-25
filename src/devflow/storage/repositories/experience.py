@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 import sqlite3
+from collections.abc import Collection
 from typing import Any
 
 from devflow.core.clock import utcnow_iso
@@ -12,9 +13,30 @@ from devflow.errors import NotFoundError
 from devflow.storage.db import dumps, loads
 from devflow.storage.fts import match_query
 
+FEEDBACK = "user feedback"  # provenance source of what the user said about a result
+FOR_REQUEST = 12  # lessons that one request is given at most
+# Words that make no difference between two lessons, and words that turn one around.
+_FILLER = {
+    *("a", "an", "the", "of", "in", "on", "at", "to", "for", "from", "with", "and", "or", "is"),
+    *("are", "be", "it", "its", "this", "that", "by", "as", "when", "use", "using", "used"),
+    *("keep", "make", "always", "should", "must", "prefer"),
+}
+_AGAINST = {"not", "never", "no", "without", "avoid", "don", "dont", "none", "nothing", "cannot"}
+
 
 def normalize(statement: str) -> str:
     return re.sub(r"[^\w]+", " ", statement.lower()).strip()
+
+
+def same_lesson(one: str, other: str) -> bool:
+    """Whether two statements say the same in slightly other words: one has every telling
+    word of the other and little more. One word swapped, such as thin for thick, is another
+    lesson, and so is the opposite."""
+    first, second = (set(normalize(text).split()) for text in (one, other))
+    if bool(first & _AGAINST) != bool(second & _AGAINST):
+        return False
+    small, big = sorted(({w.rstrip("s") for w in s - _FILLER} for s in (first, second)), key=len)
+    return bool(small) and small <= big and len(small) >= 0.75 * len(big)
 
 
 def _row(row: sqlite3.Row) -> ExperienceRecord:
@@ -86,6 +108,12 @@ def get(conn: sqlite3.Connection, record_id: str) -> ExperienceRecord:
     return _row(row)
 
 
+def of_ids(conn: sqlite3.Connection, ids: list[str]) -> list[ExperienceRecord]:
+    marks = ",".join("?" for _ in ids)
+    rows = conn.execute(f"SELECT * FROM experience_records WHERE id IN ({marks})", ids)
+    return [_row(r) for r in rows]
+
+
 def find_duplicate(
     conn: sqlite3.Connection, statement: str, project_id: str | None
 ) -> ExperienceRecord | None:
@@ -95,6 +123,31 @@ def find_duplicate(
         (normalize(statement), project_id),
     ).fetchone()
     return _row(row) if row else None
+
+
+def find_similar(
+    conn: sqlite3.Connection, statement: str, project_id: str | None
+) -> ExperienceRecord | None:
+    """The same or a near identical lesson of this project or of every project, any status."""
+    rows = conn.execute(
+        "SELECT * FROM experience_records WHERE (project_id IS ? OR scope = 'global')"
+        " AND kind != 'failure_pattern' ORDER BY normalized != ?, status = 'rejected',"
+        " updated_at DESC",
+        (project_id, normalize(statement)),
+    )
+    return next((_row(r) for r in rows if same_lesson(r["statement"], statement)), None)
+
+
+def of_task(
+    conn: sqlite3.Connection, task_id: str, status: KnowledgeStatus
+) -> list[ExperienceRecord]:
+    """The lessons a task proposed."""
+    rows = conn.execute(
+        "SELECT * FROM experience_records WHERE json_extract(provenance_json, '$.task_id') = ?"
+        " AND status = ? AND kind != 'failure_pattern'",
+        (task_id, status.value),
+    )
+    return [_row(r) for r in rows]
 
 
 def list_records(
@@ -242,3 +295,40 @@ def recent_validated(
         (project_id, limit),
     )
     return [_row(r) for r in rows]
+
+
+def for_request(
+    conn: sqlite3.Connection,
+    text: str,
+    *,
+    project_id: str | None,
+    areas: Collection[str] = (),
+    styles: Collection[str] = (),
+    limit: int = FOR_REQUEST,
+) -> list[ExperienceRecord]:
+    """The validated lessons to hold this request's result against, most telling first: what
+    the user said before what work showed, then this style, this area, matching words."""
+    if limit <= 0:
+        return []
+    said = [r.id for r in search_validated(conn, text, project_id=project_id, limit=limit)]
+    rows = conn.execute(
+        "SELECT * FROM experience_records WHERE status = 'validated' AND kind != 'failure_pattern'"
+        " AND ((project_id IS ? AND scope IN ('project', 'task')) OR scope IN ('global', 'domain'))"
+        " ORDER BY updated_at DESC LIMIT 1000",
+        (project_id,),
+    )
+    ranked = []
+    for age, record in enumerate(_row(r) for r in rows):
+        tags = record.provenance
+        of_style, of_area = set(tags.get("styles") or []), set(tags.get("areas") or [])
+        by_user = tags.get("source") == FEEDBACK
+        here = bool(of_style & set(styles)), bool(of_area & set(areas))
+        everywhere = by_user and not of_style and not of_area
+        if not (any(here) or everywhere or record.id in said):
+            continue
+        place = said.index(record.id) if record.id in said else limit
+        another = bool(of_style) and not here[0]
+        ranked.append(((not by_user, not here[0], another, not here[1], place, age), record))
+    ranked.sort(key=lambda pair: pair[0])
+    found = [record for _, record in ranked[:limit]]
+    return found or recent_validated(conn, project_id=project_id, limit=min(3, limit))

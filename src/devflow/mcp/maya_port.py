@@ -46,7 +46,7 @@ class MayaError(DevFlowError):
 # Runs inside Maya. One undo step per script, so a single Ctrl+Z takes it back.
 _JOB = r"""
 def _devflow_job(folder):
-    import contextlib, io, json, math, os, traceback
+    import contextlib, io, json, linecache, math, os, sys, traceback
     import maya.cmds as cmds
     with open(os.path.join(folder, "job.json"), encoding="utf-8") as fh:
         job = json.load(fh)
@@ -54,6 +54,9 @@ def _devflow_job(folder):
     answer = {"ok": True, "result": None}
     if job["undo"]:
         cmds.undoInfo(openChunk=True, chunkName="DevFlow script")
+    # So that an error shows the line of the script and not only its number.
+    for name, code in (("<devflow script>", job["code"]), ("<devflow shapes>", job["shapes"])):
+        linecache.cache[name] = (len(code), None, code.splitlines(True), name)
     try:
         with contextlib.redirect_stdout(out):
             if job["language"] == "mel":
@@ -75,7 +78,11 @@ def _devflow_job(folder):
             value = repr(value)
         answer["result"] = value
     except BaseException:
-        answer = {"ok": False, "error": traceback.format_exc()}
+        kind, problem, trace = sys.exc_info()
+        # The first step is this function: what matters starts in the script.
+        lines = (traceback.format_exception(kind, problem, trace.tb_next) if trace.tb_next
+                 else traceback.format_exception_only(kind, problem))
+        answer = {"ok": False, "error": "".join(lines)}
     finally:
         if job["undo"]:
             cmds.undoInfo(closeChunk=True)
@@ -197,6 +204,9 @@ result = {
     "linear_unit": cmds.currentUnit(query=True, linear=True),
     "up_axis": cmds.upAxis(query=True, axis=True),
     "current_frame": cmds.currentTime(query=True),
+    "playback": [cmds.playbackOptions(query=True, minTime=True),
+                 cmds.playbackOptions(query=True, maxTime=True)],
+    "time_unit": cmds.currentUnit(query=True, time=True),
     "selection": (cmds.ls(selection=True, long=True) or [])[:100],
 }
 """
@@ -231,8 +241,13 @@ cmds.playblast(
 result = args["path"]
 """
 
-# One temporary camera looks at the objects from each side. The user's view, selection, undo
-# queue and "unsaved changes" mark are put back whatever happens.
+# One temporary camera looks at the objects from each side, at one frame or at several, which
+# then share one sheet. The user's view, selection, time, undo queue and "unsaved changes" mark
+# are put back whatever happens.
+#
+# Attributes of hardwareRenderingGlobals and flags of modelEditor: Maya 2027 Technical
+# Documentation. It does not list displayLights="flat", which is what the menu Lighting > Use
+# Flat Lighting is about, so a Maya that refuses it gets the default light and says so.
 VIEWS = """
 import math, os
 panel = cmds.getPanel(withFocus=True)
@@ -251,27 +266,83 @@ targets = wanted or sorted({p for s in (cmds.ls(type="mesh", long=True, noInterm
                             for p in (cmds.listRelatives(s, parent=True, fullPath=True) or [])})
 if not targets:
     raise RuntimeError("there is nothing to look at: no visible mesh")
-box = cmds.exactWorldBoundingBox(targets)
-centre = [(box[i] + box[i + 3]) / 2.0 for i in range(3)]
-half = [max((box[i + 3] - box[i]) / 2.0, 1e-4) for i in range(3)]
-diagonal = 2 * math.sqrt(sum(h * h for h in half))
 z_up = cmds.upAxis(query=True, axis=True) == "z"
-if z_up:  # in the camera's own frame up is y: (x, y, z) there is (x, -z, y) here
-    half = [half[0], half[2], half[1]]
 angles = {"front": (0, 0), "back": (180, 0), "right": (90, 0), "left": (-90, 0),
           "top": (0, -90), "bottom": (0, 90), "three_quarter": (35, -20),
           "three_quarter_back": (215, -20), "low": (35, 12)}
-flags = ("camera", "displayAppearance", "displayTextures", "displayLights", "wireframeOnShaded",
-         "useDefaultMaterial", "grid", "headsUpDisplay", "manipulators", "viewSelected")
+style, wide, high = args.get("style") or "shaded", args["width"], args["height"]
+look = {"displayAppearance": "smoothShaded", "displayLights": "default",
+        "displayTextures": style in ("shaded", "flat", "lit"),
+        "useDefaultMaterial": style in ("clay", "wire", "xray"),
+        "wireframeOnShaded": style == "wire", "xray": style == "xray", "shadows": style == "lit",
+        "joints": style == "xray", "nurbsCurves": style == "xray", "locators": False,
+        "lights": False, "cameras": False, "ikHandles": False,
+        "grid": False, "headsUpDisplay": False, "manipulators": False}
+if style == "lit":
+    look["displayLights"] = "all"
+fine = {"multiSampleEnable": True, "lineAAEnable": True,
+        "ssaoEnable": style in ("shaded", "clay", "lit")}
+flags = ("camera", *look, "viewSelected")
 before = {f: cmds.modelEditor(panel, query=True, **{f: True}) for f in flags}
+drawn = {a: cmds.getAttr("hardwareRenderingGlobals." + a) for a in fine}
 selection = cmds.ls(selection=True, long=True) or []
 unsaved = cmds.file(query=True, modified=True)
 undo = cmds.undoInfo(query=True, state=True)
+now = cmds.currentTime(query=True)
+count = int(args.get("frames") or 0)
+if count:
+    first, last = args.get("start"), args.get("end")
+    first = cmds.playbackOptions(query=True, minTime=True) if first is None else first
+    last = cmds.playbackOptions(query=True, maxTime=True) if last is None else last
+    step = (last - first) / max(count - 1.0, 1.0)
+    whole = 0 if abs(step) >= 1 else 2  # between two frames only when that is asked for
+    times = [round(first + step * i, whole) for i in range(count)]
+else:
+    times = [now]
+
+def shot(path, time):
+    cmds.playblast(
+        completeFilename=path, forceOverwrite=True, format="image", compression="png",
+        frame=[time], widthHeight=[wide, high],
+        percent=100, viewer=False, showOrnaments=False, offScreen=True,
+        editorPanelName=panel,
+    )
+
+def sheet(parts, path):
+    try:
+        from PySide6 import QtGui
+    except ImportError:  # Maya 2024 and older
+        from PySide2 import QtGui
+    across = min(len(parts), 4)
+    page = QtGui.QImage(wide * across, high * ((len(parts) + across - 1) // across),
+                        QtGui.QImage.Format.Format_RGB32)
+    page.fill(QtGui.QColor("#3a3a3a"))
+    painter = QtGui.QPainter(page)
+    painter.setPen(QtGui.QColor("white"))
+    for i, (part, time) in enumerate(parts):
+        x, y = i % across * wide, i // across * high
+        painter.drawImage(x, y, QtGui.QImage(part))
+        painter.drawText(x + 8, y + 18, "frame %g" % time)
+    painter.end()
+    page.save(path, "PNG")
+
 if undo:
     cmds.undoInfo(stateWithoutFlush=False)
 holder = None
-result = []
+result = {"times": times, "notes": []}
 try:
+    boxes = []
+    for time in times:
+        if count:
+            cmds.currentTime(time, edit=True)
+        boxes.append(cmds.exactWorldBoundingBox(targets))
+    box = [min(b[i] for b in boxes) for i in range(3)] + [max(b[i] for b in boxes)
+                                                          for i in range(3, 6)]
+    centre = [(box[i] + box[i + 3]) / 2.0 for i in range(3)]
+    half = [max((box[i + 3] - box[i]) / 2.0, 1e-4) for i in range(3)]
+    diagonal = 2 * math.sqrt(sum(h * h for h in half))
+    if z_up:  # in the camera's own frame up is y: (x, y, z) there is (x, -z, y) here
+        half = [half[0], half[2], half[1]]
     holder = cmds.group(empty=True, name="devflow_view")
     camera, lens = cmds.camera(focalLength=50, filmFit="horizontal")
     camera = cmds.parent(camera, holder)[0]
@@ -279,17 +350,20 @@ try:
     cmds.setAttr(holder + ".rotateX", 90 if z_up else 0)
     cmds.setAttr(holder + ".translate", *centre, type="double3")
     across = math.tan(math.radians(cmds.camera(lens, query=True, horizontalFieldOfView=True)) / 2)
-    down = across * args["height"] / float(args["width"])
+    down = across * high / float(wide)
     if args.get("only"):
         cmds.select(targets, replace=True)
         cmds.modelEditor(panel, edit=True, viewSelected=True)
         cmds.modelEditor(panel, edit=True, addSelected=True)
     cmds.select(clear=True)
-    style = args.get("style") or "shaded"
-    cmds.modelEditor(panel, edit=True, camera=camera, displayAppearance="smoothShaded",
-                     displayTextures=style == "shaded", displayLights="default",
-                     wireframeOnShaded=style == "wire", useDefaultMaterial=style != "shaded",
-                     grid=False, headsUpDisplay=False, manipulators=False)
+    cmds.modelEditor(panel, edit=True, camera=camera, **look)
+    if style == "flat":
+        try:
+            cmds.modelEditor(panel, edit=True, displayLights="flat")
+        except RuntimeError:
+            result["notes"].append("this Maya refused flat light; the default light was used")
+    for attribute, value in fine.items():
+        cmds.setAttr("hardwareRenderingGlobals." + attribute, value)
     for view in args["views"]:
         yaw, pitch = (math.radians(a) for a in angles[view])
         right = (math.cos(yaw), 0.0, -math.sin(yaw))
@@ -305,14 +379,18 @@ try:
         cmds.setAttr(lens + ".nearClipPlane", max(away - diagonal, away / 1000.0))
         cmds.setAttr(lens + ".farClipPlane", away + diagonal * 20)
         path = os.path.join(args["folder"], view + ".png").replace(os.sep, "/")
-        cmds.playblast(
-            completeFilename=path, forceOverwrite=True, format="image", compression="png",
-            frame=[cmds.currentTime(query=True)], widthHeight=[args["width"], args["height"]],
-            percent=100, viewer=False, showOrnaments=False, offScreen=True,
-            editorPanelName=panel,
-        )
-        result.append(view)
+        if count:
+            parts = [(path + ".%d.png" % i, time) for i, time in enumerate(times)]
+            for part, time in parts:
+                shot(part, time)
+            sheet(parts, path)
+        else:
+            shot(path, now)
 finally:
+    if count:
+        cmds.currentTime(now, edit=True)
+    for attribute, value in drawn.items():
+        cmds.setAttr("hardwareRenderingGlobals." + attribute, value)
     if not before["viewSelected"]:
         cmds.modelEditor(panel, edit=True, viewSelected=False)
     for flag in flags[:-1]:

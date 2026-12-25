@@ -1,0 +1,26 @@
+{
+  "id": "state-machine",
+  "kind": "code",
+  "title": "StateMachine: one state at a time",
+  "about": "States, the events that lead from one to the next, and what happens on the way in and out, as one table. Names are checked at the start, and a change inside a change waits its turn.",
+  "tags": [
+    "state",
+    "states",
+    "fsm",
+    "round",
+    "match",
+    "phase",
+    "door",
+    "npc",
+    "enemy",
+    "ai",
+    "combat",
+    "menu",
+    "transition"
+  ],
+  "use": "local door = StateMachine.new(\"Closed\", { Closed = { on = { open = \"Open\" } }, Open = { enter = f, on = { close = \"Closed\" } } }).\ndoor:Send(\"open\") moves and says whether it did; door.Current; door:Update(dt) calls the update of the state; door.OnChange = function(to, from) end.\nA function instead of a name decides: it gives the next state or nil.",
+  "files": [
+    "StateMachine.luau"
+  ],
+  "styles": []
+}

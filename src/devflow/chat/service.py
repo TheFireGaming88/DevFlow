@@ -36,9 +36,12 @@ from devflow.domain.lifecycle import is_terminal
 from devflow.domain.models import Conversation, Message, Task, TaskBrief, TaskOutcome
 from devflow.domain.workflow import StepType
 from devflow.errors import BusyError, DevFlowError, InvalidTransitionError, ValidationError
+from devflow.experience.extraction import MAX_STATEMENT_CHARS
+from devflow.experience.service import ExperienceService
+from devflow.orchestrator import intake as intake_mod
 from devflow.orchestrator.areas import BY_ID as AREAS_BY_ID
 from devflow.orchestrator.assistant import Assistant, offer_message
-from devflow.orchestrator.intake import Intake
+from devflow.orchestrator.intake import Feedback, Intake
 from devflow.orchestrator.interpreter import plan_message, questions_message
 from devflow.orchestrator.limits import check_windows
 from devflow.orchestrator.planner import (
@@ -86,6 +89,7 @@ log = get_logger("chat")
 DEFAULT_TITLE = "New conversation"
 ASSIST_EVENT = "task.assist"  # the user's own choice of areas and skill suggestions
 REPLY_EVENT = "chat.reply"  # a reply is in the conversation
+LEARNED_EVENT = "lessons.learned"  # rules DevFlow took from what the user said
 LIVE_SENT = "sent"  # given to running work, which has not read it yet; then "read"
 # A conversation runs one task at a time: two sessions editing the same workspace at
 # once could conflict. A task waiting for approval also holds the conversation.
@@ -166,6 +170,7 @@ class ChatService:
         self.interpretation = interpretation or InterpretationSettings()
         self.workflows = workflows
         self.research = research
+        self.experience = ExperienceService(db)
 
     # --- conversations -------------------------------------------------------------
 
@@ -840,6 +845,8 @@ class ChatService:
             intake = self.assistant.read(
                 self.tasks.get(task_id), areas=chosen.get("areas"), cancel=cancel
             )
+            if first and intake.feedback:
+                self._learn(prepared.task, intake.feedback, earlier=True)
             wanted = chosen.get("skills")
             if wanted is None:
                 wanted = self.assistant.settings.suggest
@@ -866,16 +873,69 @@ class ChatService:
                 conversation_id, task_id, "Cancelled.", {"task_state": task.state.value}
             )
             return ChatTurn(task, prepared.user_message, message, None)
-        if intake.english:
-            # The project's notes and files are mostly in English, so search with both.
+        with self.db.read() as conn:
+            areas, styles = intake_mod.work_tags(conn, task)
+        if intake.english or areas or styles or intake.feedback:
+            # The project's notes and files are mostly in English, so search with both; and
+            # now it is known which lessons are about this kind of work.
             prepared.context = self.context.build(
-                f"{task.request_text}\n\n{intake.english}",
+                f"{task.request_text}\n\n{intake.english}".strip(),
                 project_id=task.project_id,
                 conversation_id=conversation_id,
                 exclude_task_id=task_id,
+                areas=areas,
+                styles=styles,
             )
             self.tasks.add_event(task_id, "context.built", prepared.context.stats())
         return None
+
+    # --- learning from the user -----------------------------------------------------------
+
+    def _learn(self, task: Task, feedback: list[Feedback], *, earlier: bool) -> list[str]:
+        """Keep what the user said about a result, and show it in the conversation."""
+        try:
+            learned = self.experience.learn_feedback(task, feedback, earlier=earlier)
+        except Exception:  # learning is an extra: the work goes on without it
+            log.warning("could not learn from the feedback in %s", task.id, exc_info=True)
+            return []
+        if learned:
+            lessons = [
+                {"id": r.id, "statement": r.statement, "quote": r.provenance.get("quote")}
+                for r in learned
+            ]
+            said = "message" if earlier else "rating"
+            self.tasks.add_event(task.id, LEARNED_EVENT, {"lessons": lessons, "from": said})
+        return [r.id for r in learned]
+
+    def rate(self, task_id: str, rating: int, text: str = "") -> list[str]:
+        """The user's thumb for a finished answer, with what was wrong if they say it.
+        Returns the lessons learned from their words."""
+        task = self.tasks.get(task_id)
+        if task.state != TaskState.COMPLETED:
+            raise ValidationError("only a finished answer can be rated")
+        text = text.strip()
+        self.experience.rate(task_id, rating, text)
+        if rating >= 0 or not text:
+            return []
+        return self._learn(task, self._said_about(task, text), earlier=False)
+
+    def _said_about(self, task: Task, text: str) -> list[Feedback]:
+        """The rules in the user's words; without a model the words themselves."""
+        if self.assistant is not None and self.assistant.intake.enabled:
+            with self.db.read() as conn:
+                outcome = outcomes_repo.get(conn, task.id)
+            prompt = intake_mod.feedback_prompt(
+                task.request_text, outcome.summary if outcome else "", text
+            )
+            try:
+                answer, _ = self.assistant.ask_model(
+                    prompt, schema=intake_mod.FEEDBACK_SCHEMA, note=intake_mod.NOTE, cancel=None
+                )
+                return intake_mod.feedback_in(text, answer.get("feedback"))
+            except DevFlowError as exc:
+                log.warning("could not read the remark on %s with a model: %s", task.id, exc)
+        rule = f'The user did not like a result of this kind of work. In their words: "{text}"'
+        return [Feedback(statement=rule[:MAX_STATEMENT_CHARS], quote=text, lasting=True)]
 
     def _offer_skills(
         self,

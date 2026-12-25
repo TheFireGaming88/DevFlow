@@ -131,7 +131,7 @@ function skillProposalCard(c, { onAccept, onDecline, projectId, choice = null })
   return el("article", { class: "card approval skill" },
     el("div", { class: "card-head" }, icon("skill"),
       el("div", {}, el("p", { class: "eyebrow" }, t("skills.suggested")), el("h3", {}, c.name)),
-      c.part ? chip(c.part, "area") : null),
+      c.part ? chip(c.part, "area") : null, c.adapt_to || c.adapted ? chip(t("skills.for_maya"), "area") : null),
     c.reason ? el("p", { class: "why" }, c.reason) : null,
     c.description ? el("details", {}, el("summary", {}, t("skills.what_it_says")), el("p", {}, c.description)) : null,
     skillFacts(c), skillFlags(c.flags), skillChanges(c.changes), choice,

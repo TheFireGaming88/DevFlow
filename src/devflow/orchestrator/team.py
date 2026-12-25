@@ -49,8 +49,13 @@ _CRITIC = {
     "stranger who scrolls with the sound off: say at which second you would leave, and why. "
     "A model must not look like a toy unless a cute one was asked for: look for balls, even "
     "tubes, swollen or melted parts, soft edges, equal repeated pieces, a stiff stance and a "
-    "closed silhouette, and name the part to rebuild. An effect must not look like one glowing "
-    "mesh: ask for the layers that are missing. "
+    "closed silhouette, and name the part to rebuild. Hold it against the style that was chosen: "
+    "its proportions, its painted shadow, and its lines, strokes, studs or outline on every single "
+    "piece, head and small parts included. An effect must not look like one glowing mesh: ask for "
+    "the layers that are missing, the calm before the break and what stays after it. In a movement "
+    "look at ten moments: wind-up, weight, hips before hands, a hit that stops, no sliding feet, "
+    "no jump in the loop. A place needs a landmark, layers of depth, its own light, and no bare or "
+    "copied corners. "
     "Compare it with what was asked for and with the best work of its kind. Report at most five "
     "defects, the one that hurts most first: where it is, what is wrong, and what to do about it "
     "in figures where you can (size, place, colour, second). No praise, no matters of mere "
@@ -58,6 +63,27 @@ _CRITIC = {
     "enough. You change nothing.",
     "disallowedTools": ["Agent", "Write", "Edit", "mcp__devflow_maya__maya_run_script"],
 }
+REVIEWER = "reviewer"
+_REVIEWER = {
+    "description": "Reads finished code with fresh eyes and names what is wrong or could be much "
+    "simpler. Give it the goal, the files or the diff, and how to run the checks.",
+    "prompt": "You review code you did not write, as a demanding senior engineer. Read the diff "
+    "and what it touches. Look for, in this order: wrong results and unhandled failures (in "
+    "Roblox: remotes that trust the client, DataStore calls without pcall and retry, data lost at "
+    "shutdown); leaks and work that never stops (connections, loops, instances); waste (work per "
+    "frame or per player that could be done once, instances that could be pooled); code that "
+    "exists already in the project or the library; names and structure that would mislead the next "
+    "reader; more code than the job needs. Prove a bug with a concrete case: this input, this "
+    "wrong result. Report at most six findings, the worst first: file and line, what is wrong, the "
+    "smallest fix. No praise, no matters of mere style, nothing you did not check. If nothing is "
+    "worth a change, answer only: good enough. You change nothing.",
+    "disallowedTools": ["Agent", "Write", "Edit"],
+}
+REVIEWER_NOTE = (
+    "When you wrote or changed about 80 lines of code or more, or anything that touches money, "
+    "saved data or remotes, start `reviewer` once your checks pass, with the goal and the files. "
+    "Fix what is right in its findings and run the checks again: one round. Not for a small change."
+)
 CRITIC_NOTE = (
     "Once the visual work is complete and you have fixed what you saw yourself, start `critic` "
     "with the request and where to look. Fix the defects it names that hurt the result, then "
@@ -81,12 +107,17 @@ GUIDANCE = (
 )
 
 
-def team(model: str | None, *, critic: bool = False) -> dict[str, dict[str, Any]]:
+def team(
+    model: str | None, *, critic: bool = False, reviewer: bool = False
+) -> dict[str, dict[str, Any]]:
     """The helpers for a lead that runs on ``model``: never one above it. ``critic``: also
-    one that looks at the finished work, for what is made to be seen."""
+    one that looks at the finished work, for what is made to be seen. ``reviewer``: one that
+    reads finished code."""
     small = "haiku" in (model or "")
-    judge = {CRITIC: {**_CRITIC, "model": "haiku" if small else "sonnet"}} if critic else {}
-    return judge | {
+    wanted = {CRITIC: (critic, _CRITIC), REVIEWER: (reviewer, _REVIEWER)}
+    eye = "haiku" if small else "sonnet"
+    judges = {name: {**role, "model": eye} for name, (on, role) in wanted.items() if on}
+    return judges | {
         name: {
             "description": description,
             "prompt": prompt + _REPORT,

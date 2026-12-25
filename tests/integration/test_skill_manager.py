@@ -276,7 +276,8 @@ def test_no_means_no_for_this_project(ctx: AppContext, web, fake_claude: FakeCla
     _answer_when_asked(client, False)
     runs.wait(task_id, timeout=90)
     assert ctx.tasks.get(task_id).state == TaskState.COMPLETED
-    assert not any(str(a).endswith("devflow-skills") for a in fake_claude.calls()[-1]["argv"])
+    ready = [e.payload for e in ctx.tasks.events(task_id) if e.kind == "skills.ready"]
+    assert not any(e["names"] for e in ready)  # DevFlow's guides only
     assert not ctx.skills.installed()
     second = _send(client, conv)
     runs.wait(second, timeout=90)

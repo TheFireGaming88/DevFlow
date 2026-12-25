@@ -157,18 +157,52 @@ DevFlow riconosce l'area da solo; puoi anche sceglierla tu nelle opzioni del mes
 
 | Area | Cosa puoi aspettarti | Cosa serve |
 |---|---|---|
-| Programmazione | Il punto più solido: Luau e Roblox, ma anche altri linguaggi, con test e controlli | niente altro |
+| Programmazione | Il punto più solido: Luau e Roblox, ma anche altri linguaggi, con sistemi riutilizzabili, test, controlli e un revisore per le modifiche grandi | niente altro |
 | Design UI | Menu, HUD, negozi, adattati allo schermo piccolo; controllo a occhio dentro Studio | Roblox Studio collegato |
 | Modellazione 3D | Creature, pet, personaggi e oggetti rifiniti e colorati, costruiti nella tua scena, guardati da più lati e controllati nella geometria | Maya collegato |
 | Regia video | Trailer, clip brevi e titoli animati con suono, dalle riprese o disegnati | niente altro |
 | Immagini e miniature | Miniature, icone e copertine, controllate anche in piccolo | niente altro |
 | Effetti visivi | Fendenti, esplosioni, fulmini, aure e portali a molti strati: mesh animate fatte apposta, scintille, detriti, fumo, terreno che si crepa, con un'anteprima filmata | Roblox Studio; Maya per le mesh |
-| Mappe e mondi | Struttura, luci, arredo di base, prova in gioco | Roblox Studio collegato |
-| Rig e animazione | Scheletri, pose chiave, tween e controllo dal codice | Maya o Studio collegati |
+| Mappe e mondi | Ambienti a strati di profondità da un piano con dati: terreno, edifici, piante, luce e aria, prova in gioco | Roblox Studio collegato |
+| Rig e animazione | Animazioni con peso, colpi con hit stop, combo con scia, creature in volo, viste come filmato prima di entrare nel gioco; scheletri | Maya o Studio collegati |
 | Texture e materiali | Texture dipinte con sfumature di colore, motivi e materiali procedurali; nessuna fotografia | Maya o Studio collegati |
 | Sculpting 3D | Creature, cavalcature e boss con piani netti, armature e posa, costruiti con script; non i pori e le rughe di una scultura realistica | Maya collegato |
 | Suoni | Effetti a più strati (impatti, tuoni, ruggiti, lame, magia) e musica da trailer creati da zero, dove e come suonano nel gioco; nessuna voce | niente altro |
 | Game design e testi | Economia, progressione, documenti, dialoghi, traduzioni | niente altro |
+
+## Gli stili e il repertorio
+
+La pagina **Repertorio** mostra tutti gli stili che DevFlow conosce, con un'immagine o una breve clip, una
+descrizione e le parole per richiamarli. **Usa in una richiesta** mette lo stile nel tuo messaggio; puoi
+anche scriverne il nome tu, in italiano o in inglese: "un lupo *in stile studs*", "un attacco *con un
+effetto dominio anime*".
+
+| Cosa | Stili |
+|---|---|
+| Modelli | Roblox moderno, anime a inchiostro, studs, fatto di blocchi, pet tenero, dark fantasy, low poly, dipinto a mano, fantascienza |
+| Effetti | dominio anime, aura di potere, cosmico, ingranaggi e tempo, lama elementale, colpo di tuono, scoppio cartoon |
+| Animazioni | posa da combattimento, corsa, colpo pesante, combo di spada, rimbalzo elastico, volo, assemblaggio |
+| Ambienti | canyon di blocchi, isole fluttuanti, rovine antiche, città al neon, villaggio tenero, foresta stregata, arena vulcanica |
+
+![Nove stili di modelli](docs/images/stili-modelli.jpg)
+
+- **Ogni stile ha un lavoro finito alle spalle**: Claude parte da lì, non da zero. Ombre dipinte, tratti,
+  studs o contorni fanno parte dello stile fin dall'inizio.
+- **Un tuo stile**: allega immagini o un video che ti piacciono e chiedi di farne uno stile. Lo trovi poi nel
+  repertorio, con le sue parole.
+- **La libreria** raccoglie modelli, effetti, animazioni e moduli di codice pronti. Quando Claude costruisce
+  qualcosa di riutilizzabile lo mette lì, per gli altri tuoi progetti.
+
+Le immagini del repertorio sono fatte con il visualizzatore 3D di DevFlow: in Roblox Studio luci e
+colori possono cambiare un po'.
+
+## Come impara
+
+- **Pollice su o giù** sotto ogni risposta, con due parole se vuoi. Anche ciò che correggi scrivendo ("le
+  corna più grandi") viene letto.
+- Ne nascono regole brevi per quel progetto, usate dalle richieste successive. Una regola detta una volta
+  pesa poco, una ripetuta pesa di più.
+- Le trovi tutte in **Esperienza**, dove puoi cambiarle o toglierle.
 
 ## Il gestore delle skill
 
@@ -181,6 +215,9 @@ buon esempio: come salvare i dati dei giocatori su Roblox senza perderli.
   una spada" portano a skill per Roblox e per Maya, anche in un progetto ancora vuoto.
 - **Ricerca**: nella pagina **Skill** puoi cercarle tu, leggerle per intero e installarle per un
   progetto o per tutti.
+- **Skill per Blender**: molte skill 3D sono scritte per Blender. Se lavori in Maya, DevFlow cerca anche
+  quelle e, quando ne accetti una, ne riscrive le istruzioni per Maya (uno o due minuti). Dove la licenza
+  non lo permette aggiunge solo una spiegazione. L'originale resta accanto.
 - **Sicurezza**: viene installata esattamente la versione che hai visto. DevFlow toglie permessi
   automatici, hook e comandi che partirebbero da soli, e non propone skill con segni di pericolo.
   Resta comunque testo scritto da sconosciuti: leggilo prima di accettare.
@@ -232,7 +269,7 @@ scena: vedi la [guida](docs/guida-installazione.md).
 **Come nascono i modelli.** Claude sceglie prima lo stile e ne scrive i numeri. Se non chiedi altro è il
 *Roblox moderno*: piani netti con spigoli vivi, forme grandi che finiscono a punta, piastre a strati, una
 sola luce che brilla. Per gli altri stili (cucciolo tenero, dark fantasy, anime, low poly, studs, verso il
-realistico) basta una parola nella richiesta; se il progetto ha già dei modelli, segue quelli. Poi
+realistico) basta una parola nella richiesta, vedi [Gli stili](#gli-stili-e-il-repertorio); se il progetto ha già dei modelli, segue quelli. Poi
 costruisce forme, viso, ciò che cresce e l'armatura, dipinge una sfumatura su ogni pezzo e una linea di
 luce su ogni spigolo, e mette il modello in posa. Lo guarda da più lati e corregge i tre punti più
 deboli. Un controllo cerca buchi, facce rovesciate e troppi triangoli per Roblox (20.000 per mesh). Per
@@ -270,6 +307,8 @@ visualizzatore 3D di DevFlow, senza Maya: lì e in Roblox Studio l'aspetto può 
 - controlli del progetto eseguiti da DevFlow, non dichiarati dal modello.
 
 **Memoria**
+- repertorio di stili e libreria di lavori riutilizzabili in tutti i progetti;
+- regole imparate dai tuoi giudizi e dalle tue correzioni, visibili e removibili;
 - lezioni proposte dalle attività riuscite, usate solo dopo la tua approvazione;
 - workflow riutilizzabili con versioni, confronto e ritorno alla precedente.
 

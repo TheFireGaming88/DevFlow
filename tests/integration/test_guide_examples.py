@@ -70,7 +70,7 @@ def test_the_ram_is_built_painted_posed_and_saved(tmp_path: Path) -> None:
 
 
 def test_the_other_scripts_of_the_guides_run(tmp_path: Path) -> None:
-    torso, sword, colours = scripts("devflow-3d-modeling/SKILL.md")
+    torso, sword, drawn, colours = scripts("devflow-3d-modeling/SKILL.md")
     (effects,) = scripts("devflow-vfx/SKILL.md")
     with scene() as now:
         assert run(sword.replace("shade=0.3", "shade=0.3, size=64"), tmp_path) == ["Sword"]
@@ -80,6 +80,10 @@ def test_the_other_scripts_of_the_guides_run(tmp_path: Path) -> None:
         shapes.blade("Horn_L", [(0, 2, 0), (0, 3, 0)], [0.2, 0])
         run(colours.replace("1024", "64"), tmp_path)
         assert now.sets["Torso"] == now.sets["Horn_L"] == "BeastSG"
+    with scene() as now:
+        assert run(drawn.replace("size=512", "size=64"), tmp_path) == "Arm_outline"
+        assert {now.sets[n] for n in ("Scales", "Tail", "Arm")} == {"FishSG", "ArmSG"}
+        assert (tmp_path / "textures" / "fish.png").read_bytes().startswith(b"\x89PNG")
     with scene():
         run(effects, tmp_path)
     made = {f.stem for f in (tmp_path / "media" / "fx").glob("*.obj")}

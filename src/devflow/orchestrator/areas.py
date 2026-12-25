@@ -37,13 +37,19 @@ AREAS: tuple[Area, ...] = (
         "Programming",
         "Programmazione",
         "Code of any kind: gameplay scripts, Luau, tools, back end, bugs, refactoring, tests.",
-        "Read the code around the change first and follow its conventions. Find the cause "
-        "before you fix a bug. Keep the change as small as the request. Run the project's own "
-        "checks or tests, and say which you ran and what they said. In Roblox, the server "
-        "decides: never trust values sent by a client, and expect DataStore and network calls "
-        "to fail.",
+        "Work like a careful senior engineer. Read the code around the change first and follow its "
+        "conventions; find the cause before you fix a bug. For a new system, decide before you "
+        "type: what it owns, its small public interface, what is data and what is code, who "
+        "decides (in Roblox the server; never trust values sent by a client), what happens when "
+        "DataStore and network calls fail. Look into the library for a module that does it already "
+        "and use it; write what is missing as one that does not know this game, strictly typed, "
+        "with its settings in one place and its cleanup built in, and keep it with library_save "
+        "once it works. No loops that wait where an event exists, no work per frame that can be "
+        "done once. A bug fix stays as small as the request. Run the project's own checks or "
+        "tests, and say which you ran and what they said.",
         "code script bug function class api test refactor luau lua python codice funzione "
-        "errore programma programmare sistema modulo server client datastore",
+        "errore programma programmare sistema modulo server client datastore framework script",
+        guides=("devflow-code-craft",),
     ),
     Area(
         "modeling_3d",
@@ -51,21 +57,23 @@ AREAS: tuple[Area, ...] = (
         "Modellazione 3D",
         "Making or changing 3D models and props: meshes, topology, UVs, low poly assets, export.",
         "A model made of balls, tubes and boxes looks like a toy, however it is painted. Choose "
-        "the style first and write its numbers down; for a game on Roblox without another wish it "
-        "is the modern one: clean planes with crisp edges, big swept shapes that end in points, "
-        "layered plates, three sizes of detail, one glowing accent. Then work in passes, each "
-        "complete before the next: design with proportions in numbers, forms, face, what grows "
-        "and is worn, colour with a light line on every edge, pose. After every pass look at it "
-        "from several sides, name the three weakest things and fix them. Detail is dense where "
-        "the eye goes and calm elsewhere. Finish clean: closed meshes, quads where possible, "
-        "frozen transforms, sensible pivots and names. For Roblox one mesh may have at most "
-        "20,000 triangles and must be watertight; report the triangle count.",
+        "the style first, from the request, the user's styles or the project's models, and write "
+        "its numbers down; for a game on Roblox without another wish it is the modern one: clean "
+        "planes with crisp edges, big swept shapes that end in points, layered plates, three sizes "
+        "of detail, one glowing accent. Start from the finished model in that style in the library "
+        "instead of from nothing. Then work in passes, each complete before the next: design with "
+        "proportions in numbers, forms, face, what grows and is worn, colour, pose. Shadow painted "
+        "in, and lines, strokes or outline as the style asks, are part of the model, on every "
+        "piece. After every pass look at it from several sides, name the three weakest things and "
+        "fix them. Finish clean: closed meshes, quads where possible, frozen transforms, sensible "
+        "pivots and names. For Roblox one mesh may have at most 20,000 triangles and must be "
+        "watertight; report the triangle count.",
         "model mesh prop topology uv maya blender fbx poly modello modella modellare modellazione "
         "oggetto sedia casa arma spada veicolo",
         ("devflow_maya", "Roblox_Studio"),
         "No 3D application is connected to this project. Connect Maya scripting to let Claude "
         "build the model in your open scene.",
-        guides=("devflow-3d-modeling",),
+        guides=("devflow-3d-modeling", "devflow-blender-to-maya"),
         media=True,
         seen=True,
     ),
@@ -74,9 +82,9 @@ AREAS: tuple[Area, ...] = (
         "3D sculpting",
         "Sculpting 3D",
         "Organic high detail shapes: creatures, faces, muscles, cloth folds, rocks.",
-        "Choose the style first, from the request and the models the project already has, and "
-        "hold every part against its numbers: modern Roblox unless something else is wanted, cute "
-        "or realistic only when asked. Work from large forms to small ones: one idea, the "
+        "Choose the style first, from the request and the models the project already has, start "
+        "from the library's model in it, and hold every part against its numbers: modern Roblox "
+        "unless something else is wanted. Work from large forms to small ones: one idea, the "
         "direction everything sweeps in, proportions; then head, chest and limbs as forms with a "
         "top, a side and an under plane, thick and thin in turn, never balls or even tubes; then "
         "horns, mane, claws, wings and armour as blades and plates in layers, in sizes that "
@@ -90,7 +98,7 @@ AREAS: tuple[Area, ...] = (
         "work in your open scene.",
         "Claude sculpts with scripts, not with a brush: finished stylised creatures and pets, "
         "not the pores and wrinkles of a realistic sculpture.",
-        guides=("devflow-3d-modeling",),
+        guides=("devflow-3d-modeling", "devflow-blender-to-maya"),
         seen=True,
     ),
     Area(
@@ -121,12 +129,20 @@ AREAS: tuple[Area, ...] = (
         "Rigging and animation",
         "Rig e animazione",
         "Skeletons, skinning, keyframes, tweens, animation controllers.",
-        "Set the joint hierarchy, names and orientations before skinning, with scale 1 and "
-        "rotation 0. Block key poses first, then timing, then easing and overlap. Check poses "
-        "at several frames with captures, not only the first one. Loops must start and end on "
-        "the same pose.",
-        "rig rigging animation keyframe tween skinning animazione animare scheletro ossa camminata",
+        "Movement is poses, uneven timing, parts that follow each other and a frozen moment where "
+        "the force lands. Say in one line who moves and how heavy, then decide three to five key "
+        "poses that read in black, the seconds between them (long, short, long), what lags behind, "
+        "and where the hit stops. Start from the nearest clip in the library, render the preview "
+        "as a sheet of ten moments and as a clip, and improve it twice before it goes into the "
+        "game. An attack needs wind-up, trail, hit stop, follow-through; a run needs feet that do "
+        "not slide; nothing is ever fully still. For a rig set joint hierarchy, names and "
+        "orientations before skinning, with scale 1 and rotation 0. Loops end on the pose and the "
+        "speed they start with. Check several moments with captures in the game.",
+        "rig rigging animation keyframe tween skinning animazione animare scheletro ossa camminata "
+        "corsa idle combo emote",
         ("devflow_maya", "Roblox_Studio"),
+        guides=("devflow-animation",),
+        media=True,
         seen=True,
     ),
     Area(
@@ -153,16 +169,19 @@ AREAS: tuple[Area, ...] = (
         "VFX",
         "Effetti visivi",
         "Particles, beams, trails, explosions, magic, weather, effect meshes and timing.",
+        "Choose the style, and start from the nearest finished effect in the library (effect-kit). "
         "Tell a short story with force: gather, contact, break, body, debris, echo, with times in "
         "seconds, and the biggest shape the shortest. A big hit has at least eight layers, each "
         "with its own job and time: two frames of contact, flash and flare, meshes of its own "
         "(slash, ring, dome, wall, column, burst) whose textures boil and burn away, lightning or "
         "fire, splinters, long sparks, lit smoke, ground that cracks and glows, a lamp and a "
-        "small shake. Core near white, saturated middle, dark shifted edge. Film a preview on "
-        "df.stage, watch the frames around the break and make it stronger before it goes into the "
-        "game. Keep it readable at gameplay distance and cheap: few overlapping transparent "
-        "layers, emitters off when unused, half on phones. Then trigger it in a playtest and look "
-        "at captures from several moments.",
+        "small shake. A big moment is a scene: the light of the world goes, it builds on one beat, "
+        "a silence, an impact frame of two or three frames, the break, and a world that is changed "
+        "after it, with camera cuts. Core near white, saturated middle, dark shifted edge. Film a "
+        "preview on df.stage, watch the frames around the break and make it stronger before it "
+        "goes into the game. Keep it readable at gameplay distance and cheap: few overlapping "
+        "transparent layers, emitters off when unused, half on phones. Then trigger it in a "
+        "playtest and look at captures from several moments.",
         "vfx particle effect explosion trail beam magic smoke fire effetto effetti particelle "
         "esplosione fumo fuoco magia scia",
         ("Roblox_Studio", "devflow_maya"),
@@ -198,15 +217,20 @@ AREAS: tuple[Area, ...] = (
         "Level and world building",
         "Mappe e mondi",
         "Maps, terrain, lighting of a place, set dressing, player flow.",
-        "Plan player flow, landmarks and scale against the character before placing anything. "
-        "Block out with simple parts, walk it in a playtest, then dress it. Keep parts "
-        "anchored, grouped and named, reuse assets, and watch part count and streaming. Check "
-        "the view a player really has with captures at eye height.",
+        "Choose the style and one idea a visitor would tell a friend. Plan player flow, landmarks "
+        "and scale against the character before placing anything: a silhouette for each place, one "
+        "large landmark, layers near, middle and far. Build with the library's world-kit, from a "
+        "plan in data with a seed, not part by part; light, sky and air belong to the plan, not to "
+        "the end. Three sizes of detail, dense at the paths and calm elsewhere, no two neighbours "
+        "alike. Walk it in a playtest. Keep parts anchored, grouped and named, and watch part "
+        "count and streaming. Check the view a player really has with captures at eye height, and "
+        "name and fix the three weakest places twice.",
         "map level world terrain lighting lobby arena mappa livello mondo terreno illuminazione "
         "ambiente",
         ("Roblox_Studio", "devflow_maya"),
         "Roblox Studio is not connected to this project. Connect it to let Claude build and see "
         "the place.",
+        guides=("devflow-worlds",),
         seen=True,
     ),
     Area(
@@ -337,8 +361,8 @@ _IT = {
     "lo scripting di Maya per far costruire il modello a Claude nella tua scena aperta.",
     BY_ID["sculpting"].app_hint: "nessun programma 3D è collegato a questo progetto. Collega lo "
     "scripting di Maya per far lavorare Claude nella tua scena aperta.",
-    BY_ID["sculpting"].limit: "Claude modella la geometria con script, non a pennellate: "
-    "aspettati una buona mesh di base con le forme principali, non il dettaglio artistico finito.",
+    BY_ID["sculpting"].limit: "Claude scolpisce con script, non con un pennello: creature e pet "
+    "stilizzati e finiti, non i pori e le rughe di una scultura realistica.",
     BY_ID["materials"].limit: "Claude non dipinge e non ha un generatore di immagini: disegna le "
     "texture con il codice, adatto a motivi, legno, metallo, studs e stili grafici, non a "
     "fotografie.",
@@ -346,11 +370,14 @@ _IT = {
     "in Roblox Studio o in una pagina web che si apre dai tuoi file.",
     BY_ID["vfx"].app_hint: "nessun programma che mostri gli effetti è collegato a questo progetto. "
     "Collega Roblox Studio per farli costruire e vedere a Claude.",
-    BY_ID["audio"].limit: "Claude crea suoni con il codice (clic, impatti, magie, musica semplice) "
-    "ma non può sentirli: ascoltali prima di usarli. Niente voci né strumenti registrati.",
+    BY_ID["audio"].limit: "Claude crea suoni con il codice (clic, impatti, magie, musica "
+    "semplice). DevFlow li ascolta per lui: riconosce tipi di suono, parole e ritmo, non "
+    "giudica quanto siano belli, quindi ascoltali prima di usarli. Niente voci né strumenti "
+    "registrati.",
     BY_ID["video"].limit: "Claude monta, anima e sonorizza video partendo da riprese e catture tue "
-    "e da scene disegnate con il codice. Non ha un generatore di filmati realistici o di voci, e "
-    "non può sentire l'audio.",
+    "e da scene disegnate con il codice. Guarda i video attraverso fotogrammi e misure e li "
+    "ascolta con programmi che riconoscono suoni e parole. Non ha un generatore di filmati "
+    "realistici o di voci.",
     BY_ID["images"].limit: "Claude compone immagini con le tue catture, i tuoi modelli e forme "
     "disegnate. Non ha un generatore di immagini: non dipinge persone o scene realistiche.",
     BY_ID["level_design"].app_hint: "Roblox Studio non è collegato a questo progetto. "

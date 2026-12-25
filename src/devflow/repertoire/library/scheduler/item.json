@@ -1,0 +1,25 @@
+{
+  "id": "scheduler",
+  "kind": "code",
+  "title": "Scheduler: long work spread over frames",
+  "about": "Runs long jobs in small pieces with a time budget for each frame, so that building a map or going through thousands of things does not make the game stutter.",
+  "tags": [
+    "scheduler",
+    "budget",
+    "performance",
+    "heartbeat",
+    "frame",
+    "lag",
+    "stutter",
+    "generation",
+    "terrain",
+    "loop",
+    "async",
+    "queue"
+  ],
+  "use": "local scheduler = Scheduler.new(0.002) gives all its jobs 2 ms of a frame.\nscheduler:Each(list, function(item) end, whenDone) or scheduler:Run(function(pause) ... pause() ... end).\nCall pause() after every small piece and never wait in another way inside a job. The result has Cancel(), Done and Problem.",
+  "files": [
+    "Scheduler.luau"
+  ],
+  "styles": []
+}

@@ -55,9 +55,9 @@ def register(sub: Any) -> None:
     s.set_defaults(handler=cmd_secret)
 
     m = sub.add_parser("mcp-server", help="run a DevFlow MCP server on stdio (started by tasks)")
-    m.add_argument("server", choices=["approvals", "maya", "media"])
+    m.add_argument("server", choices=["approvals", "library", "maya", "media"])
     m.add_argument("--port", type=int, default=DEFAULT_PORT)
-    m.add_argument("--folder", help="media: the project folder (default: this one)")
+    m.add_argument("--folder", help="media, library: the project folder (default: this one)")
     m.set_defaults(handler=cmd_mcp_server)
 
 
@@ -181,6 +181,7 @@ def cmd_secret(args: argparse.Namespace) -> int:
 
 def cmd_mcp_server(args: argparse.Namespace) -> int:
     from devflow.mcp.approval_server import ApprovalTools
+    from devflow.mcp.library_server import LibraryTools
     from devflow.mcp.maya_server import MayaTools
     from devflow.mcp.media_server import MediaTools
     from devflow.mcp.server import serve
@@ -218,6 +219,14 @@ def cmd_mcp_server(args: argparse.Namespace) -> int:
                 made=made,
             )
         )
+    elif args.server == "library":
+        task = ctx.tasks.get(asker.task_id) if asker.task_id else None
+
+        def tell(kind: str, payload: dict[str, Any]) -> None:
+            if task is not None:
+                ctx.tasks.add_event(task.id, kind, payload)
+
+        serve(LibraryTools(ctx.db, root=Path(args.folder or Path.cwd()), task=task, tell=tell))
     else:
         ask = os.environ.get("DEVFLOW_MAYA_ASK") != "0"
         serve(MayaTools(asker, port=args.port, ask=ask))

@@ -1,6 +1,6 @@
 # Implementation status
 
-Updated 2026-12-24, version 1.2.0, branch `claude/festive-bohr-5x42ss`.
+Updated 2026-12-25, version 1.2.0, branch `claude/festive-bohr-5x42ss`.
 Status values: **done** (implemented and tested), **partial** (the named part is
 implemented and tested, the rest is not), **not started**. Nothing listed as done
 relies on simulated behaviour; where a test uses a double (the fake `claude`

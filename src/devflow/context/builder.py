@@ -16,6 +16,7 @@ issues), never by a model-written paraphrase of the transcript.
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
@@ -95,6 +96,24 @@ def _clip(text: str, limit: int) -> str:
     return text if len(text) <= limit else text[: limit - 15].rstrip() + " [...clipped]"
 
 
+def experience_section(records: list[ExperienceRecord]) -> str:
+    """The lessons as rules to check the result against, the most telling ones first."""
+    lines = [
+        "## Validated knowledge (from the user and from earlier work): before you answer, hold "
+        "your result against every rule here that applies and fix what breaks one. Where two "
+        "disagree, the upper one counts."
+    ]
+    for r in records:
+        line = f"- {r.statement}"
+        if r.provenance.get("source") == experience_repo.FEEDBACK:
+            line += f' (the user: "{_clip(str(r.provenance.get("quote") or ""), 160)}")'
+        styles = r.provenance.get("styles") or []
+        if styles:
+            line += f" [learned in the style {', '.join(styles)}]"
+        lines.append(line)
+    return "\n".join(lines)
+
+
 class ContextBuilder:
     def __init__(self, db: Database, settings: ContextSettings) -> None:
         self.db = db
@@ -107,21 +126,25 @@ class ContextBuilder:
         project_id: str | None,
         conversation_id: str | None,
         exclude_task_id: str | None = None,
+        areas: Collection[str] = (),
+        styles: Collection[str] = (),
     ) -> ContextPack:
+        """``areas`` and ``styles``: what the request is about, once it was read: the lessons
+        for them come first."""
         s = self.settings
+        # The setting counts when the user chose one; its default is from before lessons were
+        # sorted by what the request is about.
+        chosen = "max_experience_items" in s.model_fields_set
+        lessons = s.max_experience_items if chosen else experience_repo.FOR_REQUEST
         if project_id and s.max_file_items:
             with self.db.read() as conn:
                 root = projects_repo.get(conn, project_id).root_path
             refresh_quietly(self.db, project_id, root, max_files=s.max_index_files)
         with self.db.read() as conn:
             project = projects_repo.get(conn, project_id) if project_id else None
-            relevant = experience_repo.search_validated(
-                conn, request, project_id=project_id, limit=s.max_experience_items
+            relevant = experience_repo.for_request(
+                conn, request, project_id=project_id, areas=areas, styles=styles, limit=lessons
             )
-            if not relevant:
-                relevant = experience_repo.recent_validated(
-                    conn, project_id=project_id, limit=min(3, s.max_experience_items)
-                )
             messages: list[Message] = []
             if conversation_id:
                 messages = conversations_repo.by_request(
@@ -202,14 +225,8 @@ class ContextBuilder:
 
     @staticmethod
     def _experience_section(records: list[ExperienceRecord]) -> ContextSection:
-        if not records:
-            return ContextSection("validated_knowledge", "")
-        lines = ["## Validated knowledge (approved by the user)"]
-        for r in records:
-            lines.append(f"- {r.statement} [{r.scope.value}, confidence {r.confidence:.1f}]")
-        return ContextSection(
-            "validated_knowledge", "\n".join(lines), items=[r.id for r in records]
-        )
+        text = experience_section(records) if records else ""
+        return ContextSection("validated_knowledge", text, items=[r.id for r in records])
 
     @staticmethod
     def _compacted_section(

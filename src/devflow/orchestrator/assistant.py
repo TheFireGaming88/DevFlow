@@ -32,6 +32,7 @@ from devflow.orchestrator.limits import LimitWaits, UsageLimitError
 from devflow.orchestrator.task_service import TaskService
 from devflow.policy.approvals import ApprovalService
 from devflow.policy.inline import Closed, InlineApprovals
+from devflow.repertoire.styles import Styles
 from devflow.runtimes.base import CancelToken, RunRequest
 from devflow.runtimes.registry import RuntimeRegistry
 from devflow.skills import advisor
@@ -47,6 +48,7 @@ log = get_logger("assistant")
 
 SEARCH_EVENT = "skills.search"
 FOUND_EVENT = "skills.found"
+ADAPT_SECONDS = 300  # a long skill rewritten for Maya takes one to two minutes
 
 
 @dataclass
@@ -100,11 +102,27 @@ class Assistant:
         self.settings = settings
         self.limits = limits or LimitWaits(db, tasks)
         self.work = work  # an empty folder: the small calls see no project
+        self.styles = Styles(db.path.parent)
+        self.skills.ask = lambda text, schema, note: self.ask_model(
+            text,
+            schema=schema,
+            note=note,
+            cancel=None,
+            model=settings.adapt_model,
+            timeout_seconds=ADAPT_SECONDS,
+        )[0]
 
     # --- the model ---------------------------------------------------------------------
 
     def ask_model(
-        self, text: str, *, schema: dict[str, Any], note: str, cancel: CancelToken | None
+        self,
+        text: str,
+        *,
+        schema: dict[str, Any],
+        note: str,
+        cancel: CancelToken | None,
+        model: str | None = None,
+        timeout_seconds: int | None = None,
     ) -> tuple[Any, str]:
         """One short structured call without tools: (answer, which model gave it)."""
         adapter = self.registry.get(self.intake.runtime)
@@ -116,10 +134,10 @@ class Assistant:
             RunRequest(
                 prompt=text,
                 cwd=self.work,
-                model=self.intake.model,
+                model=model or self.intake.model,
                 effort=self.intake.effort,
                 system_prompt=f"{note}\n\n{FORM}{json.dumps(schema, separators=(',', ':'))}",
-                timeout_seconds=self.intake.timeout_seconds,
+                timeout_seconds=timeout_seconds or self.intake.timeout_seconds,
                 tools=[],
             )
         )
@@ -167,12 +185,14 @@ class Assistant:
         if found is None and self.intake.enabled:
             try:
                 answer, model = self._reading(task, cancel or CancelToken())
-                found = intake_mod.parse(answer, task.request_text, source=model)
+                found = intake_mod.parse(
+                    answer, task.request_text, source=model, styles=self.styles.all()
+                )
             except DevFlowError as exc:
                 problem = str(exc)
                 log.warning("could not read request of %s with a model: %s", task.id, exc)
         if found is None:
-            found = intake_mod.fallback(task.request_text)
+            found = intake_mod.fallback(task.request_text, self.styles.all())
         if areas:
             found = found.model_copy(update={"areas": [a.id for a in areas_mod.known(areas)]})
         found = found.model_copy(update={"programs": self._programs()})
@@ -196,7 +216,7 @@ class Assistant:
             try:
                 return self.ask_model(
                     self._prompt(task),
-                    schema=intake_mod.SCHEMA,
+                    schema=intake_mod.schema(self.styles.all()),
                     note=intake_mod.NOTE,
                     cancel=cancel,
                 )
@@ -218,10 +238,11 @@ class Assistant:
             before = recorded_intake(conn, row["task_id"]) if row else None
         if before is None:
             return None
-        return before.model_copy(update={"english": "", "searches": [], "source": "before"})
+        nothing: dict[str, Any] = {"english": "", "searches": [], "styles": [], "feedback": []}
+        return before.model_copy(update={**nothing, "source": "before"})
 
     def _prompt(self, task: Task) -> str:
-        profile = None
+        profile = result = None
         earlier: list[str] = []
         with self.db.read() as conn:
             project = projects_repo.get(conn, task.project_id) if task.project_id else None
@@ -232,6 +253,8 @@ class Assistant:
                     for m in messages
                     if m.role == MessageRole.USER and m.task_id != task.id
                 ][-3:]
+                answers = [m.content for m in messages if m.role == MessageRole.ASSISTANT]
+                result = answers[-1] if answers else None
         if project is not None:
             lines = profile_lines(project.profile) if project.profile else []
             if project.instructions.strip():
@@ -247,6 +270,8 @@ class Assistant:
             earlier=earlier,
             installed=[s.name for s in self.skills.installed(task.project_id, everywhere=False)],
             programs=self._programs(),
+            styles=self.styles.all(),
+            result=result,
         )
 
     def _programs(self) -> list[str]:
@@ -280,7 +305,7 @@ class Assistant:
         """Search for what the reading asked for and keep the few that really help."""
         if not intake.builds or not intake.searches:
             return []
-        queries = [s.query for s in intake.searches]
+        queries = advisor.queries(task.request_text, intake)
         self.tasks.add_event(task.id, SEARCH_EVENT, {"queries": queries})
         found = self._find(queries, cancel)
         if found is None:
@@ -289,7 +314,8 @@ class Assistant:
         problem = ""
         unwanted = self.skills.unwanted(task.project_id)
         usable = advisor.shortlist(
-            [c for c in found.candidates if (c.repo, c.path) not in unwanted]
+            [c for c in found.candidates if (c.repo, c.path) not in unwanted],
+            advisor.adapts_to(task.request_text, intake),
         )
         if usable and not (cancel and cancel.cancelled):
             texts = [(c, self.skills.read_file(c)) for c in usable]

@@ -100,18 +100,38 @@ the first code to get the app and the second to connect it. Messages pass throug
 [ntfy.sh](https://ntfy.sh), encrypted with a key that only your PC and your phone have. Guide (in
 Italian): [docs/telefono.md](docs/telefono.md).
 
+## Styles, repertoire and learning
+
+The page **Repertoire** shows every style DevFlow knows, with a picture or a clip, a description and the
+words that call it. **Use in a request** puts it into your message; naming it is enough too, in English
+or Italian ("a wolf *in the studded creature style*").
+
+| | Styles |
+|---|---|
+| Models | modern Roblox, anime ink, studded, built from blocks, cute pet, dark fantasy, low poly, hand-painted, sci-fi |
+| Effects | anime domain, power aura, cosmic, clockwork, elemental blade, thunder strike, cartoon pop |
+| Animations | fighting stance, run, heavy hit, blade combo, squash and stretch, wing flight, assembly |
+| Worlds | block-built ravine, floating islands, ancient ruins, neon city, cute village, haunted forest, volcanic arena |
+
+![Nine styles of models](docs/images/stili-modelli.jpg)
+
+Behind every style lies finished work in the **library** (models, effects, clips, a kit for worlds, Luau
+modules): Claude starts from it, and keeps there what it builds well, for your other projects. Attach
+pictures or a video you like and ask for a style of your own. **Thumbs up or down** and your corrections
+become short rules for the project, which you can change or remove under **Experience**.
+
 ## Areas
 
 | Area | What to expect | Needs |
 |---|---|---|
-| Programming | The strongest part: Luau and Roblox, other languages too, with tests and checks | nothing else |
+| Programming | The strongest part: Luau and Roblox, other languages too, with reusable systems, tests, checks and a reviewer for larger changes | nothing else |
 | UI design | Menus, HUDs, shops that fit small screens, looked at inside Studio | Roblox Studio |
 | 3D modelling | Refined, painted creatures, pets, characters and props built in your scene, looked at from several sides, geometry checked | Maya |
 | Video direction | Trailers, short clips and animated titles with sound, recorded or drawn | nothing else |
 | Images and thumbnails | Thumbnails, icons and covers, checked at small size too | nothing else |
 | VFX | Slashes, explosions, lightning, auras and portals in many layers: animated meshes of their own, sparks, debris, smoke, ground that cracks, with a filmed preview | Roblox Studio; Maya for the meshes |
-| Levels and worlds | Layout, lighting, basic dressing, playtest | Roblox Studio |
-| Rigging and animation | Skeletons, key poses, tweens, control from code | Maya or Studio |
+| Levels and worlds | Places in layers of depth from a plan in data: terrain, buildings, plants, light and air, playtest | Roblox Studio |
+| Rigging and animation | Movement with weight, hit stop, sword trails, flying creatures, seen as film before it goes into the game; skeletons | Maya or Studio |
 | Materials | Painted textures with colour gradients, procedural materials; no photographs | Maya or Studio |
 | 3D sculpting | Creatures, mounts and bosses with clean planes, armour and a pose, built by script; not realistic pores and wrinkles | Maya |
 | Sound | Layered effects (impacts, thunder, roars, blades, magic) and trailer music made from scratch, where and how they play; no voices | nothing else |
@@ -122,7 +142,7 @@ Italian): [docs/telefono.md](docs/telefono.md).
 Conversations per project with search and attachments; model and effort choice; plan first, step
 by step, plan review; web research with sources; files changed per task with diff and undo;
 lessons and workflows you approve; notifications; light and dark theme; Italian and English.
-Skills can be searched, read, installed per project or everywhere, updated with the difference in
+Skills made for Blender are found too and rewritten for Maya when you accept one. Skills can be searched, read, installed per project or everywhere, updated with the difference in
 view, rolled back and removed.
 
 Everything is also a command: [docs/cli.md](docs/cli.md).

@@ -41,42 +41,63 @@ async function renderApprovals() {
 
 // --- experience ----------------------------------------------------------------------
 
+// Why a lesson holds, as experience/service.py notes it.
+const WHY_IT_HOLDS = {
+  "the answer was rated good": "experience.why_rated", "another task found the same": "experience.why_twice",
+  "DevFlow's checks passed": "experience.why_checks", web: "experience.why_you", cli: "experience.why_you",
+};
+
 async function renderExperience() {
   const view = $("view-experience");
-  const [candidates, validated] = await Promise.all([
-    api("/api/experience?status=candidate"), api("/api/experience?status=validated")]);
-  const card = (r, actions) => el("div", { class: "card" },
-    el("h3", {}, r.statement),
-    el("div", { class: "chips" }, chip(label("lesson", r.kind)), chip(label("scope", r.scope)),
-      chip(t("experience.confidence", { n: Math.round(r.confidence * 100) }))),
-    r.evidence?.length ? el("details", {}, el("summary", {}, t("experience.evidence")), el("pre", {}, r.evidence.join("\n"))) : null,
-    r.provenance?.task_id ? el("p", { class: "fine" }, t("experience.from", { task: r.provenance.task_id })) : null,
-    el("div", { class: "actions" }, actions));
-  const because = async (record, action, title, ok) => {
-    const reason = await askText({ title, label: t("experience.reason"), ok, danger: true });
-    if (!reason) return;
-    await post(`/api/experience/${record.id}/${action}`, { reason });
-    await renderExperience();
+  const [candidates, validated, { styles }] = await Promise.all([
+    api("/api/experience?status=candidate"), api("/api/experience?status=validated"), api("/api/styles")]);
+  const styleTitle = (id) => { const s = styles.find((x) => x.id === id); return s ? s.title[Prefs.language()] : id; };
+  const said = (r) => r.provenance?.quote || "";
+
+  // Gone with one click; the line that takes its place brings it back.
+  const remove = (r, card) => button(t("experience.remove"), async () => {
+    await post(`/api/experience/${r.id}/${r.status === "candidate" ? "reject" : "invalidate"}`, { reason: "removed on the Experience page" });
+    const gone = el("div", { class: "remark" }, icon("trash"), el("span", {}, t("experience.removed", { text: r.statement })),
+      button(t("msg.undo"), async () => {
+        await post(`/api/experience/${r.id}/restore`);
+        gone.replaceWith(card());
+      }, { kind: "quiet", icon: "undo" }));
+    view.querySelector(`[data-lesson="${r.id}"]`).replaceWith(gone);
+    gone.querySelector("button").focus();
+  }, { kind: "quiet danger", icon: "trash" });
+
+  const lessonCard = (r) => {
+    const { areas = [], styles: ids = [], task_id: task, validated_via: via } = r.provenance || {};
+    const evidence = (r.evidence || []).filter((line) => line !== said(r));
+    const waiting = r.status === "candidate";
+    const scope = waiting ? el("select", { "aria-label": t("experience.scope") }, ["project", "task", "domain", "global"]
+      .filter((s) => s !== "project" || r.project_id)
+      .map((s) => el("option", { value: s, selected: s === r.scope }, t("experience.scope_to", { scope: label("scope", s) })))) : null;
+    return el("article", { class: "card lesson", "data-lesson": r.id },
+      el("h3", {}, r.statement),
+      said(r) ? el("blockquote", { class: "your-words" }, el("span", { class: "fine" }, t("experience.your_words")), said(r)) : null,
+      el("div", { class: "chips" }, r.kind === "lesson" ? null : chip(label("lesson", r.kind), "warn"), areas.map((a) => chip(areaTitle(a), "area")),
+        ids.map((id) => chip(styleTitle(id), "accent", "palette")), waiting ? null : chip(t("experience.scope_to", { scope: label("scope", r.scope) }))),
+      evidence.length ? el("details", {}, el("summary", {}, t("experience.evidence")), el("pre", {}, evidence.join("\n"))) : null,
+      el("div", { class: "actions" },
+        waiting ? button(t("experience.validate"), async () => {
+          await post(`/api/experience/${r.id}/promote`, { scope: scope.value === r.scope ? null : scope.value });
+          await renderExperience();
+        }, { kind: "primary", icon: "check" }) : null,
+        remove(r, () => lessonCard(r)), el("span", { class: "spacer" }),
+        scope || el("span", { class: "fine", title: task ? t("experience.from", { task }) : null },
+          [WHY_IT_HOLDS[via] ? t(WHY_IT_HOLDS[via]) : null, day(r.created_at)].filter(Boolean).join(", "))));
   };
-  const candidateCards = candidates.map((r) => {
-    const scope = el("select", { "aria-label": t("experience.scope") }, ["", "project", "task", "domain", "global"].map((s) =>
-      el("option", { value: s }, s ? t("experience.scope_to", { scope: label("scope", s) }) : t("experience.keep_scope"))));
-    return card(r, [
-      button(t("experience.validate"), async () => {
-        await post(`/api/experience/${r.id}/promote`, { scope: scope.value || null });
-        await renderExperience();
-      }, { kind: "primary", icon: "check" }),
-      button(t("experience.reject"), () => because(r, "reject", t("experience.reject_title"), t("experience.reject")), { kind: "danger" }),
-      scope]);
-  });
-  const validatedCards = validated.map((r) => card(r, [
-    button(t("experience.invalidate"), () => because(r, "invalidate", t("experience.invalidate_title"), t("experience.invalidate")), { kind: "quiet danger" })]));
-  view.replaceChildren(
+
+  // What the user said counts most, here as in the work.
+  const inUse = [...validated].sort((a, b) => Number(Boolean(said(b))) - Number(Boolean(said(a))));
+  view.replaceChildren(...[
     pageHead(t("view.experience"), t("experience.intro")),
-    el("h3", { class: "section" }, t("experience.candidates")),
-    ...(candidateCards.length ? candidateCards : [empty("bulb", t("experience.none"), t("experience.none_text"))]),
-    el("h3", { class: "section" }, t("experience.validated")),
-    ...(validatedCards.length ? validatedCards : [muted(t("experience.none_validated"))]));
+    candidates.length ? el("section", {}, el("h3", { class: "section" }, t("experience.candidates", { n: candidates.length })),
+      muted(t("experience.candidates_text")), candidates.map(lessonCard)) : null,
+    inUse.length ? el("section", {}, el("h3", { class: "section" }, t("experience.validated", { n: inUse.length })), inUse.map(lessonCard)) : null,
+    candidates.length || inUse.length ? null : empty("bulb", t("experience.none"), t("experience.none_text")),
+  ].filter(Boolean));
 }
 
 // --- projects ------------------------------------------------------------------------

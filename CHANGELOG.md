@@ -23,6 +23,25 @@
 - **3D effects in layers.** Slashes, shock waves, domes, columns and bursts as meshes with textures that
   boil and burn away, lightning, sparks, splinters, lit smoke, ground that cracks and glows, impact
   frames; flipbook sheets for particles; and a filmed preview before anything goes into Roblox.
+- **A repertoire of styles.** The new page **Repertoire** shows 30 styles for models, effects, animations
+  and worlds: a picture or a short clip, what it is, the words that call it and a button that puts it
+  into your request. A style is named in Italian or English; you can add your own.
+- **A library of finished work.** Nine models, seven cinematic effects, five character animations, a kit
+  for worlds with seven examples and ten Luau modules (saved data, remotes, states, pools, springs, ...).
+  Claude starts from them, and puts what it builds well there, for your other projects too.
+- **Models in very different styles, finished from the start**: ink strokes and outlines (anime), embossed
+  studs, bodies laid from bricks, hand-painted, low poly, sci-fi; shadows painted in as the style asks.
+- **Animations** with a preview as film: key poses, parts that follow late, hit stop, sword trails; the same
+  clip plays in Roblox.
+- **Effects as scenes**: the light of the world goes, gather, silence, impact frame, break; with a Luau player.
+- **Worlds** from a plan in data: terrain, buildings, plants, light and air, in layers of depth.
+- **Maya catches up with Blender**: look into objects and closed scenes, look up commands, x-ray, wire and
+  flat views, several moments of an animation in one picture, free models and materials from Poly Haven
+  (asks first), and script errors that show their line.
+- **Skills made for Blender** are found too and rewritten for Maya when you accept one.
+- **Learns from every answer.** Thumbs up or down, what you correct and what you ask to change become
+  short rules for this project, seen and removable on the page **Experience**.
+- **Cleaner code.** A guide for reusable systems, and a second pair of eyes on larger changes.
 - Scripts for Maya know the project's folder (`FOLDER`).
 - **Requests aimed at the best result.** What you ask is read into points that you see under the
   message; Claude works through them, a separate reviewer looks at visual work, and points left open

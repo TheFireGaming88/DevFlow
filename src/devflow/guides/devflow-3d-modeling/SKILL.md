@@ -12,6 +12,8 @@ from the first script on; no texture saves a balloon.
 
 **Read `styles.md` beside this file first** and choose the style; without a wish it is *modern
 Roblox*. For a creature, mount or character read `ram.md` as well: a whole example with its numbers.
+**Then look into the library** (`library_search` with the kind of thing and the style): a finished model
+in that style is the best start, and what you build well goes back there with `library_save`.
 
 ## The order of work
 
@@ -56,6 +58,10 @@ project's folder) are there as well; every script starts anew, only the scene st
 | `shapes.ball(name, radius_or_three, detail=4)`, `shapes.cap(name, radius, spread, thickness)` | joints, studs; shells that lie on a ball: eyelids, shields |
 | `shapes.plate(name, outline, thickness, bevel=0)` | blades, ears, armour, signs; `(x, y)` points |
 | `shapes.loft(name, sections)`, `shapes.sheet(name, grid, thickness)` | hulls, sleeves; capes, fins, leaves, membranes over rows of points |
+| `shapes.bricks(name, sections, brick=(.3, .1, .36), lap=1.25, tilt=9, vary=.3, part=(0, 360))` | bodies, cloaks, water, towers laid out of overlapping blocks, row over row |
+| `shapes.fan(name, at, way, side, length, spread=90, count=12, bar=(.12, .08), split=1, sweep=0)` | fins, tails, feathers, crests, rays out of bars |
+| `shapes.chain(name, path, link=.22, bar=.05)` | chains and jointed cables |
+| `shapes.outline(name, names, width=.03, colour="#0d0812")` | the dark line around drawn figures, as a hull of its own; last of all |
 | `shapes.eye(name, at, radius, colour=, look=(0.25, 0, 1), iris=.62, pupil=.55, slit=1, lid=.3, mood=0, mirror=True)` | a lively eye of five parts; `slit=.4` cat or dragon, `mood` above 0 grim, below 0 sad, `lid` 0 wide awake to .6 sleepy |
 | `shapes.wing(name, fingers, scallop=.25, belly=.1)` | the skin of a wing between finger lines that start at one wrist; add the fingers as tubes |
 | `shapes.row(name, surface, path, piece="spike", count=9, size=.4, swell=(.5, 1, .5), lean=20, flow=None, vary=0, mirror=False)` | pieces along a line on an object: spines, teeth, plates; with `flow=(0, -1, -.3)` a ring of locks that all fall one way; `vary=.5` for life |
@@ -168,6 +174,40 @@ names = shapes.paint(plan, FOLDER + "/textures/sword.png", material_name="Sword"
 result = shapes.finish(names, group="Sword")
 ```
 
+## Drawn, or built from blocks
+
+The two styles that need their own way; whole models are in the library (`anime-ink-warrior`, `block-koi`).
+
+```python
+# a fish of bricks: overlapping rows, a clear pattern, fins as fans
+spine = [((0, 1.6, 2.0), 0.1, 0.12), ((0, 1.7, 1.2), 0.5, 0.62), ((0.2, 1.7, 0), 0.62, 0.74)]
+spine += [((0, 1.6, -1.3), 0.36, 0.46), ((-0.3, 1.6, -2.2), 0.12, 0.2)]
+shapes.bricks("Scales", spine, brick=(0.26, 0.08, 0.34), lap=1.3, tilt=10)
+shapes.fan("Tail", (-0.3, 1.6, -2.1), (0, 0, -1), (0, 1, 0), 1.3, spread=110, count=9, split=3)
+patch = {"tints": ["#d8402f", "#b92f2a"], "spots": 0.9, "cover": 0.45, "soft": 0.05}
+fish = [{"tints": ["#ffffff", "#efe0d0"]}, patch]
+shapes.tint({"Scales": fish, "Tail": fish}, FOLDER + "/textures/fish.png", "Fish", shade=0.75)
+
+# a drawn arm: flat tones with a hard border, strokes, corners in ink, a hull around it
+LIGHT, INK = (0.5, 1, 0.55), "#1a0f1c"
+arm = [((3, 3.0, 0), 0.34, 0.36), ((3, 2.4, 0.05), 0.42, 0.46), ((3, 1.6, 0), 0.24, 0.27)]
+arm += [((3, 1.0, 0.05), 0.31, 0.34), ((3, 0.3, 0), 0.17, 0.18)]
+cut = [(0, 1), (0.7, 0.72), (1, 0), (0.7, -0.72), (0, -1)]
+shapes.form("Arm", cut, arm, sharp=(1, 3), smooth=2, crisp=1)
+muscle = [[(3.2, 2.7, 0.42), (3.0, 2.3, 0.5), (2.85, 1.95, 0.4)]]
+skin = [{"colour": "#e8a878"}]
+skin += [{"dark": LIGHT, "bias": 0.3, "soft": 0.03, "colour": "#c97a68", "mix": "multiply"}]
+skin += [
+    {"strokes": muscle, "radius": 0.03, "colour": INK, "soft": 0.3},
+    {"ink": 0.8, "colour": INK},
+]
+shapes.paint({"Arm": skin}, FOLDER + "/textures/arm.png", material_name="Arm", size=512, shade=0)
+result = shapes.outline("Arm_outline", ["Arm"], 0.025, INK)
+```
+
+In Roblox the outline works as a MeshPart of its own with `DoubleSided` off: only its far side is drawn. It
+needs no texture and no shadow (`CastShadow` off); keep it under 20,000 triangles.
+
 ## Colour: `shapes.paint`
 
 One call paints one texture for all named objects, lays out their UVs together and gives them the
@@ -212,6 +252,14 @@ the underside); `spots` (size) and `stripes` (distance, `along`) with `cover` 0 
   for example `{"relief": "cracks", "size": .5, "groove": "#ff5a10", "glow": 1}`. In the modern style
   one accent; in realistic and dark ones two sizes over each other. Beside the PNG lie then
   `_normal`, `_rough`, `_metal` and `_glow`, already connected in Maya.
+- **Drawn styles**: `{"strokes": [path, path], "radius": .03, "colour": ink}` paints lines that swell and taper
+  (`taper` 0: even, for panel lines); `{"ink": .8}` fills corners between planes; `{"dark": direction,
+  "bias": .3, "soft": .03, "mix": "multiply"}` is a shadow with a hard border and `{"light": direction, "bias": .86}`
+  its highlight (`wave` and `size` make the border lively); `"step": .6` gives `hollow` and `edge` a hard border.
+- **Studs**: `{"relief": "studs", "size": .17, "depth": .014, "vary": .42}`, the same size on every part.
+- **Hundreds of flat pieces** (bricks, fans, low poly, buildings): `shapes.tint(plan, file, name, shade=.7)` takes the
+  same plan, gives every piece one colour (`{"tints": [a, b, c]}` picks one for each) with the shadow
+  painted in, in seconds and one tiny texture; `steps=3` for hard tones, `faces=True` for low poly.
 - Objects made with `shapes.mirror` share the paint of their twin: twice as fine for nothing.
 - `shade` (.6; .3 to .4 for armour) darkens hollows towards `shadow` and lifts what faces up: light painted in, as in
   the models you see shared. 0 for a plain surface that the game lights. Look at the PNG once.

@@ -1257,6 +1257,147 @@ def cover_mesh(surface, at, radius, piece="scale", gap=0.3, size=0.3, along=(0, 
     return _join(out)
 
 
+def outline_mesh(meshes, width=0.03):
+    """The dark line around drawn figures, as geometry: a copy that is ``width`` larger and
+    turned inside out. Where back faces are not drawn, as on a MeshPart of Roblox, only its far
+    side is seen, as a line around the model and in front of what lies behind it."""
+    points, faces = _join([(list(m[0]), m[1]) for m in meshes])
+    same = defaultdict(lambda: [0.0, 0.0, 0.0])
+    keys = [tuple(round(c, 4) for c in p) for p in points]
+    for face in faces:
+        n = _face_normal(points, face)
+        for v in face:
+            for i in range(3):
+                same[keys[v]][i] += n[i]
+    return (
+        [_add(p, _unit(same[k]), width) for p, k in zip(points, keys)],
+        [f[::-1] for f in faces],
+    )
+
+
+def _block(place, axes, size):
+    """A plain box of six faces: ``axes`` to its side, out of the surface and along."""
+    x, y, z = axes
+    if _dot(_cross(x, y), z) < 0:  # a mirrored box would be inside out
+        x = tuple(-c for c in x)
+    a, b, c = (v / 2 for v in size)
+    points = []
+    for k in (-1, 1):
+        for j in (-1, 1):
+            for i in (-1, 1):
+                points.append(_add(_add(_add(place, x, i * a), y, j * b), z, k * c))
+    return points, [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2],
+                    [1, 3, 7, 5]]  # fmt: skip
+
+
+def bricks_mesh(sections, brick=(0.3, 0.1, 0.36), lap=1.25, tilt=9, vary=0.3, outline=None, up=None,
+                seed=1, smooth=6, part=(0, 360)):  # fmt: skip
+    """A body laid out of flat blocks, row over row like scales or shingles: fish, dragons,
+    cloaks, trunks, towers. ``sections``: (place, half width, half height) as in form_mesh, laid
+    along a soft curve. ``brick``: (width, thickness, length) of one; ``lap``: how far each lies
+    over the next row; ``tilt``: degrees its end stands off; ``vary``: how uneven they lie;
+    ``part``: only from this to that degree around, 0 is the top (an open cloak: (40, 320))."""
+    places = _curve([tuple(s[0]) for s in sections], smooth)
+    sizes = _curve([(s[1], s[2] if len(s) > 2 else s[1], 0.0) for s in sections], smooth)
+    wide, thick, long = brick
+    count = max(2, round(sum(math.dist(a, b) for a, b in zip(places, places[1:])) / long))
+    marks = _resample([(i, 0, 0) for i in range(len(places))], len(places) - 1)
+    far = [0.0]
+    for a, b in zip(places, places[1:]):
+        far.append(far[-1] + math.dist(a, b))
+    dice, out = random.Random(seed), []
+    shape = outline or [(math.sin(a * math.pi / 12), math.cos(a * math.pi / 12)) for a in range(24)]
+    if outline and outline[-1][0] == 0 and len(outline) > 2:  # only the right half was given
+        shape = [*outline, *((-x, y) for x, y in reversed(outline[1:-1]))]
+    if up is None:
+        up = (0, 0, 1) if abs(_unit(_sub(places[-1], places[0]))[1]) > 0.8 else (0, 1, 0)
+    for number in range(count):
+        want, i = far[-1] * (number + 0.5) / count, 0
+        while i < len(far) - 2 and far[i + 1] < want:
+            i += 1
+        t = i + (want - far[i]) / ((far[i + 1] - far[i]) or 1e-9)
+        t = t / (len(marks) - 1)
+        centre = _along(places, t)
+        way = _unit(_sub(_along(places, min(1, t + 0.02)), _along(places, max(0, t - 0.02))))
+        half = _along(sizes, t)
+        up = _unit(_add(up, way, -_dot(up, way)))
+        side = _cross(up, way)
+        ring = [_add(_add(centre, side, x * half[0]), up, y * half[1]) for x, y in shape]
+        first, last = (round(p / 360 * len(ring)) for p in part)
+        whole = last - first >= len(ring)
+        ring = [ring[k % len(ring)] for k in range(first, last + 1)]
+        around = sum(math.dist(a, b) for a, b in zip(ring, ring[1:]))
+        many = max(3, round(around / wide))
+        line = _resample(ring, many * 2)
+        for k in range(many):
+            at = 2 * k + 1
+            if whole and number % 2:
+                at = (at + 1) % (2 * many)
+            p, before, after = line[at], line[max(at - 1, 0)], line[min(at + 1, 2 * many)]
+            if whole and at == 0:
+                before = line[2 * many - 1]
+            tangent = _unit(_sub(after, before))
+            out_way = _cross(way, tangent)
+            if _dot(out_way, _sub(p, centre)) < 0:
+                out_way = tuple(-c for c in out_way)
+            y, z = _unit(out_way), way
+            angle = math.radians(-tilt * (1 + vary * dice.uniform(-1, 1)))
+            y, z = (
+                _add(tuple(c * math.cos(angle) for c in y), z, math.sin(angle)),
+                _add(tuple(c * math.cos(angle) for c in z), y, -math.sin(angle)),
+            )
+            lift = thick * vary * dice.uniform(-0.6, 1.0)
+            size = (
+                around / many * (1.04 + 0.1 * vary * dice.uniform(-1, 1)),
+                thick * (1 + vary * dice.uniform(-0.3, 0.6)),
+                far[-1] / count * lap * (1 + vary * dice.uniform(-0.2, 0.25)),
+            )
+            out.append(_block(_add(p, y, lift), (_cross(y, z), y, z), size))
+    return _join(out)
+
+
+def fan_mesh(at, way, side, length, spread=90, count=12, bar=(0.12, 0.08), uneven=0.15, seed=1,
+             split=1, sweep=0.0):  # fmt: skip
+    """Flat bars that spread from one root: tail and side fins, feathers, a crest, rays.
+    ``way``: the middle of the fan; ``side``: the direction it opens to; ``split``: pieces a bar
+    is made of, so that its tips can have another colour; ``sweep``: bends the ends back."""
+    way, side = _unit(way), _unit(side)
+    side = _unit(_add(side, way, -_dot(side, way)))
+    face, dice, out = _cross(way, side), random.Random(seed), []
+    for i in range(count):
+        share = i / max(count - 1, 1) * 2 - 1
+        angle = math.radians(spread / 2 * share)
+        go = _add(tuple(c * math.cos(angle) for c in way), side, math.sin(angle))
+        far = length * (1 - 0.28 * share * share) * (1 + uneven * dice.uniform(-1, 1))
+        start = tuple(at)
+        for k in range(split):
+            step = _unit(_add(go, face, sweep * (k + 0.5) / split))
+            long = far / split
+            across = _cross(face, step)
+            size = (bar[0] * (0.55 + 0.75 * (k + 0.5) / split), bar[1], long * 1.03)
+            middle = _add(_add(start, step, long / 2), face, bar[1] * 0.3 * (i % 2))
+            out.append(_block(middle, (_unit(across), _cross(step, _unit(across)), step), size))
+            start = _add(start, step, long)
+    return _join(out)
+
+
+def chain_mesh(path, link=0.22, bar=0.05):
+    """Links along a path, every second one turned: chains, cables with joints."""
+    line = _curve([tuple(p) for p in path], 8)
+    long = sum(math.dist(a, b) for a, b in zip(line, line[1:]))
+    line, out = _resample(line, max(2, round(long / (link * 0.72)))), []
+    for number, (a, b) in enumerate(zip(line, line[1:])):
+        x, y, z = _frame((0, 1, 0) if abs(_unit(_sub(b, a))[1]) < 0.9 else (1, 0, 0), _sub(b, a))
+        if number % 2:
+            x, y = y, tuple(-c for c in x)
+        middle = _along([a, b], 0.5)
+        for sign in (-1, 1):
+            out.append(_block(_add(middle, x, sign * link * 0.28), (x, y, z), (bar, bar, link)))
+            end = _add(middle, z, sign * (link / 2 - bar / 2))
+            out.append(_block(end, (x, y, z), (link * 0.56 - bar, bar, bar)))
+    return _join(out)
+
+
 # --- effect meshes: open, with texture coordinates that run with the movement ------------
 
 
@@ -1623,7 +1764,35 @@ def _cells(seed, uneven=0.85):
 
 
 RELIEFS = ("scales", "plates", "pebbles", "cracks", "dents", "wrinkles", "strands", "rock",
-           "grain", "scratches")  # fmt: skip
+           "grain", "scratches", "studs")  # fmt: skip
+
+
+def _studs(size, wide):
+    """(p, normal) -> height, light: square studs on a grid of ``size``, pressed into whatever
+    they lie on, each with a rim that catches light above and is dark below."""
+    half, rim = wide / 2, 0.12
+
+    def height(u, v):
+        far = max(abs(u), abs(v)) + 0.25 * min(abs(u), abs(v)) * (abs(u) + abs(v) > half * 1.7)
+        return 0.0 if far > half + rim else 1.0 if far < half else (half + rim - far) / rim
+
+    def at(p, n):
+        a, b, c = abs(n[0]), abs(n[1]), abs(n[2])
+        most = max(a, b, c)
+        second = a + b + c - most - min(a, b, c)
+        fade = (most - second) * 9  # no half studs where two sides of the grid meet
+        if fade <= 0:
+            return 0.0, 0.0
+        x, y, z = p[0] / size, p[1] / size, p[2] / size
+        u, v = (z, y) if most == a else (x, z) if most == b else (x, y)
+        u, v = u - math.floor(u) - 0.5, v - math.floor(v) - 0.5
+        up, fade = height(u, v), min(1.0, fade)
+        lean = height(u, v + 0.05) - height(u, v - 0.05)  # falls off upwards: turned to the light
+        if most == b and n[1] < 0:
+            lean = -lean
+        return up * fade, -lean * fade
+
+    return at
 
 
 def _relief(layer, axis):
@@ -1633,6 +1802,8 @@ def _relief(layer, axis):
         raise ValueError(f"relief must be one of {', '.join(RELIEFS)}, not {kind!r}")
     if size <= 0:
         raise ValueError("the size of a relief must be above 0")
+    if kind == "studs":
+        return _studs(size, layer.get("wide", 0.5))
     ax, ay, az = axis
     noise, ramp = _grain(seed), _ramp(0.0, 1.0)
     # Longer along the axis (below 0) or finer along it (above 0).
@@ -1694,12 +1865,127 @@ def _relief(layer, axis):
     return flowing
 
 
-def _brush(layer, box):
-    """(p, normal, hollow, edge) -> colour (or None) and strength, for one layer of paint."""
+def _strokes(layer, surface):
+    """p -> 0 to 1: drawn lines that swell in the middle and end in points, as ink does.
+    Every line is laid onto the surface first, so it only has to be near it."""
+    wide, soft, taper = layer.get("radius", 0.03), layer.get("soft", 0.25), layer.get("taper", 1.0)
+    points, normals = surface
+    cells, size = defaultdict(list), max(wide * 4, 1e-3)
+    lines = [*layer["strokes"]]
+    if layer.get("mirror"):
+        lines += [[(-x, y, z) for x, y, z in line] for line in lines]
+    for line in lines:
+        line = _resample(_curve([tuple(p) for p in line], 6), max(8, 3 * len(line)))
+        if layer.get("lay", True):
+            line = traced(points, normals, line)
+        last = len(line) - 1
+        for i, (a, b) in enumerate(zip(line, line[1:])):
+            fat = [
+                wide * (1 - taper + taper * math.sin(math.pi * min(1.0, 0.04 + t / last)) ** 0.7)
+                for t in (i, i + 1)
+            ]
+            way = _sub(b, a)
+            piece = (a, way, _dot(way, way) or 1e-12, max(fat[0], wide * 0.12), fat[1])
+            low = [math.floor((min(p, q) - wide) / size) for p, q in zip(a, b)]
+            high = [math.floor((max(p, q) + wide) / size) for p, q in zip(a, b)]
+            for x in range(low[0], high[0] + 1):
+                for y in range(low[1], high[1] + 1):
+                    for z in range(low[2], high[2] + 1):
+                        cells[(x, y, z)].append(piece)
+
+    def at(p):
+        best = 0.0
+        key = (math.floor(p[0] / size), math.floor(p[1] / size), math.floor(p[2] / size))
+        for a, way, square, thick, after in cells.get(key, ()):
+            x, y, z = p[0] - a[0], p[1] - a[1], p[2] - a[2]
+            t = (x * way[0] + y * way[1] + z * way[2]) / square
+            t = 0.0 if t < 0 else 1.0 if t > 1 else t
+            x, y, z = x - way[0] * t, y - way[1] * t, z - way[2] * t
+            here = thick + (after - thick) * t
+            far = 1 - math.sqrt(x * x + y * y + z * z) / (here or 1e-9)
+            if far > 0:
+                best = max(best, min(1.0, far / max(soft, 0.02)))
+        return best
+
+    return at
+
+
+def _sun_map(meshes, way, fine=420):
+    """(p, normal) -> 0 in the light to 1 in the shadow that other parts throw, for light from
+    ``way``: what stands nearest to the light, looked up in a picture taken from there."""
+    way = _unit(way)
+    right = _unit(_cross((0, 1, 0) if abs(way[1]) < 0.95 else (0, 0, 1), way))
+    over = _cross(way, right)
+    flat = [
+        [(_dot(p, right), _dot(p, over), _dot(p, way)) for p in points] for points, *_ in meshes
+    ]
+    every = [p for some in flat for p in some]
+    left, low = min(p[0] for p in every), min(p[1] for p in every)
+    cell = max(max(p[0] for p in every) - left, max(p[1] for p in every) - low, 1e-6) / fine
+    near = [array.array("f", [-1e9]) * (fine + 2) for _ in range(fine + 2)]
+    for some, (_, faces, *_) in zip(flat, meshes):
+        for face in faces:
+            corners = [
+                ((some[v][0] - left) / cell, (some[v][1] - low) / cell, some[v][2]) for v in face
+            ]
+            (ax, ay, az) = corners[0]
+            for (bx, by, bz), (cx, cy, cz) in zip(corners[1:], corners[2:]):
+                area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay)
+                if abs(area) < 1e-9:
+                    continue
+                for y in range(int(min(ay, by, cy)), int(max(ay, by, cy)) + 1):
+                    row = near[y]
+                    for x in range(int(min(ax, bx, cx)), int(max(ax, bx, cx)) + 1):
+                        v = ((x - ax) * (cy - ay) - (cx - ax) * (y - ay)) / area
+                        w = ((bx - ax) * (y - ay) - (x - ax) * (by - ay)) / area
+                        if v < -0.02 or w < -0.02 or v + w > 1.02:
+                            continue
+                        deep = az + (bz - az) * v + (cz - az) * w
+                        if deep > row[x]:
+                            row[x] = deep
+
+    def at(p, n, blur=1.0):
+        u, v = (_dot(p, right) - left) / cell, (_dot(p, over) - low) / cell
+        steep = max(0.0, _dot(n, way))
+        mine = _dot(p, way) + cell * (2.5 + 5 * (1 - steep)) * (1 + 0.5 * blur)
+        total = 0.0
+        for i, j in ((0, 0), (0.7, 0.7), (-0.7, 0.7), (0.7, -0.7), (-0.7, -0.7)):
+            x, y = int(u + i * blur + 0.5), int(v + j * blur + 0.5)
+            if 0 <= x <= fine and 0 <= y <= fine and near[y][x] > mine:
+                total += 0.2
+        return total
+
+    return at
+
+
+def _sided(layer, side, soft, seed, suns):
+    """The mask of a layer for the side of the form that looks away from a light and what lies
+    in shadow ("dark"), or for the spots that look straight into it ("light")."""
+    way, wander, size = _unit(layer[side]), layer.get("wave", 0.0), layer.get("size", 0.3)
+    bias = layer.get("bias", 0.12 if side == "dark" else 0.6)
+    lit = _ramp(bias - soft * 0.5, bias + soft * 0.5)
+    thrown = suns(way) if side == "dark" and suns else None
+
+    def mask(p, n, h, e, k):
+        t = n[0] * way[0] + n[1] * way[1] + n[2] * way[2]
+        if wander:
+            t += wander * _noise([c / size for c in p], seed)
+        t = lit(t)
+        if side == "light":
+            return t
+        return max(1 - t, thrown(p, n, 1 + 5 * soft)) if thrown and t > 0 else 1 - t
+
+    return mask
+
+
+def _brush(layer, box, suns=None, surface=None):
+    """(p, normal, hollow, edge, line) -> colour (or None) and strength, for one layer of
+    paint. ``line``: how far the next corner of the form is, in widths of an ink line."""
     known = {
         "colour", "colours", "along", "from", "to", "at", "radius", "soft", "mirror", "path",
         "facing", "spots", "cover", "seed", "stripes", "wave", "hollow", "edge", "amount",
         "each", "relief", "size", "depth", "groove", "crest", "vary", "rough", "metal", "glow",
+        "tints", "strokes", "taper", "lay", "ink", "dark", "light", "bias", "step", "mix", "wide",
     }  # fmt: skip
     if set(layer) - known:
         raise ValueError(f"unknown in a layer of paint: {', '.join(sorted(set(layer) - known))}")
@@ -1727,9 +2013,17 @@ def _brush(layer, box):
                 return shade(way_along((x, p[1], p[2])))
             t = x * axis[0] + p[1] * axis[1] + p[2] * axis[2]
             return shade((t - fit[0]) / fit[1] if fit else (t - first) / span)
+    elif "tints" in layer:
+        some = [_rgb(c) for c in layer["tints"]]
+
+        def tint(p):  # every separate piece has one of them
+            return some[brush.own % len(some)]
+
     else:
         if "colour" not in layer and not {"relief", "rough", "metal"} & set(layer):
-            raise ValueError('a layer needs "colour", "colours", "relief", "rough" or "metal"')
+            raise ValueError(
+                'a layer needs "colour", "colours", "tints", "relief", "rough" or "metal"'
+            )
         flat = _rgb(layer["colour"]) if "colour" in layer else None
 
         def tint(p):
@@ -1743,7 +2037,7 @@ def _brush(layer, box):
         if layer.get("mirror"):
             centres.append((-layer["at"][0], layer["at"][1], layer["at"][2]))
 
-        def spot(p, n, h, e):
+        def spot(p, n, h, e, k):
             best = 9.0
             for c in centres:
                 x, y, z = ((p[i] - c[i]) / reaches[i] for i in range(3))
@@ -1756,7 +2050,7 @@ def _brush(layer, box):
         rim2 = _ramp(1.0, 1.0 - soft)
         line = _distance({"path": layer["path"], "radius": 0.0})
 
-        def drawn(p, n, h, e):
+        def drawn(p, n, h, e, k):
             d = line(p)
             if layer.get("mirror"):
                 d = min(d, line((-p[0], p[1], p[2])))
@@ -1765,37 +2059,56 @@ def _brush(layer, box):
         masks.append(drawn)
     if "facing" in layer:
         way, turned = _unit(layer["facing"]), _ramp(0.5 - soft, 0.5 + soft * 0.4)
-        masks.append(lambda p, n, h, e: turned(n[0] * way[0] + n[1] * way[1] + n[2] * way[2]))
+        masks.append(lambda p, n, h, e, k: turned(n[0] * way[0] + n[1] * way[1] + n[2] * way[2]))
     seed = layer.get("seed", 1)
     if "spots" in layer:
         size, edge = float(layer["spots"]), 1 - 2 * layer.get("cover", 0.35)
         rim3 = _ramp(edge * 0.55 - soft * 0.12, edge * 0.55 + soft * 0.12)
-        masks.append(lambda p, n, h, e: rim3(_noise([c / size for c in p], seed)))
+        masks.append(lambda p, n, h, e, k: rim3(_noise([c / size for c in p], seed)))
     if "stripes" in layer:
         gap, wave = float(layer["stripes"]), layer.get("wave", 0.3)
         thick = 1 - 2 * layer.get("cover", 0.4)
         rim4 = _ramp(thick - soft * 0.4, thick + soft * 0.4)
 
-        def striped(p, n, h, e):
+        def striped(p, n, h, e, k):
             t = _dot(p, axis) / gap + wave * _noise([c / gap * 0.7 for c in p], seed)
             return rim4(math.cos(2 * math.pi * t))
 
         masks.append(striped)
     if "hollow" in layer:
-        masks.append(lambda p, n, h, e: min(1.0, h * layer["hollow"]))
+        masks.append(lambda p, n, h, e, k: min(1.0, h * layer["hollow"]))
     if "edge" in layer:
-        masks.append(lambda p, n, h, e: min(1.0, e * layer["edge"]))
+        masks.append(lambda p, n, h, e, k: min(1.0, e * layer["edge"]))
+    if "ink" in layer:  # a drawn line on every corner of the form, ridge or valley
+        thick, rim5 = float(layer["ink"]), max(0.15, layer.get("soft", 0.3))
+        masks.append(lambda p, n, h, e, k: max(0.0, min(1.0, (1 - k / thick) / rim5)))
+    if "strokes" in layer:
+        line_at = _strokes(layer, surface)
+        masks.append(lambda p, n, h, e, k: line_at(p))
+    for side in ("dark", "light"):
+        if side in layer:
+            masks.append(_sided(layer, side, soft, seed, suns))
+    hard = layer.get("step")
+    cut = _ramp(hard - 0.06, hard + 0.06) if hard is not None else None
 
-    def brush(p, n, h, e):
-        weight = amount
+    def brush(p, n, h, e, k=9.0):
+        weight = 1.0 if cut else amount
         for mask in masks:
-            weight *= mask(p, n, h, e)
+            weight *= mask(p, n, h, e, k)
+            if weight <= 0.004:
+                return None, 0.0
+        if cut:
+            weight = cut(weight) * amount
             if weight <= 0.004:
                 return None, 0.0
         return tint(p), weight
 
+    brush.own, brush.seed = 0, seed
+    brush.mix = ("over", "multiply", "screen").index(layer.get("mix", "over"))
+
     brush.each, brush.fit = axis if fit else None, fit
     brush.relief = _relief(layer, axis) if "relief" in layer else None
+    brush.studs = layer.get("relief") == "studs"
     brush.deep = layer.get("depth", 0.18) * layer.get("size", 0.1)
     brush.groove = _rgb(layer["groove"]) if "groove" in layer else None
     brush.crest = _rgb(layer["crest"]) if "crest" in layer else None
@@ -1892,6 +2205,31 @@ def _keen(points, faces):
     return out
 
 
+def _own(piece, seed):
+    """A number that belongs to a piece and looks like chance."""
+    return (piece * 2654435761 + seed * 40503) % 4294967296 >> 7
+
+
+def _corners_of_form(points, faces, least=28):
+    """For each face the corners of the form around it, ridges and valleys: (start, way, length
+    squared). Those that only touch the face count too, so that lines are not cut off."""
+    ways = [_unit(_face_normal(points, face)) for face in faces]
+    sides, at_point, out = defaultdict(list), defaultdict(list), []
+    for number, face in enumerate(faces):
+        for a, b in zip(face, face[1:] + face[:1]):
+            sides[frozenset((a, b))].append(number)
+    limit = math.cos(math.radians(least))
+    for edge, pair in sides.items():
+        if len(edge) == 2 and (len(pair) != 2 or _dot(*(ways[f] for f in pair)) < limit):
+            a, b = (points[v] for v in edge)
+            way = _sub(b, a)
+            for v in edge:
+                at_point[v].append((a, way, _dot(way, way) or 1e-12))
+    for face in faces:
+        out.append(list({id(line): line for v in face for line in at_point.get(v, ())}.values()))
+    return out
+
+
 def _pieces_of(points, faces):
     """For each face the number of the separate piece it belongs to."""
     top = list(range(len(points)))
@@ -1931,6 +2269,14 @@ def paint_maps(meshes, uvs, layers, size=1024, shade=0.6, shadow=(0.42, 0.3, 0.5
     done = [bytearray(size) for _ in range(size)]
     deep = _rgb(shadow)
     asked = set().union(*(one for some in layers for one in some))
+    maps = {}
+
+    def suns(way):
+        key = tuple(round(c, 3) for c in way)
+        if key not in maps:
+            maps[key] = _sun_map(meshes, way)
+        return maps[key]
+
     uneven = "relief" in asked
     heights = [array.array("f", bytes(4 * size)) for _ in range(size if uneven else 0)]
     plain = bytes([int(roughness * 255 + 0.5)]), bytes([int(metal * 255 + 0.5)])
@@ -1940,14 +2286,21 @@ def paint_maps(meshes, uvs, layers, size=1024, shade=0.6, shadow=(0.42, 0.3, 0.5
     )
     glows = [bytearray(3 * size) for _ in range(size)] if "glow" in asked else None
 
-    def dot(row, column, brushes, p, n, hollow, edge, mark):
+    def dot(row, column, brushes, p, n, hollow, edge, mark, line=9.0):
         r = g = b = 0.5
         high, dull, hard, fire, fired = 0.0, roughness, metal, (0.0, 0.0, 0.0), 0.0
         for brush in brushes:
-            tint, w = brush(p, n, hollow, edge)
+            tint, w = brush(p, n, hollow, edge, line)
             if not w:
                 continue
-            if tint:
+            if tint and brush.mix:
+                a, b2, c = tint
+                if brush.mix == 1:
+                    a, b2, c = r * a, g * b2, b * c
+                else:
+                    a, b2, c = 1 - (1 - r) * (1 - a), 1 - (1 - g) * (1 - b2), 1 - (1 - b) * (1 - c)
+                r, g, b = r + (a - r) * w, g + (b2 - g) * w, b + (c - b) * w
+            elif tint:
                 r, g, b = r + (tint[0] - r) * w, g + (tint[1] - g) * w, b + (tint[2] - b) * w
                 fired *= 1 - w
             if brush.rough is not None:
@@ -1955,7 +2308,19 @@ def paint_maps(meshes, uvs, layers, size=1024, shade=0.6, shadow=(0.42, 0.3, 0.5
             if brush.metal is not None:
                 hard += (brush.metal - hard) * w
             low = 0.0
-            if brush.relief:
+            if brush.studs:  # raised, with their own light and shadow painted in
+                up, lean = brush.relief(p, n)
+                high += w * brush.deep * up
+                m = 1.9 * brush.vary * w * lean
+                if m > 0:
+                    m = min(0.6, m)
+                    r, g, b = r + (1 - r) * m, g + (1 - g) * m, b + (1 - b) * m
+                elif m:
+                    m = max(0.25, 1 + 1.3 * m)
+                    r, g, b = r * m, g * m, b * m
+                m = 1 + 0.35 * brush.vary * w * up
+                r, g, b = r * m, g * m, b * m
+            elif brush.relief:
                 up, own = brush.relief(p)
                 high += w * brush.deep * up
                 low = (1 - up) * w
@@ -2006,7 +2371,9 @@ def paint_maps(meshes, uvs, layers, size=1024, shade=0.6, shadow=(0.42, 0.3, 0.5
 
     thin = long * 0.007  # how wide the light on a sharp edge is
 
-    def fill(corners, brushes, mark, keen=()):
+    ink = "ink" in asked
+
+    def fill(corners, brushes, mark, keen=(), lines=()):
         """One triangle; each corner is (x, y, place, normal, hollow, edge)."""
         (ax, ay, *a), (bx, by, *b), (cx, cy, *c) = corners
         area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay)
@@ -2037,16 +2404,25 @@ def paint_maps(meshes, uvs, layers, size=1024, shade=0.6, shadow=(0.42, 0.3, 0.5
                     t = 1.6 - math.sqrt(x0 * x0 + y0 * y0 + z0 * z0) / thin
                     if t > 0:
                         edge = max(edge, strength * min(1.0, t))
-                dot(row, column, brushes, p, n, hollow, edge, mark)
+                line = 81.0
+                for q, way, square in lines:
+                    x0, y0, z0 = p[0] - q[0], p[1] - q[1], p[2] - q[2]
+                    t = (x0 * way[0] + y0 * way[1] + z0 * way[2]) / square
+                    t = 0.0 if t < 0 else 1.0 if t > 1 else t
+                    x0, y0, z0 = x0 - way[0] * t, y0 - way[1] * t, z0 - way[2] * t
+                    line = min(line, (x0 * x0 + y0 * y0 + z0 * z0) / (thin * thin))
+                dot(row, column, brushes, p, n, hollow, edge, mark, math.sqrt(line))
 
     pad = max(2.0, size / 340.0)
     for (points, faces, *_), corners, some, ways, hollows in zip(
         meshes, uvs, layers, normals, dark
     ):
-        brushes = [_brush(one, box) for one in some]
+        brushes = [_brush(one, box, suns, (points, ways)) for one in some]
         edges, keens = _bends(points, faces, ways), _keen(points, faces)
+        corners_near = _corners_of_form(points, faces) if ink else [()] * len(faces)
         fitted = [b for b in brushes if b.each]
-        pieces = _pieces_of(points, faces) if fitted else ()
+        mixed = [b for b, one in zip(brushes, some) if "tints" in one]
+        pieces = _pieces_of(points, faces) if fitted or mixed else ()
         many = len(fitted)
         spans = {p: ([1e18] * many, [-1e18] * many) for p in pieces}
         for piece, face in zip(pieces, faces):
@@ -2059,12 +2435,15 @@ def paint_maps(meshes, uvs, layers, size=1024, shade=0.6, shadow=(0.42, 0.3, 0.5
         for number, (face, places) in enumerate(zip(faces, corners)):
             for b, low, high in zip(fitted, *(spans[pieces[number]] if fitted else ((), ()))):
                 b.fit[:] = low, high - low or 1e-9
+            for b in mixed:
+                b.own = _own(pieces[number], b.seed)
             full = [
                 (u * size, (1 - t) * size, points[v], ways[v], hollows[v], edges[v])
                 for v, (u, t) in zip(face, places)
             ]
             for k in range(1, len(full) - 1):
-                fill((full[0], full[k], full[k + 1]), brushes, 2, keens[number])
+                three = full[0], full[k], full[k + 1]
+                fill(three, brushes, 2, keens[number], corners_near[number])
             for i, first in enumerate(full):
                 second = full[(i + 1) % len(full)]
                 key = frozenset(((round(first[0], 3), round(first[1], 3)),
@@ -2097,6 +2476,101 @@ def paint_maps(meshes, uvs, layers, size=1024, shade=0.6, shadow=(0.42, 0.3, 0.5
         if some:
             out[name] = some
     return out
+
+
+def ramp_maps(meshes, layers, light=(0.45, 1.0, 0.6), shade=0.6, shadow=(0.42, 0.3, 0.55),
+              steps=0, fall=0.25, faces=False):  # fmt: skip
+    """Texture coordinates and one tiny picture for models of many flat pieces: every piece
+    takes one colour (the layers of paint, looked up at its middle) and each corner its place on
+    that colour's ramp from shadow to light. So the light is painted in, thousands of pieces
+    cost one small texture, and edges stay sharp however near one looks. ``steps``: hard steps
+    instead of a soft ramp; ``fall``: how much darker the foot of a piece is than its top;
+    ``faces``: a colour and one flat tone for every face, as low poly models have them.
+    Returns (corners for each mesh, rows of the picture)."""
+    every = [p for points, *_ in meshes for p in points]
+    box = [(min(p[i] for p in every), max(p[i] for p in every)) for i in range(3)]
+    long = max(b - a for a, b in box)
+    normals = [_normals(points, some) for points, some, *_ in meshes]
+    dark = _shadows(meshes, normals, long * 0.12) if shade else [[0.0] * len(m[0]) for m in meshes]
+    sun, light = _sun_map(meshes, light) if shade else None, _unit(light)
+    colours, chosen = {}, []
+    for (points, sides, *_), ways, hollows, some in zip(meshes, normals, dark, layers):
+        some = [some] if isinstance(some, dict) else some
+        brushes = [_brush(one, box, None, (points, ways)) for one in some]
+        pieces = [*range(len(sides))] if faces else _pieces_of(points, sides)
+        groups = defaultdict(set)
+        for piece, face in zip(pieces, sides):
+            groups[piece].update(face)
+        own = {}
+        for number, (piece, group) in enumerate(sorted(groups.items())):
+            middle = [sum(points[v][i] for v in group) / len(group) for i in range(3)]
+            n = _unit([sum(ways[v][i] for v in group) + 1e-9 for i in range(3)])
+            n = _unit(_face_normal(points, sides[piece])) if faces else n
+            hollow = sum(hollows[v] for v in group) / len(group)
+            r = g = b = 0.5
+            for brush in brushes:
+                brush.own = _own(number, brush.seed)
+                if brush.each:
+                    reach = [_dot(points[v], brush.each) for v in group]
+                    brush.fit[:] = min(reach), (max(reach) - min(reach)) or 1e-9
+                tint, w = brush(middle, n, hollow, 0.0)
+                if w and tint:
+                    r, g, b = r + (tint[0] - r) * w, g + (tint[1] - g) * w, b + (tint[2] - b) * w
+                own_shift = brush.vary * w * ((_own(number, 77) % 1000) / 500 - 1) * 0.35
+                r, g, b = (c * (1 + own_shift) if tint else c for c in (r, g, b))
+            tall = [points[v][1] for v in group]
+            own[piece] = ((r, g, b), min(tall), (max(tall) - min(tall)) or 1e-9)
+        chosen.append((pieces, own))
+    fine = 64
+    while True:  # as many colours as fit side by side
+        colours = {}
+        for _, own in chosen:
+            for tone, _, _ in own.values():
+                key = tuple(round(max(0.0, min(1.0, c)) * fine) for c in tone)
+                colours.setdefault(key, len(colours))
+        if len(colours) <= 256 or fine <= 6:
+            break
+        fine = int(fine * 0.75)
+    across = min(256, len(colours))
+    out = []
+    for (points, sides, *_), hollows, (pieces, own) in zip(meshes, dark, chosen):
+        corners = []
+        for piece, face in zip(pieces, sides):
+            tone, foot, tall = own[piece]
+            key = tuple(round(max(0.0, min(1.0, c)) * fine) for c in tone)
+            u = (colours[key] % 256 + 0.5) / across
+            n = _unit(_face_normal(points, face))
+            places = []
+            for v in face:
+                p = points[v]
+                lit = 0.62 + 0.26 * _dot(n, light) + 0.06 * n[1]
+                lit += fall * ((p[1] - foot) / tall - 0.6) * (1 - abs(n[1]))
+                lit -= shade * (0.75 * hollows[v] + (0.3 * sun(p, n, 2.0) if sun else 0.0))
+                if steps:
+                    lit = (math.floor(max(0.0, min(0.999, lit)) * steps) + 0.5) / steps
+                places.append((u, max(0.02, min(0.98, lit))))
+            if faces:
+                places = [(u, sum(v for _, v in places) / len(places))] * len(places)
+            corners.append(places)
+        out.append(corners)
+    deep, rows, tall = _rgb(shadow), [], 64
+    names = sorted(colours, key=colours.get)[:across]
+    wide = 4 if across <= 64 else 2 if across <= 128 else 1
+    for y in range(tall):
+        t = 1 - (y + 0.5) / tall
+        row = bytearray()
+        for key in names:
+            tone = [c / fine for c in key]
+            if t < 0.6:
+                k = (0.6 - t) / 0.6
+                tone = [c * (1 - k + k * d * 0.75) for c, d in zip(tone, deep)]
+            else:
+                k = (t - 0.6) / 0.4
+                warm = (0.5, 0.42, 0.3)
+                tone = [c + (1 - c) * k * (0.12 + w * 0.5 * c) for c, w in zip(tone, warm)]
+            row += bytes(max(0, min(255, int(c * 255 + 0.5))) for c in tone) * wide
+        rows.append(row)
+    return out, rows
 
 
 def _texel(meshes, uvs, size):
@@ -2255,6 +2729,9 @@ ring = _placed(ring_mesh)
 slash = _placed(slash_mesh)
 ribbon = _placed(ribbon_mesh)
 burst = _placed(burst_mesh)
+bricks = _placed(bricks_mesh, 20)
+fan = _placed(fan_mesh, 20)
+chain = _placed(chain_mesh, 20)
 
 
 def row(name, surface, path, material=None, soft=50, **more):
@@ -2461,16 +2938,7 @@ def paint(plan, file, material_name="painted", size=1024, shade=0.6, shadow=(0.4
     such as "Horn_*": layers}; every pattern that fits an object adds its layers. ``file``:
     the PNG to write (whole path); beside it, when the layers ask for them, file_normal,
     file_rough, file_metal and file_glow. See paint_maps. Returns the names."""
-    import maya.cmds as cmds
-
-    names = []
-    for pattern in plan:
-        for name in cmds.ls(pattern, type="transform") or []:
-            shapes = cmds.listRelatives(name, shapes=True, fullPath=True) or []
-            if shapes and cmds.nodeType(shapes[0]) == "mesh" and name not in names:
-                names.append(name)
-    if not names:
-        raise ValueError("no object fits the names in the plan")
+    names = _named(plan)
     meshes = [_read(name) for name in names]
     layers = [_layers_for(name.rpartition("|")[2], plan) for name in names]
     twins = _twins(names, meshes, layers)
@@ -2488,33 +2956,94 @@ def paint(plan, file, material_name="painted", size=1024, shade=0.6, shadow=(0.4
         files[kind] = file if kind == "colour" else f"{stem}_{kind}{end}"
         with open(files[kind], "wb") as out:
             out.write(png(rows, 1 if kind in ("rough", "metal") else 3))
-    group = material_name + "SG"
-    if cmds.objExists(group):
-        for kind, one in files.items():
-            picture = material_name + ("" if kind == "colour" else "_" + kind) + "_file"
-            if not cmds.objExists(picture):
-                _picture(material_name, material_name, one, kind)
-                continue
-            cmds.setAttr(picture + ".fileTextureName", one.replace(os.sep, "/"), type="string")
-            with contextlib.suppress(RuntimeError):  # read the changed picture again
-                import maya.mel as mel
+    group = _painted(material_name, files, roughness, metal)
+    return _replace(names, meshes, uvs, group, 50)
 
-                mel.eval(f'AEfileTextureReloadCmd "{picture}.fileTextureName"')
-    else:
-        material(material_name, (1, 1, 1), roughness, metal, texture=file,
-                 normal=files.get("normal"), rough=files.get("rough"),
-                 metals=files.get("metal"), glows=files.get("glow"))  # fmt: skip
+
+def _named(plan):
+    """The mesh objects that fit the patterns of a plan."""
+    import maya.cmds as cmds
+
+    names = []
+    for pattern in plan:
+        for name in cmds.ls(pattern, type="transform") or []:
+            shapes = cmds.listRelatives(name, shapes=True, fullPath=True) or []
+            if shapes and cmds.nodeType(shapes[0]) == "mesh" and name not in names:
+                names.append(name)
+    if not names:
+        raise ValueError("no object fits the names in the plan")
+    return names
+
+
+def _painted(material_name, files, roughness, metal):
+    """The material with these pictures, new or with the changed files read again."""
+    import maya.cmds as cmds
+
+    group = material_name + "SG"
+    if not cmds.objExists(group):
+        return material(material_name, (1, 1, 1), roughness, metal, texture=files["colour"],
+                        normal=files.get("normal"), rough=files.get("rough"),
+                        metals=files.get("metal"), glows=files.get("glow"))  # fmt: skip
+    for kind, one in files.items():
+        picture = material_name + ("" if kind == "colour" else "_" + kind) + "_file"
+        if not cmds.objExists(picture):
+            _picture(material_name, material_name, one, kind)
+            continue
+        cmds.setAttr(picture + ".fileTextureName", one.replace(os.sep, "/"), type="string")
+        with contextlib.suppress(RuntimeError):  # read the changed picture again
+            import maya.mel as mel
+
+            mel.eval(f'AEfileTextureReloadCmd "{picture}.fileTextureName"')
+    return group
+
+
+def _replace(names, meshes, uvs, group, soft):
+    """The same objects made anew with texture coordinates and a material."""
+    import maya.cmds as cmds
+
     out = []
     for name, (points, faces), corners in zip(names, meshes, uvs):
         parent = cmds.listRelatives(name, parent=True, fullPath=True)
         pivot = cmds.xform(name, query=True, worldSpace=True, rotatePivot=True)
         cmds.delete(name)
         short = name.rpartition("|")[2]
-        new = make(short, (points, faces, corners), material=group, soft=50)
+        new = make(short, (points, faces, corners), material=group, soft=soft)
         cmds.xform(new, worldSpace=True, pivots=pivot)
         out.append(cmds.parent(new, parent[0])[0] if parent else new)
     cmds.select(clear=True)
     return out
+
+
+def outline(name, names, width=0.03, colour="#0d0812"):
+    """One hull around objects (names or patterns) that shows as a dark line around them; see
+    outline_mesh. Make it last, and keep it a mesh of its own when you export."""
+    import maya.cmds as cmds
+
+    found = cmds.ls(*([names] if isinstance(names, str) else names), type="transform") or []
+    found = [n for n in found if cmds.listRelatives(n, shapes=True)]
+    if not found:
+        raise ValueError("no object fits the names")
+    ink = material("ink_line", colour, 1.0, glow=0.0)
+    new = make(name, outline_mesh([_read(n) for n in found], width), material=ink, soft=180)
+    shape = cmds.listRelatives(new, shapes=True, fullPath=True)[0]
+    cmds.setAttr(shape + ".doubleSided", False)
+    cmds.setAttr(shape + ".castsShadows", False)
+    return new
+
+
+def tint(plan, file, material_name="tinted", **more):
+    """Colour objects made of many flat pieces (bricks, fan, box, leaves, low poly): the plan of
+    ``paint``, one colour for each piece with the light painted in; see ramp_maps. Seconds
+    instead of a minute, one small texture for a whole map."""
+    names = _named(plan)
+    meshes = [_read(name) for name in names]
+    layers = [_layers_for(name.rpartition("|")[2], plan) for name in names]
+    corners, rows = ramp_maps(meshes, layers, **more)
+    os.makedirs(os.path.dirname(os.path.abspath(file)), exist_ok=True)
+    with open(file, "wb") as out:
+        out.write(png(rows))
+    group = _painted(material_name, {"colour": file}, 0.75, 0.0)
+    return _replace(names, meshes, corners, group, 0 if more.get("faces") else 20)
 
 
 def join(name, names):

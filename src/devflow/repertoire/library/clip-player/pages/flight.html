@@ -1,0 +1,22 @@
+<!doctype html><meta charset="utf-8"><title>Wings that carry weight</title><style>body { margin: 0; background: #000 } canvas { display: block; width: 100vw; height: 100vh }</style>
+<canvas id="c" width="960" height="720"></canvas>
+<script>
+// The model of studded-drake (run its model.py first). The body falls while the wings rise.
+const MODEL = "../../studded-drake/drake.obj";
+const side = (s, x) => ({ [`Wing${s}`]: ["Body", [x * 0.55, 2.85, 0.35]], [`Front${s}`]: ["Body", [x * 0.62, 2.65, 0.72]], [`Back${s}`]: ["Body", [x * 0.6, 2.3, -0.95]] });
+const joints = { Body: [null, [0, 3, 0]], Head: ["Body", [0, 2.8, 1.1]], Tail: ["Body", [0, 2.05, -1.7]], ...side("L", 1), ...side("R", -1) };
+const parts = { Head: "^(Head|Jaw|Brow|Bridge|Cheek|Eye|Pupil|Nostril|Horn|Hornlet|Frill|Tooth|Neck)", Tail: "^(Tail|Crystal_tail)", Body: "^(Torso|Belly|Crystal_side|Crystal_spine)" };
+for (const s of ["L", "R"]) Object.assign(parts, { [`Wing${s}`]: `^(Arm|Forearm|Finger\\d|Skin|Thumb)_${s}`, [`Front${s}`]: `^(Foreleg|PawF|ClawF\\d|ToeF\\d|Guard_F)_${s}`, [`Back${s}`]: `^(Hindleg|PawH|ClawH\\d|ToeH\\d|Guard_H)_${s}` });
+const flap = (x) => ({ turn: [[0, [0, 0, x * 36]], [0.3, [14, 0, x * -8], "smooth"], [0.46, [4, 0, x * -34]], [0.66, [-20, x * 8, x * -12]], [0.86, [-10, x * 4, x * 26]]], scale: [[0, [1, 1, 1]], [0.4, [1, 1, 1]], [0.64, [0.8, 1, 1]], [0.9, [0.98, 1, 1]]] });
+const clip = df.clip({ length: 1, loop: true,
+  tracks: { Body: { at: [[0.02, [0, 1.35, 0]], [0.42, [0, 2.35, 0]], [0.6, [0, 2.4, 0]]], turn: [[0, [-2, 0, 0]], [0.35, [-13, 0, 0]], [0.7, [-7, 0, 0]]] }, WingL: flap(1), WingR: flap(-1),
+    Head: { turn: [[0, [2, 0, 0]], [0.35, [13, 0, 0]], [0.7, [7, 0, 0]]] }, Tail: { turn: [[0, [12, 6, 0]], [0.4, [-14, -6, 0]], [0.7, [2, 4, 0]]] },
+    ...Object.fromEntries(["L", "R"].flatMap((s) => [[`Front${s}`, { turn: [[0, [38, 0, 0]], [0.4, [54, 0, 0]], [0.7, [44, 0, 0]]] }], [`Back${s}`, { turn: [[0, [50, 0, 0]], [0.4, [68, 0, 0]], [0.7, [57, 0, 0]]] }]])) },
+  lag: { Head: 0.05, Tail: 0.12, FrontL: 0.06, FrontR: 0.09, BackL: 0.1, BackR: 0.13 } }, joints);
+window.ready = (async () => {
+  const stage = await df.stage(document.getElementById("c"), { angle: 34, sky: { top: "#2f86ea", horizon: "#cdeaff", under: "#9fc8f0", clouds: 1, drift: 0.4 } });
+  const things = {}; for (const [name, only] of Object.entries(parts)) things[name] = await stage.load(MODEL, { only, flat: 0.35 });
+  const drake = df.rig(things, joints), wind = stage.particles({ kind: "glow", count: 70, at: [0, 5, 6], box: [9, 5, 10], way: [0, 0, -1], spread: 4, speed: [16, 24], drag: 0, size: [0.03, 0.06], life: [0.5, 0.9], born: [-1, 0], loop: true, hot: "#ffffff", cold: "#ffffff", power: 1.2, alpha: 0.7 });
+  df.play((t) => { drake.pose(clip.at(t)); wind.time = t; stage.draw({ yaw: 42, pitch: -4, middle: [0, 5, -0.4], size: 4.9, time: t, exposure: 0.88, contrast: 0.4, light: [-0.6, 1, -0.5], up: "#cfe4ff", down: "#9ab0d8", bloom: 0.2, ground: null, floor: false }); });
+})();
+</script>

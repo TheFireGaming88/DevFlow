@@ -34,6 +34,30 @@ Every part goes in its own way (eaten away by `gone`, thinner, darker): never al
 Loops (auras, portals) breathe instead: two or three layers with different speeds (ratios such as
 1 : 1.6 : 2.3), so that nobody sees the repeat.
 
+### The big ones: an effect as a scene
+
+An ultimate, a boss entrance, a reveal: 4 to 12 seconds that take over the world. The library has seven
+complete ones with sound and all their meshes: `library_get("effect-kit")`, pages `domain`, `cosmic`,
+`clockwork`, `elemental`, `thunder`, `aura`, `pop`. **Start from the nearest**, change shapes, colours and
+beats, and render it before you build anything in Studio.
+
+| Beat | Share | What makes it look expensive |
+|---|---|---|
+| Hook | 5 % | the pose or the eyes, a cut-in, one sound |
+| Take over | 15 % | the light of the world goes: sky to black or one colour, the figure keeps a thin coloured rim |
+| Build | 40 % | big slow things and small fast things assemble on one beat; each new layer louder than the last |
+| Silence | 5 % | everything folds into one point or one line; .15 to .4 s of nothing, also in the sound |
+| Impact frame | 1 to 3 frames | black and white, the figure as a cut-out, ink splats or needles; never longer |
+| Break | 10 % | the largest shape of all, the camera thrown back, splinters towards the viewer |
+| Settle | 25 % | the world comes back changed: ground broken, smoke, dusk light, embers that float |
+
+- **Cut the camera** at take over, impact and break: near, very wide, near. Between cuts it always moves a
+  little; `roll` 5 to 12 degrees in the build.
+- **Two colours and black.** A third colour is born only in the break.
+- **A drawn style** (anime, cartoon): hard borders, ink splats, speed lines, shapes with an outline that
+  shrink instead of fading. **A lit style** (cosmic, clockwork): metal that reflects, thin rims, mist, stars.
+- Give it back at the end: light, camera, and control to the player.
+
 ## 2. Effect meshes, in Maya
 
 `shapes` makes open meshes with texture coordinates that run with the movement: **u along it, v
@@ -191,24 +215,29 @@ where the connected Studio has a tool for it) and you use the asset ids. Per par
   `Rate = 0` and `:Emit(n)` for hits. Size and transparency always as sequences, never constant.
 - A `PointLight` that jumps up in the break and falls in .3 s; a camera shake under .25 s, small.
 
-```lua
-local TweenService, Debris = game:GetService("TweenService"), game:GetService("Debris")
+`EffectPlayer.luau` of the effect-kit does this with one clock for everything that plays, checked code
+instead of new code each time:
 
--- One mesh of an effect: grows fast, brakes long, vanishes at its own time.
-local function play(template: MeshPart, at: CFrame, life: number, from: number, to: number, spin: number)
-	local piece = template:Clone()
-	piece.Anchored, piece.CanCollide, piece.CanTouch, piece.CanQuery, piece.CastShadow = true, false, false, false, false
-	piece.CFrame, piece.Size = at, template.Size * from
-	piece.Parent = workspace
-	local grow = TweenInfo.new(life, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-	TweenService:Create(piece, grow, { Size = template.Size * to, CFrame = at * CFrame.Angles(0, math.rad(spin), 0) }):Play()
-	local fade = TweenInfo.new(life * 0.6, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, life * 0.4)
-	local picture = piece:FindFirstChildWhichIsA("Decal")
-	TweenService:Create(picture or piece, fade, { Transparency = 1 }):Play()
-	Debris:AddItem(piece, life + 0.1)
-	return piece
+```lua
+local EffectPlayer = require(ReplicatedStorage.Shared.EffectPlayer)
+
+local function strike(here: CFrame, target: Model?)
+	local restore = EffectPlayer.cut({ ClockTime = 0, Brightness = 0.5 })
+	EffectPlayer.sequence({
+		{ 0.0, function() EffectPlayer.mesh(fx.Halo, { at = here, from = 6, to = 0.5, life = 0.7, spin = Vector3.new(0, 200, 0) }) end },
+		{ 0.9, function() EffectPlayer.impact(0.08, target) end }, -- 0.2 s of nothing before it
+		{ 0.98, function()
+			restore()
+			EffectPlayer.flash(Color3.fromRGB(150, 210, 255), 0.25)
+			EffectPlayer.shake(1.2, 0.5)
+			EffectPlayer.bolt(here.Position + Vector3.new(0, 60, 0), here.Position, { branches = 4 })
+			EffectPlayer.mesh(fx.Wave, { at = here, from = 1, to = 9, life = 0.7 })
+			EffectPlayer.shatter(fx.Shards, here, { speed = 45, floor = here.Y })
+		end },
+	})
 end
 ```
+
 
 Play effects on the client: the server sends one event with place and kind. Let two or three pieces of
 the same mesh follow each other by .05 s, a little turned and larger: it looks like far more work.

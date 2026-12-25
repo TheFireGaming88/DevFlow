@@ -1197,3 +1197,37 @@ skins are kept for soft and hidden parts. `styles.md` gives each style as measur
 sizes and a list of what is forbidden, with modern Roblox as the default, and the reviewer looks for the
 signs of a toy. Previews are lit and filmed with physically based light and many cheap layers, since a
 model or effect that looks flat in the preview cannot be judged.
+
+## ADR-068: A style is an entry with a finished work behind it
+
+Status: accepted. The user wants many different looks, each finished from the start, and a page to choose
+from. A style is data (`repertoire/styles.json`): title, words that call it in both languages, a recipe, a
+guide, a picture. Naming it in a request adds the recipe to the prompt; nothing else is paid for. Behind it
+lies an item of the library (`repertoire/library/<id>/item.json` and files) that Claude copies and changes,
+because starting from a finished script gives a far better result than a description. The user's own
+styles and items lie beside the database and are read by the same code. The pictures are rendered from
+these items, never taken from other people's work.
+
+## ADR-069: Animations are data that a page and Roblox play alike
+
+Status: accepted. A clip is JSON: keys per joint, an ease per key, a lag per joint, events. `motion.js`
+plays it on the preview page and `ClipPlayer.luau` in Roblox; a check runs both on every clip and compares
+all matrices. So timing is judged as film in seconds, without Studio, and what was judged is what plays.
+
+## ADR-070: Skills for Blender are adapted, not refused
+
+Status: accepted. Most published 3D skills are for Blender. After the user's yes, one call without tools
+rewrites the instructions with DevFlow's own dictionary (`devflow-blender-to-maya`); plain code refuses an
+answer with commands Maya does not have. Where the licence forbids changes the text stays as it is, with
+a note in front. The published files stay beside the adapted copy.
+
+## ADR-071: Feedback becomes small rules, by project, with weight
+
+Status: accepted. Thumbs and corrections in later messages are read by the intake call that runs anyway, so
+learning costs no call of its own. Rules belong to a project, gain weight when repeated, are shown on the
+page and can be removed. They guide; they never widen permissions.
+
+## ADR-072: Code gets a reviewer, as visual work has a critic
+
+Status: accepted. A helper without write access reads larger changes once, after the checks have passed,
+with a short list of what goes wrong in this field. One round, so that the cost stays bounded.

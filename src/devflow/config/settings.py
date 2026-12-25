@@ -205,6 +205,7 @@ class SkillSettings(_Strict):
     max_proposals: int = Field(default=2, ge=1, le=5)
     wait_minutes: int = Field(default=20, ge=1, le=240)  # then the task goes on without
     directory: bool = True  # search skills.sh with its own command (needs Node.js)
+    adapt_model: str = "sonnet"  # rewrites an accepted skill for Blender for a user of Maya
     # On in every run: short answers (caveman ultra), the least code (ponytail full).
     styles: list[Literal["caveman", "ponytail"]] = ["caveman", "ponytail"]
 
@@ -479,6 +480,7 @@ suggest = true                 # propose published skills that fit a new task
 max_proposals = 2
 wait_minutes = 20              # how long a task waits for your answer before it goes on
 directory = true               # also search skills.sh (needs Node.js); GitHub always
+adapt_model = "sonnet"         # rewrites a Blender skill you accept so that it fits Maya
 
 [research]
 # One read-only call with WebSearch and WebFetch (no file changes, no commands).

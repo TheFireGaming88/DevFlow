@@ -526,6 +526,21 @@
   both versions. A version is not promoted or rejected on the comparison's
   verdict: the user decides.
 
+## Styles, library and learning
+
+- **The examples were built and drawn without Maya and Roblox Studio.** Models, effects and clips were
+  made by DevFlow's own geometry code and seen in its 3D viewer; the Luau modules ran in a real Luau with a
+  stand-in for Roblox's classes. Light, bloom and textures look a little different in Studio.
+- **Some examples are heavier than a game wants**: the outline of the anime warrior has 53,000 triangles and
+  the lamb 79,000. Their cards say how to lower them.
+- **A named style is a strong start, not a guarantee.** Results vary with the request and the model.
+- **Adapted Blender skills** are checked for command names, not for every flag, and were not run in Maya.
+- **Rules learned from feedback** are written in English. Messages sent into running work are not read for
+  feedback. Nobody has measured by how much they improve results.
+- **Autodesk's own MCP server** in Maya 2027.3 is a preview that asks for a yes at every script; DevFlow uses
+  its own connection for building.
+- **Poly Haven** is reached through its public interface; the assets are CC0.
+
 ## Parallel runs
 
 - **Two tasks in one work tree run one after the other.** Execution runs and

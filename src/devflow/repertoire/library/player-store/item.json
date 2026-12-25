@@ -1,0 +1,27 @@
+{
+  "id": "player-store",
+  "kind": "code",
+  "title": "PlayerStore: player data that is not lost or doubled",
+  "about": "Saves what players own in a DataStore: one server at a time has the record, requests are tried again, it saves by itself, when players leave and when the server closes, and old records are brought up to date.",
+  "tags": [
+    "datastore",
+    "data",
+    "save",
+    "saving",
+    "load",
+    "profile",
+    "player",
+    "session",
+    "lock",
+    "autosave",
+    "migration",
+    "leaderstats",
+    "inventory",
+    "persistence"
+  ],
+  "use": "On the server: local store = PlayerStore.new({ name = \"Players\", template = { coins = 0 } }).\nstore:Start(function(player, profile) end) once; store:Get(player) gives the profile or nil; change profile.Data; profile:Save() waits and says whether it is stored.\nTo change the form of the data add a function to migrations, never edit an old one. For a purchase keep its PurchaseId in Data and grant only after Save() gave true.\nIn Studio without API access: source = PlayerStore.memory().",
+  "files": [
+    "PlayerStore.luau"
+  ],
+  "styles": []
+}

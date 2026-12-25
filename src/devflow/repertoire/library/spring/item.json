@@ -1,0 +1,25 @@
+{
+  "id": "spring",
+  "kind": "code",
+  "title": "Spring: motion with weight",
+  "about": "A value that follows its goal like on a spring: numbers, vectors and whole CFrames, for cameras, recoil, doors, menus and followers. The same at every frame rate.",
+  "tags": [
+    "spring",
+    "smooth",
+    "animation",
+    "camera",
+    "recoil",
+    "sway",
+    "bounce",
+    "follow",
+    "tween",
+    "juice",
+    "ui",
+    "lerp"
+  ],
+  "use": "local spring = Spring.new(0, { frequency = 4, damping = 0.6 }); spring:Aim(goal); each frame value = spring:Step(dt); spring:Push(velocity) for a knock.\nSpring.forCFrame(cframe, options) for places that turn. Stop stepping when Settled().",
+  "files": [
+    "Spring.luau"
+  ],
+  "styles": []
+}

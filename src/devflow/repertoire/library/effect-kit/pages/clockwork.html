@@ -1,0 +1,53 @@
+<!doctype html><meta charset="utf-8"><title>Clockwork: time is put together, stops and breaks</title><style>body { margin: 0; background: #000 } canvas { display: block; width: 100vw; height: 100vh }</style>
+<canvas id="c" width="960" height="720"></canvas><script src="show.js"></script>
+<script>
+// Pieces fly together .0 to 1.2, the hand strikes twelve 1.5, one line of light 1.6, silence, break 1.8.
+const SET = 1.15, STOP = 1.5, HIT = 1.8;
+show({ angle: 36, sky: { top: "#0a0508", horizon: "#7a2c08", under: "#1a0a06", clouds: 1, nebula: ["#ff7a1c", "#3a0c04", 0.9], stars: 0.3 } }, async (stage, add) => {
+  const hero = await df.figure(stage, { flat: 0.2 });
+  hero.pose(pose({ LowerTorso: [3, 10, 0], UpperTorso: [8, 0, 0], Head: [18, -6, 0], RightUpperArm: [150, 0, 24], RightLowerArm: [20, 0, 0], LeftUpperArm: [20, 0, -44], LeftLowerArm: [30, 0, 0] }, { Left: [[0, [-0.6, 0, -0.4], [0, 10, 0]]], Right: [[0, [0.65, 0, 0.5], [0, -24, 0]]] }));
+  const next = dice(11), metal = { metal: 0.85, gloss: 0.6, colour: "#c98a2c", glow: 0 }, bright = { flat: 1, glow: 1.5, colour: "#ffb84a" };
+  const works = [];
+  // every wheel: file, place, turn, size, speed; it comes from far away and locks in with a jerk
+  for (const [name, at, turn, size, speed, look] of [["Dial", [0, 5.6, 5], [90, 0, 0], 5.4, 0, bright], ["GearBig", [0, 5.6, 5.5], [90, 0, 0], 7.2, 14, metal], ["GearBig", [-6.4, 7.6, 7], [90, 0, 0], 4.2, -26, metal], ["GearSmall", [6.1, 3.4, 6], [90, 0, 0], 2.9, 44, metal], ["GearSmall", [5.2, 9.6, 6.6], [90, 0, 0], 2.2, -60, metal], ["GearBig", [0, 0.12, 0], [0, 0, 0], 4.6, -12, metal], ["Dial", [0, 0.16, 0], [0, 0, 0], 3.7, 6, bright], ["GearSmall", [-4.4, 1.6, 2.5], [60, 20, 0], 1.6, 70, metal]]) {
+    const i = works.length;
+    works.push({ part: await stage.load(`${FX}${name}.obj`, look), at, turn, size, speed, late: 0.09 * i, from: [at[0] * 2.4 + (next() - 0.5) * 16, at[1] + 6 + next() * 8, at[2] + 6 - next() * 16], spin: 200 + next() * 300 });
+  }
+  const [long, short] = [await stage.load(`${FX}HandLong.obj`, { ...bright, glow: 3 }), await stage.load(`${FX}HandShort.obj`, { ...bright, glow: 3 })];
+  const flying = await pieces(stage, "Rocks", { colour: "#3a2620", gloss: 0.15 }, (i, n) => { const a = n() * 6.28, r = 3.5 + n() * 6; return { from: [Math.cos(a) * r, 0.2 + n() * 5, Math.sin(a) * r], move: [0, 0.35, 0], spin: [40 * n(), 60 * n(), 30], size: 0.3 + 0.9 * n(), late: -1, life: HIT + 1 }; });
+  const broken = await pieces(stage, "Shards", { ...metal, glow: 0.7 }, (i, n) => { const a = n() * 6.28, r = 1 + n() * 4.6; return { from: [Math.cos(a) * r, 5.6 + Math.sin(a) * r, 4.6], move: [Math.cos(a) * 9 * n(), 5 * Math.sin(a) + 3, -9 - 9 * n()], spin: [600 * n(), 500 * n(), 300 * n()], size: 0.3 + 0.7 * n(), fall: 9, drag: 0.9, life: 1.3, low: 0.1 }; });
+  const streaks = tex("streaks", 1024, 512, { density: 1.4 }), blue = { hot: "#ffffff", cold: "#58b8ff", deep: "#0a2aa0" };
+  const line = await mesh(stage, "Pillar", { hot: "#ffffff", cold: "#ffe0a0", deep: "#ff9a30", power: 7, ends: [0, 0.1] });
+  const [column, ring, wave, dome] = [await mesh(stage, "Pillar", { map: tex("flame", 1024, 512), ...blue, power: 3, warp: 0.25, ends: [0, 0.3] }), await mesh(stage, "Wave", { map: streaks, ...blue, power: 3, warp: 0.12 }), await mesh(stage, "Wave", { map: streaks, hot: "#fff", cold: "#ffb040", deep: "#7a2a00", power: 2.6 }), await mesh(stage, "Dome", { map: tex("energy", 1024, 512), ...blue, power: 1.8, edge: 0.7, warp: 0.2 })];
+  const lamp = stage.light({ colour: "#ffb050", at: [0, 5, 3], reach: 16, power: 1 });
+  add({ kind: "spark", count: 150, at: [0, 4, 2], box: [9, 5, 5], spread: 30, speed: [0.4, 1.6], wander: 0.3, size: [0.03, 0.07], life: [0.7, 1.4], born: [-1.4, 0], loop: true, cold: "#ff9a30", power: 5 });
+  const boom = { at: [0, 0.4, 0], way: [0, 1, 0], born: [HIT + 0.04, HIT + 0.1] };
+  add({ ...boom, kind: "spark", count: 260, spread: 80, speed: [9, 32], drag: 2, fall: 9, size: [0.03, 0.08], life: [0.5, 1.5], cold: "#6ac0ff", power: 7 });
+  add({ ...boom, kind: "smoke", count: 44, box: 1.4, spread: 88, speed: [3, 10], drag: 2.2, size: [1.1, 2.6], grow: [0.6, 1.9], life: [1, 2], hot: "#5ab0ff", cold: "#1a1a28", power: 1 });
+  add({ ...boom, kind: "debris", count: 60, box: 1.2, spread: 60, speed: [6, 16], drag: 0.4, fall: 16, size: [0.08, 0.26], life: [1.2, 1.9], cold: "#5a3a20" });
+  add({ ...boom, kind: "flare", count: 1, at: [0, 3, 0], speed: 0, size: 14, grow: [1, 0.3], life: 0.3, cold: "#a0d8ff", power: 4 });
+  return (t) => {
+    const since = t - HIT, dark = t >= STOP + 0.08 && since < 0, whole = since < 0 && !dark, still = Math.min(t, STOP);
+    works.forEach((w, i) => {
+      const p = ease.out(clamp((t - w.late) / (SET - w.late))), lock = clamp((t - SET) / 0.12);
+      w.part.visible = whole; w.part.at = mix(w.from, w.at, p); const size = w.size * (0.35 + 0.65 * p) * (1 + 0.05 * Math.sin(lock * Math.PI)); w.part.scale = [w.turn[0] === 90 ? -size : size, size, size]; // seen from the other side
+      const go = w.spin * (1 - p) + w.speed * still * (t < STOP ? 1 : 1); // turned about its own axis
+      w.part.turn = Math.abs(w.turn[0]) === 90 ? [90, 0, go] : [w.turn[0], go, w.turn[2]]; void i;
+    });
+    const tick = t < SET ? -300 * (1 - ease.out(clamp(t / SET))) - 60 : -60 + 60 * ease.back(clamp((t - SET - 0.1) / 0.22));
+    for (const [hand, angle] of [[long, tick], [short, tick / 5 - 0]]) { hand.visible = whole && t > 0.4; hand.at = [0, 5.6, 4.5]; hand.scale = [5.2, 5.2, 5.2]; hand.turn = [90, 0, angle]; }
+    flying(whole || since > 0 ? t : -9); broken(since);
+    line.visible = dark; line.at = [0, 0, 0]; line.scale = [0.05, 4, 0.05];
+    const r = ease.out(clamp(since / 0.9)), kick = (length) => (since < 0 ? 0 : clamp(1 - since / length));
+    column.visible = since > 0.04 && since < 1.3; column.scale = [1.5 + r, 0.7 + 2.8 * r, 1.5 + r]; column.scroll = [t * 0.5, -t * 2.6]; column.gone = clamp((since - 0.35) / 0.95);
+    for (const [part, late, size] of [[ring, 0.04, 11], [wave, 0.13, 8]]) { const p = clamp((since - late) / 0.9); part.visible = since > late && p < 1; part.at = [0, 0.1 + late * 6, 0]; part.scale = [1 + size * ease.out(p), 2.2, 1 + size * ease.out(p)]; part.gone = p ** 1.4; part.scroll = [t * 1.6, 0]; }
+    dome.visible = since > 0.04 && since < 0.8; dome.scale = 0.6 + 6 * r; dome.gone = clamp(since / 0.8) ** 1.3; dome.scroll = [t, 0];
+    lamp.colour = since > 0 ? "#6ac0ff" : "#ffb050"; lamp.power = dark ? 0 : since > 0 ? 3.4 * clamp(1.3 - since) : 1.6;
+    for (const p of Object.values(hero.joints)) p.visible = !dark;
+    stage.draw({ yaw: 196 - 12 * clamp(t / 3), pitch: since > 0 ? 6 : 1, middle: [0, 4.6, 1], size: 7.4, zoom: 1 + 0.12 * clamp(t / STOP), time: t, lit: since > 0 ? 0.3 : 0.9, light: [0.5, 0.6, -0.8], warm: "#ffc080", rim: since > 0 ? "#80d0ff" : "#ffae50", up: "#7a4630", down: "#2a1410",
+      ...(dark ? { sky: ["#000000", "#000000", "#000000"] } : {}), bloom: 0.45, exposure: 1.05, shake: 0.03 * clamp(t / SET) * (whole ? 1 : 0) + 0.17 * kick(0.8), hit: since >= 0 && since < 0.05 ? 1 : 0, flash: since > 0.05 ? 0.85 * kick(0.26) : 0, rush: 0.7 * kick(0.4), rushAt: [0, 3, 0], fringe: 0.15 + kick(0.5),
+      ground: dark ? null : { colour: "#4a3024", cracks: 0.9, heat: since < 0 ? 0.6 * clamp(t / SET) : 1.4 * clamp(1.5 - since), reach: since < 0 ? 4 : 3 + 7 * r, hot: since < 0 ? "#ff9a30" : "#58b8ff", wide: 9 }, waves: since > 0 ? [{ at: [0, 1.5, 0], radius: 0.5 + 11 * r, width: 1.3, power: kick(0.7) }] : [] });
+  };
+});
+window.soundtrack = (ctx) => { const S = df.sound, out = S.master(ctx); for (let i = 0; i < 8; i++) S.click(ctx, 0.12 * i, { pitch: 900 + 90 * i, volume: 0.35 }, out); S.riser(ctx, 0, { seconds: STOP, volume: 0.4 }, out); S.taiko(ctx, STOP, { volume: 0.9 }, out); S.impact(ctx, HIT, { size: 2 }, out); S.electric(ctx, HIT, { seconds: 1.2 }, out); };
+</script>

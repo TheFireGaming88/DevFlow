@@ -1,0 +1,26 @@
+{
+  "id": "net",
+  "kind": "code",
+  "title": "Net: typed remotes with checks and limits",
+  "about": "Messages between server and client from one list, with types, a check of every value a client sends, and a rate limit for each player.",
+  "tags": [
+    "remote",
+    "remoteevent",
+    "remotefunction",
+    "network",
+    "networking",
+    "server",
+    "client",
+    "validation",
+    "security",
+    "exploit",
+    "cheat",
+    "rate",
+    "limit"
+  ],
+  "use": "Write one ModuleScript in ReplicatedStorage with all remotes (the head of the file shows it) and require it on both sides, on the server at the start.\nNet.toServer(name, check, limits), Net.toClient(name), Net.request(name, check, limits).\nThe check turns raw values into typed ones with Net.string, Net.integer, Net.number, Net.vector, Net.instance, Net.oneOf, Net.list, Net.optional. Whether the player may do it is still for the handler to decide.",
+  "files": [
+    "Net.luau"
+  ],
+  "styles": []
+}

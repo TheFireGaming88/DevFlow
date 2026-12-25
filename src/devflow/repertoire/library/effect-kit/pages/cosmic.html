@@ -1,0 +1,48 @@
+<!doctype html><meta charset="utf-8"><title>Cosmic: a star, a black hole, a nebula</title><style>body { margin: 0; background: #000 } canvas { display: block; width: 100vw; height: 100vh }</style>
+<canvas id="c" width="960" height="720"></canvas><script src="show.js"></script>
+<script>
+// Dark sky, a star gathered in the hand .0, black hole .9, collapse 2.1, silence, nebula 2.4.
+const HOLE = 0.9, FALL = 2.1, HIT = 2.4;
+show({ angle: 36, sky: { top: "#020208", horizon: "#1c0d18", under: "#030306", stars: 1, nebula: ["#ff9a3a", "#4a2a90", 0.35], band: 0.8 } }, async (stage, add) => {
+  const hero = await df.figure(stage, { flat: 0 });
+  const raise = pose({ LowerTorso: [4, 24, 0], UpperTorso: [10, 10, 0], Head: [30, -10, 0], RightUpperArm: [158, 0, 10], RightLowerArm: [14, 0, 0], RightHand: [60, 0, 0], LeftUpperArm: [-16, 0, -20], LeftLowerArm: [34, 0, 0] }, { Left: [[0, [-0.55, 0, -0.5], [0, 10, 0]]], Right: [[0, [0.6, 0, 0.6], [0, -30, 0]]] });
+  hero.pose(raise);
+  const streaks = tex("streaks", 1024, 512, { density: 1.6 }), energy = tex("energy", 1024, 512);
+  const gold = { hot: "#fff6dc", cold: "#ffb040", deep: "#7a2a08" };
+  const star = await mesh(stage, "Orb", { ...gold, power: 5, edge: -1 });
+  const discs = [];
+  for (const [to, speed, look] of [[1.6, 2.2, gold], [2.3, 1.5, { hot: "#ffe2b0", cold: "#ff7a2a", deep: "#5a1020" }], [3.3, 0.9, { hot: "#ffc080", cold: "#c0406a", deep: "#2a1050" }]])
+    discs.push({ to, speed, part: await mesh(stage, "Wave", { map: discs.length % 2 ? energy : streaks, ...look, power: 2.6, warp: 0.08, ends: [0.25, 0.35], tile: [1, 1] }) });
+  const core = await stage.load(`${FX}Orb.obj`, { flat: 1, colour: "#000000", glow: 0 });
+  const clouds = [];
+  for (const [turn, look] of [[[14, 0, 8], gold], [[-20, 70, 4], { hot: "#fff0d0", cold: "#ff8a4a", deep: "#7a1a4a" }], [[36, 140, -20], { hot: "#ffe0ff", cold: "#a060ff", deep: "#2a1070" }]])
+    clouds.push({ turn, part: await mesh(stage, "Orb", { map: energy, ...look, power: 1.5, warp: 0.3, tile: [2, 2], edge: 0.35 }) });
+  const [ring, burst] = [await mesh(stage, "Wave", { map: streaks, ...gold, power: 3, ends: [0.2, 0.2] }), await mesh(stage, "Burst", { ...gold, power: 4, ends: [0, 0.6] })];
+  const hand = [1.25, 6.1, -0.3], heart = [0, 10.5, -7], lamp = stage.light({ colour: "#ffb050", reach: 16, power: 0 });
+  add({ kind: "glow", count: 160, at: hand, box: 0.4, spread: 180, speed: [-3.4, -1.4], drag: 0, swirl: 160, size: [0.03, 0.08], life: [0.6, 1], born: [-0.6, 0.5], loop: false, hot: "#fff", cold: "#ffc060", power: 6 });
+  add({ kind: "spark", count: 200, at: heart, box: [6, 1, 6], spread: 20, way: [0, -1, 0], speed: [0.2, 1], swirl: 150, size: [0.03, 0.07], life: [0.5, 1.1], born: [HOLE + 0.2, FALL - 0.3], loop: false, hot: "#fff", cold: "#ff9a40", power: 5 });
+  const boom = { at: heart, born: [HIT, HIT + 0.05], spread: 180 };
+  add({ ...boom, kind: "glow", count: 260, box: 1, speed: [4, 17], drag: 1.7, wander: 0.4, size: [0.05, 0.2], life: [1, 2.6], cold: "#ffb050", power: 6 });
+  add({ ...boom, kind: "smoke", added: 1, count: 70, box: 2, speed: [3, 11], drag: 2, size: [2, 4.6], grow: [0.6, 1.8], life: [1.2, 2.4], hot: "#ffb050", cold: "#7a2a50", power: 0.55, alpha: 0.6 });
+  add({ ...boom, kind: "spark", count: 200, speed: [12, 34], drag: 1.8, size: [0.04, 0.1], life: [0.5, 1.6], cold: "#ff9a3a", power: 7 });
+  add({ ...boom, kind: "flare", count: 1, speed: 0, size: 26, grow: [1, 0.2], life: 0.4, cold: "#ffd080", power: 5 });
+  return (t) => {
+    const grown = ease.out(clamp((t - HOLE) / 0.7)), gone = ease.in(clamp((t - FALL + 0.25) / 0.3)), size = 2.3 * grown * (1 - gone), since = t - HIT;
+    const up = ease.inOut(clamp((t - 0.45) / 0.5)), here = mix(hand, heart, up);
+    star.visible = t > 0.15 && (t < HOLE + 0.15 || (t > FALL && since < 0)); star.at = t > FALL ? heart : here; star.scale = t > FALL ? 0.16 : 0.12 + 0.3 * ease.out(clamp(t / 0.8)) + 0.03 * Math.sin(t * 50);
+    const tilt = [-14, 0, -16];
+    for (const { to, speed, part } of discs) { part.visible = size > 0.02; part.at = heart; part.turn = [tilt[0], 0, tilt[2]]; part.scale = [size * to, 0.4, size * to]; part.scroll = [t * speed, 0]; part.alpha = grown; }
+    core.visible = size > 0.02; core.at = heart; core.scale = Math.max(size * 0.8, 1e-3);
+    const r = ease.out(clamp(since / 1.5));
+    clouds.forEach(({ turn, part }, i) => { part.visible = since > 0; part.at = heart; part.turn = [turn[0], turn[1] + t * 14, turn[2]]; part.scale = [0.4 + 7.5 * r, 0.3 + (3.4 + i) * r, 0.4 + 6.5 * r]; part.scroll = [t * 0.12, t * 0.05]; part.gone = 0.25 + 0.7 * clamp((since - 0.2) / 1.6); });
+    ring.visible = since > 0 && since < 1.3; ring.at = heart; ring.turn = [tilt[0], 0, tilt[2]]; ring.scale = [1 + 15 * r, 1, 1 + 15 * r]; ring.gone = clamp(since / 1.3); ring.scroll = [t, 0];
+    burst.visible = since > 0 && since < 0.4; burst.at = heart; burst.scale = 1 + 6 * r; burst.alpha = 1 - clamp(since / 0.4);
+    lamp.at = t < HOLE ? here : heart; lamp.power = since > 0 ? 3 * clamp(1.6 - since * 0.8) : t > FALL ? 0.1 : 1.1 + size * 0.5;
+    const kick = (length) => (since < 0 ? 0 : clamp(1 - since / length));
+    stage.draw({ eye: mix([-1.6, 1.5, -7.5], [4.2, 1.2, 11.5], t > 0.62 ? 1 : 0), middle: t > 0.62 ? [0, 6.4, -4] : [0.4, 4.6, 0], time: t, lit: 0, rim: since > 0 ? "#ffd9a0" : "#ffb060", up: "#1a1420", down: "#0a0508", exposure: 1.15, bloom: 0.5, colourful: 1.12,
+      flash: since > 0 ? 0.9 * kick(0.5) : 0, shake: 0.05 * size / 2.3 + 0.16 * kick(1), rush: 0.5 * kick(0.5), rushAt: heart, fringe: 0.2 + kick(0.6), hole: size > 0.05 ? { at: heart, radius: size * 0.8, power: 0.3 } : null, waves: since > 0 ? [{ at: heart, radius: 1 + 16 * r, width: 2, power: kick(1) }] : [],
+      ground: { colour: "#1a1218", wet: 1, cracks: 0, hot: "#ff9a40", wide: 14 } });
+  };
+});
+window.soundtrack = (ctx) => { const S = df.sound, out = S.master(ctx); S.magic(ctx, 0, { seconds: 0.9 }, out); S.braam(ctx, HOLE, { volume: 0.5, seconds: 1.3 }, out); S.suck(ctx, FALL - 0.4, { seconds: 0.5 }, out); S.impact(ctx, HIT, { size: 2 }, out); S.pad(ctx, HIT, { volume: 0.25, seconds: 3 }, out); };
+</script>

@@ -151,14 +151,24 @@ MAYA_SCRIPTS = App(
     ),
     docs="https://help.autodesk.com/cloudhelp/2027/ENU/Maya-Tech-Docs/CommandsPython/commandPort.html",
     policy="ask",
-    # They run fixed code of DevFlow's own; only scripts are shown to the user.
-    read_tools=("maya_status", "maya_scene", "maya_capture", "maya_views", "maya_check"),
+    # They run fixed code of DevFlow's own; only scripts and downloads are shown to the user.
+    read_tools=(
+        "maya_status",
+        "maya_scene",
+        "maya_help",
+        "maya_capture",
+        "maya_views",
+        "maya_check",
+        "maya_find_asset",
+    ),
     health_tool="maya_status",
     guidance=(
         "Maya is connected through the devflow_maya tools. maya_views shows a model from "
-        "several sides in one call and maya_check finds faults in it: use both after every "
-        "stage. Write scripts of 30 to 150 lines that build one part completely, with a "
-        "function for every shape you need more than once."
+        "several sides in one call, with `frames` also how it moves, and maya_check finds faults "
+        "in it: use both after every stage. Look up with maya_help what you do not know by heart, "
+        "a command's flags or a node's attributes, instead of guessing. Write scripts of 30 to "
+        "150 lines that build one part completely, with a function for every shape you need more "
+        "than once."
     ),
 )
 
