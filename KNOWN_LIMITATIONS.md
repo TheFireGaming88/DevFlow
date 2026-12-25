@@ -533,6 +533,8 @@
   stand-in for Roblox's classes. Light, bloom and textures look a little different in Studio.
 - **Some examples are heavier than a game wants**: the outline of the anime warrior has 53,000 triangles and
   the lamb 79,000. Their cards say how to lower them.
+- **The seven example worlds have 6,800 to 14,500 parts.** Frame rates were not measured, above all not on phones;
+  the kit's `budget` lowers the count. The mist uses a smoke picture of Roblox that is not documented.
 - **A named style is a strong start, not a guarantee.** Results vary with the request and the model.
 - **Adapted Blender skills** are checked for command names, not for every flag, and were not run in Maya.
 - **Rules learned from feedback** are written in English. Messages sent into running work are not read for

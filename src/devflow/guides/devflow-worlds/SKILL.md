@@ -106,7 +106,8 @@ bumps more than 1 stud.
 | Mixed | 6000 to 10000 | 10 to 20 | 2 |
 | Showcase | 10000 to 15000 | 20 to 40 | 4 |
 
-These are starting values, not limits of the engine. Measure on a real phone: the MicroProfiler and the
+These are starting values by judgement, not measured limits; the seven examples have 6,800 to 14,500 parts, so
+lower `budget` for phones. Measure on a real phone: the MicroProfiler and the
 performance stats in Studio tell more than a count.
 
 - Everything anchored. `CanTouch` off everywhere, `CanQuery` and `CastShadow` off for small parts (the kit does

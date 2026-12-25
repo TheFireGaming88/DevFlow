@@ -1,6 +1,6 @@
 --!strict
 -- Volcanic arena: a round floor on a lake of lava, held by chains, with a giant sword in it.
--- Best seen from (34, 26, -98) towards (-2, 21, 4).
+-- Best seen from (33, 31, -94) towards (-1, 18, 2).
 
 return function(WorldKit: any, parent: Instance): ()
 	local kit = WorldKit

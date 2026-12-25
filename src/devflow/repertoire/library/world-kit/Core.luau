@@ -269,6 +269,8 @@ type Air = {
 	drag: number?,
 }
 
+-- A picture inside Roblox that its documentation does not list. If the mist shows hard squares, give
+-- your own soft smoke picture here (the guide devflow-vfx draws one).
 local SMOKE = "rbxasset://textures/particles/smoke_main.dds"
 
 local AIRS: { [string]: Air } = {
