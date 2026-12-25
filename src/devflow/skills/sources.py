@@ -11,8 +11,9 @@ Two public sources, both through documented interfaces:
 
 Repositories are read with git when it is installed (no request limit), else through
 GitHub's REST API (60 requests an hour without an account). Contents come from
-raw.githubusercontent.com at one exact commit, and every file is checked against the
-id git gives it, so what the user reviewed is what gets installed.
+raw.githubusercontent.com at one exact commit, or from the API while that host is busy,
+and every file is checked against the id git gives it, so what the user reviewed is what
+gets installed.
 
 Only the search words leave this machine.
 """
@@ -37,7 +38,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from devflow.core.downloads import open_url
+from devflow.core.downloads import BUSY, open_url
 from devflow.core.logging_setup import get_logger
 from devflow.core.processes import end_tree, launch_command, no_window, which
 from devflow.errors import DevFlowError, ValidationError
@@ -70,6 +71,10 @@ Run = Callable[[list[str], Mapping[str, str], float], str]
 
 class SourceError(DevFlowError):
     """A source did not answer, or answered something unusable."""
+
+
+class BusyError(SourceError):
+    """A server answered that it cannot answer now."""
 
 
 @dataclass(frozen=True)
@@ -157,7 +162,8 @@ def fetch(url: str, accept: str | None, limit: int) -> bytes:
         with open_url(_opener.open, request, TIMEOUT) as resp:
             data = bytes(resp.read(limit + 1))
     except urllib.error.HTTPError as exc:
-        raise SourceError(_http_problem(exc)) from exc
+        problem = BusyError if exc.code in (429, *BUSY) else SourceError
+        raise problem(_http_problem(exc)) from exc
     except (OSError, urllib.error.URLError, http.client.HTTPException) as exc:
         raise SourceError(f"{urllib.parse.urlsplit(url).hostname} did not answer: {exc}") from exc
     if len(data) > limit:
@@ -381,7 +387,15 @@ class Catalog:
             f"https://raw.githubusercontent.com/{check_repo(repo)}/{_checked(commit)}/"
             f"{urllib.parse.quote(path)}"
         )
-        data = self.fetch(url, None, MAX_FILE_BYTES)
+        try:
+            data = self.fetch(url, None, MAX_FILE_BYTES)
+        except BusyError as busy:  # the same file by GitHub's API, which has an hourly limit
+            log.warning("%s for %s; asking GitHub's API", busy, path)
+            other = f"https://api.github.com/repos/{check_repo(repo)}/git/blobs/{sha}"
+            try:
+                data = self.fetch(other, "application/vnd.github.raw+json", MAX_FILE_BYTES)
+            except SourceError as exc:
+                raise SourceError(f"{path}: {busy}; {exc}") from exc
         if blob_sha(data) != sha:
             raise SourceError(f"{path}: what was downloaded is not the file in the repository")
         self._store(stored, data)

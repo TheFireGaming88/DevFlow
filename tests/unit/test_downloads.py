@@ -89,3 +89,43 @@ def test_the_tools_for_videos_are_fetched_the_same_way(
     monkeypatch.setattr(urllib.request, "urlopen", Server(404))
     with pytest.raises(DevFlowError, match="FFmpeg could not be downloaded"):
         tools._download(URL, wanted, tmp_path, "FFmpeg", threading.Event(), lambda _: None)
+
+
+@pytest.mark.parametrize("code", [503, 429])
+def test_a_file_comes_from_the_api_while_the_file_host_is_busy(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, code: int
+) -> None:
+    asked: list[tuple[str, str | None]] = []
+
+    def answer(request: urllib.request.Request, timeout: float = 0) -> io.BytesIO:
+        asked.append((request.full_url, request.get_header("Accept")))
+        if request.host == "raw.githubusercontent.com":
+            raise urllib.error.HTTPError(request.full_url, code, "no", Message(), None)
+        return io.BytesIO(b"content")
+
+    monkeypatch.setattr(sources, "_opener", type("O", (), {"open": staticmethod(answer)}))
+    sha = sources.blob_sha(b"content")
+    catalog = sources.Catalog(tmp_path)
+    assert catalog.blob("o/r", "c" * 40, "SKILL.md", sha) == b"content"
+    api = f"https://api.github.com/repos/o/r/git/blobs/{sha}"
+    assert asked[-1] == (api, "application/vnd.github.raw+json")
+    with pytest.raises(sources.SourceError, match="not the file in the repository"):
+        catalog.blob("o/r", "c" * 40, "SKILL.md", sources.blob_sha(b"reviewed"))
+
+
+def test_a_missing_file_is_not_looked_for_elsewhere(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    server = Server(404)
+    monkeypatch.setattr(sources, "_opener", server)
+    with pytest.raises(sources.SourceError, match="404"):
+        sources.Catalog(tmp_path).blob("o/r", "c" * 40, "SKILL.md", "a" * 40)
+    assert server.asked == 1
+
+
+def test_both_ways_busy_is_said_with_the_file(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(sources, "_opener", Server(*[503] * 6))
+    with pytest.raises(sources.SourceError, match=r"^SKILL.md: .*503; .*503$"):
+        sources.Catalog(tmp_path).blob("o/r", "c" * 40, "SKILL.md", "a" * 40)

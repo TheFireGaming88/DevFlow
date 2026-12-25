@@ -10,7 +10,7 @@ executable, a local HTTP server) that is stated.
 
 | Check | Result |
 |---|---|
-| `pytest -q` | 1035 passed, 13 skipped (4 live tests, opt-in; those that need Windows; the real StyLua/selene, Rojo and Lune tests when those tools are not on PATH; one needs a case-insensitive disk) |
+| `pytest -q` | 1039 passed, 13 skipped (4 live tests, opt-in; those that need Windows; the real StyLua/selene, Rojo and Lune tests when those tools are not on PATH; one needs a case-insensitive disk) |
 | `DEVFLOW_LIVE_CLAUDE=1 pytest tests/live` | 2 passed against Claude Code 2.1.353 (real CLI, `haiku`, effort `low`); the workflow test (3rd) passed in a separate run: one real runtime step wrote `ok.txt`, DevFlow's own check verified its content, task completed; the research test (4th) passed in its own run: one real call used WebSearch and WebFetch, DevFlow recorded the fetched python.org page as fetched (HTTP 200) and kept the cited bundle |
 | `ruff check src tests`, `ruff format` | clean |
 | `mypy src` (strict) | no issues in 171 source files, also with `--platform win32` |
