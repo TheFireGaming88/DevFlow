@@ -111,7 +111,7 @@ to -Z as in Roblox. Creatures and machines bring joints of their own: `{Wing: ["
 local ClipPlayer = require(ReplicatedStorage.Shared.ClipPlayer)
 local punch = ClipPlayer.load(script.HeavyPunch.Value) -- the JSON, in a StringValue
 
-local playing = ClipPlayer.play(ClipPlayer.rig(character), punch, {
+local playing = ClipPlayer.play(character, punch, {
 	onEvent = function(name: string)
 		if name == "hit" then
 			strikeEvent:FireServer() -- the server checks time, distance and target itself
@@ -120,8 +120,8 @@ local playing = ClipPlayer.play(ClipPlayer.rig(character), punch, {
 })
 ```
 
-- For characters of players publish it: `ClipPlayer.toKeyframeSequence(clip)` gives a KeyframeSequence that the
-  user saves as an animation in Studio; then `Animator:LoadAnimation` with priority `Action` (attack),
+- For characters of players publish it: `ClipPlayer.toKeyframeSequence(clip, ClipPlayer.rig(character))` gives
+  a KeyframeSequence that the user saves as an animation in Studio; then `Animator:LoadAnimation` with priority `Action` (attack),
   `Movement` (run), `Idle`. It then replicates and blends by itself. Say that this step needs their account.
 - Run speed and stride belong together: `AdjustSpeed(speed / speedOfTheClip)`; otherwise the feet slide.
 - Objects, doors, pets and machines: play them on the client; the server owns only place and state. Pets: one

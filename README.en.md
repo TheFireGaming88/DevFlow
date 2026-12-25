@@ -103,7 +103,7 @@ Italian): [docs/telefono.md](docs/telefono.md).
 ## Styles, repertoire and learning
 
 The page **Repertoire** shows every style DevFlow knows, with a picture or a clip, a description and the
-words that call it. **Use in a request** puts it into your message; naming it is enough too, in English
+words that call it. **Use in prompt** puts it into your message; naming it is enough too, in English
 or Italian ("a wolf *in the studded creature style*").
 
 | | Styles |

@@ -19,24 +19,23 @@ return function(WorldKit: any, parent: Instance): ()
 		local high = d.high - d.low + 5
 		local wide = 44 + i * 5 -- the crack opens towards the light
 		for side = -1, 1, 2 do
+			-- a path runs from left to right as the viewer sees it, so the two sides differ
 			local path = if side == 1
 				then { Vector3.new(wide + 6, 0, -74), Vector3.new(wide, 0, -30), Vector3.new(wide - 8, 0, 14), Vector3.new(wide - 22, 0, 38) }
 				else { Vector3.new(-wide + 22, 0, 38), Vector3.new(-wide + 8, 0, 14), Vector3.new(-wide, 0, -30), Vector3.new(-wide - 6, 0, -74) }
-			if side == 1 then
-				-- left wall as the viewer sees it: the path must run left to right
-				kit.cliff(parent, CFrame.new(0, d.low, 0), { name = d.name, path = path, height = high, slab = 5.4, depth = 9, relief = 7, overhang = 0.4, ledges = 0.5, rubble = 0, ramp = d.rock, cover = d.cover, budget = 420, seed = i * 2 })
-			else
-				kit.cliff(parent, CFrame.new(0, d.low, 0), { name = d.name, path = path, height = high, slab = 5.4, depth = 9, relief = 7, overhang = 0.4, ledges = 0.5, rubble = 0, ramp = d.rock, cover = d.cover, budget = 420, seed = i * 2 + 1 })
-			end
+			kit.cliff(parent, CFrame.new(0, d.low, 0), {
+				name = d.name, path = path, height = high, slab = 6.2, depth = 9, relief = 7, overhang = 0.4, ledges = 0.5, rubble = 0,
+				ramp = d.rock, cover = d.cover, budget = 260, seed = i * 2 + (if side == 1 then 0 else 1),
+			})
 		end
-		kit.cliff(parent, CFrame.new(0, d.low, 44), { name = d.name, path = { Vector3.new(wide - 12, 0, 0), Vector3.new(8, 0, 6), Vector3.new(-wide + 12, 0, 0) }, height = high, slab = 5.6, depth = 10, relief = 8, overhang = 0.3, ledges = 0.5, rubble = 0.4, ramp = d.rock, cover = d.cover, budget = 420, seed = i * 3 + 20 })
+		kit.cliff(parent, CFrame.new(0, d.low, 44), { name = d.name, path = { Vector3.new(wide - 12, 0, 0), Vector3.new(8, 0, 6), Vector3.new(-wide + 12, 0, 0) }, height = high, slab = 6.4, depth = 10, relief = 8, overhang = 0.3, ledges = 0.5, rubble = 0.4, ramp = d.rock, cover = d.cover, budget = 260, seed = i * 3 + 20 })
 	end
 
 	-- shelves that step from side to side: the way down
 	local function shelf(depth: number, x: number, y: number, z: number, wide: number, deep: number, seed: number): CFrame
 		local d = depths[depth]
 		local at = CFrame.new(x, y, z)
-		kit.island(parent, at, { name = `{d.name}Shelf`, radius = wide / 2, depth = deep, slab = 3, ramp = d.rock, soil = d.rock, top = d.cover, blade = d.cover, tufts = 0.8, budget = 520, seed = seed })
+		kit.island(parent, at, { name = `{d.name}Shelf`, radius = wide / 2, depth = deep, slab = 3.4, ramp = d.rock, soil = d.rock, top = d.cover, blade = d.cover, tufts = 0.8, budget = 380, seed = seed })
 		return at
 	end
 
@@ -45,9 +44,19 @@ return function(WorldKit: any, parent: Instance): ()
 	local reef2 = shelf(5, -38, 110, 8, 28, 13, 3)
 	local pinks = kit.palette({ "#7a2fb8", "#d85fd8", "#ffb0ea" }, 6)
 	local oranges = kit.palette({ "#e0563a", "#ffa05a", "#ffe0a0" }, 6)
-	for i, c in { { 22, 2, "branch", 11 }, { 32, -3, "table", 10 }, { 40, 4, "tube", 9 }, { 27, 12, "fan", 13 }, { -30, 2, "tube", 11 }, { -40, -2, "branch", 12 }, { -46, 6, "fan", 13 }, { -34, 12, "table", 9 } } do
-		local on = if (c[1] :: number) > 0 then reef else reef2
-		kit.coral(parent, CFrame.new(c[1] :: number, on.Y + 0.6, c[2] :: number + 2) * CFrame.Angles(0, i, 0), { kind = c[3], size = c[4], ramp = if i % 3 == 0 then oranges else pinks, seed = i, budget = 150 })
+	local corals = {
+		{ x = 22, z = 4, kind = "branch" :: any, size = 11 },
+		{ x = 32, z = -1, kind = "table" :: any, size = 10 },
+		{ x = 40, z = 6, kind = "tube" :: any, size = 9 },
+		{ x = 27, z = 14, kind = "fan" :: any, size = 13 },
+		{ x = -30, z = 4, kind = "tube" :: any, size = 11 },
+		{ x = -40, z = 0, kind = "branch" :: any, size = 12 },
+		{ x = -46, z = 8, kind = "fan" :: any, size = 13 },
+		{ x = -34, z = 14, kind = "table" :: any, size = 9 },
+	}
+	for i, c in corals do
+		local on = if c.x > 0 then reef else reef2
+		kit.coral(parent, CFrame.new(c.x, on.Y + 0.6, c.z) * CFrame.Angles(0, i, 0), { kind = c.kind, size = c.size, ramp = if i % 3 == 0 then oranges else pinks, seed = i, budget = 150 })
 	end
 
 	-- kelp and ruins
@@ -95,7 +104,7 @@ return function(WorldKit: any, parent: Instance): ()
 	local belly = kit.palette({ "#c86aa8", "#ffb8c8" }, 4)
 	local gold, spark = Color3.fromHex("#ffd23f"), Color3.fromHex("#7ffcff")
 	kit.hull(pen.model, head * CFrame.new(0, 11, 5) * kit.turn(64, 0, 0), {
-		length = 36, rings = 15, around = 17, thick = 1.5, ramp = skin, seed = 3, budget = 400,
+		length = 36, rings = 15, around = 17, thick = 1.5, ramp = kit.palette({ "#4a1f8a", "#9a3fc0", "#f07ac8" }, 7), seed = 3, budget = 400,
 		profile = function(t: number): (number, number, number)
 			local r = if t < 0.6 then 13.4 * math.sin(math.pi * 0.5 * (t / 0.6)) ^ 0.62 else 13.4 - 6 * ((t - 0.6) / 0.4) ^ 1.6
 			return r, r * 0.86, 0
@@ -113,6 +122,7 @@ return function(WorldKit: any, parent: Instance): ()
 		kit.block(pen, "shape", Vector3.new(9.4, 2.4, 4.6), eye * CFrame.new(0, 4.2, -0.4) * kit.turn(0, 0, -side * 17), skin[4])
 		kit.lamp(kit.block(pen, "detail", Vector3.new(0.4, 0.4, 0.4), eye * CFrame.new(0, 0, -4), gold, Enum.Material.Neon), gold, 36, 2.6)
 	end
+	kit.lamp(kit.block(pen, "detail", Vector3.new(0.6, 0.6, 0.6), head * CFrame.new(0, 16, -22), spark, Enum.Material.Neon), Color3.fromHex("#ff9ae8"), 40, 2.2)
 	for i = 0, 22 do -- rows of light on the mantle
 		local at = head * CFrame.new(math.sin(i * 1.9) * 8.4, 9 + i * 0.72, -7.6 + i * 0.36 + math.abs(math.sin(i * 1.9)) * 4)
 		kit.block(pen, "detail", Vector3.new(1.1, 1.1, 1.1) * (1.25 - i * 0.03), at * kit.loose(pen, 30), spark, Enum.Material.Neon)

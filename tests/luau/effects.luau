@@ -31,6 +31,11 @@ for _ = 1, 150 do
 	end
 	most = math.max(most, #workspace:GetDescendants())
 end
+EffectPlayer.shatter(ring, here, { count = 5, life = 0.2 }) -- a single part: copies of it
+assert(#workspace:GetDescendants() >= 5, "copies of one part fly")
+for _ = 1, 30 do
+	RunService.PreRender:Fire(1 / 60)
+end
 assert(Lighting.ClockTime == 0, "the cut holds")
 restore()
 return HttpService:JSONEncode({ said = said, most = most, left = #workspace:GetChildren() - before, films = #Lighting:GetChildren(), marks = #target:GetChildren(), clock = Lighting.ClockTime, running = next(RunService.PreRender.calls) ~= nil, steps = steps, bound = next(RunService.steps) ~= nil })

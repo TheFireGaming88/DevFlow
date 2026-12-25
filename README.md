@@ -173,7 +173,7 @@ DevFlow riconosce l'area da solo; puoi anche sceglierla tu nelle opzioni del mes
 ## Gli stili e il repertorio
 
 La pagina **Repertorio** mostra tutti gli stili che DevFlow conosce, con un'immagine o una breve clip, una
-descrizione e le parole per richiamarli. **Usa in una richiesta** mette lo stile nel tuo messaggio; puoi
+descrizione e le parole per richiamarli. **Usa nel prompt** mette lo stile nel tuo messaggio; puoi
 anche scriverne il nome tu, in italiano o in inglese: "un lupo *in stile studs*", "un attacco *con un
 effetto dominio anime*".
 

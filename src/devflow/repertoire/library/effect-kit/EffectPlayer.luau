@@ -226,14 +226,19 @@ function EffectPlayer.light(at: Vector3, colour: Color3, power: number, reach: n
 	end)
 end
 
--- Throws the parts of `pieces` (splinters, stones, a broken copy of a model) without physics.
+-- Throws the parts of `pieces` (splinters, stones, a broken copy of a model) without physics; of a
+-- single part it throws `count` copies (14).
 function EffectPlayer.shatter(pieces: Instance, at: CFrame, options: ShatterOptions?)
 	local o: ShatterOptions = options or {}
 	local dice, thrown = Random.new(o.seed or os.clock() * 1000), {}
 	local folder = Instance.new("Folder")
 	folder.Name = "Shatter"
 	local spread, speed, life = o.spread or Vector3.one, o.speed or 30, o.life or 1.2
-	for _, source in pieces:GetDescendants() do
+	local sources = pieces:GetDescendants()
+	if pieces:IsA("BasePart") then
+		sources = table.create(o.count or 14, pieces)
+	end
+	for _, source in sources do
 		if source:IsA("BasePart") and #thrown < (o.count or 60) then
 			local piece = source:Clone()
 			quiet(piece)

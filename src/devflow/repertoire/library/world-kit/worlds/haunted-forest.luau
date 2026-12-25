@@ -14,11 +14,11 @@ return function(WorldKit: any, parent: Instance): ()
 	local moss = kit.palette({ "#1f3a3c", "#3f6a5c", "#6f9a78" }, 5)
 	local amber, ghost = Color3.fromHex("#ff9a3c"), Color3.fromHex("#8fe0ff")
 
-	kit.ground(parent, CFrame.new(0, 0, 0), { size = Vector2.new(170, 160), cell = 4, bumps = 1.8, ramp = earth, blade = pine, tufts = 0.75, budget = 4200, seed = 7 })
+	kit.ground(parent, CFrame.new(0, 0, 0), { size = Vector2.new(150, 150), cell = 4.6, bumps = 1.8, ramp = earth, blade = pine, tufts = 0.8, budget = 3000, seed = 7 })
 	kit.path(parent, CFrame.new(0, 1.2, 0), { Vector3.new(14, 0, -80), Vector3.new(7, 0, -52), Vector3.new(-2, 0, -34), Vector3.new(3, 0, -16), Vector3.new(-2, 0, 2) }, { width = 6, ramp = stone, edge = stone, budget = 420, seed = 2 })
 
 	-- the hill with the house
-	kit.terrace(parent, CFrame.new(-3, 0.4, 42), { size = Vector2.new(84, 60), levels = 3, rise = 5, ramp = earth, wall = stone, blade = pine, tufts = 0.6, budget = 1300, seed = 4 })
+	kit.terrace(parent, CFrame.new(-3, 0.4, 42), { size = Vector2.new(112, 64), levels = 3, rise = 5, ramp = earth, wall = stone, blade = pine, tufts = 0.6, budget = 900, seed = 4 })
 	kit.stairs(parent, CFrame.new(-2, 0.4, 1), { width = 7, steps = 18, rise = 0.88, run = 1.7, ramp = stone, budget = 200 })
 	local home = CFrame.new(-5, 15.4, 46) * CFrame.Angles(0, -0.24, 0)
 	kit.house(parent, home, { size = Vector3.new(16, 10, 16), floors = 2, pitch = 63, wall = plank, timber = bark, roof = kit.palette({ "#0f1424", "#26304c", "#46587c" }, 6), stone = stone, shutters = bark, glow = amber, board = 1.5, budget = 1000, seed = 3 })

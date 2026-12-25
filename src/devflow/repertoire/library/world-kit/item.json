@@ -1,0 +1,49 @@
+{
+  "id": "world-kit",
+  "kind": "world",
+  "title": "WorldKit: environments built from thousands of blocks",
+  "about": "A Luau kit that builds cliffs, islands, trees, sea life, ruins, houses, towers, neon blocks, lava and light out of tinted boxes, with seven finished example worlds: ravine, floating islands, ruins, neon city, village, haunted forest, volcanic arena.",
+  "tags": [
+    "world",
+    "map",
+    "environment",
+    "terrain",
+    "blocks",
+    "lighting",
+    "cliff",
+    "island",
+    "tree",
+    "ruins",
+    "village",
+    "city",
+    "forest",
+    "lava",
+    "underwater",
+    "level",
+    "lobby",
+    "luau"
+  ],
+  "use": "Load: read the files here. In Studio make a Folder `WorldKit` in ServerStorage with the ModuleScripts WorldKit, Core, Nature, Buildings side by side (`multi_edit`, datamodel_type Edit; same names). A world is one more ModuleScript there. Then `execute_luau` (Edit):\n```lua\nlocal kit = game.ServerStorage.WorldKit:Clone() -- a copy: require keeps the old code otherwise\nlocal old = workspace:FindFirstChild(\"World\") if old then old:Destroy() end\nlocal root = Instance.new(\"Folder\") root.Name = \"World\" root.Parent = workspace\nrequire(kit[\"floating-islands\"])(require(kit.WorldKit), root)\nkit:Destroy()\n```\nThen `screen_capture` from the camera named at the top of the world file and from three more views. The parts stay in the place, so the kit need not run in the game. To place it elsewhere, put it all into one Model and use `PivotTo`.\n\nRules: builders take (parent, CFrame, options) and return a Model; attribute `Parts` = count. The front looks along the LookVector (-Z). `seed` repeats a piece, `budget` caps its details (large forms are always built), `ramp` = tints dark to light from `kit.palette({\"#123456\",\"#abcdef\"}, 5)`. Bridge, chain and cable take (parent, from, to, options) in world space.\n\n| Call | Main options |\n|---|---|\n| light(name or table), lights | sets Lighting, Atmosphere, Bloom, ColorCorrection, SunRays, DepthOfField |\n| cliff | path (left to right as seen), height, slab, depth, relief, ledges, overhang, rubble, cover |\n| ground, terrace | size Vector2, cell, round, bumps, tufts, blade, flowers; levels, rise, wall |\n| island | radius, depth, slab, top, soil, roots |\n| rocks, basalt | size, count, cover; radius, column, low, high, hollow, arc, hot |\n| tree | height, style round/broad/crooked/bare/willow, leaf, bark, clump, branches |\n| pine, kelp, vines | height, leaf, tip; count, spread, width |\n| coral | kind branch/tube/table/fan, size, tip, glow |\n| mushroom, crystals | height, width, cap, glow, light; size, count, light |\n| water, stream(at, points), waterfall | size, round, glints; width, bank; height, width, throw, glow |\n| lavaPool | size, plate, crust, lights (parts carry the tag Lava) |\n| cloud, shafts, air(at, size, preset) | puffs; length, count; bubbles motes fireflies embers mist leaves rain |\n| hull | length, profile(t), rings, around, cover(t, turn): skins of giant creatures |\n| stairs, path(at, points), fence(at, points) | width, steps, rise, run, rail; edge; kind picket/rail/iron |\n| bridge, chain, cable | width, sag, missing, lanterns; size; bulbs |\n| lantern | style post/stone/hanging/street, glow, range |\n| column, arch, wall, grave | broken, moss; span, missing; window |\n| house, tower | size, floors, pitch, wall, timber, roof, shutters, flowers; height, radius, roof, ruined |\n| neonBuilding, sign | size, signs, shop, trim, lit; upright, text |\n| wreck | length, broken, sail |\n\nOwn pieces: `local pen = kit.open(\"Name\", {seed = 1}, 400)`, `kit.block(pen, \"solid\"|\"shape\"|\"detail\", size, cframe, kit.tint(pen, ramp, 0.5), material)`, `kit.limb` (boxes along `kit.curve(points, 20)`), `kit.lamp(part, colour, range, brightness)`, `kit.close(pen, parent, at)`.\n\nRead the guide devflow-worlds before designing. Start from the nearest world, then change story, landmark, palette and route.",
+  "files": [
+    "WorldKit.luau",
+    "Core.luau",
+    "Nature.luau",
+    "Buildings.luau",
+    "worlds/block-ravine.luau",
+    "worlds/floating-islands.luau",
+    "worlds/ancient-ruins.luau",
+    "worlds/neon-city.luau",
+    "worlds/cute-village.luau",
+    "worlds/haunted-forest.luau",
+    "worlds/volcanic-arena.luau"
+  ],
+  "styles": [
+    "world-block-ravine",
+    "world-floating-islands",
+    "world-ancient-ruins",
+    "world-neon-city",
+    "world-cute-village",
+    "world-haunted-forest",
+    "world-volcanic-arena"
+  ]
+}

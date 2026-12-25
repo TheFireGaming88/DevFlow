@@ -126,12 +126,15 @@ def test_an_area_brings_its_guide_its_tools_and_the_critic(bench: Bench) -> None
     assert "Aim for the best result" not in call["stdin"]
 
 
-def test_code_work_gets_none_of_it(bench: Bench) -> None:
+def test_code_work_gets_a_reviewer_and_no_critic(bench: Bench) -> None:
     bench.intake = {**INTAKE, "kind": "change", "areas": ["programming"], "asked": []}
     bench.send("Correggi il bug del negozio", "Corretto.")
     (call,) = bench.claude.calls()
     assert "devflow_media" not in servers_of(call)
-    assert "critic" not in json.loads(option(call, "--agents"))
+    helpers = json.loads(option(call, "--agents"))
+    assert "critic" not in helpers
+    assert {"Edit", "Write"} <= set(helpers["reviewer"]["disallowedTools"])
+    assert "devflow-code-craft" in option(call, "--append-system-prompt")
     assert "Aim for the best result" not in call["stdin"]
 
 
