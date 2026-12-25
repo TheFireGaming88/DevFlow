@@ -49,6 +49,7 @@ NEEDED = (
 
 
 def main() -> int:
+    sys.stdout.reconfigure(errors="replace")  # type: ignore[union-attr]  # bars on a cp1252 console
     folder, command = Path(sys.argv[1]).resolve(), sys.argv[2:]
     program = Path(command[0])
     inside = program.parent / "_internal"
@@ -70,7 +71,9 @@ def main() -> int:
         encoding="utf-8",
         env=env,
     )
-    threading.Timer(400, server.kill).start()
+    limit = threading.Timer(400, server.kill)
+    limit.daemon = True  # a failure must not wait for it
+    limit.start()
     assert server.stdin and server.stdout
     ids = iter(range(1, 99))
 
