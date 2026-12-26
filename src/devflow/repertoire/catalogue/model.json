@@ -1,5 +1,38 @@
 [
   {
+    "id": "model-modern-studs",
+    "kind": "model",
+    "title": {
+      "en": "Modern studs",
+      "it": "Moderno studs"
+    },
+    "about": {
+      "en": "Hard, realistic creatures and warriors: real anatomy, stern faces, plates in layers, painted light, and small square Roblox studs over the whole skin. The default.",
+      "it": "Creature e guerrieri duri e realistici: anatomia vera, facce severe, piastre a strati, luce dipinta e piccoli studs quadrati di Roblox su tutta la pelle. È lo stile predefinito."
+    },
+    "keywords": [
+      "studs",
+      "studded",
+      "roblox studs",
+      "modern studs",
+      "studs style",
+      "stud texture",
+      "dinosaur",
+      "moderno studs",
+      "stile studs",
+      "texture studs",
+      "con gli studs",
+      "dinosauro"
+    ],
+    "say": {
+      "en": "in the modern studs style",
+      "it": "in stile moderno studs"
+    },
+    "recipe": "Read studs.md in the guide; start from the nearest library item: studded-rex (two legs), studded-drake (four legs, wings), studded-guardian (warrior) and change its numbers.\nShape first, in clay: proportions measured on the real animal, muscle masses as one skin with \"planes\" .8, waist cut in, skull +15 %, small eyes under a heavy brow.\nHard planes lie on the face as slab (brow, cheek, lips, muzzle), teeth and claws are fang and teeth: two long ones a side, the rest short. Belly and throat: bands with point .55.\nColour: dark stone base #17151b to #302c36, one accent (#8f2a24 on the plates), one glow (#ff5a10: eyes and one scar); planes that face up lighter, gaps near black, a light line on every edge at .8.\nStuds: relief \"studs\" of ONE size on every part, face, horns and plates too, only eyes, teeth and claws free: length of the body / 28, thin square outline, depth .035.\nSkin roughness .86, no plastic gloss. At most 9,000 triangles, joined into parts that move, with pivots.",
+    "guide": "devflow-3d-modeling",
+    "picture": "model-modern-studs.jpg"
+  },
+  {
     "id": "model-modern-roblox",
     "kind": "model",
     "title": {
@@ -7,20 +40,22 @@
       "it": "Roblox moderno"
     },
     "about": {
-      "en": "Clean planes, crisp edges, sweeping shapes and layered armour with one glow. The look of today's front-page games, and the default.",
-      "it": "Piani netti, spigoli vivi, forme slanciate e armature a strati con un solo bagliore. È lo stile dei giochi in prima pagina, ed è quello predefinito."
+      "en": "Clean planes, crisp edges, sweeping shapes and layered armour with one glow, on a smooth surface without studs. The look of today's front-page games.",
+      "it": "Piani netti, spigoli vivi, forme slanciate e armature a strati con un solo bagliore, su superfici lisce senza studs. È lo stile dei giochi in prima pagina."
     },
     "keywords": [
       "modern roblox",
       "front page roblox",
+      "without studs",
       "roblox moderno",
-      "stile roblox moderno"
+      "stile roblox moderno",
+      "senza studs"
     ],
     "say": {
       "en": "in the modern Roblox style",
       "it": "in stile Roblox moderno"
     },
-    "recipe": "Read \"Modern Roblox\" in styles.md and follow its table of numbers; ram.md is a whole model in it.\nBuild from form, blade, row with lock, armor and shard; every part has a top, a side and an under plane.\nPaint a gradient on every single piece, a light line on every edge, shade baked in, one glow family.\nNever: balls as body parts, equal cylinders, button eyes, a pose like a table.",
+    "recipe": "Read \"Modern Roblox without studs\" in styles.md and follow its table of numbers; ram.md is a whole model in it. For a warrior take the library item studded-guardian and leave its STUDS layer out.\nBuild from form, blade, slab, bands, row with lock, armor and shard; every part has a top, a side and an under plane; chest 1.5 times the waist, head a quarter of the height.\nThree dark tones on every single piece, near black in every gap, a pale line on every hard edge at .8, one accent, one glow family; roughness .6 and more, metal .35 only on armour.\nNever: balls as body parts, equal cylinders, button eyes, plastic gloss, a pose like a table.",
     "guide": "devflow-3d-modeling",
     "picture": "model-modern-roblox.jpg"
   },
@@ -54,34 +89,6 @@
     "recipe": "Start from the library item r15-figure (a fighter with real muscles, face, hair and rig; anime-ink-warrior for a mask and a cloak) and read \"Anime ink\" in styles.md.\nPose it: weight on one leg or in a crouch, shoulders against hips, never straight with hanging arms.\nSeven heads tall, broad shoulders, small waist, large hands; hair and cloak are pointed blades in three lengths.\nPaint two or three flat tones with a hard step (`shade` with `soft` 0, `step`), coloured shadow, no long gradient.\nDraw the inside lines with `strokes` (muscle, folds, seams) that taper at both ends; ink creases with `ink`.\nAdd the hull with `outline`: width 0.6 to 1 percent of the height, a dark tint of the colour below it, not pure black.\nBlack parts get one sharp highlight; a coloured rim line on the side away from the sun.",
     "guide": "devflow-3d-modeling",
     "picture": "model-anime-ink.jpg"
-  },
-  {
-    "id": "model-studded-creature",
-    "kind": "model",
-    "title": {
-      "en": "Studded creature",
-      "it": "Creatura con studs"
-    },
-    "about": {
-      "en": "Finely built creatures whose whole skin carries small embossed studs, with strong baked shadows, gradients and glowing details.",
-      "it": "Creature molto rifinite con piccoli studs in rilievo su tutta la pelle, ombre dipinte, sfumature e dettagli luminosi."
-    },
-    "keywords": [
-      "studded",
-      "stud texture",
-      "studs style",
-      "studs",
-      "stile studs",
-      "texture studs",
-      "con gli studs"
-    ],
-    "say": {
-      "en": "in the studded creature style",
-      "it": "in stile studs"
-    },
-    "recipe": "Start from the library item studded-drake and read \"Studded creature\" in styles.md.\nShape comes first: real anatomy, crisp planes, leaves, plates and spines in layers; the studs only cover it.\nLay the studs with relief \"studs\" at ONE size in studs on every part (depth about .014, vary about .42), aligned to the part.\nBake shade under every overlap, lighten the top planes, run a gradient along each limb; eyes, cracks and crystals glow.\nIn Roblox put colour, normal and roughness maps into a SurfaceAppearance on every mesh, head included; check each one.",
-    "guide": "devflow-3d-modeling",
-    "picture": "model-studded-creature.jpg"
   },
   {
     "id": "model-block-built",

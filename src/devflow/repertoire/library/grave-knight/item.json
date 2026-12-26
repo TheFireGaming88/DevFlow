@@ -12,7 +12,7 @@
     "sword",
     "npc"
   ],
-  "use": "Copy model.py into the project, run it with maya_script (it starts from an empty group and leaves other things alone), look with maya_views, then change it: proportions first, then parts, colours last. It saves the model with its maps next to the scene. Shows armour in layers with rolled edges, cloth strips, a crown of spikes and glowing runes. Take single pieces (pauldron, helmet, sword) as gear for other figures.",
+  "use": "library_add_to_project into models/grave-knight, run it with maya_run_script(file=\"models/grave-knight/model.py\") (a scene of its own; run again it replaces its last run), look with maya_views, then change it: proportions first, then parts, colours last. It saves the model with its maps next to the scene. Shows armour in layers with rolled edges, cloth strips, a crown of spikes and glowing runes. Take single pieces (pauldron, helmet, sword) as gear for other figures.",
   "files": [
     "model.py"
   ],

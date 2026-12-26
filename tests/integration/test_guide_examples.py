@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import math
 import re
 from pathlib import Path
@@ -92,7 +93,13 @@ def test_the_other_scripts_of_the_guides_run(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    "file", ["devflow-3d-modeling/SKILL.md", "devflow-3d-modeling/ram.md", "devflow-vfx/SKILL.md"]
+    "file",
+    [
+        "devflow-3d-modeling/SKILL.md",
+        "devflow-3d-modeling/ram.md",
+        "devflow-3d-modeling/studs.md",
+        "devflow-vfx/SKILL.md",
+    ],
 )
 def test_the_guides_name_only_functions_that_exist(file: str) -> None:
     text = (GUIDES / file).read_text(encoding="utf-8")
@@ -104,6 +111,8 @@ LIBRARY = {  # the finished models, what they are, and the room they have
     "anime-ink-warrior": "character",
     "ink-werewolf": "boss",
     "studded-drake": "mount",
+    "studded-guardian": "boss",
+    "studded-rex": "mount",
     "block-koi": "boss",
     "round-pet": "pet",
     "grave-knight": "character",
@@ -117,7 +126,7 @@ LIBRARY = {  # the finished models, what they are, and the room they have
 def test_a_finished_model_asks_for_no_more_than_its_room(name: str) -> None:
     script = (SHIPPED / name / "model.py").read_text(encoding="utf-8")
     asked = [int(n) for n in re.findall(r"triangles=(\d+)", script)]
-    assert all(n <= ROOM[LIBRARY[name]] for n in asked)
+    assert sum(asked) <= ROOM[LIBRARY[name]]
     assert "within=0" not in script and "triangles=0" not in script
 
 
@@ -131,6 +140,22 @@ def test_a_finished_model_stays_in_its_room(name: str, tmp_path: Path) -> None:
     body = sum(count.values()) - hull
     assert min(count.values()) > 0 and 0.4 * ROOM[LIBRARY[name]] < body <= ROOM[LIBRARY[name]]
     assert hull <= 1.02 * OUTLINE * body
+
+
+@pytest.mark.parametrize("name", ["studded-guardian", "studded-drake"])
+def test_a_studded_creature_comes_in_parts_that_move(name: str, tmp_path: Path) -> None:
+    script = (SHIPPED / name / "model.py").read_text(encoding="utf-8")
+    script = re.sub(r"(?m)^SIZE = \d+", "SIZE = 64", script)
+    script = re.sub(r"detail=(\d+)", lambda m: f"detail={int(m[1]) // 3}", script)  # quicker
+    with scene():
+        file = run(script, tmp_path)
+    text = Path(file).read_text(encoding="utf-8")
+    parts = re.findall(r"(?m)^o (\S+)\n((?:# .*\n)*)", text)
+    assert 15 <= len(parts) <= 22
+    assert all("# pivot " in notes for _, notes in parts)
+    holds = {n: re.findall(r"# parent (\S+)", notes) for n, notes in parts}
+    assert sum(not up for up in holds.values()) == 1  # one body holds all the others
+    assert {up[0] for up in holds.values() if up} <= set(holds)
 
 
 def test_a_finished_object_is_lightened_in_place(tmp_path: Path) -> None:
@@ -147,3 +172,71 @@ def test_a_finished_object_is_lightened_in_place(tmp_path: Path) -> None:
         ball = now.meshes["Ball"]
         assert 150 < sum(len(f) - 2 for f in ball["faces"]) <= 300 and now.sets["Ball"] == "BallSG"
         assert not [p for p in problems(now, "Ball") if "hole" in p or "disagree" in p]
+
+
+def test_only_what_shares_a_picture_is_joined() -> None:
+    with scene():
+        for name in ("Mane", "Coat"):
+            shapes.make(name, shapes.ball_mesh(1.0, 4), material=shapes.material(name, (1, 0, 0)))
+        with pytest.raises(ValueError, match="different materials"):
+            shapes.join("Body", ["Mane", "Coat"])
+
+
+def test_a_model_script_runs_again_and_leaves_other_things_alone(tmp_path: Path) -> None:
+    script = """
+shapes.begin("Totem")
+shapes.box("Stone", (1, 2, 1))
+shapes.fang("Horn_L", (0.3, 1, 0), (0.8, 1.6, 0), 0.1)
+shapes.mirror("Horn_L", "Horn_R")
+shapes.join("Totem_top", ["Horn_?"], parent="Stone")
+result = sorted(shapes.mine())
+"""
+    with scene() as now:
+        shapes.make("Users_own", shapes.ball_mesh(1.0, 4))
+        for _ in range(2):
+            assert run(script, tmp_path) == ["Stone", "Totem_top"]
+            assert sorted(now.meshes) == ["Stone", "Totem_top", "Users_own"]
+        with pytest.raises(ValueError, match="new scene"):
+            run('shapes.begin("Other")\nshapes.box("Stone", (1, 1, 1))', tmp_path)
+        assert sorted(now.meshes) == ["Stone", "Totem_top", "Users_own"]
+
+
+@pytest.mark.parametrize("name", ["facet-fox", "painted-blade"])
+def test_a_library_script_replaces_its_last_run(name: str, tmp_path: Path) -> None:
+    script = (SHIPPED / name / "model.py").read_text(encoding="utf-8")
+    script = re.sub(r"(?m)^SIZE = \d+", "SIZE = 64", script)
+    with scene() as now:
+        run(script, tmp_path)
+        first = (sorted(now.meshes), sorted(now.kinds))
+        run(script, tmp_path)
+        assert (sorted(now.meshes), sorted(now.kinds)) == first
+
+
+def test_every_model_script_clears_its_last_run_and_says_how_to_run_it() -> None:
+    models = [p for p in SHIPPED.glob("*/model.py") if "shapes." in p.read_text(encoding="utf-8")]
+    assert len(models) >= 12
+    for path in models:
+        assert "\nshapes.begin(" in path.read_text(encoding="utf-8"), path
+        use = json.loads((path.parent / "item.json").read_text(encoding="utf-8"))["use"]
+        assert f"models/{path.parent.name}/model.py" in use, path
+
+
+def test_a_changed_colour_reaches_a_material_that_exists() -> None:
+    with scene() as now:
+        shapes.material("Coat", (1, 0, 0), 0.8)
+        assert shapes.material("Coat", (0, 0, 1), 0.3, glow=2) == "CoatSG"
+        assert now.attributes["Coat.baseColor"] == [(0, 0, 1)]
+        assert now.attributes["Coat.specularRoughness"] == 0.3
+        assert now.attributes["Coat.emission"] == 2
+        shapes.material("Coat", (1, 1, 1), texture="coat.png")  # now a picture holds the colour
+        shapes.material("Coat", (0, 1, 0), texture="other.png")
+        assert now.attributes["Coat.baseColor"] == [(1, 1, 1)]
+        assert now.attributes["Coat_file.fileTextureName"] == "other.png"
+
+
+def test_a_mesh_and_its_material_may_have_one_name() -> None:
+    with scene() as now:
+        assert shapes.box("Fur", (1, 1, 1), material=shapes.material("Fur", (1, 0, 0))) == "Fur"
+        shapes.material("Fur", (0, 0, 1))
+        assert now.attributes["Fur_material.baseColor"] == [(0, 0, 1)]
+        assert now.sets["Fur"] == "FurSG" and list(now.meshes) == ["Fur"]

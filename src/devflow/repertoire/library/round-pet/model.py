@@ -5,6 +5,7 @@ What makes the style: two heads tall, one big clear shape, small features set lo
 the face, soft gradients with a warm painted shadow, a thin line of light, no noise at all.
 """
 
+shapes.begin("Lamb")  # takes away what the last run of this script left
 SKIN, FLEECE, BLUSH, LEAF = "#ffd9b8", "#fff7ef", "#ff8f8a", "#58c46a"
 SIZE = 1024
 

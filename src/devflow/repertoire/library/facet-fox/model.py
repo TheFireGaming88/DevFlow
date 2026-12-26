@@ -5,6 +5,7 @@ What makes the style: few large facets that follow the form, one flat colour eac
 the angle of the facet alone, clean silhouette. No texture detail, no small parts.
 """
 
+shapes.begin("Fox")  # takes away what the last run of this script left
 ORANGE, DARK, CREAM = "#f07a2a", "#7a2c22", "#ffeeda"
 
 # fmt: off

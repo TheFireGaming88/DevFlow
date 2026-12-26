@@ -2,10 +2,10 @@
 
 Choose one before you model, write its name and its numbers into the design, and hold every part
 against it. The request decides ("cute", "dark", "realistic"); without a word about it, look at the
-models the project already has (`maya_views`, a capture of Studio) and match them; with neither, take
-**modern Roblox**. Do not mix two styles in one model.
+models the project already has (`maya_views`, a capture of Studio) and match them; with neither, or when
+the user says Roblox or studs, take **modern studs** (`studs.md`). Do not mix two styles in one model.
 
-## Modern Roblox: the default for creatures, mounts, bosses, weapons and armour
+## Modern Roblox without studs: creatures, mounts, bosses, weapons and armour
 
 What front-page games show: clean planes, crisp edges, big swept shapes, armour in layers, one glow.
 
@@ -27,14 +27,14 @@ What front-page games show: clean planes, crisp edges, big swept shapes, armour 
 ## The other styles
 
 Each has a finished model in the library that shows how it is done: `library_search("anime ink")`,
-`library_get`, then copy its `model.py` and change it. **Shade, strokes and outline are part of every
+`library_add_to_project` into `models/<name>`, run it with `maya_run_script(file=...)`, edit the file, run it again. **Shade, strokes and outline are part of every
 style**: the table says which; a model without them is not finished.
 
 | Style | Library model | Shadow painted in | Lines | Outline |
 |---|---|---|---|---|
 | Modern Roblox | (`ram.md`) | soft, `shade` .3 to .4, violet or blue | light line on edges | none |
 | Anime ink | `r15-figure` (people), `ink-werewolf` (beasts), `anime-ink-warrior` (mask, cloak) | hard step, coloured | tapered strokes, ink in creases | hull, .6 to 1 % |
-| Studded creature | `studded-drake` | strong, under every overlap | light on edges, dark in creases | none |
+| Modern studs | `studded-rex`, `studded-drake`, `studded-guardian` | strong, near black in every gap | pale line on every hard edge | none |
 | Built from blocks | `block-koi` | in the ramp of each brick, `shade` .75 | gaps between bricks | none |
 | Cute pet | `round-pet` | soft and warm (pink, violet) | none, or thin coloured ones | none or thin, coloured |
 | Dark fantasy | `grave-knight` | deep, nearly black | worn bright edges | none |
@@ -53,12 +53,8 @@ the skull is wide, brow low over the eyes, neck forward, shoulders above the chi
 heel back at a third of its height, toes forward; `fur` on shoulders, back of the arms, thighs and tail, chest
 and belly smooth.
 
-**Studded creature** ("studs", "studded"). The shape is a full modern creature: anatomy, planes, plates,
-leaves, crystals. Over the paint lies `{"relief": "studs", "size": .17, "depth": .014, "vary": .42}`: one size in
-studs of the world on **every** part, head, ears and tail included. Big studs on small parts look like
-buttons: about 12 to 16 across the chest. Shade strong, light from above, glow in eyes and cracks.
-If a mesh shows no studs in Studio, its SurfaceAppearance, its texture ID or its UVs are missing:
-check every mesh by name, do not trust the first look.
+**Modern studs** ("studs", "studded", "moderno studs"): the default, all of it in `studs.md`. If a mesh shows no
+studs in Studio, its SurfaceAppearance, its texture ID or its UVs are missing: check every mesh by name.
 
 **Built from blocks** ("bricks", "voxel animal", "made of blocks"). Not a grid of cubes: bricks that turn
 with the form, in rows, overlapping (`shapes.bricks`), `fan` for fins and wings, `chain` for chains. Two or

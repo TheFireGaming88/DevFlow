@@ -5,6 +5,7 @@ What makes the style: long proportions, heavy shoulders over a narrow waist, pla
 overlap, torn cloth, dirt in every hollow, worn bright edges and one single cold light.
 """
 
+shapes.begin("Knight")  # takes away what the last run of this script left
 STEEL, TRIM, CLOTH, LIGHT = "#5a6072", "#9a7a48", "#3a1420", "#4fe6ff"
 SIZE = 1536
 

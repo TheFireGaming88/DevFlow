@@ -12,7 +12,7 @@
     "water",
     "fountain"
   ],
-  "use": "Copy model.py into the project, run it with maya_script (it starts from an empty group and leaves other things alone), look with maya_views, then change it: proportions first, then parts, colours last. It saves the model with its maps next to the scene. Shows bricks over a guide form, a colour pattern per brick (faces=) and loose cubes. Head, scales, fins and tail are separate meshes: they can assemble or swim.",
+  "use": "library_add_to_project into models/block-koi, run it with maya_run_script(file=\"models/block-koi/model.py\") (a scene of its own; run again it replaces its last run), look with maya_views, then change it: proportions first, then parts, colours last. It saves the model with its maps next to the scene. Shows bricks over a guide form, a colour pattern per brick (faces=) and loose cubes. Head, scales, fins and tail are separate meshes: they can assemble or swim.",
   "files": [
     "model.py"
   ],

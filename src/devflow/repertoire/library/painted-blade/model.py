@@ -6,6 +6,7 @@ big gradients, drawn cracks and chips with a light edge below each dark line, wa
 and violet in the shadows, no shine from the material itself.
 """
 
+shapes.begin("Axe")  # takes away what the last run of this script left
 SIZE = 1536
 
 # fmt: off

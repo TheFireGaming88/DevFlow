@@ -9,6 +9,7 @@ shadows and lines DRAWN on as shapes, a face drawn like a picture, an ink hull t
 where the form is large.
 """
 
+shapes.begin("Figure")  # takes away what the last run of this script left
 SKIN, SKIN_DARK, SKIN_LIGHT = "#f0b083", "#b5604f", "#ffd9ab"
 INK = "#1a0d16"
 HAIR, HAIR_DARK, HAIR_LIGHT = "#d8283c", "#74102f", "#ff8a63"

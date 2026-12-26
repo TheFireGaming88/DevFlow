@@ -5,6 +5,7 @@ What makes the style: large clean forms, light painted in with one hard step, dr
 swell and end in points, an ink hull around everything. Change the numbers at the top first.
 """
 
+shapes.begin("Warrior")  # takes away what the last run of this script left
 SKIN, SKIN_DARK, INK = "#e8a674", "#a5583f", "#1b0c12"
 CLOTH, CLOTH_DARK = "#c02a24", "#6d1019"
 STEEL, BONE, HAIR = "#2a2c3d", "#efe3cb", "#15131c"

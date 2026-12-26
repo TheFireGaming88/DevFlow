@@ -481,6 +481,14 @@ def test_the_check_names_what_gives_unfinished_work_away(
         put("Bone", Vector3.new(5, 40, 5), Vector3.new(4, 2, 4))
         put("Skull", Vector3.new(5, 41.9, 5), Vector3.new(4, 2, 4))
         put("Crate", Vector3.new(20, 2, 5), Vector3.new(2, 2, 2)).Anchored = false
+        -- Healthy: a leaf apart from its trunk, a cloud that is meant to hang, a crumb.
+        local tree = Instance.new("Model") tree.Parent = workspace
+        put("Trunk", Vector3.new(30, 4, 5), Vector3.new(1, 6, 1), tree)
+        put("Leaf", Vector3.new(32, 12, 5), Vector3.new(3, 1, 3), tree)
+        local sky = Instance.new("Folder") sky.Parent = workspace
+        sky:SetAttribute("Floats", true)
+        put("Cloud", Vector3.new(0, 90, 0), Vector3.new(20, 4, 9), sky)
+        put("Crumb", Vector3.new(-30, 9, 5), Vector3.new(0.5, 0.5, 0.5))
         local mesh = Instance.new("MeshPart")
         mesh.Name, mesh.Position, mesh.Size = "Rex", Vector3.new(-20, 3, 0), Vector3.new(4, 4, 4)
         mesh.Anchored, mesh.Transparency, mesh.TextureID = true, 0, ""

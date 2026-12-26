@@ -1,4 +1,6 @@
 """A werewolf warrior, anime ink: about 7 units tall, feet at y = 0, facing +z."""
+
+shapes.begin("Wolf")  # takes away what the last run of this script left
 FUR, FUR_D, PALE = "#4a5578", "#333761", "#c9d0e4"
 INK = "#120c1e"
 CLOTH, CLOTH_D = "#a8202e", "#54102a"

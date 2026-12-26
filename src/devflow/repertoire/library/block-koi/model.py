@@ -6,6 +6,7 @@ family of colour with a small difference from brick to brick, one trim, light pa
 height. ``shapes.tint`` gives every block its colour, so the whole model has one tiny texture.
 """
 
+shapes.begin("Koi")  # takes away what the last run of this script left
 TURNS, RADIUS, TALL = 1.35, 2.7, 9.0
 RED, WHITE, GOLD, WATER = ["#c8242c", "#d8402f", "#b01c30"], "#f6ede2", "#f2b134", "#3aa4d8"
 

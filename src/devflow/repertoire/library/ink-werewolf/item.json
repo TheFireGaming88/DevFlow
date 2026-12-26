@@ -13,7 +13,7 @@
     "outline",
     "ink"
   ],
-  "use": "Copy model.py into the project, run it with maya_script, look with maya_views, then change proportions first, parts next, colours last. Shows how a beast person is built (muzzle, legs with a raised heel), shapes.fur on shoulders, arms, thighs and tail with the muscles in front left free, a torn cloak as one form, glow left out of the outline, and shapes.pose at the end. 8,500 triangles and two outline hulls of 3,300 together.",
+  "use": "library_add_to_project into models/ink-werewolf, run it with maya_run_script(file=\"models/ink-werewolf/model.py\"), look with maya_views, then change proportions first, parts next, colours last. Shows how a beast person is built (muzzle, legs with a raised heel), shapes.fur on shoulders, arms, thighs and tail with the muscles in front left free, a torn cloak as one form, glow left out of the outline, and shapes.pose at the end. 8,500 triangles and two outline hulls of 3,300 together.",
   "files": [
     "model.py"
   ],

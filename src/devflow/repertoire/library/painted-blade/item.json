@@ -11,7 +11,7 @@
     "mushroom",
     "hand painted"
   ],
-  "use": "Copy model.py into the project, run it with maya_script (it starts from an empty group and leaves other things alone), look with maya_views, then change it: proportions first, then parts, colours last. It saves the model with its maps next to the scene. Shows wide bevels, hue that moves with the value, wood grain and scratches as strokes. Axe and stump are separate: use the axe as a Tool with a Handle.",
+  "use": "library_add_to_project into models/painted-blade, run it with maya_run_script(file=\"models/painted-blade/model.py\") (a scene of its own; run again it replaces its last run), look with maya_views, then change it: proportions first, then parts, colours last. It saves the model with its maps next to the scene. Shows wide bevels, hue that moves with the value, wood grain and scratches as strokes. Axe and stump are separate: use the axe as a Tool with a Handle.",
   "files": [
     "model.py"
   ],

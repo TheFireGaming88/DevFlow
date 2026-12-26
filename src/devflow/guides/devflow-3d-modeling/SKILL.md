@@ -10,10 +10,11 @@ together, everything round, everything the same size. The models people share ha
 edges, shapes that sweep and end in points, layers that lie over each other, and a pose. Build that
 from the first script on; no texture saves a balloon.
 
-**Read `styles.md` beside this file first** and choose the style; without a wish it is *modern
-Roblox*. For a creature, mount or character read `ram.md` as well: a whole example with its numbers.
-**Then look into the library** (`library_search` with the kind of thing and the style): a finished model
-in that style is the best start, and what you build well goes back there with `library_save`.
+**Choose the style first.** The user says Roblox, studs or nothing about it: **modern studs**, read
+`studs.md` and nothing else. Any other wish: `styles.md`, and for a creature or character without
+studs `ram.md`, a whole example with its numbers. **Then look into the library** (`library_search`
+with the kind of thing and the style): a finished model in that style is the best start, and what
+you build well goes back there with `library_save`.
 
 ## The order of work
 
@@ -30,9 +31,17 @@ in that style is the best start, and what you build well goes back there with `l
 5. **Colour.** `shapes.paint`: a gradient on every piece, a light line on every edge. It also takes off the
    triangles nobody sees, see *For Roblox*.
 6. **Pose.** `shapes.pose`: a step, a turned head, weight. Then join the parts that move together.
-7. **Check.** `maya_check`, then `maya_views` from every side and once `low`, and the seven questions
-   of `styles.md`. Name the three weakest things, fix them, look again, until the third is a
-   matter of taste. Two rounds at least.
+7. **Check: compulsory.** The clay side view beside a picture of the real animal, the painted one
+   beside the picture of the style (`library_styles`). `maya_check`, then `maya_views` from every
+   side and once `low`, and the seven questions of `styles.md`. Name the three weakest things, fix
+   them, look again, until the third is a matter of taste. Two rounds at least.
+8. **Into the game.** `shapes.save`, then `studio_import_model`: see *For Roblox*.
+
+**The script is a file of the project**: write it once to `models/<name>/model.py` (a library model:
+`library_add_to_project` into `models/<name>`), first line `shapes.begin("Name")`, and run it with
+`maya_run_script(purpose, file="models/<name>/model.py")`. To change the model edit the file and run
+it again: `begin` takes away what the last run left. Never send the same script twice as code, never
+`exec` it. `FOLDER` is the project: OBJ and maps go to `FOLDER + "/models/<name>/..."`.
 
 Detail gathers at head, shoulders and hands; the rest stays calm. Break the symmetry once.
 
@@ -51,8 +60,13 @@ project's folder) are there as well; every script starts anew, only the scene st
 |---|---|
 | `shapes.form(name, outline, sections, sharp=(1, 3), smooth=2, crisp=1, up=None)` | **bodies, heads, limbs, horns, weapons, vehicles**: one cut with planes that travels through sections |
 | `shapes.blade(name, path, widths, thick=.35, bow=0, edge=0, up=None, smooth=2, turn=0, facets=False)` | horns, claws, hair, wool, flames, fins, plates: a curved piece with keen edges that ends in a point |
+| `shapes.fang(name, root, tip, width, bend=(0, 0, .12))` | teeth, claws, thorns: a closed round cone; `bend` moves its middle, to the front for teeth, up for claws |
+| `shapes.teeth(name, gum, sizes, way=(0, -1, -.25), width=.2)` | a row of fangs along the gum, one for each length in `sizes`: two long, the rest short |
+| `shapes.slab(name, corners, bevel=.03)` | a hard plate or rock around 4 to 24 points, edges cut off: brows, cheeks, muzzles, stones |
+| `shapes.band(name, surface, at, way, broad=.3, thick=.08, rim=0, part=(0, 360), taper=0, point=0)` | a strap, shackle, bracer that follows the limb |
+| `shapes.bands(name, surface, path, count=6, lap=1.35, point=0, ...)` | plates over each other along a body: belly of a dragon (`part=(108, 252), taper=1, point=.55`), lames of armour |
 | `shapes.cage(name, points, faces, sharp=[(0, 1)], smooth=2, crisp=1)` | any coarse cage of your own, subdivided, with creased edges |
-| `shapes.skin(name, parts, blend=0.3, detail=32)` | soft or hidden things, rocks, realistic animals: parts melt into one skin |
+| `shapes.skin(name, parts, blend=0.3, detail=32)` | muscular bodies (`planes`), rocks, soft things: parts melt into one skin |
 | `shapes.tube(name, path, radii, sides=12, smooth=4, ends="round", rings=0, depth=0.12)` | handles, pipes, cables, soft tails; radii one per point, each a number or `(width, height)`: height is up, on a path that climbs (ears) it is front to back; ends `round`, `point`, `flat` |
 | `shapes.lathe(name, profile, sides=24, smooth=0)` | bottles, wheels, columns, helmets; `(radius, height)` from bottom to top |
 | `shapes.box(name, (x, y, z), radius=0.05)` | every man-made block, edges rounded |
@@ -104,15 +118,17 @@ shapes.form("Torso", outline, [*rump, *waist, *chest], sharp=(1, 2, 3, 4), smoot
 A part of a skin is a dict:
 
 - ball: `{"at": (0, 3, 0), "radius": 1.2}` or three radii, with `"turn"`
-- bent limb: `{"path": [hip, knee, ankle], "radii": [.6, .4, .3]}`: legs, necks, tails, snouts
+- bent limb: `{"path": [hip, knee, ankle], "radii": [.6, .4, .3]}`: legs, necks, tails, snouts; a
+  radius may be `(width, height)`: deep chests, flat tails
 - limb: `{"at": hip, "to": knee, "radius": .6, "radius_to": .4}`
 - box: `{"at": p, "size": (1, 1, 2), "radius": .3, "turn": (10, 0, 0)}`
+- `"planes": .8` chisels a ball or a bent limb into flat sides: muscles, bone, rock
 - any of them: `"mirror": True` adds its twin across x = 0, `"cut": True` carves it away
   (nostrils, eye sockets), `"blend"` sets how softly it joins
 
 `blend` is a length: about a third of the thinner part. Too much and fingers become mittens.
-`detail` is the number of cells along the longest side: 32 to find the form, 48 to 56 for the
-finished creature. What is smaller than two cells disappears: make it a shape of its own.
+`detail` is the number of cells along the longest side: 32 to find the form, 90 to 150 for a body that
+`paint` bakes down. What is smaller than two cells disappears: make it a shape of its own.
 
 Sculpting on a finished skin:
 
@@ -259,7 +275,9 @@ the underside); `spots` (size) and `stripes` (distance, `along`) with `cover` 0 
   (`taper` 0: even, for panel lines); `{"ink": .8}` fills corners between hard planes (on smooth limbs it gives broken stitches: use strokes); `{"dark": direction,
   "bias": .3, "soft": .03, "mix": "multiply"}` is a shadow with a hard border and `{"light": direction, "bias": .86}`
   its highlight (`wave` and `size` make the border lively); `"step": .6` gives `hollow` and `edge` a hard border.
-- **Studs**: `{"relief": "studs", "size": .17, "depth": .014, "vary": .42}`, the same size on every part.
+- **Studs**: `{"relief": "studs", "size": .24}` as the last layer, one size on every part, see `studs.md`.
+- A fine skin (`detail` 90 and more) is baked down: its muscles and creases go into the normal map, the mesh
+  gets light. `split=` parts it at its joints, see `studs.md`.
 - **Hundreds of flat pieces** (bricks, fans, low poly, buildings): `shapes.tint(plan, file, name, shade=.7)` takes the
   same plan, gives every piece one colour (`{"tints": [a, b, c]}` picks one for each) with the shadow
   painted in, in seconds and one tiny texture; `steps=3` for hard tones, `faces=True` for low poly.
@@ -289,13 +307,21 @@ takes at most 20,000 and must be closed; 1 stud is about 0.28 m.
 - Plain materials and models from elsewhere: `shapes.lighten(names, triangles=...)`, textures stay in place;
   `shapes.drop_hidden(names)` takes only what is inside others. `maya_check` names the parts that cost most.
 
-Join what moves together
-after painting: `shapes.join("Body", [...])` (while building: `shapes.make(name, shapes.merged([mesh, mesh]))`), and keep `Wing_L`, `Wing_R`, `Tail` and eyes that
-blink as objects of their own with the pivot at the joint
-(`cmds.xform("Wing_L", worldSpace=True, pivots=shoulder)`). Export FBX with the texture beside it;
-Studio's importer takes both. Look of the surface in the game: a `SurfaceAppearance` with `ColorMap`,
-`NormalMap` (OpenGL, as written here), `RoughnessMap` and `MetalnessMap`. A glowing part: its own mesh with Neon or an emissive
-mask, see devflow-vfx for auras and effects around the creature.
+**Into Studio**, one way for every model:
+
+1. After painting join what moves together, parents first: `shapes.join("Body", [...], pivot=hip)`,
+   `shapes.join("Wing_L", [...], pivot=shoulder, parent="Body")`. Jaw, head, wings, limbs and pieces of the tail
+   are objects of their own. **All that has no pivot or parent becomes one MeshPart per material**; a
+   creature of 100 loose pieces is a fault.
+2. `shapes.save(names, FOLDER + "/models/beast.obj")`: writes the mesh, its maps, pivots and parents into the
+   project. Feet at y = 0; one unit is one stud.
+3. `studio_import_model` with that file: real MeshParts with colour, normal, roughness and metal maps, joined at their
+   pivots. A bone rig: `rig=` with the .json of `shapes.rig`. Limits for one object: 20,000 triangles, 60,000 points,
+   pictures of 1024 (larger ones are halved).
+4. Look at it in Studio with a capture, from the camera of the game.
+
+Never write mesh data into a script, never rebuild a model from Parts. A glowing part: its own mesh with
+Neon or an emissive mask, see devflow-vfx for auras and effects around the creature.
 
 ## Showing it
 
@@ -321,8 +347,10 @@ the user the best picture and the four sides.
 
 | You see | Do |
 |---|---|
-| Toy, balloon, sausage | rebuild the part as a `form`: fewer round points in the outline, `sharp` lines, chest against waist; no `ball`, no `skin` |
+| Toy, balloon, sausage | rebuild the part as a `form`: fewer round points in the outline, `sharp` lines, chest against waist; no `ball`, no `skin` without `planes` |
 | Smooth like soap | `crisp=2`, the `edge` layer, plates or locks over it |
+| Teeth like torn paper, flat claws | `teeth` and `fang`, never `blade` |
+| Brows and lips like sausages | `slab` plates with 6 to 10 corners |
 | Leaves instead of armour | `edge=.5, facets=True`, more `bow`, let each plate overlap the next |
 | A brush instead of wool | fewer and larger `lock`s, `flow`, `vary=.5`, `"each": True` |
 | Everything is melted | `blend` down, or make the part a shape of its own |

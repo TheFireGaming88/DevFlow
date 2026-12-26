@@ -232,14 +232,41 @@ rawset(run, "IsServer", function() return true end)
 G.workspace = G.game:GetService("Workspace")
 G.game.GetDescendants = function() local out = {} for _, s in services do table.insert(out, s) for _, d in s:GetDescendants() do table.insert(out, d) end end return out end
 G.OverlapParams = { new = function() return {} end }
-rawset(G.workspace, "GetPartBoundsInBox", function(self, at, size) -- upright boxes only
-	local out = {}
-	for _, part in self:GetDescendants() do
-		if part:IsA("BasePart") then
-			local far, reach = part.Position - at.Position, (part.Size + size) / 2
-			if math.abs(far.X) <= reach.X and math.abs(far.Y) <= reach.Y and math.abs(far.Z) <= reach.Z then table.insert(out, part) end
+local CELL = 12
+local function cells(at, size, each)
+	for x = math.floor((at.X - size.X / 2) / CELL), math.floor((at.X + size.X / 2) / CELL) do
+		for z = math.floor((at.Z - size.Z / 2) / CELL), math.floor((at.Z + size.Z / 2) / CELL) do each(x * 100003 + z) end
+	end
+end
+local function spread(at, size) -- of a turned box: the upright box around it
+	local x, y, z = at.XVector, at.YVector, at.ZVector
+	return G.Vector3.new(
+		math.abs(x.X) * size.X + math.abs(y.X) * size.Y + math.abs(z.X) * size.Z,
+		math.abs(x.Y) * size.X + math.abs(y.Y) * size.Y + math.abs(z.Y) * size.Z,
+		math.abs(x.Z) * size.X + math.abs(y.Z) * size.Y + math.abs(z.Z) * size.Z
+	)
+end
+rawset(G.workspace, "GetPartBoundsInBox", function(self, at, size, look) -- upright boxes around the parts
+	look, size = look or {}, spread(at, size)
+	if not look.grid then -- the place as it was at the first question with these params, sorted into cells
+		look.grid = {}
+		for _, part in self:GetDescendants() do
+			if part:IsA("BasePart") then
+				local one = { part, part.Position, spread(part.CFrame, part.Size) }
+				cells(one[2], one[3], function(key) look.grid[key] = look.grid[key] or {} table.insert(look.grid[key], one) end)
+			end
 		end
 	end
+	local out, seen = {}, {}
+	cells(at.Position, size, function(key)
+		for _, one in look.grid[key] or {} do
+			if not seen[one] then
+				seen[one] = true
+				local far, reach = one[2] - at.Position, (one[3] + size) / 2
+				if math.abs(far.X) <= reach.X and math.abs(far.Y) <= reach.Y and math.abs(far.Z) <= reach.Z then table.insert(out, one[1]) end
+			end
+		end
+	end)
 	return out
 end)
 G.task = { spawn = function(f, ...) f(...) end, defer = function(f, ...) f(...) end, wait = function() end, delay = function(_, f, ...) f(...) end }

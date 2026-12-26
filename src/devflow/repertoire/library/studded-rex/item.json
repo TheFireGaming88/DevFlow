@@ -1,0 +1,27 @@
+{
+  "id": "studded-rex",
+  "kind": "model",
+  "title": "Studded tyrannosaur",
+  "about": "A hard, heavy T-Rex: near-black back, ox-blood flanks, layered belly scales, horns, scutes, iron shoulder plates and shackles, small square studs in the hide.",
+  "tags": [
+    "dinosaur",
+    "dinosauro",
+    "t-rex",
+    "trex",
+    "rex",
+    "tyrannosaurus",
+    "creature",
+    "boss",
+    "mount",
+    "monster",
+    "studs",
+    "modern studs"
+  ],
+  "use": "library_add_to_project into models/studded-rex, then maya_run_script with file=\"models/studded-rex/model.py\" (about 90 s; a scene of its own). It writes the OBJ and its pictures beside itself (the line OUT). Look with maya_views, edit the file (proportions first, then parts, colours last) and run the same file again: it replaces its last run. Never send the script as code. When it is right: studio_import_model with models/studded-rex/rex.obj, joints and pivots come along. Shows muscle masses with planes, a skull with brow, sockets and fangs, bands for belly and armour, split at 8 joints. Parts: Rex_Body, Neck, Head, Jaw, Tail1 to 3, Arm, Thigh, Shin, Foot, left and right. 9,000 triangles.",
+  "files": [
+    "model.py"
+  ],
+  "styles": [
+    "model-modern-studs"
+  ]
+}

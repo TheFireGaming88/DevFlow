@@ -13,7 +13,7 @@
     "cel",
     "warrior"
   ],
-  "use": "Copy model.py into the project, run it with maya_script (it starts from an empty group and leaves other things alone), look with maya_views, then change it: proportions first, then parts, colours last. It saves the model with its maps next to the scene. Shows strokes, step, ink creases, blades for hair and shapes.outline. 6,700 triangles and an outline of 2,600.",
+  "use": "library_add_to_project into models/anime-ink-warrior, run it with maya_run_script(file=\"models/anime-ink-warrior/model.py\") (a scene of its own; run again it replaces its last run), look with maya_views, then change it: proportions first, then parts, colours last. It saves the model with its maps next to the scene. Shows strokes, step, ink creases, blades for hair and shapes.outline. 6,700 triangles and an outline of 2,600.",
   "files": [
     "model.py"
   ],

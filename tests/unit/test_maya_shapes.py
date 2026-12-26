@@ -620,3 +620,125 @@ def test_many_triangles_take_seconds() -> None:
     out = shapes.lighten_meshes(pieces)
     assert time.perf_counter() - start < 30  # one or two on a quiet machine
     assert sum(len(f) - 2 for m in out for f in m[1]) < 4_000
+
+
+def closed(mesh: Any) -> bool:
+    sides: dict[tuple[int, int], int] = {}
+    for face in mesh[1]:
+        for pair in pairwise([*face, face[0]]):
+            sides[pair] = sides.get(pair, 0) + 1
+    return all(n == 1 and sides.get((b, a)) == 1 for (a, b), n in sides.items())
+
+
+@pytest.mark.parametrize("within", [None, 0.01, 0.05])
+def test_a_fang_stays_a_closed_round_cone_with_its_tip(within: float | None) -> None:
+    """Teeth out of flat blades came out as cut strips; these keep sides, taper and tip."""
+    root, tip, width = (0, 0, 0), (0, -1, -0.2), 0.16
+    fang = shapes.fang_mesh(root, tip, width)
+    assert_sound(fang)
+    ball = shapes.ball_mesh(2, 6)
+    far = [(x + 9, y, z) for x, y, z in ball[0]]  # a large thing beside it sets the measure
+    light = shapes.lighten_meshes([fang, (far, ball[1])], within=within)[0]
+    assert closed(light) and len(light[1]) < 90
+    points = [p for i, p in enumerate(light[0]) if any(i in f for f in light[1])]
+    assert min(math.dist(p, tip) for p in points) < 0.04
+
+    def round_at(low: float, high: float) -> list[tuple[float, ...]]:
+        return [p for p in points if low < p[1] < high]
+
+    top, below = round_at(-0.12, 0.3), round_at(-0.85, -0.4)
+    assert len(top) >= 5  # five sides at least
+    wide = max(abs(p[0]) for p in top)
+    assert wide > 0.13 and max((abs(p[0]) for p in below), default=0) < 0.75 * wide
+
+
+def test_a_row_of_teeth_has_gaps_and_two_long_ones() -> None:
+    gum = [(-1, 0, 0), (0, 0, 0.4), (1, 0, 0)]
+    teeth = shapes.teeth_mesh(gum, [0.2, 0.6, 0, 0.2, 0.6, 0.2], way=(0, -1, 0))
+    assert_sound(teeth)
+    pieces = shapes._shells(*teeth)
+    assert len(pieces) == 5
+    ends = sorted(min(teeth[0][v][1] for f in piece for v in teeth[1][f]) for piece in pieces)
+    assert ends[1] < -0.55 and ends[2] > -0.25
+    with pytest.raises(ValueError, match="length"):
+        shapes.teeth_mesh(gum, [0, 0])
+
+
+def test_the_tip_of_a_thorn_is_lit_like_its_sides() -> None:
+    points, faces = shapes.fang_mesh((0, 0, 0), (0, 1, 0), 0.1, bend=(0, 0, 0))
+    tip = max(range(len(points)), key=lambda v: points[v][1])
+    assert shapes._tips(points, faces) == [tip]
+    ways = shapes._soft_normals(points, faces, 60)
+    at_tip = [n[f.index(tip)] for f, n in zip(faces, ways, strict=True) if tip in f]
+    assert at_tip and all(n[1] < 0.4 for n in at_tip)
+    assert shapes._tips(*shapes.ball_mesh(1, 4)) == []
+
+
+def test_a_slab_is_a_hard_body_with_cut_edges() -> None:
+    cube = [(x, y, z) for x in (0, 1) for y in (0, 1) for z in (0, 1)]
+    more = [(0.5, 0.5, 0.5), (0.5, 0.5, 1), (0.5, 0, 1), (0, 0, 0)]  # inside, on a side, twice
+    points, faces = shapes.slab_mesh([*cube, *more], bevel=0.1)
+    assert_sound((points, faces))
+    assert len(points) == 24 and len(faces) == 6 + 12 + 8
+    assert len(shapes.slab_mesh(cube, bevel=0)[1]) == 6
+    with pytest.raises(ValueError, match="corners"):
+        shapes.slab_mesh([(0, 0, 0), (1, 0, 0), (0, 1, 0), (1, 1, 0)])
+
+
+def test_plates_follow_the_limb_and_run_out_in_a_point() -> None:
+    limb = shapes.tube_mesh([(0, 0, 0), (0, 4, 0)], [1, 1], sides=24)
+    plates = shapes.bands_mesh(limb, [(0, 3.5, 0), (0, 0.5, 0)], count=4, part=(-80, 80), point=0.5)
+    assert_sound(plates)
+    assert len(shapes._shells(*plates)) == 4
+    assert all(0.8 < math.hypot(x, z) < 1.5 and z > 0 for x, _, z in plates[0])
+    lowest = min(plates[0], key=lambda p: p[1])
+    assert abs(lowest[0]) < 0.1  # the middle runs ahead
+    ring = shapes.band_mesh(limb, (0, 2, 0), (0, 1, 0), broad=0.4, thick=0.1, rim=0.5)
+    assert_sound(ring)
+    assert max(math.hypot(x, z) for x, _, z in ring[0]) == pytest.approx(1.16, abs=0.05)
+
+
+def test_a_chiselled_skin_has_flat_sides_and_an_oval_cut() -> None:
+    part = {"path": [(0, 0, -2), (0, 0, 2)], "radii": [(0.5, 1), (0.5, 1)], "smooth": 0}
+    low, high = [], []
+    for planes, out in ((0, low), (1, high)):
+        points, faces = shapes.skin_mesh([{**part, "planes": planes}], detail=40)
+        assert_sound((points, faces))
+        middle = [p for p in points if abs(p[2]) < 0.5]
+        out += [max(p[0] for p in middle), max(p[1] for p in middle)]
+    assert low == pytest.approx([0.5, 1], abs=0.05) and high[1] > 1.6 * high[0]
+
+
+def test_a_stud_is_a_square_of_one_size_on_every_side() -> None:
+    at = shapes._studs(0.5, 0.56)
+    for n in ((0, 0, 1), (1, 0, 0), (0, 1, 0), (0, 0, -1)):
+        flat = [i for i in range(3) if not n[i]]
+        up, dark, light = [], 0, 0
+        for i in range(50):
+            for j in range(50):
+                p = [0.0, 0.0, 0.0]
+                p[flat[0]], p[flat[1]] = i / 100, j / 100
+                high, glint, line = at(p, n)
+                dark += line > 0.3
+                light += glint > 0.3
+                if high > 0.5:
+                    up.append((i, j))
+        wide = [max(c) - min(c) + 1 for c in zip(*up, strict=True)]
+        assert wide[0] == wide[1] and 24 <= wide[0] <= 29  # of 50: a bit over half the pitch
+        assert len(up) > 0.93 * wide[0] * wide[1]  # a square, never a round button
+        assert 0 < light < dark < 0.3 * 2500  # thin lines
+    assert at((0.1, 0.1, 0.1), (0.7, 0.7, 0)) == (0, 0, 0)  # where two sides of the box meet
+
+
+def test_a_skin_is_parted_at_its_joints() -> None:
+    limb = shapes.tube_mesh([(0, 0, 0), (0, 4, 0)], [1, 0.8], sides=12, rings=0)
+    cut = {"Hand": ((0, 2, 0), (0, 1, 0))}
+    (points, faces), names, holds = shapes.split_mesh(*limb, cut)
+    assert set(names) == {None, "Hand"} and holds == {"Hand": None}
+    for name in (None, "Hand"):
+        some = [f for f, own in zip(faces, names, strict=True) if own == name]
+        assert closed((points, some))
+        heights = [points[v][1] for f in some for v in f]
+        assert min(heights) >= 1 if name else max(heights) <= 3
+    with pytest.raises(ValueError, match="joint"):
+        shapes.split_mesh(*limb, {"Hand": ((0, 9, 0), (0, 1, 0))})

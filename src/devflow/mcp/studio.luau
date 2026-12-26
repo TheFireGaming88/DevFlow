@@ -549,7 +549,7 @@ end
 
 -- What usually gives an unfinished place away. It only reads. In play it runs on the server
 -- (the world) or the client (what the player sees on the screen).
-local MOST = 8000
+local MOST = 30000
 
 local function shown(part)
 	return part.Transparency < 0.95 and not part:FindFirstAncestorWhichIsA("Tool")
@@ -566,16 +566,26 @@ local function world(note)
 	local parts, colours, sizes = {}, {}, {}
 	local low, high = Vector3.one * math.huge, -Vector3.one * math.huge
 	local loose, all = 0, 0
+	local wholes = {}
+	local living = {} -- one look per model: a whole map can be one model of many thousand parts
 	for _, item in workspace:GetDescendants() do
 		breathe(true)
 		if item:IsA("BasePart") and not item:IsA("Terrain") and shown(item) then
 			all += 1
 			if all <= MOST then table.insert(parts, item) end
 			local model = item:FindFirstAncestorWhichIsA("Model")
-			local alive = model and (model:FindFirstChildWhichIsA("Humanoid", true) or model:FindFirstChildWhichIsA("AnimationController", true))
+			if model and living[model] == nil then
+				living[model] = (model:FindFirstChildWhichIsA("Humanoid", true) or model:FindFirstChildWhichIsA("AnimationController", true)) ~= nil
+			end
 			low, high = low:Min(item.Position - item.Size / 2), high:Max(item.Position + item.Size / 2)
 			colours[item.Color:ToHex()] = true
 			sizes[`{math.round(item.Size.X)} {math.round(item.Size.Y)} {math.round(item.Size.Z)}`] = true
+			if model and all <= MOST then
+				local whole = wholes[model] or { low = item.Position, high = item.Position, parts = {} }
+				wholes[model] = whole
+				whole.low, whole.high = whole.low:Min(item.Position), whole.high:Max(item.Position)
+				table.insert(whole.parts, item)
+			end
 			if item:IsA("MeshPart") then
 				if not dressedMesh(item) then note("meshes of one plain colour, without texture, SurfaceAppearance or material variant", item) end
 				local ok, content = pcall(function() return item.MeshContent end)
@@ -587,7 +597,7 @@ local function world(note)
 				if round and math.max(item.Size.X, item.Size.Y, item.Size.Z) < 1.5 then note("small round parts; if they are studs, they are the wrong ones: Roblox studs are square (Studs.part)", item, 30) end
 				if item.Color:ToHex() == "a3a2a5" and math.max(item.Size.X, item.Size.Z) > 2 then note("parts still in the grey of a new part", item) end
 			end
-			if not item.Anchored and not alive and #item:GetJoints() == 0 then
+			if not item.Anchored and not (model and living[model]) and #item:GetJoints() == 0 then
 				loose += 1
 				note("loose parts: not anchored and joined to nothing, they fall when the game starts", item)
 			end
@@ -603,13 +613,21 @@ local function world(note)
 		end
 		return part
 	end
+	-- One thing of a normal size counts as a whole: the leaves of a tree need not touch its trunk.
+	for _, whole in wholes do
+		local span = whole.high - whole.low
+		if math.max(span.X, span.Y, span.Z) <= 40 then
+			for _, part in whole.parts do group[top(part)] = top(whole.parts[1]) end
+		end
+	end
 	local look = OverlapParams.new()
 	look.MaxParts = 60
 	for _, part in parts do
 		breathe()
-		for _, near in workspace:GetPartBoundsInBox(part.CFrame, part.Size + Vector3.one * 0.3, look) do
+		for _, near in workspace:GetPartBoundsInBox(part.CFrame, part.Size + Vector3.one * 0.6, look) do
 			if near ~= part and group[near] then group[top(near)] = top(part) end
-			if near:IsA("Terrain") then inside[part] = true end
+			-- A part beyond the first MOST holds as well: nothing is known of what it stands on.
+			if near:IsA("Terrain") or (all > MOST and not group[near] and shown(near)) then inside[part] = true end
 		end
 	end
 	local groups = {}
@@ -621,12 +639,22 @@ local function world(note)
 		g.volume += part.Size.X * part.Size.Y * part.Size.Z
 		g.ground = g.ground or inside[part] == true
 	end
-	local largest
-	for _, g in groups do if not largest or g.volume > largest.volume then largest = g end end
-	for _, g in groups do
-		if g ~= largest and not g.ground and not g.first:FindFirstAncestorWhichIsA("Accessory") then
-			note("groups of parts that touch nothing: leftovers in the air, unless they are meant to float", g.first, 1, `{g.parts} part(s)`)
+	local function meant(item)
+		while item and item ~= workspace do
+			if item:IsA("Accessory") or item:GetAttribute("Floats") == true then return true end
+			item = item.Parent
 		end
+		return false
+	end
+	local hanging = {}
+	for _, g in groups do
+		if not meant(g.first) then table.insert(hanging, g) end
+	end
+	table.sort(hanging, function(a, b) return a.volume > b.volume end)
+	table.remove(hanging, 1) -- the land itself
+	for _, g in hanging do
+		if g.ground or g.volume < 1 then continue end
+		note("groups of parts that touch nothing: leftovers in the air, the largest first (give the attribute Floats = true to what is meant to hang there)", g.first, 1, `{g.parts} part(s)`)
 	end
 	local count = function(list) local n = 0 for _ in list do n += 1 end return n end
 	local wide = if all > 0 then high - low else Vector3.zero

@@ -2,21 +2,24 @@
   "id": "studded-drake",
   "kind": "model",
   "title": "Studded drake",
-  "about": "A young dragon with wings, crystals and frills whose whole skin carries embossed studs, with baked shade and gradients.",
+  "about": "A dark dragon with wide wings, belly scales, a crown of horns and glowing crystals; small square studs in the whole hide.",
   "tags": [
     "dragon",
+    "drago",
     "drake",
     "creature",
     "pet",
     "mount",
+    "boss",
     "studs",
+    "modern studs",
     "wings"
   ],
-  "use": "Copy model.py into the project, run it with maya_script (it starts from an empty group and leaves other things alone), look with maya_views, then change it: proportions first, then parts, colours last. It saves the model with its maps next to the scene. Shows relief studs at one size on every part, wings from wing_mesh, claws and frills in rows. Every limb is its own mesh, so that it can be rigged with Motor6D or bones.",
+  "use": "library_add_to_project into models/studded-drake, then maya_run_script with file=\"models/studded-drake/model.py\" (about 90 s; a scene of its own). It writes the OBJ and its pictures beside itself (the line OUT). Look with maya_views, edit the file (proportions first, then parts, colours last) and run the same file again: it replaces its last run. Never send the script as code. When it is right: studio_import_model with models/studded-drake/drake.obj, joints and pivots come along. Shows four legs, wings from wing_mesh with fingers, a mouth that opens, split at neck, tail and paws. Parts: Torso, Neck, Head, Jaw, Tail1 to 3, Arm, Forearm (with the wing), Foreleg, PawF, Hindleg, PawH, left and right. 8,700 triangles.",
   "files": [
     "model.py"
   ],
   "styles": [
-    "model-studded-creature"
+    "model-modern-studs"
   ]
 }

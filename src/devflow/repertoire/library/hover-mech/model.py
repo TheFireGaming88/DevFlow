@@ -5,6 +5,7 @@ What makes the style: large calm shells against dense dark mechanics, bevelled e
 gaps, joints that could work, two colours and one signal colour, lights that mean something.
 """
 
+shapes.begin("Walker")  # takes away what the last run of this script left
 SHELL, ACCENT, FRAME, LIGHT = "#e9ecf2", "#ff6a1f", "#2a2e3a", "#38d8ff"
 SIZE = 1536
 

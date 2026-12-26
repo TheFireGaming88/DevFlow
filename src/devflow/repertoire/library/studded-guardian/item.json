@@ -1,0 +1,28 @@
+{
+  "id": "studded-guardian",
+  "kind": "model",
+  "title": "Studded bull guardian",
+  "about": "A horned warrior on hoofs in worn bronze lames with a mane, torn cloth, a great axe and glowing runes; small square studs in armour and hide.",
+  "tags": [
+    "guardian",
+    "warrior",
+    "knight",
+    "minotaur",
+    "bull",
+    "armour",
+    "armor",
+    "boss",
+    "npc",
+    "enemy",
+    "axe",
+    "studs",
+    "modern studs"
+  ],
+  "use": "library_add_to_project into models/studded-guardian, then maya_run_script with file=\"models/studded-guardian/model.py\" (about 90 s; a scene of its own). It writes the OBJ and its pictures beside itself (the line OUT). Look with maya_views, edit the file (proportions first, then parts, colours last) and run the same file again: it replaces its last run. Never send the script as code. When it is right: studio_import_model with models/studded-guardian/guardian.obj, joints and pivots come along. Shows a figure on two legs: fists, bands as breastplate, pauldrons, bracers and greaves, fur over the shoulders, a drawn rune that glows. Parts: Guardian_Hips, Torso, Head, Arm, Forearm, Hand, Thigh, Shin, Foot, left and right, Axe. 8,700 triangles.",
+  "files": [
+    "model.py"
+  ],
+  "styles": [
+    "model-modern-studs"
+  ]
+}

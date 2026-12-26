@@ -12,7 +12,7 @@
     "sci-fi",
     "machine"
   ],
-  "use": "Copy model.py into the project, run it with maya_script (it starts from an empty group and leaves other things alone), look with maya_views, then change it: proportions first, then parts, colours last. It saves the model with its maps next to the scene. Shows panel lines as dark strokes, joints with a visible axis, pistons and decals. Legs are chains of separate meshes with their joints at the hinge, ready for a rig.",
+  "use": "library_add_to_project into models/hover-mech, run it with maya_run_script(file=\"models/hover-mech/model.py\") (a scene of its own; run again it replaces its last run), look with maya_views, then change it: proportions first, then parts, colours last. It saves the model with its maps next to the scene. Shows panel lines as dark strokes, joints with a visible axis, pistons and decals. Legs are chains of separate meshes with their joints at the hinge, ready for a rig.",
   "files": [
     "model.py"
   ],
