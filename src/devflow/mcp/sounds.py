@@ -158,11 +158,11 @@ def _more() -> list[tuple[Found, str]]:
                 size=kilobytes * 1000,
                 check=("md5", md5),
             )
-            out.append((one, _folded(f"{item} {about}")))
+            out.append((one, folded(f"{item} {about}")))
     return out
 
 
-def _folded(words: str) -> str:
+def folded(words: str) -> str:
     flat = unicodedata.normalize("NFKD", words.casefold())
     return " ".join(re.findall(r"[a-z0-9]+", re.sub(r"[\u0300-\u036f]", "", flat)))
 
@@ -173,7 +173,7 @@ def _plain(name: str) -> str:
 
 
 _SMALL = frozenset(
-    _folded(
+    folded(
         "a an and the of for with to in on is un una uno il lo la i gli le di del della dei "
         "delle che per con da e o al alla si prima suono sound effect effetto sfx"
     ).split()
@@ -192,7 +192,7 @@ def _point(word: str, texts: tuple[tuple[str, int], ...]) -> int:
     return 0
 
 
-def _best(words: str, entries: Iterable[tuple[tuple[str, int], ...]], count: int) -> list[int]:
+def best(words: str, entries: Iterable[tuple[tuple[str, int], ...]], count: int) -> list[int]:
     """The numbers of the entries that fit best. A rare word says more than a common one."""
     texts = list(entries)
     rated = [0.0] * len(texts)
@@ -205,7 +205,7 @@ def _best(words: str, entries: Iterable[tuple[tuple[str, int], ...]], count: int
 
 
 def _wanted(words: str) -> list[str]:
-    return [w for w in dict.fromkeys(_folded(words).split()) if w not in _SMALL]
+    return [w for w in dict.fromkeys(folded(words).split()) if w not in _SMALL]
 
 
 def search(words: str, *, longest: float = 0, count: int = 12) -> list[str]:
@@ -214,10 +214,10 @@ def search(words: str, *, longest: float = 0, count: int = 12) -> list[str]:
         (name, one) for name, one in kit().items() if not longest or min(one["seconds"]) <= longest
     ]
     texts = (
-        ((_folded(n), 3), (_folded(o["words"]), 2), (_folded(f"{o['kind']} {o['about']}"), 1))
+        ((folded(n), 3), (folded(o["words"]), 2), (folded(f"{o['kind']} {o['about']}"), 1))
         for n, o in fits
     )
-    return [fits[n][0] for n in _best(words, texts, count)]
+    return [fits[n][0] for n in best(words, texts, count)]
 
 
 def told(name: str) -> str:
@@ -244,7 +244,7 @@ class Sounds:
         """More recordings by their description, in English; looks only on this computer."""
         fits = [(one, text) for one, text in _more() if not longest or one.seconds <= longest]
         texts = (((text, 1),) for _, text in fits)
-        return self._keep([fits[n][0] for n in _best(words, texts, count)])
+        return self._keep([fits[n][0] for n in best(words, texts, count)])
 
     def commons(self, words: str, *, longest: float = 0, count: int = 8) -> list[Found]:
         """What Wikimedia Commons has under a licence DevFlow takes."""

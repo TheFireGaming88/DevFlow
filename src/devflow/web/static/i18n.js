@@ -819,6 +819,13 @@ const TEXTS = {
   "settings.enter": ["Send with Enter", "Invia con Invio"],
   "settings.enter_text": ["Shift + Enter starts a new line. When off, Ctrl + Enter sends.", "Maiusc + Invio va a capo. Se è disattivato, si invia con Ctrl + Invio."],
   "settings.notify": ["Notifications", "Notifiche"],
+  "settings.icons": ["Your icons", "Le tue icone"],
+  "settings.icons_text": ["A folder with icons of your own. Claude looks there when it builds an interface, and uses one only where it is at least as good as what it would draw.", "Una cartella con le tue icone. Claude la guarda quando costruisce un'interfaccia e ne usa una solo se vale almeno quanto quella che disegnerebbe."],
+  "settings.icons_auto": ["empty: DevFlow looks for one by itself", "vuoto: DevFlow la cerca da solo"],
+  "settings.icons_found": ["{n} icons in {path}.", "{n} icone in {path}."],
+  "settings.icons_none": ["No folder with icons in your documents, pictures or downloads. Choose one if you have it.", "Nessuna cartella di icone tra documenti, immagini e download. Sceglila, se ne hai una."],
+  "settings.icons_saved": ["Saved. It applies from the next task.", "Salvato. Vale dalla prossima attività."],
+  "settings.icons_save": ["Save", "Salva"],
   "settings.local": ["Theme and language apply everywhere you open DevFlow; the other two only in this window.", "Tema e lingua valgono ovunque apri DevFlow; le altre due scelte solo in questa finestra."],
 
   "view.phone": ["Phone", "Telefono"],

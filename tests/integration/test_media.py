@@ -456,7 +456,7 @@ def test_ffmpeg_is_fetched_once_after_a_yes_and_only_if_it_is_the_right_file(
 def test_every_tool_is_described() -> None:
     assert [t["name"] for t in TOOLS] == [
         "media_render", "media_edit", "media_look", "media_watch", "media_sounds",
-        "media_record", "media_collect",
+        "media_icons", "media_record", "media_collect",
     ]  # fmt: skip
     for tool in TOOLS:
         assert set(tool["inputSchema"]["required"]) <= set(tool["inputSchema"]["properties"])
@@ -577,6 +577,38 @@ def test_a_stage_says_what_is_missing_and_a_page_what_is_cut_off(project: Path) 
         (project / "wrong.html").write_text(source, encoding="utf-8")
         with pytest.raises(DevFlowError, match=fault):
             call(media, "media_render", page="wrong.html", out="wrong.png")
+
+
+@needs_browser
+def test_the_stage_uses_the_normals_of_the_file(project: Path) -> None:
+    """A baked normal map fits only them. The same square, once as if it leaned to the light
+    from above and once away from it."""
+    media = server(project)
+    for name, up in (("lit", 1), ("dim", -1)):
+        (project / f"{name}.obj").write_text(
+            "o Wall\nv -1 -1 0\nv 1 -1 0\nv 1 1 0\nv -1 1 0\n"
+            f"vn 0 {up * 0.7} 0.7\nf 1//1 2//1 3//1 4//1\n",
+            encoding="utf-8",
+        )
+    (project / "walls.html").write_text(
+        """<canvas id=c width=200 height=200></canvas><script>
+        window.ready = (async () => {
+          const seen = {};
+          for (const name of ["lit", "dim"]) {
+            const stage = await df.stage(c);
+            await stage.load(name + ".obj");
+            stage.draw({ yaw: 0, pitch: 0 });
+            const flat = document.createElement("canvas"); flat.width = flat.height = 200;
+            const g = flat.getContext("2d"); g.drawImage(c, 0, 0);
+            const [r, gr, b] = g.getImageData(100, 100, 1, 1).data;
+            seen[name] = r + gr + b;
+          }
+          if (!(seen.lit > seen.dim + 60)) console.error(JSON.stringify(seen));
+        })();</script>""",
+        encoding="utf-8",
+    )
+    said, _ = call(media, "media_render", page="walls.html", out="walls.png", width=200, height=200)
+    assert "the page reported" not in said, said
 
 
 @needs_browser

@@ -50,13 +50,14 @@
   const MAPS = { map_Kd: "map", norm: "normals", map_Pr: "roughs", map_Pm: "metals", map_Ke: "glows" };
   // OBJ (with its MTL): one drawn piece for each object and material.
   const parse = async (url) => {
-    const [points, corners, parts, paints] = [[], [], [], {}];
+    const [points, corners, given, parts, paints] = [[], [], [], [], {}]; // given: the file's own normals
     let [name, paint, part, first] = ["", "", null, 0]; // first: the number of the object's first point
     const near = (file) => new URL(file, new URL(url, location.href)).href;
     for (const line of (await text(url)).split(/\r?\n/)) {
       const [kind, ...rest] = line.trim().split(/\s+/);
       if (kind === "v") points.push(rest.slice(0, 3).map(Number));
       else if (kind === "vt") corners.push(rest.slice(0, 2).map(Number));
+      else if (kind === "vn") given.push(rest.slice(0, 3).map(Number));
       else if (kind === "o" || kind === "g") { name = rest.join(" "); part = null; first = points.length; }
       else if (kind === "usemtl") { paint = rest.join(" "); part = null; }
       else if (kind === "mtllib") {
@@ -73,15 +74,17 @@
       } else if (kind === "f") {
         if (!part) parts.push((part = { name, paint, first, faces: [] }));
         part.faces.push(rest.map((c) => {
-          const [v, t] = c.split("/").map(Number);
-          return [v < 0 ? points.length + v : v - 1, t ? (t < 0 ? corners.length + t : t - 1) : -1];
+          const [v, t, n] = c.split("/").map(Number), at = (i, list) => (i ? (i < 0 ? list.length + i : i - 1) : -1);
+          return [at(v, points), at(t, corners), at(n, given)];
         }));
       }
     }
-    return parts.map((p) => ({ name: p.name, ...(paints[p.paint] || {}), points, corners, first: p.first, faces: p.faces }));
+    return parts.map((p) => ({ name: p.name, ...(paints[p.paint] || {}), points, corners, given, first: p.first, faces: p.faces }));
   };
-  // Triangles with normals that are soft up to `soft` degrees.
-  const triangles = ({ points, corners, faces }, soft = 45) => {
+  // Triangles with the normals of the file (a baked normal map fits only those); without them,
+  // or when `soft` is asked for, with normals that are soft up to so many degrees.
+  const triangles = ({ points, corners, given = [], faces }, wanted) => {
+    const soft = wanted ?? 45;
     const limit = Math.cos((soft * Math.PI) / 180);
     const own = faces.map((f) => {
       const n = [0, 0, 0];
@@ -96,8 +99,9 @@
     faces.forEach((f, i) => f.forEach(([v]) => { if (!around.has(v)) around.set(v, []); around.get(v).push(i); }));
     const out = [], who = []; // who: the point behind each corner, for a skin
     faces.forEach((f, i) => {
-      const full = f.map(([v, t]) => {
-        const n = [0, 0, 0];
+      const full = f.map(([v, t, file]) => {
+        const n = [0, 0, 0], kept = wanted == null && given[file];
+        if (kept) return [...points[v], ...V.unit(kept), ...(t >= 0 ? corners[t] : [0, 0])];
         for (const j of around.get(v)) if (V.dot(units[i], units[j]) >= limit) for (let k = 0; k < 3; k++) n[k] += own[j][k];
         return [...points[v], ...V.unit(n), ...(t >= 0 ? corners[t] : [0, 0])];
       });

@@ -478,6 +478,36 @@ function segments(name, options, value, onchange) {
   }));
 }
 
+// The user's own icons, which interfaces may use where they are good enough.
+function iconsCard() {
+  const said = el("p", { class: "muted", role: "status" }, "");
+  const path = el("input", { type: "text", autocomplete: "off", spellcheck: "false", "aria-label": t("settings.icons"), placeholder: t("settings.icons_auto") });
+  const show = async () => {
+    const now = await api("/api/icons");
+    path.value = now.chosen;
+    said.textContent = now.folders.length
+      ? now.folders.map((f) => t("settings.icons_found", { n: f.icons, path: f.path })).join(" ")
+      : t("settings.icons_none");
+  };
+  const save = async () => {
+    await api("/api/preferences", { method: "PUT", body: { icons: cleanPath(path.value) } });
+    await show();
+    toast(t("settings.icons_saved"));
+  };
+  const pick = button(t("projects.choose"), async () => {
+    const res = await post("/api/pick-folder").catch((err) => {
+      if (err.status === 404) return { available: false };
+      throw err;
+    });
+    if (!res.available) { toast(t("projects.no_dialog")); pick.hidden = true; path.focus(); return; }
+    if (res.path) { path.value = res.path; await save(); }
+  }, { small: false, icon: "folder" });
+  show().catch(report);
+  return el("div", { class: "card" },
+    el("strong", {}, t("settings.icons")), muted(t("settings.icons_text")),
+    el("div", { class: "input-row" }, path, pick, button(t("settings.icons_save"), save, { small: false })), said);
+}
+
 function renderSettings() {
   const row = (title, text, control) => el("div", { class: "setting" }, el("div", {}, el("strong", {}, title), text ? muted(text) : null), control);
   const notify = switchBox($("notify").getAttribute("aria-pressed") === "true", t("notify.label"), async (_, box) => {
@@ -496,5 +526,6 @@ function renderSettings() {
     el("div", { class: "card settings" },
       row(t("settings.enter"), t("settings.enter_text"), switchBox(sendsOnEnter(), t("settings.enter"), (on) => { local.set("enter", on ? "1" : "0"); updateSendHint(); })),
       row(t("settings.notify"), t("notify.title"), notify)),
+    iconsCard(),
     el("p", { class: "fine" }, t("settings.local"), state.status ? ` ${t("system.version", { v: state.status.version })}` : ""));
 }

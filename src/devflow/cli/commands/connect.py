@@ -183,6 +183,7 @@ def cmd_secret(args: argparse.Namespace) -> int:
 
 
 def cmd_mcp_server(args: argparse.Namespace) -> int:
+    from devflow import desktop_help
     from devflow.mcp.approval_server import ApprovalTools
     from devflow.mcp.library_server import LibraryTools
     from devflow.mcp.maya_server import MayaTools
@@ -223,6 +224,7 @@ def cmd_mcp_server(args: argparse.Namespace) -> int:
                 else None,
                 ask=os.environ.get("DEVFLOW_MEDIA_ASK") != "0",
                 made=made,
+                icon_folders=lambda: desktop_help.icon_folders(ctx.settings.home),
             )
         )
     elif args.server == "library":

@@ -19,6 +19,8 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 from devflow.core.processes import launch_command, no_window, own_command
 from devflow.errors import RuntimeUnavailableError
+from devflow.mcp.maya_startup import documents_folder
+from devflow.media.icons import collections
 
 # https://code.claude.com/docs/en/setup (read 2026-12-22)
 INSTALL_WINDOWS = "irm https://claude.ai/install.ps1 | iex"
@@ -151,6 +153,15 @@ class Preferences(BaseModel):
 
     theme: Literal["system", "light", "dark"] = "system"
     language: Literal["system", "it", "en"] = "system"
+    icons: str = ""  # the user's folder of icons; empty: DevFlow looks for one
+
+
+def icon_folders(home: Path) -> list[Path]:
+    """Where the user's own icons are: the folder they chose, or one that says so by its name
+    in their documents, pictures or downloads."""
+    documents = documents_folder()
+    places = [documents, Path.home() / "Pictures", Path.home() / "Downloads"]
+    return collections(load_preferences(home).icons, places)
 
 
 def load_preferences(home: Path) -> Preferences:

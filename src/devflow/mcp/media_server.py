@@ -20,7 +20,7 @@ from devflow.errors import DevFlowError
 from devflow.mcp import sounds
 from devflow.mcp.server import text
 from devflow.media import edit as edit_mod
-from devflow.media import hear, look, record, tools, watch
+from devflow.media import hear, icons, look, record, tools, watch
 from devflow.media.files import MADE, PICTURES, SOUNDS, VIDEOS, WATCHED, Places
 from devflow.media.render import Shot, render
 from devflow.policy.inline import InlineApprovals, Notify
@@ -232,6 +232,25 @@ TOOLS: list[dict[str, Any]] = [
         "annotations": {**_WRITE, "openWorldHint": True},
     },
     {
+        "name": "media_icons",
+        "description": (
+            "Search the user's own collection of icons by name and see what is there as one "
+            "numbered sheet; without words you page through all of it. `take` copies the chosen "
+            "ones into the project as PNG. Use one only where it fits the style and is at least "
+            "as good as what you would draw; otherwise draw your own. All icons of one "
+            "interface must look like one set."
+        ),
+        "inputSchema": _object(
+            {
+                "words": {**_FILE, "description": "several names for the thing: coin gold money"},
+                "page": {**_INT, "description": "the next 40, from 1"},
+                "take": {"type": "array", "items": _FILE, "description": "names from the sheet"},
+                "folder": {**_FILE, "description": "for take; assets/icons unless said"},
+            }
+        ),
+        "annotations": _WRITE,
+    },
+    {
         "name": "media_record",
         "description": (
             "Film the open window of Roblox Studio, Roblox or Maya (Windows), without sound. "
@@ -302,6 +321,7 @@ class MediaTools:
         ask: bool = True,
         made: Callable[[str, list[str]], None] = lambda file, used: None,
         library: sounds.Sounds | None = None,
+        icon_folders: Callable[[], list[Path]] = list,
     ) -> None:
         """``made`` is told of every finished file and of the project's files that went
         into it."""
@@ -313,6 +333,7 @@ class MediaTools:
         self.attached = attached
         self.ask = ask
         self.library = library or sounds.Sounds()
+        self.icon_folders = icon_folders
         self._getting = threading.Lock()
         self._deaf = ""  # why sounds are not named: asked and told once
 
@@ -325,6 +346,7 @@ class MediaTools:
             "media_look": self._look,
             "media_watch": self._watch,
             "media_sounds": self._sounds,
+            "media_icons": self._icons,
             "media_record": self._record,
             "media_collect": self._collect,
         }
@@ -569,6 +591,47 @@ class MediaTools:
         if args.get("more"):
             lines += self._more(words, longest, stop, notify)
         return text("\n".join(lines))
+
+    def _icons(self, args: dict[str, Any], stop: threading.Event, notify: Notify) -> dict[str, Any]:
+        folders = self.icon_folders()
+        if not folders:
+            return text(
+                "The user has no icon collection that DevFlow knows of (Settings > Your icons). "
+                "Draw your own."
+            )
+        have = icons.all_in(folders)
+        if names := [str(n) for n in args.get("take") or []]:
+            by_name = {i.name: i for i in have}
+            if unknown := [n for n in names if n not in by_name]:
+                raise DevFlowError(f"not in the collection: {', '.join(unknown[:5])}")
+            lines = []
+            for name in names:
+                file = re.sub(r"[^\w\-]+", "-", Path(name).stem).strip("-") or "icon"
+                out = self.places.target(f"{args.get('folder') or 'assets/icons'}/{file}.png")
+                icons.take(by_name[name], out, tools.browsers())
+                lines.append(self.places.named(out))
+            return text("\n".join(lines))
+        words = str(args.get("words") or "")
+        fits = have
+        if words.strip():
+            texts = (((sounds.folded(icons.words_of(i.name)), 1),) for i in have)
+            fits = [have[n] for n in sounds.best(words, texts, len(have))]
+        if not fits:
+            kinds = sorted({i.name.rpartition("/")[0] for i in have} - {""})
+            return text(
+                f"None of the {len(have)} names fits these words. Without words you see all of "
+                f"them, {icons.SHEET} at a time."
+                + (f" The folders there: {', '.join(kinds[:60])}" if kinds else "")
+            )
+        page = int(edit_mod.number(args, "page", 1, 1, 10_000))
+        now = fits[(page - 1) * icons.SHEET : page * icons.SHEET]
+        if not now:
+            return text(f"there are only {-(-len(fits) // icons.SHEET)} pages")
+        pictures = icons.sheet(now, Path("sheet.png"), tools.browsers(), stop.is_set)
+        lines = [f"{n}: {i.name} ({icons.pixels(i.path)})" for n, i in enumerate(now, 1)]
+        more = len(fits) - page * icons.SHEET
+        left = [f"{more} more fit: page {page + 1}"] if more > 0 else []
+        return shown(pictures, *lines, *left)
 
     def _more(self, words: str, longest: float, stop: threading.Event, notify: Notify) -> list[str]:
         found = self.library.archive(words, longest=longest)

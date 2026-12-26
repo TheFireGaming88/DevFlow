@@ -14,6 +14,7 @@ from devflow.app_context import AppContext
 from devflow.capabilities.skills import read_skills
 from devflow.errors import ValidationError
 from devflow.mcp import maya_startup
+from devflow.media import icons
 from devflow.orchestrator.areas import AREAS
 from devflow.runtimes.claude_cli import NAME as CLAUDE_CLI
 from devflow.runtimes.claude_cli import ClaudeCliAdapter
@@ -56,6 +57,7 @@ class RollbackIn(BaseModel):
 
 
 class PreferencesIn(BaseModel):
+    icons: str | None = Field(default=None, max_length=1000)
     theme: Literal["system", "light", "dark"] | None = None
     language: Literal["system", "it", "en"] | None = None
 
@@ -93,9 +95,25 @@ def register(app: FastAPI, ctx: AppContext) -> None:
     async def get_preferences() -> dict[str, Any]:
         return (await call(desktop_help.load_preferences, ctx.settings.home)).model_dump()
 
+    @app.get("/api/icons")
+    async def icon_collection() -> dict[str, Any]:
+        """The folders of icons that work may choose from, and how many are in each."""
+
+        def look() -> dict[str, Any]:
+            chosen = desktop_help.load_preferences(ctx.settings.home).icons
+            found = desktop_help.icon_folders(ctx.settings.home)
+            return {
+                "chosen": chosen,
+                "folders": [{"path": str(f), "icons": len(icons.all_in([f]))} for f in found],
+            }
+
+        return await call(look)
+
     @app.put("/api/preferences")
     async def put_preferences(body: PreferencesIn) -> dict[str, Any]:
         changes = body.model_dump(exclude_none=True)
+        if body.icons and not Path(body.icons).is_dir():
+            raise ValidationError(f"there is no folder {body.icons}")
         saved = await call(desktop_help.save_preferences, ctx.settings.home, changes)
         return saved.model_dump()
 
