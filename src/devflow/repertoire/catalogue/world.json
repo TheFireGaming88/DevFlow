@@ -1,212 +1,339 @@
 [
   {
-    "id": "world-block-ravine",
+    "id": "world-modern-studs",
     "kind": "world",
     "title": {
-      "en": "Block-built ravine",
-      "it": "Canyon sommerso a blocchi"
+      "en": "Modern Roblox with studs",
+      "it": "Roblox moderno con studs"
     },
     "about": {
-      "en": "An underwater ravine of thousands of blocks: every depth has its own colours and light, from a bright reef down to a glowing abyss with a giant creature.",
-      "it": "Un canyon sottomarino di migliaia di blocchi: ogni profondità ha colori e luce propri, dalla barriera luminosa all'abisso con una creatura gigante."
+      "en": "Any place built of square studs on layered rock, planks and rich foliage, with warm cinematic light: the look of today's best studded maps.",
+      "it": "Qualsiasi luogo fatto di studs quadrati su roccia a strati, assi e fogliame ricco, con luce calda da film: l'aspetto delle migliori mappe a studs di oggi."
     },
     "keywords": [
-      "underwater",
-      "ravine",
-      "abyss",
-      "deep sea",
-      "biomes",
-      "sott'acqua",
-      "canyon",
-      "abisso",
-      "fondale",
-      "biomi"
-    ],
-    "say": {
-      "en": "an underwater ravine with a different biome at every depth",
-      "it": "un canyon sottomarino con un bioma diverso a ogni profondità"
-    },
-    "recipe": "Start from the kit world block-ravine. Five depths, one colour family each: reef #46c0c8 with purple coral #d85fd8, kelp #23805a, wreck #96562c, fire #6a1f22 with lava, abyss #1b356e. Walls of upright slabs 5 to 7 studs wide in three layers, with ledges, tilt up to 3 degrees and 6 tints. Shelves step from side to side, joined by rope bridges. One giant creature of your own design at the bottom, with glowing eyes, lit skin and limbs that reach two depths up. ClockTime 13, Brightness 1.6, Atmosphere density .42 #4fb6cf, bloom .9. Avoid one blue for everything, a creature too dark to read, and bare walls.",
-    "guide": "devflow-worlds",
-    "picture": "world-block-ravine.jpg"
-  },
-  {
-    "id": "world-floating-islands",
-    "kind": "world",
-    "title": {
-      "en": "Floating islands",
-      "it": "Isole fluttuanti"
-    },
-    "about": {
-      "en": "Green islands with stepped rock below, a great blossom tree, a waterfall into the clouds and rope bridges in late afternoon light.",
-      "it": "Isole verdi con la roccia a gradoni sotto, un grande albero in fiore, una cascata tra le nuvole e ponti di corda nella luce del pomeriggio."
-    },
-    "keywords": [
-      "floating islands",
-      "sky islands",
-      "sea of clouds",
-      "waterfall",
-      "isole fluttuanti",
-      "isole nel cielo",
-      "cascata",
-      "nuvole"
-    ],
-    "say": {
-      "en": "on floating islands above a sea of clouds",
-      "it": "su isole fluttuanti sopra un mare di nuvole"
-    },
-    "recipe": "Start from the kit world floating-islands. Make each island a flat top with stepped rock slabs below, .8 to 1.5 times as deep as the top is wide, longest in the middle. Grass #4d8a4c, rock #6f6f90 with cool shadows, blossom #f093b4, lamps #ffc46a. One landmark tree or tower on the largest island and a waterfall that drops off its edge. Place the next goal so that it is always visible from the last one; rope bridges sag. Three depths: dark near edge, full colour in the middle, pale outlines far away, clouds below. ClockTime 16.6, Brightness 3, density .32, bloom .45. Avoid smooth cones, lime green grass and an empty sky.",
-    "guide": "devflow-worlds",
-    "picture": "world-floating-islands.jpg"
-  },
-  {
-    "id": "world-ancient-ruins",
-    "kind": "world",
-    "title": {
-      "en": "Overgrown ruins",
-      "it": "Rovine nella vegetazione"
-    },
-    "about": {
-      "en": "A broken ring gate above mossy stairs, columns, vines and giant trees, with the low golden sun behind it.",
-      "it": "Un portale ad anello spezzato sopra scale coperte di muschio, colonne, liane e alberi giganti, con il sole basso e dorato alle spalle."
-    },
-    "keywords": [
-      "ruins",
-      "temple",
-      "ancient",
-      "overgrown",
+      "modern studs",
+      "studs",
       "jungle",
-      "rovine",
-      "tempio",
-      "antico",
-      "giungla"
+      "dinosaur",
+      "cinematic",
+      "adventure",
+      "studs moderni",
+      "giungla",
+      "dinosauri",
+      "avventura"
     ],
     "say": {
-      "en": "in overgrown ancient ruins at sunset",
-      "it": "tra antiche rovine coperte di vegetazione al tramonto"
+      "en": "a map in modern studs style, rich and cinematic",
+      "it": "una mappa in stile studs moderno, ricca e cinematografica"
     },
-    "recipe": "Start from the kit world ancient-ruins. Limestone #a0947a in 6 tints, moss #4f7a3c, leaves #567430 to #b0a848, light #ffca7a, shadows cool and green. One landmark on a terraced hill (ring gate, arch, statue) with the sun behind it and stairs that lead there. Columns and walls end in broken outlines, with their own pieces beside them; moss on every ledge, vines from every edge, one tree far larger than the rest. ClockTime 17.3, Brightness 3.2, density .38 #e8cf98, sun rays .22, motes in the air. Avoid one yellow over everything, columns that hide the landmark, and clean straight tops.",
+    "recipe": "kit.style(\"modern-studs\", theme), kit.light(\"modern-studs\"). Shapes: slabs and planks with cut edges, tilt under 1 degree, three sizes in every surface. Every Plastic face from 1 stud on has engine studs (SurfaceType.Studs, square). Tints per role: ground #305f29 #4a8033 #77a742, path #a8794a #cda06a #e6c490 with stone kerbs, leaf #143f28 #2f7433 #8ab843, red #a8242c. Cliffs: upright slabs 5 to 9 wide in three layers, moss on ledges, rubble at the foot. Trees with roots, boughs and 60 or more leaves. Light: ClockTime 15.6, Brightness 3, Ambient #4a5270, Atmosphere .30 #c4dcf0, bloom .45. Density per 100 square studs: 2.6 pieces, 16 small parts; at most 18 % bare; 5 heights of ground. Forbidden: round studs, one green lawn, box trees, stepped pyramids, grey default parts.",
     "guide": "devflow-worlds",
-    "picture": "world-ancient-ruins.jpg"
+    "picture": "world-modern-studs.jpg"
   },
   {
-    "id": "world-neon-city",
+    "id": "world-studs",
     "kind": "world",
     "title": {
-      "en": "Neon city at night",
-      "it": "Città al neon di notte"
+      "en": "Classic studs",
+      "it": "Studs classico"
     },
     "about": {
-      "en": "A narrow wet street between dark towers, with signs, cables and shop windows, leading to a sun made of light.",
-      "it": "Una strada stretta e bagnata tra torri scure, con insegne, cavi e vetrine, che porta a un sole fatto di luce."
+      "en": "Thick simple blocks with real square studs and saturated colours, clear at a glance: tycoons, steal and collect games.",
+      "it": "Blocchi semplici e spessi con veri studs quadrati e colori saturi, chiari al primo sguardo: tycoon e giochi di raccolta."
     },
     "keywords": [
-      "neon city",
-      "cyberpunk",
-      "night",
-      "rain",
-      "signs",
-      "città al neon",
-      "notte",
-      "pioggia",
-      "insegne"
+      "studs",
+      "blocks",
+      "tycoon",
+      "steal",
+      "collect",
+      "classic",
+      "blocchi",
+      "classico",
+      "raccolta",
+      "plot"
     ],
     "say": {
-      "en": "in a neon city at night in the rain",
-      "it": "in una città al neon di notte sotto la pioggia"
+      "en": "a map in classic studs style with bright blocks",
+      "it": "una mappa in stile studs classico con blocchi vivaci"
     },
-    "recipe": "Start from the kit world neon-city. Dark masses #17162a to #474a6c, signs in #ff2f92, #38e0ff and #ffb238, a third of the windows lit. Street 20 to 26 studs wide, houses 40 to 85 high with setbacks, fins, pipes and ledges; signs stand out from the walls towards the player, cables hang across, a bridge crosses further back, and one huge light closes the street. Wet ground: thin neon plates, transparency .8 to .95, drawn out towards the viewer below each sign. ClockTime 0, Brightness .6, density .36 #3a2a66, bloom 1.1, threshold .9. Avoid glow on everything: dark walls must stay between the lights. No real brand names.",
+    "recipe": "kit.style(\"studs\", theme), kit.light(\"studs\"). Shapes: boxes on the 1 stud grid, square edges, no tilt, nothing under 0.5 thick. All faces Plastic with SurfaceType.Studs. Ground #3c9a3a #4cb547 #63cc55 as a chessboard of 2 stud tones, path #d99b4e #efb868 #fbd28c, wall #f0d8a4 #fae8c0, roof #c8302c #e84a3c. Cliffs: block steps with overhang; trees: stacked crowns of 5 to 9 boxes in 3 tints; buildings with thick white frames. Light: ClockTime 14, Brightness 2.6, Ambient #8a8f98, Atmosphere .22, bloom .25. Density per 100 square studs: 1.2 pieces, 7 small parts; at most 30 % bare; 4 heights. Forbidden: cylinders as studs, textures of other materials, thin fiddly parts, dark or grey colours.",
     "guide": "devflow-worlds",
-    "picture": "world-neon-city.jpg"
+    "picture": "world-studs.jpg"
   },
   {
-    "id": "world-cute-village",
+    "id": "world-modern-roblox",
     "kind": "world",
     "title": {
-      "en": "Cute pastel village",
-      "it": "Villaggio pastello"
+      "en": "Modern Roblox",
+      "it": "Roblox moderno"
     },
     "about": {
-      "en": "Small timber houses with pastel roofs, round blossom trees, a stream with a humpback bridge and a windmill on the hill.",
-      "it": "Casette di legno con tetti pastello, alberi tondi in fiore, un ruscello con un ponticello ad arco e un mulino sulla collina."
+      "en": "Clean shapes with crisp edges, calm colours and dense dressing, no studs: the look of large front-page experiences.",
+      "it": "Forme pulite con bordi netti, colori calmi e scenografia fitta, senza studs: l'aspetto delle grandi esperienze in prima pagina."
     },
     "keywords": [
-      "cute village",
-      "pastel",
-      "cozy",
-      "windmill",
-      "kawaii",
+      "modern",
+      "clean",
+      "realistic",
+      "town",
+      "roleplay",
+      "moderno",
+      "pulito",
+      "città",
+      "realistico"
+    ],
+    "say": {
+      "en": "a map in modern Roblox style, clean and dense",
+      "it": "una mappa in stile Roblox moderno, pulita e ricca"
+    },
+    "recipe": "kit.style(\"modern-roblox\", theme), kit.light(\"modern-roblox\"). Shapes: cut edges, tilt .7, true proportions (door 4 x 7.5, storey 9 to 11). Materials by role: Grass, Slate, WoodPlanks, Brick on large faces, SmoothPlastic on trim. Ground #4a7f38 #689f48 #8cbc5c, path #b0a694 #cbc2b0, wall #d2ccc0 #f8f5ee, roof #3a4454 #56647a, one accent in awnings. Houses with frames, shutters, sills, gutters, chimneys, shop signs. Light: ClockTime 14.8, Brightness 2.7, Ambient #6a7078, Atmosphere .28, bloom .30, saturation .05. Density per 100 square studs: 2.4 pieces, 14 small parts; at most 20 % bare; 5 heights. Forbidden: studs, neon, pure colours, blank walls longer than 12 studs.",
+    "guide": "devflow-worlds",
+    "picture": "world-modern-roblox.jpg"
+  },
+  {
+    "id": "world-simulator",
+    "kind": "world",
+    "title": {
+      "en": "Simulator",
+      "it": "Simulatore"
+    },
+    "about": {
+      "en": "Candy colours and rounded chunky shapes, clear zones with portals, eggs, coins and signs that children read at once.",
+      "it": "Colori caramella e forme tonde e grosse, zone chiare con portali, uova, monete e insegne che si capiscono subito."
+    },
+    "keywords": [
+      "simulator",
+      "pets",
+      "eggs",
+      "candy",
+      "portal",
+      "coins",
+      "simulatore",
+      "uova",
+      "portali",
+      "monete",
+      "caramelle"
+    ],
+    "say": {
+      "en": "a map in simulator style with portals and eggs",
+      "it": "una mappa in stile simulatore con portali e uova"
+    },
+    "recipe": "kit.style(\"simulator\", theme), kit.light(\"simulator\"). Shapes: round corners, balls and puffs, everything 1.3 times too thick, no fine lines. SmoothPlastic. Ground #58cc52 #74e060 #9cf07c, path #f4c878 #ffdc98, stone violet, leaf #24b468 #40d480 and pink, wall #fff0d8, white trim, glow #ffc83c and #b45cff. A star plaza at the spawn, one portal per world, eggs on stands with the price, coins and gems as heaps. Light: ClockTime 13.8, Brightness 2.1, Ambient #8078ac, Atmosphere .20, bloom .30, saturation .24. Density per 100 square studs: 1.5 pieces, 9 small parts; at most 30 % bare; 4 heights. Forbidden: grey, dirt, sharp thin parts, dark corners, more than four hues in one zone.",
+    "guide": "devflow-worlds",
+    "picture": "world-simulator.jpg"
+  },
+  {
+    "id": "world-cartoon",
+    "kind": "world",
+    "title": {
+      "en": "Cartoon",
+      "it": "Cartone animato"
+    },
+    "about": {
+      "en": "Bent houses, thick outlines of wood, bulging stones and trees like clouds: warm and a little crooked.",
+      "it": "Case storte, cornici di legno spesse, pietre panciute e alberi come nuvole: caldo e un po' sbilenco."
+    },
+    "keywords": [
+      "cartoon",
+      "toon",
+      "crooked",
+      "warm",
+      "village",
+      "cartone",
+      "storto",
       "villaggio",
-      "carino",
-      "mulino",
-      "accogliente"
+      "allegro"
     ],
     "say": {
-      "en": "in a cute pastel village with a windmill",
-      "it": "in un villaggio pastello carino con un mulino"
+      "en": "a map in cartoon style, crooked and warm",
+      "it": "una mappa in stile cartone, storta e calda"
     },
-    "recipe": "Start from the kit world cute-village. Grass #76b070, cream walls #f6e4c8, roofs in pink #f7a9ba, mint #7cc3a0, lilac #c3a4e6 and peach #ffc48f, warm wood #b98062, windows #ffdc8a. Houses 11 to 12 studs wide with timber frames, flower boxes, shutters and roofs of overlapping boards, each turned a little to the path. Round trees in clumps of 50 small blocks, a winding path, a stream with stones on both banks, strings of lights, one landmark on the hill. ClockTime 15.4, Brightness 2.8, density .28 #ffe4ea, bloom .5. Avoid washed out light, saturated greens, square water and equal houses in a row.",
+    "recipe": "kit.style(\"cartoon\", theme), kit.light(\"cartoon\"). Shapes: soft stones and crowns, cut wood, tilt 1.7 degrees, roofs too large, feet wider than heads. SmoothPlastic, no studs. Ground #5a9c30 #7cbc3c #a8d850, path #e0b060 #f4cc80, wall #f4d89c, roof #4c5cb8 #6c80d8, dark wood trim #5c3420, violet stone. Light: ClockTime 15.8, Brightness 2.7, Ambient #7a6c98 (violet shadows), Atmosphere .26, bloom .35. Density per 100 square studs: 1.6 pieces, 9 small parts; at most 28 % bare; 4 heights. Forbidden: straight rows, right angles everywhere, black, realistic materials.",
     "guide": "devflow-worlds",
-    "picture": "world-cute-village.jpg"
+    "picture": "world-cartoon.jpg"
   },
   {
-    "id": "world-haunted-forest",
+    "id": "world-dark-fantasy",
     "kind": "world",
     "title": {
-      "en": "Haunted forest",
-      "it": "Foresta stregata"
+      "en": "Dark fantasy",
+      "it": "Fantasy oscuro"
     },
     "about": {
-      "en": "A crooked house on a hill in front of a huge moon, with an iron gate, graves, bare trees and warm lanterns in blue fog.",
-      "it": "Una casa storta sulla collina davanti a una luna enorme, con un cancello di ferro, tombe, alberi spogli e lanterne calde nella nebbia blu."
+      "en": "Cold moonlight on broken stone, spires, iron, dead trees and embers: silhouettes that stay readable in the fog.",
+      "it": "Luna fredda su pietra spezzata, guglie, ferro, alberi morti e braci: sagome sempre leggibili nella nebbia."
     },
     "keywords": [
-      "haunted forest",
-      "halloween",
-      "spooky",
+      "dark",
+      "fantasy",
+      "gothic",
+      "castle",
+      "boss",
       "graveyard",
-      "horror",
-      "foresta stregata",
-      "cimitero",
-      "casa infestata",
-      "paura"
+      "oscuro",
+      "gotico",
+      "castello",
+      "cimitero"
     ],
     "say": {
-      "en": "in a haunted forest with a house on the hill",
-      "it": "in una foresta stregata con una casa sulla collina"
+      "en": "a map in dark fantasy style with moonlight and embers",
+      "it": "una mappa in stile fantasy oscuro con luna e braci"
     },
-    "recipe": "Start from the kit world haunted-forest. Night blue #2c4350 to #486a70, stone #465670, bark #232638, and one warm accent #ff9a3c for windows and lanterns. The house stands on a hill and cuts its outline out of a huge pale moon; a path of loose slabs leads from the iron gate to the stairs. Bare crooked trees frame the view on both sides, graves lean, no two alike; ghost lights #8fe0ff in small numbers. ClockTime .6, Brightness 1.1, density .48 #4a6690, bloom .8, saturation -.08, mist low on the ground. Avoid black without colour, fog that hides the house, and light without a lantern.",
+    "recipe": "kit.style(\"dark-fantasy\", theme), kit.light(\"dark-fantasy\"). Shapes: tall spikes, pointed roofs and arches, chipped masonry, iron. SmoothPlastic, Slate on rock. Stone #45434c #605d66 #848088, ground #323b3a #46524b, roof #262a38 #3a4156, cloth #5c1420 #8a222c, embers #ff6a1c #ff9a40, magic #8a3cff only at one spot. Light: ClockTime 22.6, latitude -20 (moon from the side), Brightness 3.4, exposure .95, Ambient #5a5d74, Atmosphere .42 #7f86a4 lighter than what stands in it, bloom .8. A torch every 20 to 30 studs, always in a holder. Density per 100 square studs: 2.2 pieces, 11 small parts; at most 22 % bare; 6 heights. Forbidden: black on black, purple everything, light without a source, clean new walls.",
     "guide": "devflow-worlds",
-    "picture": "world-haunted-forest.jpg"
+    "picture": "world-dark-fantasy.jpg"
   },
   {
-    "id": "world-volcanic-arena",
+    "id": "world-futuristic",
     "kind": "world",
     "title": {
-      "en": "Volcanic arena",
-      "it": "Arena vulcanica"
+      "en": "Futuristic",
+      "it": "Futuristico"
     },
     "about": {
-      "en": "A round stone arena on a lake of lava, with fire bowls, basalt columns and a giant sword held by chains.",
-      "it": "Un'arena di pietra rotonda su un lago di lava, con bracieri, colonne di basalto e una spada gigante tenuta da catene."
+      "en": "White panels, dark ground and thin lines of light under the towers of a colony at dawn.",
+      "it": "Pannelli bianchi, terreno scuro e sottili linee di luce sotto le torri di una colonia all'alba."
     },
     "keywords": [
-      "volcano",
-      "lava",
-      "arena",
-      "boss fight",
-      "basalt",
-      "vulcano",
-      "arena vulcanica",
-      "catene",
-      "boss"
+      "futuristic",
+      "sci-fi",
+      "neon",
+      "space",
+      "cyber",
+      "city",
+      "futuristico",
+      "fantascienza",
+      "spazio",
+      "neon",
+      "città"
     ],
     "say": {
-      "en": "in a volcanic arena above a lake of lava",
-      "it": "in un'arena vulcanica sopra un lago di lava"
+      "en": "a map in futuristic style with panels and light lines",
+      "it": "una mappa in stile futuristico con pannelli e linee di luce"
     },
-    "recipe": "Start from the kit world volcanic-arena. Basalt #1c1a24 to #645c66 as six-sided columns, ash stone #625860, lava #f0500c with hot spots #ffa028, steel #868a98. The floor is a round of ringed slabs 52 studs across, flat enough to fight on, with teeth around its rim and rock that hangs below. One giant landmark in the middle or behind, held by chains from pillars with fire bowls. Lava shows in cracks between dark crust plates, falls of lava light the walls. ClockTime 18.2, Brightness 1.2, density .40 #6a2c22, bloom 1, embers. Give the stone a cold edge light. Avoid a sheet of plain yellow, red rock in red light, and small objects on the floor.",
+    "recipe": "kit.style(\"futuristic\", theme), kit.light(\"futuristic\"). Shapes: long flat panels with cut edges and seams, flat roofs, no tilt, repeats of 4 and 8 studs. Metal and SmoothPlastic, Neon only in lines under .4 wide. Wall #b8c4d2 #d6dfe8 #f6fafd, ground #2b3344 #3b465b, path #a9b5c4 #e6edf4, line #12c8ff #54dcff, accent #ff5a2c, plants teal #1fb094. Towers with setbacks, lit windows (40 %), masts. Light: ClockTime 6.6, Brightness 2.1, exposure .2, Ambient #4c5c84, Atmosphere .34, bloom .9 threshold 1.05. Density per 100 square studs: 1.8 pieces, 8 small parts; at most 35 % bare; 5 heights. Forbidden: neon faces, neon in every colour, wood and thatch, empty concrete.",
     "guide": "devflow-worlds",
-    "picture": "world-volcanic-arena.jpg"
+    "picture": "world-futuristic.jpg"
+  },
+  {
+    "id": "world-anime",
+    "kind": "world",
+    "title": {
+      "en": "Anime",
+      "it": "Anime"
+    },
+    "about": {
+      "en": "Clean cel colours, huge clouds, blossom and red trim, sharp shadows: a place from the opening of a series.",
+      "it": "Colori puliti da cel, nuvole enormi, fiori di ciliegio e rosso, ombre nette: un luogo da sigla di una serie."
+    },
+    "keywords": [
+      "anime",
+      "japan",
+      "blossom",
+      "dojo",
+      "temple",
+      "giappone",
+      "ciliegi",
+      "tempio",
+      "manga"
+    ],
+    "say": {
+      "en": "a map in anime style with blossom and a dojo",
+      "it": "una mappa in stile anime con ciliegi e un dojo"
+    },
+    "recipe": "kit.style(\"anime\", theme), kit.light(\"anime\"). Shapes: slender timber, pagoda roofs with raised corners, puffy crowns on dark crooked trunks. SmoothPlastic. Ground #4fa648 #74c653 #aee06c, path #cdbfa4 #f7f0de, wall #f6f1e8, trim #b8302c #d8483c, blossom pink, sky and stone blue. Light: ClockTime 15, Brightness 2.5, ShadowSoftness .05, Ambient #5f6ca0 (blue shadows), Atmosphere .25, clouds .62, bloom .45, saturation .2. Density per 100 square studs: 2 pieces, 14 small parts; at most 22 % bare; 5 heights. Forbidden: brown haze, noisy textures, grey shadows, pink on everything.",
+    "guide": "devflow-worlds",
+    "picture": "world-anime.jpg"
+  },
+  {
+    "id": "world-block-built",
+    "kind": "world",
+    "title": {
+      "en": "Built of small bricks",
+      "it": "Fatto di mattoncini"
+    },
+    "about": {
+      "en": "Thousands of small smooth bricks that follow the form: rock, leaves and creatures look sculpted, not stacked.",
+      "it": "Migliaia di mattoncini lisci che seguono la forma: roccia, foglie e creature sembrano scolpite, non impilate."
+    },
+    "keywords": [
+      "bricks",
+      "voxel",
+      "block-built",
+      "sculpted",
+      "ravine",
+      "mattoncini",
+      "blocchi piccoli",
+      "scolpito",
+      "canyon"
+    ],
+    "say": {
+      "en": "a map built of thousands of small bricks",
+      "it": "una mappa fatta di migliaia di mattoncini"
+    },
+    "recipe": "kit.style(\"block-built\", theme), kit.light(\"block-built\"). Shapes: bricks of .4 to 3 studs along the surface of a form, each turned up to 9 degrees, neighbours 5 to 12 % apart in tint, dark below and light on top; a big dark core behind, never a gap. SmoothPlastic only, no studs. Ground #33702f #4f913c #86bd4a, path #9a7448 #c49a64, leaf #1c5c34 #3a8f3c #92cc4c, violet grey rock. Light: ClockTime 16.2, Brightness 3, Ambient #40486a, Atmosphere .34, bloom .6. Density per 100 square studs: 3.4 pieces, 20 small parts; at most 12 % bare; 6 heights. Budget: near things fine, far things coarse, repeats as MeshPart. Forbidden: bricks in straight rows, one size, faces over 4 studs near the player.",
+    "guide": "devflow-worlds",
+    "picture": "world-block-built.jpg"
+  },
+  {
+    "id": "world-low-poly",
+    "kind": "world",
+    "title": {
+      "en": "Low poly",
+      "it": "Low poly"
+    },
+    "about": {
+      "en": "Land, stone and trees out of flat triangles with soft colours: calm, light and cheap to run.",
+      "it": "Terreno, pietra e alberi fatti di triangoli piatti dai colori tenui: calmo, leggero e poco costoso."
+    },
+    "keywords": [
+      "low poly",
+      "polygon",
+      "triangles",
+      "facets",
+      "calm",
+      "poligoni",
+      "triangoli",
+      "sfaccettato",
+      "leggero"
+    ],
+    "say": {
+      "en": "a map in low poly style with faceted land",
+      "it": "una mappa in stile low poly con terreno sfaccettato"
+    },
+    "recipe": "kit.style(\"low-poly\", theme), kit.light(\"low-poly\"). Shapes: triangles of 3 to 8 studs, each face its own tint by its angle, no bevels, no texture, no small litter. SmoothPlastic. Ground #5f9a5c #83b768 #b2d07c as rolling land (hills 5 or more, no steps), path #d2ab78 #f6e2bc, leaf #2f7a62 #9acb80, roof #b04a3c. Light: low sun, ClockTime 16.6, Brightness 2.7, Ambient #7c7490, Atmosphere .25 #f4dccc, bloom .35, contrast .04. Density per 100 square studs: 1.6 pieces, 6 small parts; at most 35 % bare; 6 heights. Forbidden: studs, boxes as rocks, flat ground, materials with a grain.",
+    "guide": "devflow-worlds",
+    "picture": "world-low-poly.jpg"
+  },
+  {
+    "id": "world-horror",
+    "kind": "world",
+    "title": {
+      "en": "Horror",
+      "it": "Horror"
+    },
+    "about": {
+      "en": "Drained colours, thick air, one warm window too many: tense, but the way stays readable.",
+      "it": "Colori spenti, aria densa, una finestra accesa di troppo: tensione, ma la strada resta leggibile."
+    },
+    "keywords": [
+      "horror",
+      "scary",
+      "abandoned",
+      "backrooms",
+      "swamp",
+      "paura",
+      "abbandonato",
+      "palude",
+      "notte"
+    ],
+    "say": {
+      "en": "a map in horror style, foggy and abandoned",
+      "it": "una mappa in stile horror, nebbiosa e abbandonata"
+    },
+    "recipe": "kit.style(\"horror\", theme), kit.light(\"horror\"). Shapes: ordinary things slightly wrong: tilt 1.5 degrees, missing boards, bent trunks, doors ajar. SmoothPlastic, WoodPlanks. Ground #364236 #495444, wall #726e62 #beb7a3, leaf #2c4439, dried red #741d22 at one spot, lamps #ffb04a few and far apart. Light: ClockTime 22.8, Brightness 3, exposure .95, Ambient #3c4a50, Atmosphere .5 #6c8084, bloom .7, saturation -.22. One lamp every 35 to 50 studs, dark between, the next goal always lit. Density per 100 square studs: 2 pieces, 13 small parts; at most 20 % bare; 5 heights. Forbidden: pure black, blood everywhere, green neon, fog that hides the way.",
+    "guide": "devflow-worlds",
+    "picture": "world-horror.jpg"
   }
 ]

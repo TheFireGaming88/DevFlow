@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -93,3 +95,23 @@ def test_run_failure_exit_code(
     assert code == 1
     assert "failed" in out
     assert "issue with the selected model" in out
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows ends a process without a signal")
+def test_a_command_ended_from_outside_stops_like_ctrl_c() -> None:
+    code = (
+        "import sys, time; from devflow.cli import main as m;"
+        "wait = lambda a: (print('on', flush=True), time.sleep(30));"
+        "p = m.build_parser; "
+        "m.build_parser = lambda: (q := p(), q.set_defaults(handler=wait, command='x'))[0];"
+        "sys.exit(m.main([]))"
+    )
+    with subprocess.Popen(
+        [sys.executable, "-c", code], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
+    ) as proc:
+        assert proc.stdout is not None
+        assert proc.stdout.readline() == "on\n"
+        proc.terminate()
+        _, said = proc.communicate(timeout=20)
+    assert proc.returncode == 130
+    assert "interrupted" in said

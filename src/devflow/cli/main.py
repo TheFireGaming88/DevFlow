@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import argparse
 import io
+import signal
 import sys
+import threading
 from collections.abc import Sequence
 
 from devflow import __version__
@@ -88,6 +90,10 @@ def _never_stop_at_a_character() -> None:
             stream.reconfigure(errors="replace")
 
 
+def _ended(*_: object) -> None:
+    raise KeyboardInterrupt
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     _never_stop_at_a_character()
     parser = build_parser()
@@ -96,6 +102,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     if handler is None:
         parser.print_help()
         return 0
+    # Claude Code runs in a process group of its own: a command that is ended from outside
+    # must stop it, as Ctrl+C does, or it works on alone. The servers end in their own way.
+    if (
+        args.command not in ("serve", "app", "mcp-server")
+        and threading.current_thread() is threading.main_thread()
+    ):
+        signal.signal(signal.SIGTERM, _ended)
     try:
         result = handler(args)
         return int(result or 0)

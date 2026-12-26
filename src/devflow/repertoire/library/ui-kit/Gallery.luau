@@ -12,7 +12,7 @@ local Gallery = {}
 local GOODS = {
 	{ name = "Edge of Dawn", icon = "sword", rarity = "legendary", price = 800 },
 	{ name = "Long Night", icon = "bow", rarity = "rare", price = 650 },
-	{ name = "Old Thunder", icon = "hammer", rarity = "mythic", price = 900 },
+	{ name = "Twin Fangs", icon = "swords", rarity = "mythic", price = 900 },
 	{ name = "Tide Caller", icon = "staff", rarity = "rare", price = 720 },
 	{ name = "Last Wall", icon = "shield", rarity = "epic", price = 540 },
 	{ name = "Quiet King", icon = "crown", rarity = "legendary", locked = "Level 40" },
@@ -98,7 +98,7 @@ function Gallery.show(ui: any): any
 	end
 	shop:open()
 	ui:stagger(made.cards, 0.18)
-	made.toast = ui:toast({ text = "Golden Hour is on!", icon = "coins", paint = "gold" })
+	made.toast = ui:toast({ text = "Golden Hour is on!", icon = "coin", paint = "gold" })
 	return made
 end
 

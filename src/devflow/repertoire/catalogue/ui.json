@@ -1,5 +1,43 @@
 [
   {
+    "id": "ui-studs",
+    "kind": "ui",
+    "title": {
+      "en": "Studs",
+      "it": "Studs"
+    },
+    "about": {
+      "en": "Sharp blocks in black ink with a bright inner line and small square studs over everything: cyan title bar, teal window, loud offers with sun rays, lime prices, heavy white letters.",
+      "it": "Blocchi netti con contorno nero, linea interna chiara e piccoli studs quadrati ovunque: barra del titolo ciano, finestra petrolio, offerte accese con raggi, prezzi lime, scritte bianche pesanti."
+    },
+    "keywords": [
+      "studs",
+      "studs ui",
+      "ui studs",
+      "stud ui",
+      "studs style",
+      "studs interface",
+      "studs shop",
+      "tycoon ui",
+      "brainrot ui",
+      "stile studs",
+      "interfaccia studs",
+      "interfaccia con studs",
+      "ui con studs",
+      "ui con gli studs",
+      "negozio studs",
+      "menu studs"
+    ],
+    "say": {
+      "en": "with a studs interface",
+      "it": "con un'interfaccia in stile studs"
+    },
+    "recipe": "Library item ui-kit with the theme `studs`. First studio_install_kit(id=\"ui-kit\") and studio_upload_images(kit=\"ui-kit\"), then UiKit.new({ theme = \"studs\" }) and Scenes.show(ui) builds the interface of the picture; change words, offers and icons to the game. Numbers and faults: devflow-game-ui, styles.md, section studs.\nCorners 0, ink 3 #05060d, bright inner line 2.5, dark foot 6, square studs 24 apart (15 in buttons), streaks leaning back. Title bar #05d8ff to #0a80ff wider than the teal body #0f3446 to #2f5b68, square red X. Montserrat Heavy white, outline 10.5 %.\nSide tiles 42 % see-through with badge or SALE!; offers in orange, red, pink, lime with rays, chances, crossed old price and lime price; index with Normal, Gold, Diamond, Rainbow.\nIcons: lucky-block, vip, shop, index, gift, rebirth, clover, cash and what the game is about. Calls: window, offer (items, prices, was, tag, onGift), tabs, card (top, rate, unknown), iconButton (badge, tag), currency (prefix), boosts.",
+    "guide": "devflow-game-ui",
+    "picture": "ui-studs.jpg",
+    "clip": "ui-studs.mp4"
+  },
+  {
     "id": "ui-glossy-simulator",
     "kind": "ui",
     "title": {
@@ -7,27 +45,29 @@
       "it": "Interfaccia simulator lucida"
     },
     "about": {
-      "en": "The look of the great simulators: saturated plates with studs in the colour, thick black ink, bands of gloss, icons like stickers, numbers that jump.",
-      "it": "L'aspetto dei grandi simulator: piastre sature con gli studs nel colore, inchiostro nero spesso, riflessi lucidi, icone come adesivi, numeri che saltano."
+      "en": "Round, wet and bubbly: white panels, candy colours with drops of light, a title in a pink pill, cute animals, numbers that jump. Without studs.",
+      "it": "Rotondo, lucido, a bolle: pannelli bianchi, colori caramella con gocce di luce, titolo in una pillola rosa, animali teneri, numeri che saltano. Senza studs."
     },
     "keywords": [
       "glossy simulator",
       "simulator ui",
       "simulator hud",
-      "studs ui",
-      "tycoon ui",
+      "pet simulator ui",
+      "bubbly ui",
+      "cartoon ui",
+      "clicker ui",
       "interfaccia simulator",
       "ui simulator",
       "hud simulator",
-      "interfaccia con studs",
-      "ui con studs",
-      "interfaccia lucida"
+      "interfaccia lucida",
+      "interfaccia a bolle",
+      "interfaccia cartoon"
     ],
     "say": {
       "en": "with a glossy simulator interface",
       "it": "con un'interfaccia simulator lucida"
     },
-    "recipe": "Start from the library item ui-kit with the theme `glossy-simulator` (UiKit.new({ theme = \"glossy-simulator\" })); pages/glossy-simulator.html shows a whole interface and its timing. Numbers of the style: devflow-game-ui, styles.md, section glossy-simulator.\nSide buttons in two columns left, boosts right, hotbar below, shop in the middle; money rolls and pops.\nInk 4 units everywhere, one light from above, green only buys.\nWindow pops open (0.4 s), cards follow, a band of light crosses the offer; coins fly to the counter after a purchase.",
+    "recipe": "Library item ui-kit with the theme `glossy-simulator`. First studio_install_kit(id=\"ui-kit\") and studio_upload_images(kit=\"ui-kit\"), then UiKit.new({ theme = \"glossy-simulator\" }) and Scenes.show(ui) builds the interface of the picture; change words, offers and icons to the game. Numbers and faults: devflow-game-ui, styles.md, section glossy-simulator.\nCorners 20, ink 4 #1b1546, white panel, candy colours with a lighter upper half and two drops of light, foot 9; title in a pink pill, icon breaking out of it. No studs.\nSide buttons in two columns left, boosts right, team below; offer with rays, then cards by rarity.\nIcons: paw, cat, dog, fox, panda, unicorn, egg-rainbow, coins. A purchase ends in ui:reward.",
     "guide": "devflow-game-ui",
     "picture": "ui-glossy-simulator.jpg",
     "clip": "ui-glossy-simulator.mp4"
@@ -60,7 +100,7 @@
       "en": "with a neon glass interface",
       "it": "con un'interfaccia di vetro al neon"
     },
-    "recipe": "Start from the library item ui-kit with the theme `neon-glass` (UiKit.new({ theme = \"neon-glass\" })); pages/neon-glass.html shows a whole interface and its timing. Numbers of the style: devflow-game-ui, styles.md, section neon-glass.\nGrid of cards left, the chosen thing large on the right with its numbers and the only lime button.\nGlow on the window's rim and the main button, nowhere else.\nIt drops in, cards follow row by row, light runs over the chosen card.",
+    "recipe": "Library item ui-kit with the theme `neon-glass`. First studio_install_kit(id=\"ui-kit\") and studio_upload_images(kit=\"ui-kit\"), then UiKit.new({ theme = \"neon-glass\" }) and Scenes.show(ui) builds the interface of the picture; change words, offers and icons to the game. Numbers and faults: devflow-game-ui, styles.md, section neon-glass.\nGlass #1c0f33 to #0f0820 with cut corners, edge #e0b0ff to #a43bff and glow 26; cards coloured by rarity falling to black with a light behind the art.\nGrid left, the chosen thing large on the right with rays, bars, skills and the only lime button.\nIcons: sword, bow, hammer, staff, shield, axe. It drops in, cards follow, light runs over the button.",
     "guide": "devflow-game-ui",
     "picture": "ui-neon-glass.jpg",
     "clip": "ui-neon-glass.mp4"
@@ -73,8 +113,8 @@
       "it": "Negozio 3D con studs"
     },
     "about": {
-      "en": "The shop as a real object: a thick block in the world with bevelled plates, embossed studs, cast letters and stickers that stand before it.",
-      "it": "Il negozio come oggetto vero: un blocco spesso nel mondo con piastre smussate, studs in rilievo, lettere fuse e adesivi che sporgono."
+      "en": "The shop as a real object in the map: a thick block with bevelled plates, embossed studs, price plates that stand in front and large letters.",
+      "it": "Il negozio come oggetto vero nella mappa: un blocco spesso con piastre smussate, studs in rilievo, prezzi che sporgono e lettere grandi."
     },
     "keywords": [
       "studded slab",
@@ -83,17 +123,18 @@
       "3d interface",
       "surface gui shop",
       "blocky shop",
+      "3d studded shop",
       "negozio 3d",
       "interfaccia 3d",
       "ui 3d",
-      "negozio con studs",
-      "bacheca con studs"
+      "bacheca 3d",
+      "negozio 3d con studs"
     ],
     "say": {
       "en": "as a 3D shop made of studded slabs",
       "it": "come negozio 3D con studs"
     },
-    "recipe": "Start from the library item ui-kit with the theme `studded-slab` (UiKit.new({ theme = \"studded-slab\" })); pages/studded-slab.html shows a whole interface and its timing. Numbers of the style: devflow-game-ui, styles.md, section studded-slab.\nWorld.shop builds body, header, plates and price plates with their faces; turn it 15 to 25 degrees from the first view.\nIt falls in and lands with a bump, plates snap on from the front, stickers last; it leans with the pointer.\nThickness, bevel and light from the upper left make it; flat plates ruin it.",
+    "recipe": "Library item ui-kit with the theme `studded-slab`. First studio_install_kit(id=\"ui-kit\") and studio_upload_images(kit=\"ui-kit\"), then UiKit.new({ theme = \"studded-slab\" }) and Scenes.show(ui) builds the interface of the picture; change words, offers and icons to the game. Numbers and faults: devflow-game-ui, styles.md, section studded-slab.\nWorld.shop builds body, header, plates and price plates as parts with their faces; body 1.2 studs thick, bevel 14, turned 15 to 25 degrees from the first view so that thickness shows.\nIt falls in and lands with a bump, plates snap on from the front; it leans with the pointer. Another thing than `studs`: that one is flat on the screen.",
     "guide": "devflow-game-ui",
     "picture": "ui-studded-slab.jpg",
     "clip": "ui-studded-slab.mp4"
@@ -125,7 +166,7 @@
       "en": "with an editorial slanted menu",
       "it": "con un menu editoriale inclinato"
     },
-    "recipe": "Start from the library item ui-kit with the theme `editorial-slant` (UiKit.new({ theme = \"editorial-slant\" })); pages/editorial-slant.html shows a whole interface and its timing. Numbers of the style: devflow-game-ui, styles.md, section editorial-slant.\nHang the whole board with World.panel (yaw 15, pitch -4), the scene blurred behind it.\nSheets of different width in rows; title three times as large as the rest; badges break the edges.\nSheets slide in one after the other and lean 4 degrees with the pointer; the orange line draws itself last.",
+    "recipe": "Library item ui-kit with the theme `editorial-slant`. First studio_install_kit(id=\"ui-kit\") and studio_upload_images(kit=\"ui-kit\"), then UiKit.new({ theme = \"editorial-slant\" }) and Scenes.show(ui) builds the interface of the picture; change words, offers and icons to the game. Numbers and faults: devflow-game-ui, styles.md, section editorial-slant.\nWorld.panel hangs the board (yaw 15, pitch -4), the world blurred and darker behind. ui:field makes the sheets: word 50, note 23, pale flat sign cut by the edge, tag over the corner.\nSheets #f7f7f8 and #26262b in different widths, one block #0a9fe0, one rule #ff5a1f, one picture in colour. Oswald SemiBold.",
     "guide": "devflow-game-ui",
     "picture": "ui-editorial-slant.jpg",
     "clip": "ui-editorial-slant.mp4"
@@ -158,7 +199,7 @@
       "en": "with a torn ink HUD",
       "it": "con un HUD a inchiostro strappato"
     },
-    "recipe": "Start from the library item ui-kit with the theme `torn-ink` (UiKit.new({ theme = \"torn-ink\" })); pages/torn-ink.html shows a whole interface and its timing. Numbers of the style: devflow-game-ui, styles.md, section torn-ink.\nLife, skill charges and combo on one stroke low in the picture, the enemy's bar on a small one above.\nThe stroke wipes in, the bar fills, hits shake the ink by 6 units and the white rest of the bar follows 0.25 s later.\nOne cold light and the enemy's red; nothing else has colour.",
+    "recipe": "Library item ui-kit with the theme `torn-ink`. First studio_install_kit(id=\"ui-kit\") and studio_upload_images(kit=\"ui-kit\"), then UiKit.new({ theme = \"torn-ink\" }) and Scenes.show(ui) builds the interface of the picture; change words, offers and icons to the game. Numbers and faults: devflow-game-ui, styles.md, section torn-ink.\nLife, charges and skills on one brush stroke low in the picture (plate with texture = \"torn\"), the enemy on a small one above; numbers Titillium Heavy italic.\nOne cold light #8ff0ff and the enemy's red #ff3a5c; nothing else has colour. The stroke wipes in, the white rest of a bar follows 0.25 s later.",
     "guide": "devflow-game-ui",
     "picture": "ui-torn-ink.jpg",
     "clip": "ui-torn-ink.mp4"
@@ -191,7 +232,7 @@
       "en": "with a pixel fantasy interface",
       "it": "con un'interfaccia pixel fantasy"
     },
-    "recipe": "Start from the library item ui-kit with the theme `pixel-fantasy` (UiKit.new({ theme = \"pixel-fantasy\" })); pages/pixel-fantasy.html shows a whole interface and its timing. Numbers of the style: devflow-game-ui, styles.md, section pixel-fantasy.\nOne size of pixel for frames, icons, text and movement; pictures with ResampleMode Pixelated.\nBanner with the name of the place first, then satchel and the thing in the hand; text appears letter by letter.\nEverything moves in 20 steps a second without overshoot.",
+    "recipe": "Library item ui-kit with the theme `pixel-fantasy`. First studio_install_kit(id=\"ui-kit\") and studio_upload_images(kit=\"ui-kit\"), then UiKit.new({ theme = \"pixel-fantasy\" }) and Scenes.show(ui) builds the interface of the picture; change words, offers and icons to the game. Numbers and faults: devflow-game-ui, styles.md, section pixel-fantasy.\nOne pixel is 3 units in frames; icons from icons-pixel with ResampleMode Pixelated; 20 steps a second without overshoot.\nBanner with the place, bars, satchel of slots 104 with counts, and the piece in the hand with its numbers. Bronze #7d5f51 #ab8c6e on #1a181b, GrenzeGotisch and PressStart2P.",
     "guide": "devflow-game-ui",
     "picture": "ui-pixel-fantasy.jpg",
     "clip": "ui-pixel-fantasy.mp4"
@@ -204,8 +245,8 @@
       "it": "Negozio in stile anime"
     },
     "about": {
-      "en": "A full violet screen split by lightning, clouds with swirls, leaning cards with rays and halftone, lime price buttons.",
-      "it": "Uno schermo viola diviso da un fulmine, nuvole con riccioli, carte inclinate con raggi e retino, pulsanti lime con il prezzo."
+      "en": "A full violet screen with a bolt, clouds with swirls and leaning packs full of treasure, names on white tabs, lime price buttons.",
+      "it": "Uno schermo viola con un fulmine, nuvole con riccioli e pacchetti inclinati pieni di tesori, nomi su etichette bianche, pulsanti lime con il prezzo."
     },
     "keywords": [
       "anime store",
@@ -224,7 +265,7 @@
       "en": "with an anime store interface",
       "it": "con un negozio anime"
     },
-    "recipe": "Start from the library item ui-kit with the theme `anime-store` (UiKit.new({ theme = \"anime-store\" })); pages/anime-store.html shows a whole interface and its timing. Numbers of the style: devflow-game-ui, styles.md, section anime-store.\nGround, stars, bolt, clouds as layers that move by different amounts with the pointer; three leaning cards, the first half as large again.\nThe bolt strikes, cards slam in one after the other, sparkles and a flash on purchase.\nItalic heavy type with gradient and ink; every price button is the same lime.",
+    "recipe": "Library item ui-kit with the theme `anime-store`. First studio_install_kit(id=\"ui-kit\") and studio_upload_images(kit=\"ui-kit\"), then UiKit.new({ theme = \"anime-store\" }) and Scenes.show(ui) builds the interface of the picture; change words, offers and icons to the game. Numbers and faults: devflow-game-ui, styles.md, section anime-store.\nViolet sky #4a12d8 to #c46aff with stars, halftone, bolt and clouds; ui:pack makes the leaning cards with three things as art, the name on a white tab, the lime price over the lower edge; the first 1.35 times as large.\nTitle 92 italic, pink gradient, -6 degrees. Icons: crystal, gems, gold-bar, coins, potion.",
     "guide": "devflow-game-ui",
     "picture": "ui-anime-store.jpg",
     "clip": "ui-anime-store.mp4"
@@ -237,8 +278,8 @@
       "it": "Indice di personaggi anime"
     },
     "about": {
-      "en": "A collection screen: torn comic header, halftone, figures in cards by rarity, a bar of what is found and a reveal with rays.",
-      "it": "Una schermata collezione: testata da fumetto strappata, retino, personaggi in carte per rarità, barra dei trovati e rivelazione con raggi."
+      "en": "A collection screen: torn comic ribbon, dark cards with rays by rarity, black shapes for what is missing, a bar of what is found.",
+      "it": "Una schermata collezione: nastro da fumetto strappato, carte scure con raggi per rarità, sagome nere per ciò che manca, barra dei trovati."
     },
     "keywords": [
       "anime index",
@@ -255,7 +296,7 @@
       "en": "with an anime index screen",
       "it": "con un indice anime"
     },
-    "recipe": "Start from the library item ui-kit with the theme `anime-index` (UiKit.new({ theme = \"anime-index\" })); pages/anime-index.html shows a whole interface and its timing. Numbers of the style: devflow-game-ui, styles.md, section anime-index.\nCards in rows of five, sorted by rarity, missing ones as dark outlines with a lock; progress and bonus at the foot.\nA new figure: the world goes dark, rays, the card turns up with a flash, then flies to its place and the bar grows.\nFigures all cut at the chest and lit from the same side.",
+    "recipe": "Library item ui-kit with the theme `anime-index`. First studio_install_kit(id=\"ui-kit\") and studio_upload_images(kit=\"ui-kit\"), then UiKit.new({ theme = \"anime-index\" }) and Scenes.show(ui) builds the interface of the picture; change words, offers and icons to the game. Numbers and faults: devflow-game-ui, styles.md, section anime-index.\nWindow #3a1026 with the edge #ff7a9c and a torn ribbon; dark cards in rows of five by rarity with rays and stars, missing ones as black shapes before a faint light; progress and bonus at the foot; editions as tabs on the right.\nIcons or pictures of the figures, all of one family and one size.",
     "guide": "devflow-game-ui",
     "picture": "ui-anime-index.jpg",
     "clip": "ui-anime-index.mp4"
@@ -268,8 +309,8 @@
       "it": "Profilo cosmico"
     },
     "about": {
-      "en": "A leaning neon frame in deep violet, a broken header with great stars, chrome bars and glowing buttons for profiles, skills and ranks.",
-      "it": "Una cornice al neon inclinata nel viola profondo, testata spezzata con grandi stelle, barre cromate e pulsanti luminosi per profili, abilità e gradi."
+      "en": "A leaning neon frame in deep violet, a ribbon with great stars, gold bars and glowing buttons for profiles, skills and ranks.",
+      "it": "Una cornice al neon inclinata nel viola profondo, un nastro con grandi stelle, barre dorate e pulsanti luminosi per profili, abilità e gradi."
     },
     "keywords": [
       "cosmic profile",
@@ -287,7 +328,7 @@
       "en": "with a cosmic profile screen",
       "it": "con un profilo cosmico"
     },
-    "recipe": "Start from the library item ui-kit with the theme `cosmic-profile` (UiKit.new({ theme = \"cosmic-profile\" })); pages/cosmic-profile.html shows a whole interface and its timing. Numbers of the style: devflow-game-ui, styles.md, section cosmic-profile.\nFigure left, three numbers with chrome bars right, three buttons below with the good one largest.\nThe frame slides in and settles, the header breaks in two, stars swell, bars fill one after the other; an upgrade sends a ring of light out.\nThe stars are thin and large; four at most.",
+    "recipe": "Library item ui-kit with the theme `cosmic-profile`. First studio_install_kit(id=\"ui-kit\") and studio_upload_images(kit=\"ui-kit\"), then UiKit.new({ theme = \"cosmic-profile\" }) and Scenes.show(ui) builds the interface of the picture; change words, offers and icons to the game. Numbers and faults: devflow-game-ui, styles.md, section cosmic-profile.\nFrame leaning 26 with neon edge 4 and glow 24, ribbon with two great thin stars. Character (ViewportFrame) or emblem of the rank left with rays, meters right that follow the lean, three buttons below with the good one largest.\nIcons: wings, crown, swords, heart, moon, clover.",
     "guide": "devflow-game-ui",
     "picture": "ui-cosmic-profile.jpg",
     "clip": "ui-cosmic-profile.mp4"

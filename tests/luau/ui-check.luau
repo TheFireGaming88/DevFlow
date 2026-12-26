@@ -9,15 +9,19 @@ if how.input then roblox.services.UserInputService._p.PreferredInput = Enum.Pref
 if how.screen then roblox.screen = Vector2.new(how.screen[1], how.screen[2]) end
 
 local ids = {}
-if how.ids then for name, texture in Assets.textures do if not texture.sheet then ids[name] = "rbxassetid://" .. name end end end
+if how.ids then for name, texture in Assets.textures do local file = texture.sheet or name ids[file] = "rbxassetid://" .. file end end
 
+if not how.ids then -- nothing may start without its pictures unless a draft is asked for
+	local ok, why = pcall(UiKit.new, { parent = places, theme = how.theme })
+	assert(not ok and why:find("library:ui-kit/textures/icons-1.png", 1, true) and why:find("ImageIds", 1, true), tostring(why))
+end
 local before = roblox.open.count
 local heard = {} -- what the kit plays by itself, or tells your own player
 local voices = {}
 for _, name in Assets.sounds do voices[name] = "rbxassetid://1" end
 for _, name in UiKit.Themes[how.theme].sounds or {} do voices[name] = "rbxassetid://1" end
 local ui = UiKit.new({
-	parent = places, theme = how.theme, textures = ids, sounds = if how.ids then voices else nil,
+	parent = places, theme = how.theme, textures = ids, draft = not how.ids, sounds = if how.ids then voices else nil,
 	sound = if how.own then function(event, name) table.insert(heard, event .. " " .. name) end else nil,
 })
 local out = { scale = ui.scale, touch = ui.touch == true, said = {} }
@@ -95,10 +99,15 @@ own.frame:Destroy() -- its sparkles twinkle as long as it is there
 roblox.pass(6) -- toasts are gone by now
 has("resting", Motion.busy())
 
--- all icons in the three ways they are drawn
-for _, name in Assets.icons do
-	for _, look in { "sticker", "flat", "ghost" } do ui:icon(root, name, { look = look, size = UDim2.fromOffset(40, 40) }) end
+-- all icons, by every word they have
+for sheet, names in Assets.icons do
+	for _, name in names do
+		local one = ui:icon(root, name, { look = if sheet == "icons-flat" then "flat" else "colour", big = sheet == "icons-big" })
+		assert(not how.ids or one.Image == "rbxassetid://" .. sheet, name)
+	end
 end
+for word in Assets.also do ui:icon(root, word, {}) end
+assert(not pcall(ui.icon, ui, root, "no such thing", {}))
 
 -- in the world
 local shop = World.shop(ui, { title = "Shop", icon = "cart", offers = {
@@ -134,5 +143,6 @@ out.left = roblox.open.count - before
 out.busy = Motion.busy()
 out.gui = #places:GetDescendants()
 out.world = #workspace:GetDescendants()
+out.warned = #roblox.warned
 out.camera = #workspace.CurrentCamera:GetDescendants()
 return json.encode(out)

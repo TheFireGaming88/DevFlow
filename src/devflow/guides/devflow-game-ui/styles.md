@@ -1,72 +1,72 @@
 # The styles in numbers
 
-Units of the 1280 x 720 board. Colours from light to dark. Page: the kit's `pages/<name>.html`; theme: the same
-name. Read one section.
+Units of the 1280 x 720 board, colours from light to dark. Theme and scene (`Scenes.show`) have the name of the section.
+Read one section. Ink = dark outline outside, line = bright line inside, foot = dark band below, pitch = stud to stud.
+
+## studs
+Corner 0 everywhere. Ink 3 `#05060d`, line 2.5, foot 6 (buttons, title bar), pitch 24 on panels and cards, 15 in buttons,
+studs at 40 % on plates and 26 % on the body. Streaks lean back (`\`), 14 %. Title bar 64 high, `#05d8ff` to `#0a80ff`, line
+`#1fe4ff`, stands 10 wider than the body `#0f3446` to `#2f5b68`. Close: square 44, `#ff2f63` to `#c80024`, white X. Letters
+Montserrat Heavy white, outline 10.5 %, depth 5 %. Side tiles 80, 42 % see-through, icon 78 %, word on the lower edge; badge a
+red square 26, SALE! yellow and tilted. Offers: orange `#ffb21a #f45e00`, red, pink `#ff74e4 #b40c88`, lime `#a8ff30 #36c800`,
+rays behind the art, line of the same colour lighter. Cards of an index: dark, line in the rarity, rarity above, name and
+gain below. Money without a back bar, 44 high, gradient. Calls: `button, iconButton, offer {items, prices}, offer {was, best,
+tag, onGift}, tabs, card {top, rate, unknown}, boosts, currency {prefix}`. Faults: round corners, large or round studs,
+pale colours, studs left out on buttons, thin letters.
 
 ## glossy-simulator
-Corner 7, ink `#17111f` 4, edge 3, foot 6. Plates in full colours: red header `#ec2b5c`, green `#5cc21f`, orange
-`#ff8a1f`, pink, blue `#2f9bff`; window `#3b3550`. Studs 32 apart at 28 %, gloss bands 20 % leaning 24 degrees.
-Montserrat Heavy white, outline 12 %. Icon of the window breaks out of the header by 15 %, turned -8. Side
-buttons 84 square in two columns, word on the lower edge, red dot 26. Offers grow in steps: x2, arrow, x4 in gold.
-Faults: pastel colours, thin ink, icons without ink.
+Corner 20, ink 4 `#1b1546`, line 2.5 nearly white, foot 9. White panel `#ffffff` to `#c3e1ff`; plates in candy colours: blue
+`#7fe0ff #0f8df2`, lime `#c2ff6a #30c216`, yellow `#fff07a #ffa400`, pink `#ff93dc #ee1f8c`, violet `#d3b0ff #8142f0`. Gloss: upper half
+lighter with an edge, two drops upper left. Title in a pink pill 76 high on the upper edge, the icon breaks out of it.
+Close 56 round, red. Badge round. Bars and money as pills. No studs, no halftone. Faults: square corners, dark panels, studs.
 
 ## neon-glass
-Corner 3 with the upper right and lower left cut by 22 and a notch in the right side. Glass `#1c0f33` to `#0f0820`, 88 %
-covering. Edge 2 in `#e0b0ff` to `#a43bff` with a glow of 26. Ribbon header leaning -2 degrees with a swallow
-tail, four-pointed stars at two corners. Cards: rarity colour above, black below, diagonal shine. One lime
-button `#8be800` with a dark green outline; everything else stays violet. Close: red diamond, 45 degrees.
-Faults: glow on every card, blue and pink in equal parts.
+Upper right and lower left corner cut by 22. Glass `#1c0f33` to `#0f0820`, 88 % covering, edge 2 `#e0b0ff` to `#a43bff`, glow 26.
+Fields inside (`plate role = "well"`) `#0b0418` with a line `#5a2a9c`. Ribbon title -2 degrees, two stars. Cards: colour of the
+rarity upper left falling to near black, bright line, a soft light behind the art. Page of the picked thing right: stage with
+rays, name 28, rarity word, two lines of text, bars 16, skills 62, one lime button `#8be800`. Close: red diamond.
+Faults: glow on every card, a second lime button.
 
 ## studded-slab
-No corners, no ink on plates: bevels of 14 instead (above +62 % white, left +40 %, right -36 %, below -50 %).
-Embossed square studs 40 to 54 apart, 44 % of the cell. Header teal `#12a9d6`, plates gold, violet, orange, body
-`#23262f`, price plates `#1fb34a`. Letters cast: outline 12 %, body 13 % downwards. In the world 1.2 studs thick, turned
-20 degrees, blue light on the thin side, reflection or shadow below. Stickers with 7 units of ink stand 3 in front.
-Faults: flat plates, round studs, letters without body.
+A thing in the map: `World.shop`. Body 1.2 studs thick `#23262f`, plates 0.3, price plates 0.2 in front of them, 70 units a stud.
+No ink on plates, bevel 14. Header `#4ac8ec #0a6f9a` wider than the body, close 2.2 studs square above the corner. Plates
+gold, violet, orange; prices `#1fb34a`; studs 32 to 54 apart. Letters: outline 12 %, depth 13 %. Turn it 15 to 25 degrees from the
+first view, so that thickness shows. Faults: flat plates, seen straight from the front.
 
 ## editorial-slant
-Sheets `#f7f7f8` and `#26262b`, one block `#0a9fe0`, one rule `#ff5a1f` 6 high under the title. No outline;
-shadow 5 down, blur 9. Oswald SemiBold: title 56 to 90, sub line 22 grey, very tight above, much air beside. The
-sign of each section as a ghost icon at 13 %, cut by the edge. Fine halftone in the lower right corner. Badges
-as small strips over the edges: green time, orange free, red warning. Whole board in `World.panel`: yaw 15,
-pitch -4. Sheets differ in width, gaps are 28 or 0. Faults: equal tiles, round corners, more than one hot rule.
+Sheets `#f7f7f8` and `#26262b`, one block `#0a9fe0`, one rule `#ff5a1f` 5 to 6 high. No outline; shadow 9 soft, 5 down. Oswald
+SemiBold: 74 and 92 for the first sheet, 50 for fields, notes 23. `ui:field` makes a sheet: word, note, pale flat sign at 18 % cut
+by the edge, tag over the corner. Widths differ, gaps 16. One picture in colour. All in `World.panel`, yaw 15, pitch -4,
+world blurred and darker behind. Faults: equal tiles, round corners, a second hot colour.
 
 ## torn-ink
-A brush stroke `#050a18` with rough edge, short thick thorns that lean with the stroke, single flakes, faint blue
-rim; broken circles in gold at 30 %. Bars 26 high, sharp ends, ice `#8ff0ff` that glows, black rest. Diamonds for
-skills. Titillium: number Heavy italic large, unit thin and small (`HP 76 /100`). Damage as black shape with
-white number. Free in the air, no panel behind; enemy bar above in `#ff3a5c`.
-Faults: long thin spikes, round bars, a second colour besides ice and the enemy's red.
+Brush stroke of `ink.png` (`plate texture = "torn"`), `#0a1330` to `#050a18`, blue rim. Life: bar 22 high `#e2fbff #4fb4dc`, number 74
+Titillium Heavy italic, `/100` thin. Skills as diamonds 76 with keys below. Hit numbers 84, red, -8 degrees; combo ice blue.
+The enemy's bar above on a small stroke, `#ff6a86 #d81a44`. Nothing else has colour. Faults: panels behind the HUD, round bars.
 
 ## pixel-fantasy
-One pixel of the art is 3 or 4 units everywhere, also in icons and movement (20 steps a second). Bronze `#4a3833
-#7d5f51 #ab8c6e #e2d2a4` on `#1a181b`; frames one pixel, corners in steps, a small crown in the middle of the
-upper edge, rules that fade in whole pixels. Bars five pixels high with a slanted end: `#a82a34 #2a62a8 #2a8a56`.
-Title blackletter (picture, or GrenzeGotisch), text PressStart2P 15. `ResampleMode` Pixelated.
-Faults: mixed pixel sizes, smooth gradients, bright gold.
+One pixel is 3 units in frames; icons come from `icons-pixel`, `ResampleMode` Pixelated, movement 20 steps a second. Bronze
+`#4a3833 #7d5f51 #ab8c6e #e2d2a4` on `#1a181b`. Titles GrenzeGotisch 46 to 76, text PressStart2P 15 to 20, numbers `#e2d2a4`. Slots
+104, gap 18, count lower right, picked: bright frame outside. Bars `#a82a34 #2a62a8 #2a8a56`. Faults: icons in colour style, smooth
+gradients, mixed pixel sizes.
 
 ## anime-store
-Full screen in violet `#7a2bff` to `#a464ff`, four-pointed stars pressed in, a bolt that splits the left third, cream
-clouds with violet swirls in two opposite corners. Cards lean 5 degrees, white edge 4, ink `#1b0733`, rays and halftone
-inside; the first is half as large again and glows. Name on a white tab above the card, italic Montserrat Heavy with a
-gradient. Lime price button below, not inside. Title 62 and more, turned -6, pink.
-Faults: cards in equal size, clouds without ink, dark ground.
+Full screen `#4a12d8 #8a35ff #c46aff` at 62 degrees, stars, halftone, a bolt left, clouds in two opposite corners. `ui:pack`: leaning card,
+white edge 4, ink 4 `#1b0733`, glow, rays and three things as art, name on a white tab above the edge, time, lime price button over the
+lower edge. The first pack 1.35 times as large. Title 92 Montserrat Heavy italic, pink gradient, -6 degrees.
+Faults: packs of equal size, one small icon in an empty card, dark ground.
 
 ## anime-index
-Window `#3a1026` to `#1c0814`, edge `#ff7a9c`, header a torn ribbon turned +3, halftone in it. Cards by rarity in rows
-of five: figure cut at the chest, rarity word small above, name below, lock for what is missing. Bar of what is
-found at the foot with the bonus in words. Buttons for the editions at the right (plain, gold, diamond, cursed).
-A new card comes alone: rays, card 1.6 times as large, then flies to its place.
-Faults: cards without order, figures of different scale.
+Window `#3a1026` to `#1c0814`, edge `#ff7a9c`, ribbon title +3 degrees. Rows of five by rarity, best above: dark card, line and word in the
+rarity, rays, stars on the best; missing ones as black shapes before a faint light. Bar of what is found and its bonus at the foot.
+Editions as `ui:tabs` right, hotbar 80 below. Faults: cards without order, bright cards on a bright window.
 
 ## cosmic-profile
-Frame that leans 26 with neon edge 4 `#e8a0ff` to `#8a2bff`, glow 24, ground `#1a0b30`. Header in two pieces with a white
-slash between, great four-pointed stars (180 units) over its ends. FredokaOne, outline 10 %. Bars of chrome: grey to
-white with a gold filling, number in gold above the end. Buttons in the foot, the good one largest and green.
-Faults: stars with thick arms, upright inner panels.
+Frame leans 26, edge 4 `#e8a0ff` to `#8a2bff`, glow 24, ground `#1a0b30`. Ribbon with two great thin stars. Left the character
+(ViewportFrame) or the emblem of the rank with rays, name 44 below; right `ui:meter` rows, each moved 9 left to follow the lean,
+gold bars, gold numbers. Three buttons below, the good one largest. FredokaOne. Faults: upright inner panels, more than four stars.
 
 ## A new style
-Fix in this order: corner shape, ink (width, colour), lean, texture, two fonts, ground and accent, how it opens. Write them as
-`Themes.like(nearest, {...})`. Show one window, one card and one button first, then the rest. Clean modern look: from
-`editorial-slant` with corner 10, Montserrat, no texture. Hologram: from `neon-glass`, cyan `#5ae8ff`, 40 % glass,
-hairlines. Parchment: from `pixel-fantasy` with `#e8d5a8` paper and smooth frames.
+Fix in this order: corner, ink, lean, texture, two fonts, ground and accent, how it opens. Write them as `Themes.like(nearest, {...})`.
+Show one window, one card and one button first. Clean modern: `editorial-slant`, corner 10, Montserrat, no texture.
+Hologram: `neon-glass`, cyan `#5ae8ff`, 40 % glass. Parchment: `pixel-fantasy`, paper `#e8d5a8`.

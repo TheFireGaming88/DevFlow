@@ -26,31 +26,98 @@ local RARITY = {
 
 local Themes: any = {}
 
--- 1. Glossy simulator: saturated plates, thick ink, studs in the colour, bands of gloss.
+-- 1. Studs: sharp blocks in black ink, a bright line inside, small square studs over everything.
+-- A paint may bring `line` (the bright line), `foot` (the dark band below) and `lean`.
+Themes.studs = {
+	title = "Studs",
+	shape = "block",
+	corner = 0,
+	ink = { "#05060d", 3 },
+	edge = { 2.5, 0.5, 0.1 }, -- width, how much lighter above, below
+	lip = 6, -- the dark band below a button
+	pitch = { 24, 15 }, -- from stud to stud: panels and cards, buttons
+	gloss = "back",
+	paper = { "#0f3446", "#1a4657", "#2f5b68" },
+	paperSee = 0.03,
+	rim = { "#2c6a7e", "#4b8796" },
+	card = { "#20495a", "#17394a", line = { "#0b2532", "#0b2532" } },
+	header = { style = "bar", paint = { "#05d8ff", "#0aa8ff", "#0a80ff", line = { "#7dfaff", "#1fe4ff" }, foot = "#0c4fae" }, height = 64, over = 10 },
+	close = { paint = { "#ff2f63", "#f4002f", "#c80024", line = "#ff5f8c", foot = "#6d0016" }, side = 44, icon = "close-white" },
+	fonts = { title = face(MONT, "Heavy"), text = face(MONT, "ExtraBold"), number = face(MONT, "Heavy") },
+	words = { title = 42, head = 32, text = 19, small = 15, money = 44 },
+	letters = { ink = 0.105, deep = 0.05 },
+	colours = {
+		text = "#ffffff", mute = "#a9c4cf", accent = "#0aa8ff", good = "#62f000", bad = "#f4002f",
+		gold = "#ffc21a", info = "#0aa8ff", second = "#1c4a5a", dark = "#0a0c16",
+	},
+	paints = {
+		accent = { "#16deff", "#0a9dff", "#0a66f4", line = "#2cf2ff", foot = "#0b2f8a" },
+		info = { "#16deff", "#0a9dff", "#0a66f4", line = "#2cf2ff", foot = "#0b2f8a" },
+		good = { "#a8ff30", "#64f000", "#36c800", line = "#caff62", foot = "#1b5a00" },
+		gold = { "#ffdc1e", "#ffb200", "#f28c00", line = "#fff06a", foot = "#8a4a00" },
+		orange = { "#ffb21a", "#ff8a00", "#f45e00", line = "#ffcf55", foot = "#8a2f00" },
+		bad = { "#ff6a3c", "#f2301e", "#b81212", line = "#ff9a62", foot = "#5e0808" },
+		pink = { "#ff74e4", "#f224b4", "#b40c88", line = "#ffa4f2", foot = "#5e0648" },
+		second = { "#2f6878", "#1d4b5b", line = "#4f93a4", foot = "#0b222c" },
+		normal = { "#f4f6fa", "#c6ccd6", "#9ca4b2", line = "#ffffff", foot = "#4c5260" },
+		diamond = { "#2ae4ff", "#22a2ff", "#0a5cf2", line = "#8af6ff", foot = "#0a2f8a" },
+		rainbow = { "#ff2626", "#ffcf14", "#34ee2a", "#16b2ff", "#8638ff", "#ff26cc", line = { "#ffffff", "#ffe9ff" }, foot = "#3c0a5a", lean = 0 },
+	},
+	tile = { see = 0.42, line = 0.35, ink = 0.2 }, -- the buttons at the side: how much of the world shows
+	badge = "square",
+	cards = "dark",
+	rays = true,
+	bar = "#5fa3b4",
+	layers = { studs = 0.6, floor = 0.74, gloss = 0.86 },
+	motion = { open = "pop", f = 2.8, z = 0.55, stagger = 0.04 },
+	rarity = {
+		common = { "#e4e8ef", "#8d96a6" }, uncommon = { "#8dff4a", "#2fae1a" }, rare = { "#35c8ff", "#0a5cf2" },
+		epic = { "#d068ff", "#7a1fe0" }, legendary = { "#ffd91e", "#f07a00" }, mythic = { "#ff5a7a", "#c8002f" },
+	},
+}
+
+-- 2. Glossy simulator: round, wet, bubbly; white panels, candy colours, a pill for the title.
 Themes["glossy-simulator"] = {
 	title = "Glossy simulator",
 	shape = "round",
-	corner = 7,
-	ink = { "#17111f", 4 },
-	edge = { 3, 0.6, 0.1 }, -- width, how much lighter above, below
-	lip = 6, -- the dark foot of a plate
-	paper = { "#3b3550", "#2b2740" },
-	card = { "#8be03a", "#5cc21f", "#3f9a12" },
-	header = { style = "bar", paint = { "#ff5a86", "#ec2b5c", "#c2143f" }, height = 72, over = 12 },
-	close = { paint = { "#ff6a7e", "#ec2b45", "#b8102c" } },
-	fonts = { title = face(MONT, "Heavy"), text = face(MONT, "Bold"), number = face(MONT, "Heavy") },
-	words = { title = 40, head = 26, text = 18, small = 15 },
-	letters = { ink = 0.12, deep = 0.07 }, -- outline and depth in shares of the size
+	corner = 20,
+	ink = { "#1b1546", 4 },
+	edge = { 2.5, 0.62, 0.3 },
+	lip = 9,
+	gloss = "bubble",
+	paper = { "#ffffff", "#e6f3ff", "#c3e1ff" },
+	rim = { "#ffffff", "#9fd0ff" },
+	card = { "#ffffff", "#d9ecff", line = { "#ffffff", "#b8dcff" }, foot = "#8fb8e6" },
+	header = { style = "pill", paint = { "#ff93dc", "#ff48ae", "#ee1f8c", line = "#ffc2ec", foot = "#a30a5e" }, height = 76 },
+	close = { paint = { "#ff8a8a", "#ff3b4f", "#e0152f", line = "#ffb8b8", foot = "#8d0a1f" }, side = 56, icon = "close-white" },
+	fonts = { title = face(MONT, "Heavy"), text = face(MONT, "ExtraBold"), number = face(MONT, "Heavy") },
+	words = { title = 44, head = 30, text = 19, small = 15, money = 34 },
+	letters = { ink = 0.115, deep = 0.06 },
 	colours = {
-		text = "#ffffff", mute = "#d5cfe6", accent = "#2f9bff", good = "#5cc81f", bad = "#ec2b45",
-		gold = "#ffc62e", info = "#2f9bff", second = "#ff8a1f", dark = "#17111f",
+		text = "#ffffff", mute = "#dfe9ff", accent = "#1fa8ff", good = "#4fdc1f", bad = "#ff3b4f",
+		gold = "#ffc21a", info = "#1fa8ff", second = "#a56bff", dark = "#1b1546",
 	},
-	layers = { studs = 0.72, gloss = 0.8 },
-	motion = { open = "pop", f = 2.6, z = 0.5, stagger = 0.045 },
-	rarity = RARITY,
+	paints = {
+		accent = { "#7fe0ff", "#2bb4ff", "#0f8df2", line = "#c6f3ff", foot = "#0a559e" },
+		info = { "#7fe0ff", "#2bb4ff", "#0f8df2", line = "#c6f3ff", foot = "#0a559e" },
+		good = { "#c2ff6a", "#62e82a", "#30c216", line = "#e4ffb4", foot = "#17750c" },
+		gold = { "#fff07a", "#ffcb1f", "#ffa400", line = "#fff9c4", foot = "#b05c00" },
+		orange = { "#ffcf70", "#ff9a2b", "#ff7410", line = "#ffe6b4", foot = "#a83c00" },
+		bad = { "#ff9a9a", "#ff4a5c", "#e81c3a", line = "#ffcaca", foot = "#8d0a1f" },
+		pink = { "#ffaae8", "#ff5cc0", "#f0309c", line = "#ffd8f4", foot = "#980f5c" },
+		second = { "#d3b0ff", "#a56bff", "#8142f0", line = "#ead8ff", foot = "#4a1f9e" },
+	},
+	badge = "round",
+	rays = true,
+	layers = { gloss = 0.42, stars = 0.93 },
+	motion = { open = "pop", f = 2.6, z = 0.42, stagger = 0.05 },
+	rarity = {
+		common = { "#eef3fb", "#a9b8cf" }, uncommon = { "#b9ff8a", "#35b51f" }, rare = { "#8fdcff", "#1a84ee" },
+		epic = { "#e0a8ff", "#9038f0" }, legendary = { "#ffe66a", "#ff9400" }, mythic = { "#ff9ab8", "#f0245c" },
+	},
 }
 
--- 2. Neon glass: dark violet glass, a glowing rim, cut corners, a leaning ribbon, one lime button.
+-- 3. Neon glass: dark violet glass, a glowing rim, cut corners, a leaning ribbon, one lime button.
 Themes["neon-glass"] = {
 	title = "Neon glass",
 	shape = "cut",
@@ -72,13 +139,15 @@ Themes["neon-glass"] = {
 		gold = "#ffb84a", info = "#3a8cff", second = "#5a1fb0", dark = "#1a0b2e",
 	},
 	glow = { "#a43bff", 26, 0.35 },
+	cards = "glass", -- dark glass: the colour of the rarity in the edge and in the light behind the art
+	well = { "#0b0418", "#170a2c", line = { "#5a2a9c", "#3a1a6c" } },
 	layers = { gloss = 0.86, halftone = 0.88 },
 	sounds = { press = "ui-click-tech" },
 	motion = { open = "drop", f = 2.4, z = 0.55, stagger = 0.04 },
 	rarity = RARITY,
 }
 
--- 3. Studded slab: a thick block that stands in the world; bevels, relief studs, cast letters.
+-- 4. Studded slab: a thick block that stands in the world; bevels, relief studs, cast letters.
 Themes["studded-slab"] = {
 	title = "Studded slab",
 	shape = "slab",
@@ -97,13 +166,14 @@ Themes["studded-slab"] = {
 		text = "#ffffff", mute = "#dfe6f2", accent = "#12a9d6", good = "#1fb34a", bad = "#e0162b",
 		gold = "#ffe01f", info = "#12a9d6", second = "#a01df0", dark = "#0d0f18",
 	},
+	pitch = { 32, 32 },
 	layers = { studs = 0.25, bevel = 0 },
 	motion = { open = "drop", f = 2.1, z = 0.5, stagger = 0.06 },
 	rarity = RARITY,
 	depth = { body = 1.2, plate = 0.3, header = 0.45, button = 0.22 }, -- studs, for World.slab
 }
 
--- 4. Editorial slant: flat sheets in white and ink, condensed type, one hot rule, hung in perspective.
+-- 5. Editorial slant: flat sheets in white and ink, condensed type, one hot rule, hung in perspective.
 Themes["editorial-slant"] = {
 	title = "Editorial slant",
 	shape = "sheet",
@@ -123,7 +193,7 @@ Themes["editorial-slant"] = {
 		text = "#26262b", mute = "#6f7078", accent = "#0a9fe0", good = "#6fbf3a", bad = "#c0183f",
 		gold = "#f0a01f", info = "#0a9fe0", second = "#26262b", dark = "#26262b", onPaint = "#ffffff",
 	},
-	icons = "icons-flat",
+	icons = "flat",
 	shadow = { "#0a0c14", 9, 0.55, 5 }, -- colour, blur, transparency, how far down
 	layers = { halftone = 0.86 },
 	sounds = { press = "ui-click-soft" },
@@ -132,7 +202,7 @@ Themes["editorial-slant"] = {
 	tilt = { 15, -4 }, -- degrees, for World.panel
 }
 
--- 5. Torn ink: a dry brush stroke in the air of the game, thin light, faint circles.
+-- 6. Torn ink: a dry brush stroke in the air of the game, thin light, faint circles.
 Themes["torn-ink"] = {
 	title = "Torn ink",
 	shape = "torn",
@@ -153,14 +223,14 @@ Themes["torn-ink"] = {
 		gold = "#ffc85a", info = "#8ff0ff", second = "#1a2c66", dark = "#050a18",
 	},
 	glow = { "#2f62ff", 14, 0.4 },
-	icons = "icons-flat",
+	icons = "flat",
 	layers = { rings = 0.7 },
 	sounds = { press = "ui-click-tech" },
 	motion = { open = "wipe", f = 2.8, z = 0.6, stagger = 0.05 },
 	rarity = RARITY,
 }
 
--- 6. Pixel fantasy: bronze frames, blackletter, everything in whole pixels and in steps.
+-- 7. Pixel fantasy: bronze frames, blackletter, everything in whole pixels and in steps.
 Themes["pixel-fantasy"] = {
 	title = "Pixel fantasy",
 	shape = "pixel",
@@ -182,6 +252,7 @@ Themes["pixel-fantasy"] = {
 		gold = "#e2d2a4", info = "#2a62a8", second = "#332826", dark = "#08070a", bright = "#e2d2a4",
 	},
 	bars = { health = { "#e8747a", "#a82a34", "#6a1424" }, mana = { "#6aa8e0", "#2a62a8", "#163a70" }, stamina = { "#6ac890", "#2a8a56", "#125034" } },
+	icons = "pixel",
 	layers = {},
 	sounds = { press = "ui-click-soft", open = "ui-page" },
 	motion = { open = "roll", f = 3, z = 1, stagger = 0.03, steps = 20 },
@@ -191,7 +262,7 @@ Themes["pixel-fantasy"] = {
 	},
 }
 
--- 7. Anime store: violet, a bolt of lightning, leaning cards, swirling clouds, lime buttons.
+-- 8. Anime store: violet, a bolt of lightning, leaning cards, swirling clouds, lime buttons.
 Themes["anime-store"] = {
 	title = "Anime store",
 	shape = "slant",
@@ -218,7 +289,7 @@ Themes["anime-store"] = {
 	rarity = RARITY,
 }
 
--- 8. Anime index: a torn comic header, halftone, cards by rarity in rows, a bar of what is found.
+-- 9. Anime index: a torn comic header, halftone, cards by rarity in rows, a bar of what is found.
 Themes["anime-index"] = {
 	title = "Anime index",
 	shape = "round",
@@ -240,12 +311,15 @@ Themes["anime-index"] = {
 		gold = "#ffc62e", info = "#3a8cff", second = "#6a1fd8", dark = "#12060f",
 	},
 	glow = { "#ff2f6a", 18, 0.6 },
+	cards = "dark",
+	rays = true,
+	sparks = true, -- stars on the corners of the best cards
 	layers = { halftone = 0.62, gloss = 0.86 },
 	motion = { open = "drop", f = 2.4, z = 0.5, stagger = 0.03 },
 	rarity = RARITY,
 }
 
--- 9. Cosmic profile: a leaning frame of neon, a broken header with great stars, chrome bars.
+-- 10. Cosmic profile: a leaning frame of neon, a broken header with great stars, chrome bars.
 Themes["cosmic-profile"] = {
 	title = "Cosmic profile",
 	shape = "slant",
@@ -267,11 +341,27 @@ Themes["cosmic-profile"] = {
 		gold = "#ffd23a", info = "#1f7af0", second = "#5a1fb0", dark = "#0a0414",
 	},
 	glow = { "#b43bff", 24, 0.3 },
+	cards = "glass",
+	well = { "#160828", "#0a0414", line = { "#c06aff", "#5a1fb0" } },
 	bars = { chrome = { "#ffffff", "#ffd84a", "#e89a0a" } },
 	layers = { halftone = 0.75, gloss = 0.84 },
 	sounds = { press = "ui-click-tech" },
 	motion = { open = "slide", f = 2.2, z = 0.55, stagger = 0.06 },
 	rarity = RARITY,
+}
+
+-- How wide the letters 32 to 126 are, two digits each, in hundredths of TextSize: for UiKit:wide.
+Themes.widths = {
+	Montserrat700 = "2324365952726019292936492132213256324849574952515452212149494948856363596855526366274461507866696069605251656195595555303230494149515748575232575725255425865754575735443656497749494532253249",
+	Montserrat800 = "2425386053746220303037502332233456334949575053525553232350505049856463606855536366284662507866696069615352646397605756323432504149525749575333585726265626865755575736453757517851514634263450",
+	Montserrat900 = "2526406154756421313139512532253657345050585154535654252551515150856663606855536366294763517866706170615454646499635856343634514149525750585435585827275827855856575737463857538053534736263651",
+	FredokaOne400 = "2122356239696217323242442036204350345050494446464846202052405242756353565853535958214553497260645269524860606583615753294429436840494943494737485021214427705050484838403750536647504831183154",
+	Oswald400 = "1514183333604109201827281320132535263232333234263434131525282533613335353627263638172033274536363237353228373449333228232521302319283028302819303015162915463029303022252130264026262320162230",
+	Oswald600 = "1717233533663911222128301522162837263434353436293536181827292733633639373930293940202337294737393739393430393548343329232822322420303331333121333317183318503332333325282333284029292624172532",
+	GrenzeGotisch600 = "1119233734613912181822421522142534253027322631293031141439403930584139313936343642252640326041383738413631413549343337172117363214293124312819303116163116483332323123252133294430292721152139",
+	TitilliumWeb600 = "1417263737374615191928371628162937373737373737373737161737373729643940364236354044181938315645433943413635433960373635233123374117333529363323353616163317553635353524312436325031323023172337",
+	TitilliumWeb900 = "1419363636444617212127361923193636363636363636363636191936363631684240354336344143192140325645444044413834423960383937223622423928373731373624373818183618573837373724322438365235363324192436",
+	PressStart2P400 = "9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999",
 }
 
 -- A new theme from an old one: tables are joined, everything else is replaced.

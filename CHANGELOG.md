@@ -18,8 +18,9 @@
 - **Environments are styles now, not fixed places.** Eleven styles (modern Roblox studs, studs, modern Roblox,
   simulator, cartoon, dark fantasy, futuristic, anime, block-built, low poly, horror) for any place: town,
   jungle, arena, lobby, mine, plots. The kit dresses the ground densely and measures whether a map is still bare.
-- **Interfaces at a professional level.** A new studs style with sharp corners, dark outlines and tiled studs;
-  glossy simulator, neon glass and anime redone; new icons in several looks.
+- **Interfaces at a professional level**, in ten styles, each with a whole example scene and 192 colour icons
+  (136 of our own, 56 from Microsoft's Fluent Emoji, MIT). A new studs style with sharp corners, dark outlines and tiled studs;
+  glossy simulator, neon glass and anime redone.
 - **The pictures you attach are the measure.** The helpers and the reviewer see them and compare with them.
 - **Your own icons.** DevFlow finds your folder of icons, or you choose it in the settings. Claude looks there
   and uses one where it is at least as good as what it would draw.

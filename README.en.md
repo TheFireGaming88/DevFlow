@@ -128,14 +128,14 @@ or Italian ("a wolf *in the studded creature style*").
 | Models | modern Roblox, anime ink, studded, built from blocks, cute pet, dark fantasy, low poly, hand-painted, sci-fi |
 | Effects | anime domain, power aura, cosmic, clockwork, elemental blade, thunder strike, cartoon pop |
 | Animations | realistic, anime, cartoon, exaggerated, heavy, cutscene, fighting stance, run, heavy hit, blade combo, squash and stretch, wing flight, assembly |
-| Interfaces | glossy simulator, neon glass, 3D studded shop, editorial slanted menu, torn ink HUD, pixel dark fantasy, anime store, anime index, cosmic profile |
+| Interfaces | studs, glossy simulator, neon glass, 3D studded shop, editorial slanted menu, torn ink HUD, pixel dark fantasy, anime store, anime index, cosmic profile |
 | Worlds | modern Roblox studs, studs, modern Roblox, simulator, cartoon, dark fantasy, futuristic, anime, block-built, low poly, horror. Each works for any place: lobby, town, jungle, desert, mine, arena |
 
 ![Nine styles of models](docs/images/stili-modelli.jpg)
 
-![Nine styles of interfaces](docs/images/stili-interfacce.jpg)
+![Nine of the ten styles of interfaces](docs/images/stili-interfacce.jpg)
 
-![Six places built by the kit for worlds](docs/images/ambienti.jpg)
+![Nine of the eleven styles of worlds, each in three places](docs/images/ambienti.jpg)
 
 Behind every style lies finished work in the **library** (models, effects, clips, a kit for worlds, Luau
 modules): Claude starts from it, and keeps there what it builds well, for your other projects. Attach
@@ -147,7 +147,7 @@ become short rules for the project, which you can change or remove under **Exper
 | Area | What to expect | Needs |
 |---|---|---|
 | Programming | The strongest part: Luau and Roblox, other languages too, with reusable systems, tests, checks and a reviewer for larger changes | nothing else |
-| UI design | Menus, HUDs, shops and 3D interfaces in nine finished styles (simulator, neon, studs, anime, pixel fantasy and more), with own icons and motion, that fit small screens, looked at inside Studio | Roblox Studio |
+| UI design | Menus, HUDs, shops and 3D interfaces in ten finished styles (studs, simulator, neon, anime, pixel fantasy and more), with own icons and motion, that fit small screens, looked at inside Studio | Roblox Studio |
 | 3D modelling | Refined, painted creatures, pets, characters and props built in your scene, looked at from several sides, geometry checked, brought into the place as real meshes | Maya; Studio to bring them into the game |
 | Video direction | Trailers, short clips and animated titles with sound, recorded or drawn | nothing else |
 | Images and thumbnails | Thumbnails, icons and covers, checked at small size too | nothing else |

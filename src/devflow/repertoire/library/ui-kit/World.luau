@@ -44,7 +44,7 @@ function World.face(ui: any, target: BasePart, order: number?): any
 	gui.ZOffset = order or 0
 	gui.MaxDistance = 120
 	gui.Parent = ui.gui.Parent
-	local face = UiKit.new({ parent = gui, theme = ui.theme, textures = ui.ids, sound = ui.sound, size = Vector2.new(target.Size.X, target.Size.Y) * UNITS })
+	local face = UiKit.new({ parent = gui, theme = ui.theme, textures = ui.ids, draft = ui.draft, sound = ui.sound, size = Vector2.new(target.Size.X, target.Size.Y) * UNITS })
 	target.Destroying:Once(function()
 		face:destroy()
 		gui:Destroy()
@@ -75,8 +75,9 @@ function World.tilt(target: PVInstance, degrees: number?): () -> ()
 			return
 		end
 		local wantX, wantY = math.sin(os.clock() * 0.7) * 0.35, math.cos(os.clock() * 0.5) * 0.25
-		if UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse then
-			local mouse, view = UserInputService:GetMouseLocation(), camera.ViewportSize
+		local view = camera.ViewportSize
+		if UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse and view.X > 0 then
+			local mouse = UserInputService:GetMouseLocation()
 			wantX, wantY = mouse.X / view.X * 2 - 1, mouse.Y / view.Y * 2 - 1
 		end
 		local pull = 1 - math.exp(-7 * passed)
@@ -156,12 +157,12 @@ function World.shop(ui: any, o: { [string]: any }): any
 	if o.icon then
 		barUi:icon(barPlate.body, o.icon, { size = UDim2.fromOffset(head * UNITS * 0.86, head * UNITS * 0.86), position = UDim2.new(0, head * UNITS * 0.55, 0.5, 0) })
 	end
-	barUi:text(barPlate.body, { text = o.title or "SHOP", style = "title", size = head * UNITS * 0.72, box = UDim2.new(1, -left - head * UNITS, 1, 0), position = UDim2.fromOffset(left, 0) })
+	barUi:text(barPlate.body, { text = o.title or "SHOP", style = "title", size = head * UNITS * 0.84, box = UDim2.new(1, -left - head * UNITS, 1, 0), position = UDim2.fromOffset(left, 0) })
 	local cp: { string } = theme.close.paint
 	local cross = plate("Close", width - 1.75, -0.7, 2.2, 2.2, thick.header, thick.header, cp[math.ceil(#cp / 2)])
 	local crossUi = World.face(ui, cross)
 	table.insert(shop.faces, crossUi)
-	crossUi:iconButton(crossUi.root, { icon = "close", paint = cp, side = 2.2 * UNITS, onClick = function()
+	crossUi:iconButton(crossUi.root, { icon = "close-white", paint = cp, side = 2.2 * UNITS, onClick = function()
 		if o.onClose then
 			o.onClose()
 		else
@@ -178,15 +179,15 @@ function World.shop(ui: any, o: { [string]: any }): any
 			local paint = if offer.paint then ui:paint(offer.paint) else theme.card
 			local slab = plate(offer.title, x, y, w, h, thick.plate, 0, paint[math.ceil(#paint / 2)])
 			local on, sheet = face(slab, paint)
-			local art = (if offer.wide then h * 0.92 else h * 0.62) * UNITS
-			on:icon(sheet.body, offer.icon or "gift", { size = UDim2.fromOffset(art, art), position = if offer.wide then UDim2.new(1, -art * 0.62, 0.5, 0) else UDim2.fromScale(0.62, 0.54), z = 8 })
-			on:sparkles(sheet.body, if offer.wide then { { 0.7, 0.2, 44 }, { 0.93, 0.66, 36 } } else { { 0.36, 0.4, 34 }, { 0.88, 0.36, 40 } })
-			on:text(sheet.body, { text = offer.title, style = "head", size = h * UNITS * (if offer.wide then 0.27 else 0.17), box = UDim2.new(if offer.wide then 0.64 else 1, -40, 0.32, 0), position = UDim2.fromOffset(34, 16), paint = if offer.wide then { "#fff89a", "#ffe01f", "#ffb800" } else nil, on = paint })
+			local art = (if offer.wide then h * 0.92 else h * 0.6) * UNITS
+			on:icon(sheet.body, offer.icon or "gift", { size = UDim2.fromOffset(art, art), position = if offer.wide then UDim2.new(1, -art * 0.62, 0.5, 0) else UDim2.fromScale(0.75, 0.62), z = 8 })
+			on:sparkles(sheet.body, if offer.wide then { { 0.7, 0.2, 44 }, { 0.93, 0.66, 36 } } else { { 0.36, 0.42, 34 }, { 0.93, 0.4, 40 } })
+			on:text(sheet.body, { text = offer.title, style = "number", size = h * UNITS * (if offer.wide then 0.27 else 0.17), box = UDim2.new(if offer.wide then 0.64 else 1, -40, if offer.wide then 0.32 else 0.24, 0), position = UDim2.fromOffset(34, if offer.wide then 16 else 10), paint = if offer.wide then { "#fff89a", "#ffe01f", "#ffb800" } else nil, on = paint })
 			if offer.note then
 				on:text(sheet.body, { text = offer.note, size = h * UNITS * 0.12, box = UDim2.new(0.6, -40, 0.2, 0), position = UDim2.new(0, 36, 0.36, 0), on = paint })
 			end
 			local green = ui:paint("good")
-			local buy = plate("Buy", x + 0.45, y + h - 1.7, if offer.wide then 4.6 else 3.4, 1.3, thick.button, thick.plate, green[math.ceil(#green / 2)])
+			local buy = plate("Buy", x + 0.45, y + h - 1.7, if offer.wide then 4.6 else 3, 1.3, thick.button, thick.plate, green[math.ceil(#green / 2)])
 			local buyUi = World.face(ui, buy)
 			table.insert(shop.faces, buyUi)
 			buyUi:button(buyUi.root, { text = if type(offer.price) == "number" then UiKit.commas(offer.price) else offer.price, icon = offer.currency or "gem", paint = green, size = UDim2.fromOffset(buy.Size.X * UNITS, buy.Size.Y * UNITS), words = 56, onClick = offer.onBuy })
@@ -293,7 +294,7 @@ function World.bar(ui: any, target: Instance, o: { [string]: any }): any
 	gui.LightInfluence = 0
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	gui.Parent = ui.gui.Parent
-	local on = UiKit.new({ parent = gui, theme = ui.theme, textures = ui.ids, size = Vector2.new(260, 70) })
+	local on = UiKit.new({ parent = gui, theme = ui.theme, textures = ui.ids, draft = ui.draft, size = Vector2.new(260, 70) })
 	on:text(on.root, { text = o.name or "", style = "number", align = "Center", box = UDim2.fromScale(1, 0.52), size = 40 })
 	local bar = on:bar(on.root, { value = o.value or o.max or 100, max = o.max or 100, paint = o.paint or "bad", size = UDim2.fromScale(1, 0.34), position = UDim2.fromScale(0, 0.6) })
 	local link = target.Destroying:Once(function()

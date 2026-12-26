@@ -178,7 +178,7 @@ DevFlow riconosce l'area da solo; puoi anche sceglierla tu nelle opzioni del mes
 | Area | Cosa puoi aspettarti | Cosa serve |
 |---|---|---|
 | Programmazione | Il punto più solido: Luau e Roblox, ma anche altri linguaggi, con sistemi riutilizzabili, test, controlli e un revisore per le modifiche grandi | niente altro |
-| Design UI | Menu, HUD, negozi e interfacce 3D in nove stili pronti (simulator, neon, studs, anime, pixel fantasy e altri), con icone proprie e animazioni, adattati allo schermo piccolo; controllo a occhio dentro Studio | Roblox Studio collegato |
+| Design UI | Menu, HUD, negozi e interfacce 3D in dieci stili pronti (studs, simulator, neon, anime, pixel fantasy e altri), con icone proprie e animazioni, adattati allo schermo piccolo; controllo a occhio dentro Studio | Roblox Studio collegato |
 | Modellazione 3D | Creature, pet, personaggi e oggetti rifiniti e colorati, costruiti nella tua scena, guardati da più lati, controllati nella geometria e portati nel place come mesh vere | Maya collegato; Studio per portarli nel gioco |
 | Regia video | Trailer, clip brevi e titoli animati con suono, dalle riprese o disegnati | niente altro |
 | Immagini e miniature | Miniature, icone e copertine, controllate anche in piccolo | niente altro |
@@ -202,14 +202,14 @@ effetto dominio anime*".
 | Modelli | Roblox moderno, anime a inchiostro, studs, fatto di blocchi, pet tenero, dark fantasy, low poly, dipinto a mano, fantascienza |
 | Effetti | dominio anime, aura di potere, cosmico, ingranaggi e tempo, lama elementale, colpo di tuono, scoppio cartoon |
 | Animazioni | realistica, anime, cartoon, esagerata, pesante, cutscene, posa da combattimento, corsa, colpo pesante, combo di spada, rimbalzo elastico, volo, assemblaggio |
-| Interfacce | simulator lucida, vetro al neon, negozio 3D con studs, menu editoriale inclinato, HUD a inchiostro strappato, fantasy in pixel, negozio anime, indice di personaggi anime, profilo cosmico |
+| Interfacce | studs, simulator lucida, vetro al neon, negozio 3D con studs, menu editoriale inclinato, HUD a inchiostro strappato, fantasy in pixel, negozio anime, indice di personaggi anime, profilo cosmico |
 | Ambienti | Roblox moderno studs, studs, Roblox moderno, simulator, cartoon, dark fantasy, futuristico, anime, a blocchi, low poly, horror. Ognuno vale per qualsiasi luogo: lobby, villaggio, giungla, deserto, miniera, arena |
 
 ![Nove stili di modelli](docs/images/stili-modelli.jpg)
 
-![Nove stili di interfaccia](docs/images/stili-interfacce.jpg)
+![Nove dei dieci stili di interfaccia](docs/images/stili-interfacce.jpg)
 
-![Sei ambienti costruiti dal kit dei mondi](docs/images/ambienti.jpg)
+![Nove degli undici stili di ambiente, ognuno in tre luoghi](docs/images/ambienti.jpg)
 
 - **Ogni stile ha un lavoro finito alle spalle**: Claude parte da lì, non da zero. Ombre dipinte, tratti,
   studs o contorni fanno parte dello stile fin dall'inizio.

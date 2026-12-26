@@ -1,8 +1,10 @@
 --!strict
 --[[
-	Assets: the pictures of the kit by name. Upload a file of textures/ once and
-	write its id here, or give the ids to `UiKit.new({ textures = { shapes = "rbxassetid://1" } })`.
-	A name without an id is no error: UiKit draws a plain native shape instead.
+	Assets: the pictures and icons of the kit by name. The tool studio_upload_images(kit = "ui-kit")
+	uploads textures/ and writes the ModuleScript `ImageIds` beside this one. By hand: a ModuleScript
+	`ImageIds` that returns { ["icons-1"] = "rbxassetid://1", ... }, or
+	`UiKit.new({ textures = { ["icons-1"] = "rbxassetid://1" } })`.
+	UiKit.new stops with the list of files when a picture of its style has no id.
 ]]
 
 export type Texture = {
@@ -10,7 +12,6 @@ export type Texture = {
 	sheet: string?, -- the file it lies in, when that is not one of its own
 	at: Vector2?,
 	slice: Rect?, -- the part that stretches; the borders keep their shape
-	tile: Vector2?, -- repeated at this size
 	pixel: boolean?, -- hard pixels
 	lean: number?, -- how far its ends lean, in its own pixels
 	id: string,
@@ -38,15 +39,18 @@ end
 
 local Assets = {}
 
--- Nine files. A style needs the icons and one or two more: see item.json.
 Assets.textures = {
-	["icons-sticker"] = whole(1024, 1024), -- colours, ink, highlights
-	["icons-flat"] = whole(1024, 1024), -- white, takes ImageColor3
-	["icons-ghost"] = whole(1024, 1024), -- faint, for the back of a panel
-	studs = { size = Vector2.new(64, 64), tile = Vector2.new(32, 32), id = "" } :: Texture,
-	stars = { size = Vector2.new(256, 208), tile = Vector2.new(128, 104), id = "" } :: Texture,
+	["icons-1"] = whole(1024, 1024), -- 64 icons of 128 pixels each, in colour
+	["icons-2"] = whole(1024, 1024),
+	["icons-3"] = whole(1024, 1024),
+	["icons-big"] = whole(1024, 1024), -- 16 of them at 256 pixels, for offers and rewards
+	["icons-flat"] = whole(1024, 1024), -- 64 white signs, take ImageColor3
+	["icons-pixel"] = whole(512, 384), -- the 192 in pixels: 32 each, 16 in a row
+	studs = whole(128, 128), -- one stud of Roblox; UiKit repeats it
+	stars = whole(256, 208), -- repeated
 	halftone = whole(512, 512), -- grows towards the lower right corner
-	rays = whole(512, 512),
+	rays = piece(0, 0, 512, 512, { sheet = "rays" }), -- beams that fade, with light in the middle
+	light = piece(0, 516, 132, 132, { sheet = "rays" }), -- a soft spot of light
 	shapes = whole(1024, 1024),
 	ink = whole(1024, 1024),
 
@@ -74,28 +78,117 @@ Assets.textures = {
 	["torn-panel"] = piece(0, 344, 864, 672, { sheet = "ink" }),
 } :: { [string]: Texture }
 
--- The order of the pictures in the three icon sheets: eight in a row, 128 pixels each.
+-- The icons by sheet, row after row. icons.json has the words to search them by.
 Assets.icons = {
-	"cart", "basket", "bag", "coin", "coins", "gem", "bolt", "star",
-	"trophy", "heart", "sword", "shield", "book", "gear", "gift", "lock",
-	"key", "arrow", "back", "upgrade", "potion", "paw", "rebirth", "portal",
-	"close", "check", "plus", "minus", "info", "eye", "clock", "flame",
-	"skull", "crown", "map", "chat", "friends", "speed", "clover", "bell",
-	"warning", "calendar", "ticket", "bow", "staff", "hammer", "moon", "target",
-	"home", "sound", "cash", "egg", "spark", "snow", "leaf", "play",
-	"scroll", "helm", "dice", "search", "menu",
-}
+	["icons-1"] = {
+		"coin", "coins", "cash", "gem", "gems", "currency", "basket", "gift", "crown", "trophy", "star", "heart",
+		"egg", "paw", "gear", "rebirth", "book", "index", "bag", "backpack", "ticket", "potion", "clover",
+		"bolt", "flame", "sword", "shield", "lock", "key", "clock", "check", "close", "plus", "minus", "arrow",
+		"back", "close-white", "plus-white", "info", "warning", "search", "menu", "friends", "invite", "chat",
+		"bell", "mail", "home", "shop", "cart", "tag", "vip", "chest", "lucky-block", "daily", "wheel",
+		"upgrade", "portal", "speed", "magnet", "aura", "codes", "playtime", "dino",
+	},
+	["icons-2"] = {
+		"cash-gold", "coin-silver", "gold-bar", "gem-pink", "gem-green", "gift-red", "box", "crate", "scroll",
+		"map", "calendar", "compass", "hourglass", "dice", "target", "flag", "swords", "axe", "pickaxe",
+		"hammer", "staff", "bow", "bomb", "dynamite", "rocket", "helm", "armour", "ring", "shovel",
+		"watering-can", "tools", "wrench", "flame-blue", "bolt-blue", "water", "snow", "ice", "leaf",
+		"clover-gold", "clover-purple", "clover-blue", "crystal", "ore", "ore-gold", "stone", "wood", "moon",
+		"sun", "potion-green", "potion-red", "potion-blue", "potion-gold", "potion-purple", "egg-gold",
+		"egg-dino", "egg-rainbow", "dino-foot", "bone", "meat", "skull", "ghost", "wings", "medal", "podium",
+	},
+	["icons-3"] = {
+		"seed", "sprout", "wheat", "apple", "carrot", "strawberry", "mushroom", "burger", "pizza", "donut",
+		"candy", "fish", "tree", "sunflower", "volcano", "tornado", "unlock", "refresh", "fast", "confirm", "up",
+		"down", "trade", "play", "pause", "player", "music", "sound", "mute", "eye", "shirt", "trash", "dog",
+		"cat", "fox", "panda", "lion", "unicorn", "dragon", "shark", "t-rex", "sauropod", "robot", "car", "boat",
+		"plane", "ufo", "castle", "camera", "controller", "phone", "globe", "planet", "like", "party", "balloon",
+		"palette", "bulb", "teddy", "football", "rainbow", "sparkles", "explosion", "devil",
+	},
+	["icons-big"] = {
+		"coins", "cash", "gems", "gift", "chest", "lucky-block", "crown", "egg", "dino", "potion", "sword",
+		"clover", "trophy", "rocket", "crystal", "star",
+	},
+	["icons-flat"] = {
+		"coin", "cash", "gem", "basket", "cart", "bag", "gift", "crown", "trophy", "star", "heart", "egg", "paw",
+		"gear", "rebirth", "book", "scroll", "backpack", "ticket", "potion", "clover", "bolt", "flame", "sword",
+		"swords", "shield", "lock", "key", "clock", "check", "close", "plus", "minus", "arrow", "back", "info",
+		"warning", "search", "menu", "friends", "player", "invite", "chat", "bell", "mail", "home", "chest",
+		"calendar", "dice", "upgrade", "portal", "speed", "fast", "target", "map", "flag", "skull", "bow",
+		"staff", "helm", "snow", "moon", "eye", "sound",
+	},
+} :: { [string]: { string } }
 
-local CELL = 128
--- Where an icon lies in its sheet, or nil when the kit has none of that name.
-function Assets.cell(name: string): Vector2?
-	local at = table.find(Assets.icons, name)
-	if not at then
-		return nil
+-- Other words for the same picture.
+Assets.also = {
+	sale = "tag", offer = "tag", price = "tag", spin = "wheel", teleport = "portal", world = "globe", pets = "paw", pet = "paw",
+	settings = "gear", store = "shop", inventory = "backpack", fire = "flame", lightning = "bolt", energy = "bolt",
+	luck = "clover", money = "cash", diamond = "gem", spark = "sparkles", food = "burger",
+	help = "info", house = "home", timer = "clock", time = "clock", quest = "scroll", armor = "armour", helmet = "helm",
+	dinosaur = "dino", footprint = "dino-foot", soccer = "football", undo = "back", next = "arrow", level = "upgrade",
+	leaderboard = "podium", rank = "podium", delete = "trash", clothes = "shirt", skins = "shirt", language = "globe",
+	reward = "daily", hatch = "egg", group = "friends", vote = "like", gamepad = "controller",
+} :: { [string]: string }
+
+export type Icon = { sheet: string, at: Vector2, size: Vector2 }
+local where: { [string]: { [string]: Icon } } = { small = {}, big = {}, flat = {}, pixel = {} }
+for sheet, names in Assets.icons do
+	local big = sheet == "icons-big"
+	local kind, side, row = if big then "big" elseif sheet == "icons-flat" then "flat" else "small", if big then 256 else 128, if big then 4 else 8
+	for i, name in names do
+		where[kind][name] = { sheet = sheet, at = Vector2.new((i - 1) % row * side, (i - 1) // row * side), size = Vector2.new(side, side) }
+		if kind == "small" then
+			local at = (tonumber(sheet:sub(-1)) :: number - 1) * 64 + i - 1
+			where.pixel[name] = { sheet = "icons-pixel", at = Vector2.new(at % 16 * 32, at // 16 * 32), size = Vector2.new(32, 32) }
+		end
 	end
-	return Vector2.new(((at - 1) % 8) * CELL, ((at - 1) // 8) * CELL)
 end
-Assets.cellSize = Vector2.new(CELL, CELL)
+
+-- Where an icon lies; nil when the kit has none of that name. look: "flat" for a white sign,
+-- "pixel" for pixel art; `big` takes the larger drawing if there is one.
+function Assets.icon(name: string, look: string?, big: boolean?): Icon?
+	local own = if where.small[name] or where.flat[name] then name else Assets.also[name] or name
+	if look == "flat" and where.flat[own] then
+		return where.flat[own]
+	elseif look == "pixel" then
+		return where.pixel[own]
+	end
+	return (if big then where.big[own] else nil) or where.small[own]
+end
+
+-- The ids that studio_upload_images wrote, if it did.
+local written: { [string]: string } = {}
+local module = (script.Parent :: any):FindFirstChild("ImageIds")
+if module then
+	local ok, ids = pcall(require, module)
+	written = if ok and type(ids) == "table" then ids else {}
+end
+
+-- The id of a file of textures/, first from the caller's own list.
+function Assets.id(file: string, own: { [string]: string }?): string?
+	local id = own and own[file] or written[file] or (Assets.textures[file] and Assets.textures[file].id)
+	return if id and id ~= "" then id else nil
+end
+
+-- What is to be uploaded before a style can be shown: names of files without an id.
+function Assets.missing(files: { string }, own: { [string]: string }?): { string }
+	local out = {}
+	for _, file in files do
+		if not Assets.id(file, own) then
+			table.insert(out, file)
+		end
+	end
+	return out
+end
+
+function Assets.report(files: { string }): string
+	local paths = {}
+	for i, file in files do
+		paths[i] = `library:ui-kit/textures/{file}.png`
+	end
+	return `UiKit has no id for {#files} pictures. Run the tool studio_upload_images(kit = "ui-kit", into = the place of the kit): it uploads them and writes the ModuleScript ImageIds beside UiKit. `
+		.. `By hand: upload {table.concat(paths, ", ")} and let a ModuleScript ImageIds beside UiKit return \{ ["{files[1]}"] = "rbxassetid://...", ... }.`
+end
 
 -- What is heard at an event: names of recordings in the library item sound-kit (folder ui). A theme
 -- may choose others in its `sounds`. Upload the .ogg and write the id here, or give them to
