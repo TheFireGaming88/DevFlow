@@ -194,6 +194,38 @@ def _list_tools(transport: _Transport, deadline: float) -> list[McpTool]:
     return tools
 
 
+class Connection:
+    """A server that stays connected, for DevFlow's own tools that work through another
+    program's server."""
+
+    def __init__(self, definition: dict[str, Any], *, timeout: float = DEFAULT_TIMEOUT) -> None:
+        env = dict(os.environ)
+        self._transport = _open(expand(definition, env), env, None)
+        try:
+            _initialize(self._transport, time.monotonic() + timeout)
+        except McpError:
+            self._transport.close()
+            raise
+
+    def call(self, name: str, arguments: dict[str, Any], timeout: float) -> tuple[str, bool]:
+        """What a tool said, whole and as it is, and whether it failed."""
+        answer = self._transport.request(
+            "tools/call", {"name": name, "arguments": arguments}, timeout
+        )
+        return _texts(answer), bool(answer.get("isError"))
+
+    def close(self) -> None:
+        self._transport.close()
+
+
+def _texts(answer: dict[str, Any]) -> str:
+    return "\n".join(
+        str(c.get("text") or "")
+        for c in answer.get("content") or []
+        if isinstance(c, dict) and c.get("type") == "text"
+    )
+
+
 def _call(
     transport: _Transport, name: str, arguments: dict[str, Any], deadline: float
 ) -> tuple[str, bool]:
@@ -203,12 +235,7 @@ def _call(
         )
     except McpError as exc:
         return str(exc), True
-    texts = [
-        str(c.get("text") or "")
-        for c in answer.get("content") or []
-        if isinstance(c, dict) and c.get("type") == "text"
-    ]
-    return redact_text("\n".join(texts)[:MAX_TEXT]), bool(answer.get("isError"))
+    return redact_text(_texts(answer)[:MAX_TEXT]), bool(answer.get("isError"))
 
 
 def _console_text(data: bytes) -> str:

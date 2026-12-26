@@ -1,0 +1,10 @@
+{
+  "id": "roblox-studs",
+  "kind": "material",
+  "title": "Roblox studs: the real square studs for blocks, meshes and interfaces",
+  "about": "Puts Roblox's own small square studs on blocks (the engine's stud surfaces), on single-colour meshes (a material variant with a normal map) and as a tile over interfaces. No round Lego studs, no cylinders.",
+  "tags": ["studs", "studded", "roblox", "classic", "old school", "simulator", "blocks", "texture", "material", "surface", "ui", "luau"],
+  "use": "In the place: `studio_install_kit(id=\"roblox-studs\")` gives ServerStorage.RobloxStuds.Studs; for your own images `studio_upload_images(kit=\"roblox-studs\")` writes their addresses into ImageIds beside it. Without uploads the classic image from the Creator Store is used.\n\n| What | Call |\n|---|---|\n| A block, wedge or corner wedge | `Studs.part(part, {\"TopSurface\"}?)`: Material Plastic and the engine's studs, one per stud of size |\n| Everything built of blocks | `Studs.all(folder, smallest?)`: skips neon, invisible and tiny parts |\n| A face with studs of another size | `Studs.faces(part, pitch, look?)`: Texture objects |\n| A mesh of one plain colour | once `Studs.variant(ImageIds[\"studs-normal\"], 1)` in Edit, then `Studs.mesh(meshPart)` |\n| A frame, button, panel | `Studs.gui(frame, 24, {strength = .85})`: 20 to 30 pixels per stud, under the text and icon |\n\nRules: size blocks in whole studs (or the row is cut), keep the material Plastic (SmoothPlastic hides studs), one stud size in the whole place. A mesh with its own painted texture gets its studs in Maya, with the relief \"studs\". Studs are square with soft corners, half as wide as their distance: never cylinders, balls or round dots, those look like another toy.",
+  "files": ["Studs.luau", "studs.png", "studs-normal.png"],
+  "styles": []
+}

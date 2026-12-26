@@ -40,7 +40,7 @@ function json.encode(v)
 		end
 		for k, x in v do table.insert(out, `"{k}":{json.encode(x)}`) end
 		return "{" .. table.concat(out, ",") .. "}"
-	elseif type(v) == "string" then return '"' .. v:gsub("\\", "\\\\"):gsub('"', '\\"'):gsub("\n", "\\n") .. '"'
+	elseif type(v) == "string" then return '"' .. v:gsub("\\", "\\\\"):gsub('"', '\\"'):gsub("\n", "\\n"):gsub("\t", "\\t"):gsub("\r", "\\r") .. '"'
 	elseif type(v) == "number" then return string.format("%.5g", v) end
 	return tostring(v)
 end

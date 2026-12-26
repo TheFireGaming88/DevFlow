@@ -38,6 +38,14 @@ HELP = {
         "'Enable Studio as MCP server' is on."
     ),
     (STUDIO, "nothing_open"): "Roblox Studio answers, but no place is open. Open your place.",
+    (STUDIO, "unpublished"): (
+        "Roblox only stores meshes and pictures for a published game. In Studio choose File > "
+        "Publish to Roblox once; it can stay private."
+    ),
+    (STUDIO, "no_uploads"): (
+        "Studio does not let Claude store meshes and pictures. In Studio open Assistant > ... > "
+        "Settings > MCP Permissions and allow 'Publish & manage assets' for this game."
+    ),
     (STUDIO, "not_connected"): (
         "Claude cannot build in your place, because Roblox Studio is not connected to this project."
     ),
@@ -47,7 +55,7 @@ HELP = {
 @dataclass(frozen=True)
 class Missing:
     program: str
-    state: str  # silent, busy, nothing_open or not_connected
+    state: str  # one of those above
     said: str = ""  # what the connection reported
 
     def as_hint(self) -> dict[str, str]:

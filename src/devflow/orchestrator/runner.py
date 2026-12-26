@@ -27,6 +27,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from devflow.capabilities.apps import ROBLOX
 from devflow.capabilities.needs import NEEDS_EVENT, NeedContext, assess, event_payload
 from devflow.capabilities.needs import prompt_section as needs_section
 from devflow.capabilities.service import CapabilityService, LaunchServers
@@ -203,6 +204,15 @@ LIBRARY_NOTE = (
     "something like that which other projects could use too, make it general (no names of this "
     "project, the settings at the top, a short description in it) and keep it with library_save. "
     "Nothing trivial and nothing that only this project needs."
+)
+STUDIO_SERVER = "devflow_studio"
+STUDIO_NOTE = (
+    "devflow_studio brings files of the project into the open Roblox place as real assets: "
+    "studio_import_model takes the OBJ that shapes.save wrote in Maya, studio_upload_images takes "
+    "PNG pictures, studio_install_kit puts a library kit there. Use these for every model, picture "
+    "and kit. Never write mesh data, picture data or base64 into scripts, and do not rebuild a "
+    "model out of parts because the import is not at hand. When Studio stops answering call "
+    "studio_wait instead of going on without it."
 )
 LESSONS_EVENT = "task.lessons"  # the lessons the task's session has read, for later messages
 
@@ -1288,6 +1298,15 @@ class ExecutionRunner:
                 "env": env,
             }
             launch.allowed.append(f"mcp__{LIBRARY_SERVER}__*")
+        studio = launch.servers.get(ROBLOX.server)
+        if studio is not None and folder is not None:
+            launch.servers[STUDIO_SERVER] = {
+                **own_command("mcp-server", "studio", "--folder", str(folder)),
+                "env": {**env, "DEVFLOW_STUDIO_SERVER": json.dumps(studio)},
+            }
+            # It runs fixed code of DevFlow's own that adds to the place and can be undone.
+            free = auto or f"mcp__{ROBLOX.server}__*" in launch.allowed
+            launch.allowed.append(f"mcp__{STUDIO_SERVER}__{'*' if free else 'studio_wait'}")
         skills = self._skills_for(task, adapter)
         inline = self.inline_approvals and caps.inline_approvals
         note = WORKER_NOTE.format(
@@ -1304,6 +1323,8 @@ class ExecutionRunner:
             guidance.append(REVIEWER_NOTE)
         if LIBRARY_SERVER in launch.servers:
             guidance.append(LIBRARY_NOTE)
+        if STUDIO_SERVER in launch.servers:
+            guidance.append(STUDIO_NOTE)
         if caps.result_retrieval == "inline":
             guidance.append(REPORT_NOTE)
             if MEDIA_SERVER in launch.servers:

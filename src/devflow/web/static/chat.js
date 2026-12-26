@@ -1076,10 +1076,13 @@ async function updateApprovalCount() {
 // Maya or Roblox Studio is missing: the work waits instead of doing without it.
 function programCard(a, { name, state: how, said }, decide) {
   const connect = how === "not_connected";
+  const [title, note] = connect ? [t("program.connect_title", { name }), t("program.connect_note")]
+    : ["unpublished", "no_uploads"].includes(how) ? [t("program.blocked_title", { name }), t("program.blocked_note")]
+    : [t("program.title", { name }), t("program.note", { name })];
   return el("div", { class: "card approval" },
-    el("div", { class: "card-head" }, icon("shield"), el("h3", {}, t(connect ? "program.connect_title" : "program.title", { name }))),
+    el("div", { class: "card-head" }, icon("shield"), el("h3", {}, title)),
     el("p", {}, serverText(a.description.split("\n")[0])),
-    muted(t(connect ? "program.connect_note" : "program.note", { name })),
+    muted(note),
     said ? el("details", {}, el("summary", {}, t("program.said")), el("pre", {}, said)) : null,
     el("div", { class: "actions" },
       button(t(connect ? "program.connect" : "program.again"), decide(true), { kind: "primary", icon: "check" }),

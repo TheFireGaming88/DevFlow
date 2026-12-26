@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import getpass
+import json
 import os
 import sys
 from pathlib import Path
@@ -55,9 +56,11 @@ def register(sub: Any) -> None:
     s.set_defaults(handler=cmd_secret)
 
     m = sub.add_parser("mcp-server", help="run a DevFlow MCP server on stdio (started by tasks)")
-    m.add_argument("server", choices=["approvals", "library", "maya", "media"])
+    m.add_argument("server", choices=["approvals", "library", "maya", "media", "studio"])
     m.add_argument("--port", type=int, default=DEFAULT_PORT)
-    m.add_argument("--folder", help="media, library: the project folder (default: this one)")
+    m.add_argument(
+        "--folder", help="media, library, studio: the project folder (default: this one)"
+    )
     m.set_defaults(handler=cmd_mcp_server)
 
 
@@ -185,9 +188,12 @@ def cmd_mcp_server(args: argparse.Namespace) -> int:
     from devflow.mcp.maya_server import MayaTools
     from devflow.mcp.media_server import MediaTools
     from devflow.mcp.server import serve
+    from devflow.mcp.studio_link import Studio
+    from devflow.mcp.studio_server import StudioTools
     from devflow.media.results import EVENT as MADE_EVENT
     from devflow.orchestrator.images import root as images_root
     from devflow.policy.inline import InlineApprovals
+    from devflow.repertoire.library import Library
     from devflow.storage.repositories import attachments as attachments_repo
 
     ctx = open_app(args.home)
@@ -227,6 +233,21 @@ def cmd_mcp_server(args: argparse.Namespace) -> int:
                 ctx.tasks.add_event(task.id, kind, payload)
 
         serve(LibraryTools(ctx.db, root=Path(args.folder or Path.cwd()), task=task, tell=tell))
+    elif args.server == "studio":
+        # The connection to Studio as the task's project has it, filled in by the run.
+        definition = json.loads(os.environ.get("DEVFLOW_STUDIO_SERVER") or "{}")
+        studio = Studio(definition)
+        try:
+            serve(
+                StudioTools(
+                    asker,
+                    studio,
+                    project=Path(args.folder or Path.cwd()),
+                    library=Library(ctx.db),
+                )
+            )
+        finally:
+            studio.close()
     else:
         ask = os.environ.get("DEVFLOW_MAYA_ASK") != "0"
         serve(MayaTools(asker, port=args.port, ask=ask))

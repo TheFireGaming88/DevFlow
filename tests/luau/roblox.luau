@@ -180,6 +180,8 @@ function M.PivotTo(self, frame)
 	end
 	self._p.CFrame = frame
 end
+function M.GetPivot(self) return self._p.CFrame or (if self._p.PrimaryPart then self._p.PrimaryPart._p.CFrame * (self._p.PrimaryPart._p.PivotOffset or unitFrame) else unitFrame) end
+function M.GetFullName(self) return if self._p.Parent and self._p.Parent._p.ClassName ~= "DataModel" then self._p.Parent:GetFullName() .. "." .. self._p.Name else self._p.Name end
 function M.AddPose(self, p) p.Parent = self end
 function M.AddSubPose(self, p) p.Parent = self end
 function M.AddMarker(self, p) p.Parent = self end

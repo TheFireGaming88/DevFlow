@@ -394,6 +394,8 @@ const TEXTS = {
   "program.connect_title": ["Connect {name} for this work?", "Collegare {name} per questo lavoro?"],
   "program.connect_note": ["DevFlow adds the connection to this project and goes on.", "DevFlow aggiunge il collegamento a questo progetto e continua."],
   "program.connect": ["Connect and go on", "Collega e continua"],
+  "program.blocked_title": ["{name} needs one step from you", "In {name} manca un passaggio"],
+  "program.blocked_note": ["Claude has stopped here until it is done.", "Claude si è fermato qui finché non è fatto."],
   "program.said": ["Details", "Dettagli"],
   "approval.waiting": ["Claude is waiting: {what}", "Claude è in attesa: {what}"],
   "approval.note": ["Note for Claude (optional)", "Nota per Claude (facoltativa)"],
@@ -870,6 +872,8 @@ const SERVER_TEXTS_IT = {
   "Open Maya. If it is open, its connection to DevFlow is off": "Apri Maya. Se è già aperto, il suo collegamento con DevFlow è spento: nella pagina Progetti di DevFlow attiva «Apri la connessione quando Maya si avvia» e riavvia Maya.",
   "Maya is open but busy": "Maya è aperto ma occupato: guarda se mostra una finestra che aspetta una risposta o se sta ancora lavorando.",
   "Maya's own server only lets Claude look at the scene.": "Il server di Maya permette a Claude solo di guardare la scena. Per costruire modelli serve il collegamento di DevFlow per gli script Maya, che in questo progetto non c'è ancora.",
+  "Roblox only stores meshes": "Roblox conserva mesh e immagini solo per un gioco pubblicato. In Studio scegli File > Publish to Roblox una volta; il gioco può restare privato.",
+  "Studio does not let Claude store": "Studio non permette a Claude di conservare mesh e immagini. In Studio apri Assistant > ... > Settings > MCP Permissions e consenti «Publish & manage assets» per questo gioco.",
   "Open Roblox Studio and your place": "Apri Roblox Studio e il tuo place, e controlla in Assistant > Manage MCP Servers che «Enable Studio as MCP server» sia attivo.",
   "Roblox Studio answers, but no place is open.": "Roblox Studio risponde, ma non c'è nessun place aperto. Apri il tuo place.",
   "Claude cannot build in your place, because Roblox Studio is not connected": "Claude non può costruire nel tuo place, perché Roblox Studio non è collegato a questo progetto.",
@@ -1017,7 +1021,7 @@ const SERVER_PATTERNS_IT = [
   [/^(?:(?:claude-cli|[\d.]+): )?Claude Code CLI is not signed in[\s\S]*$/, "Claude Code non ha ancora l'accesso al tuo account: accedi dalla pagina Sistema."],
   [/^(?:(?:claude-cli|no version): )?Claude Code CLI '.+?' not found[\s\S]*$/, "Claude Code non è installato: installalo dalla pagina Sistema."],
 ];
-const WHOLE_IT = ["Open Maya. If it is open", "Maya is open but busy", "Maya's own server", "Open Roblox Studio and your place", "Claude cannot build in your place", "Reply in this conversation", "Claude Code is not signed in", "The usage limit of", "Going on after the limit", "Claude refuses work", "Roblox Studio", "Maya did not", "paste the entry", "stopped: the CLI", "it gave itself permissions", "skills.sh was not searched", "the repository changed", "confirm the risk first"];
+const WHOLE_IT = ["Roblox only stores meshes", "Studio does not let Claude store", "Open Maya. If it is open", "Maya is open but busy", "Maya's own server", "Open Roblox Studio and your place", "Claude cannot build in your place", "Reply in this conversation", "Claude Code is not signed in", "The usage limit of", "Going on after the limit", "Claude refuses work", "Roblox Studio", "Maya did not", "paste the entry", "stopped: the CLI", "it gave itself permissions", "skills.sh was not searched", "the repository changed", "confirm the risk first"];
 
 function t(key, values = {}) {
   const pair = TEXTS[key];
