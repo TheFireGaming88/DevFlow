@@ -133,14 +133,14 @@
       "golem walk",
       "mech walk",
       "stomp animation",
-      "animazione pesante",
+      "animazione pesante", "animazioni pesanti",
       "camminata pesante",
       "camminata da gigante",
       "passo pesante"
     ],
     "say": {
-      "en": "with heavy, giant movement",
-      "it": "con movimenti pesanti da gigante"
+      "en": "with heavy animation, like a giant",
+      "it": "con animazioni pesanti da gigante"
     },
     "recipe": "Start from clip-player/clips/heavy-walk.json (\"style\": \"heavy\").\nSize is time: twice as tall moves 1.4 times slower. Lift slowly, let the foot fall fast.\nAt the contact the hips go on down for .15 s, chest .1 s after them, arms after that; then a small shiver.\nWeight stands fully on one foot before the other leaves the ground: shift first, lift then.\nStomp event: shake by distance, dust ring, deep sound, small things on the ground jump.",
     "guide": "devflow-animation",

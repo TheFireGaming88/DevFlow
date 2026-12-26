@@ -858,6 +858,8 @@ const SERVER_TEXTS_IT = {
   "The execution runtime will be allowed to run this tool call when the task resumes.": "Quando l'attività riprende, questa azione potrà essere eseguita.",
   "Allow this exact command for the rest of this task": "Consenti proprio questo comando fino alla fine dell'attività",
   "Allow every asset from Poly Haven for the rest of this task": "Consenti tutti i contenuti di Poly Haven fino alla fine dell'attività",
+  "Allow looking for sounds online for the rest of this task": "Consenti la ricerca di suoni online fino alla fine dell'attività",
+  "Allow every sound with a free licence for the rest of this task": "Consenti ogni suono con licenza libera fino alla fine dell'attività",
   "made for Blender; DevFlow adapts it to Maya": "fatta per Blender; DevFlow la adatta a Maya",
   "made for Blender; DevFlow rewrote its instructions for Maya": "fatta per Blender; DevFlow ne ha riscritto le istruzioni per Maya",
   "its files for Blender are there to be read, not to be run": "i suoi file per Blender servono da leggere, non da eseguire",

@@ -15,8 +15,14 @@
 
 ## Areas of work
 
-- **Sound is synthesis.** Layered effects and trailer music, no voices and no recordings of real
-  instruments or animals. Whether it sounds good is for you to judge.
+- **Sounds are chosen, not heard.** Recordings and music come from the program's collection (102 sounds,
+  14 pieces, 7 ambiences) or, after your yes, from the Internet Archive and Wikimedia Commons, picked by
+  description and set by measurement. No voices, no song made for you. Whether they fit is for you to
+  judge; DevFlow can use sounds you put into the project.
+- **In Roblox, sounds and pictures of an interface must be uploaded.** The kit names the files; without
+  their ids it is silent, icons are letters, and leaning, torn or pixel shapes are plain rectangles.
+  Fantasy pixel letters do not exist in Roblox: such a title needs a picture.
+- **The interface kit ran in a real Luau with a stand-in for Roblox's classes**, not in Roblox Studio.
 - **Sculpting means shaping geometry with scripts.** Stylised creatures, mounts, armour and props with
   clean planes are possible; the pores, wrinkles and folds of a realistic sculpture are not. How good a model gets
   depends on the model you choose and on how clear the request is.

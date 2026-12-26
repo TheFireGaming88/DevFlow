@@ -137,7 +137,7 @@ shows it, `Director.luau` plays the same file in the game.
 
 ```json
 { "shots": [
-    { "long": 1.7, "eye": [[0, [25, 1, 4]], [1.7, [21.5, 1.4, 1.5]]], "look": [0, 4.2, 0], "angle": 33, "sway": 0.5 },
+    { "long": 1.7, "eye": [[0, [-25, 1, 4]], [1.7, [-21.5, 1.4, 1.5]]], "look": [0, 4.2, 0], "angle": 33, "sway": 0.5 },
     { "long": 1.1, "eye": { "of": "hero", "joint": "LowerTorso", "off": [-7, -1.3, -2] }, "look": { "of": "hero", "joint": "Head" }, "angle": 45, "late": 0.06, "shake": 0.01 } ],
   "actors": { "hero": { "at": [[0, [0, 0, 9]], [1.7, [0, 0, 9], "linear"], [2.8, [0, 0, -3]]], "plays": [[0, "fight-idle"], [1.7, "run"]], "faces": [[1.7, "shout"]] } },
   "cues": [[1.7, "dash"]] }
@@ -148,7 +148,9 @@ shows it, `Director.luau` plays the same file in the game.
    (the hit), wide or over the shoulder (what it changed). Two alike in a row look like a mistake.
 3. **Length**: 1.5 to 2 s to arrive, shorter and shorter towards the hit (.6 s), then the longest one. Silence and
    stillness before the blow make it large.
-4. **The line**: the camera stays on one side of the two actors, so that left stays left.
+4. **The line**: every camera stays on one side of the two actors (here `x` below 0), so that left stays left: who runs
+   left in the wide shot runs left in the tracking shot, and in the close-ups one looks left, the other right. Two
+   shots in a row differ by 30 degrees or more, and no arm or stone of one hides the face of the other.
 5. **Cut on movement**: the leap starts in one shot and lands in the next; the eye lands where it already was.
 6. **Lens**: 28 to 34 degrees for faces, 45 to 60 low and near for power; `roll` 4 to 9 for tension, 0 for calm.
    Eyes on the upper third, room in the direction of the look, something near in front and something far behind.

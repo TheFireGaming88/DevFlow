@@ -123,7 +123,7 @@ sconosciuto che scorre il feed, e corregge. Il risultato compare nella conversaz
 i file restano nella cartella `media` del progetto.
 
 - **Può fare:** miniature, icone, copertine, titoli animati, trailer, clip verticali per TikTok e
-  Shorts, musica ed effetti sonori semplici.
+  Shorts, con musica ed effetti sonori registrati, messi a tempo con l'immagine.
 - **Può usare:** immagini e video tuoi, foto dei modelli in Maya, catture di Roblox Studio e, su
   Windows, riprese delle finestre di Roblox, Roblox Studio e Maya (senza l'audio del gioco).
 - **Come funziona:** le scene sono pagine disegnate da Microsoft Edge o Google Chrome, fotogramma per
@@ -167,7 +167,7 @@ DevFlow riconosce l'area da solo; puoi anche sceglierla tu nelle opzioni del mes
 | Rig e animazione | Animazioni fluide in più stili (realistico, anime, cartoon, esagerato, pesante), con piedi fermi a terra, capelli e vestiti che seguono e volti che cambiano; cutscene con più inquadrature e attori; tutto visto come filmato prima di entrare nel gioco; scheletri | Maya o Studio collegati |
 | Texture e materiali | Texture dipinte con sfumature di colore, motivi e materiali procedurali; nessuna fotografia | Maya o Studio collegati |
 | Sculpting 3D | Creature, cavalcature e boss con piani netti, armature e posa, costruiti con script; non i pori e le rughe di una scultura realistica | Maya collegato |
-| Suoni | Effetti a più strati (impatti, tuoni, ruggiti, lame, magia) e musica da trailer creati da zero, dove e come suonano nel gioco; nessuna voce | niente altro |
+| Suoni | Oltre 250 registrazioni vere (colpi, lame, magia, creature, passi, interfaccia) e 14 musiche in stili diversi, scelte su ciò che si vede e messe a tempo; altre cercate online con il tuo sì; dove e come suonano nel gioco; nessuna voce | niente altro |
 | Game design e testi | Economia, progressione, documenti, dialoghi, traduzioni | niente altro |
 
 ## Gli stili e il repertorio

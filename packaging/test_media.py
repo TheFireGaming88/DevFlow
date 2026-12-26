@@ -27,7 +27,7 @@ const turn = () => {
   requestAnimationFrame(turn);
 };
 turn();
-window.soundtrack = (ctx, seconds) => df.sound.kick(ctx, 0.1);
+window.soundtrack = (ctx) => df.sound.cues(ctx, [[0.2, "impact-heavy"]]);
 </script>"""
 NEEDED = (
     "devflow/media/clock.js",
@@ -54,6 +54,13 @@ NEEDED = (
     "devflow/repertoire/library/effect-kit/meshes.py",
     "devflow/repertoire/library/effect-kit/EffectPlayer.luau",
     "devflow/repertoire/library/effect-kit/fx/Slash.obj",
+    "devflow/repertoire/library/sound-kit/sounds.json",
+    "devflow/repertoire/library/sound-kit/more.json",
+    "devflow/repertoire/library/sound-kit/SoundKit.luau",
+    "devflow/repertoire/library/sound-kit/impacts/impact-heavy-1.ogg",
+    "devflow/repertoire/library/sound-kit-music/music.json",
+    "devflow/repertoire/library/sound-kit-music/music/music-epic.ogg",
+    "devflow/web/static/styles/sound-epic.mp3",
     "devflow/repertoire/library/ui-kit/UiKit.luau",
     "devflow/repertoire/library/ui-kit/pages/fonts.css",
     "devflow/repertoire/library/ui-kit/textures/shapes.png",

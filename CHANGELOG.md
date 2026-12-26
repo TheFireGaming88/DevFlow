@@ -12,8 +12,15 @@
 - **Claude sees and hears videos**, its own and those you attach (up to 500 MB): frames from the moments
   that count and, on one time line, movement, cuts, loudness, beat, names of sounds and spoken words.
 - **Images.** Thumbnails, icons and covers, also checked at the size they are seen in a list.
-- **Sound.** Layered effects made from scratch (impacts, thunder, electricity, roars, blades, magic,
-  brass) and film music with a drop, measured for loudness and peaks.
+- **Real sounds and music instead of a synthesizer.** More than 250 recordings under 102 names (blows, blades, magic, fire,
+  thunder, explosions, steps, creatures, buttons, prizes, cartoon gags, trailer hits), fourteen pieces of music
+  from epic to phonk, cosy and eerie, and seven ambiences, all free to use without naming anybody. Claude puts the
+  loudest moment of each on the picture's frame, leaves a breath of silence before a blow and cuts on the music's
+  bars; loudness and peaks are measured. Made-up sounds remain as an addition.
+- **Interfaces for games in nine styles**: studs in 3D, glossy simulator, anime shop, anime index, neon glass,
+  cosmic, pixel fantasy, torn ink and editorial. Windows, buttons, tabs, bars, counters, prizes, notices and
+  prompts that open, answer to the finger and make sounds, 61 icons, boards that stand in the world, for mouse,
+  touch and gamepad; previews as pages and one Luau kit that builds them in Roblox.
 - **3D models in a style of their own, modern Roblox unless you say otherwise.** Forms with clean planes
   and crisp edges, blades that end in points, layered armour, ringed horns, rings of wool and hair, a
   pose. Each style (also cute, dark fantasy, anime, low poly, studs, towards realism) is written down in
@@ -23,7 +30,7 @@
 - **3D effects in layers.** Slashes, shock waves, domes, columns and bursts as meshes with textures that
   boil and burn away, lightning, sparks, splinters, lit smoke, ground that cracks and glows, impact
   frames; flipbook sheets for particles; and a filmed preview before anything goes into Roblox.
-- **A repertoire of styles.** The new page **Repertoire** shows @STYLES@ styles for models, effects, animations,
+- **A repertoire of styles.** The new page **Repertoire** shows 54 styles for models, effects, animations,
   worlds, interfaces and sound: a picture, a short clip or a sound, what it is, the words that call it and a
   button that puts it into your request. A style is named in Italian or English; you can add your own.
 - **A library of finished work.** Eleven models, seven cinematic effects, eleven character animations, a cutscene,

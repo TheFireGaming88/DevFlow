@@ -1,0 +1,33 @@
+{
+  "id": "sound-kit",
+  "kind": "sound",
+  "title": "Sound kit: 251 real recordings for blows, magic, creatures and interfaces",
+  "about": "102 sounds in 251 takes, mixed from free recordings: impacts, blades, whooshes, magic, fire, water, thunder, explosions, steps on eight grounds, creatures, interface, cartoon, risers and stings. Levelled to one another, with a Roblox module for takes, distance, buses, music and ducking.",
+  "tags": [
+    "sound",
+    "sfx",
+    "audio",
+    "effects",
+    "impact",
+    "sword",
+    "whoosh",
+    "magic",
+    "explosion",
+    "footsteps",
+    "creature",
+    "ui sounds",
+    "coin",
+    "level up",
+    "riser",
+    "cartoon",
+    "suono",
+    "effetti sonori",
+    "luau",
+    "cc0"
+  ],
+  "use": "In a page (video, preview): `await df.sound.cues(ctx, [[1.2, \"impact-heavy\", { db: -2 }], ...], out)` plays them by name, nothing to copy. Load the guide devflow-sound-design first.\nIn files (a game, media_edit): `media_sounds` finds by words and copies single ones with their credits (`take`).\nIn Roblox: put SoundKit.luau into ReplicatedStorage as a ModuleScript, take the sounds the game needs, let the user upload them (.ogg is accepted), and write the ids into SoundKit.setup. Its head shows every call; only clients play sound.\nThe files are levelled to one another (a step is softer than an explosion): change a bus, not a file. Names (102), the takes of one name take turns:\nimpact punch heavy body metal metal-big stone wood ground energy; break glass wood stone; debris(alone); blade draw swing swing-heavy clash ring cut; whoosh light heavy deep cloth; dash(alone); wind gust; magic cast charge burst heal dark shimmer summon teleport freeze; fire ignite burst; water splash big drop; thunder near far; electric zap arc; explosion near big far; firework(alone); laser(alone); step stone wood gravel dirt metal grass snow water; roar monster dragon; growl(alone); pet happy squeak bark; wings (alone) big; ui click click-soft click-tech hover open close confirm error coin buy reward levelup rare notify tick pop page equip; accent sheen hit dread stab heartbeat; toon boing pop up down bonk punch fail; riser (alone) air; reverse(alone); boom(alone); braam(alone); sting victory defeat secret",
+  "files": [
+    "SoundKit.luau",
+    "CREDITS.md"
+  ]
+}

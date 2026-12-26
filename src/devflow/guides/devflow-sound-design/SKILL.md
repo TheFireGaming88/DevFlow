@@ -1,76 +1,138 @@
 ---
 name: devflow-sound-design
-description: Make sound effects and simple background music with code through DevFlow's media_render, check them with media_look, and set them up in a game. Load it before you create any sound.
+description: Choose, layer and time sound effects, music and ambience from DevFlow's recordings, for a video through media_render or for a game, and check that they fit what is seen. Load it before you add any sound.
 ---
 
-# Sound from code
+# Sound
 
-A page with `window.soundtrack = async (ctx, seconds) => {...}` becomes a sound file when
-`media_render` writes to `.wav`, `.mp3`, `.ogg` or `.m4a`. `ctx` is an OfflineAudioContext at
-48 kHz. DevFlow gives every page `df.sound`; when the user opens the page alone it is missing.
+Sound comes from recordings: 102 effects in 251 takes, 14 loops of music, 7 places, all free of
+duties. Sines and noise made in code are the cheap sound people know: use `sub`, `tone` and `air` only
+under a recording, never alone. You cannot hear; you can choose by what is seen, time exactly and measure.
+
+## 1. Spot first, choose second
+
+Write a line for every event a viewer sees, before you look at any name:
+
+| second | what is seen | made of | size, distance | feeling |
+|---|---|---|---|---|
+| 2.9 | the blade goes through the golem | steel, stone | huge, close | relief |
+
+Then find a sound for each line with `media_sounds` (words in English or Italian, material before
+mood). What is not in the table gets no sound; what is in it and stays silent is a decision. A sound
+that says another material or size than the picture is worse than none.
+
+## 2. Play them
 
 ```html
 <!doctype html><meta charset="utf-8">
 <script>
+const BEAT = 60 / 165, HIT = 8 * BEAT; // music-battle: 165 bpm, the blow on bar 3
 window.soundtrack = async (ctx, seconds) => {
-  const S = df.sound, out = S.master(ctx);            // everything through the master
-  S.suck(ctx, 0, { seconds: 0.6 }, out);              // the breath before
-  S.thunder(ctx, 0.6, { seconds: 3 }, out);           // the crack and the roll
-  S.impact(ctx, 0.6, { size: 1.6 }, out);             // the weight
-  S.roar(ctx, 1.1, { size: 2.6, seconds: 1.8 }, out); // the creature
-  S.electric(ctx, 0.8, { seconds: 1.6, volume: 0.15 }, out);  // life in the tail
+  const S = df.sound, out = S.master(ctx);
+  await S.load(ctx, "music-battle");
+  const tune = S.song(ctx, "music-battle", { seconds, bar: 2, db: -5, fade: 0.6 }, out);
+  S.duck(tune, [HIT - 0.36], { db: -46, attack: 0.04, hold: 0.33, release: 0.03 }); // the hole
+  await S.cues(ctx, [ // [second, name, options]: the loudest moment falls on that second
+    [HIT - 1.4, "accent-sheen", { db: 2 }],
+    [HIT, "blade-cut", { db: 3, before: 0.02 }], [HIT, "impact-stone", { db: 2 }],
+    [HIT, "boom", { db: -3 }], [HIT + 0.15, "debris", { db: -2, pan: 0.3 }],
+  ], out);
 };
 </script>
 ```
 
-| Call: `(ctx, at, options, out)` | Is |
+| Call | Does |
 |---|---|
-| `master(ctx, {volume})` | returns the last node: glues layers, keeps the peaks in |
-| `impact` `{size, debris, volume}` | crack, driven body, sub, falling debris, room; size .4 a punch, 1 a hit, 2 a boss |
-| `thunder` `{seconds, near}` | torn crack, then a rumble that rolls |
-| `electric` `{seconds, pitch}` | an arc that buzzes and spits |
-| `roar` `{size, seconds, open}` | a throat: size .6 a cub, 1 a wolf, 2 a bear, 3 a monster; short `seconds` for a growl or a bark |
-| `slash` `{seconds, metal}` | torn air and singing steel; `metal: 0` for claws and wind |
-| `suck`, `riser` `{seconds}` | tension that ends exactly at `at + seconds`: `suck` breathes in, `riser` pulses faster |
-| `braam` `{pitch, seconds}` | the low brass of a trailer, for a title or a reveal |
-| `magic` `{pitch, notes, seconds}` | a cloud of glass and light |
-| `taiko`, `kick`, `snare`, `hat` | drums |
-| `whoosh`, `click`, `pop`, `coin`, `pluck`, `pad` | small things and interfaces |
-| `tone`, `air` (filtered noise), `room(ctx, {seconds, wet}, out)`, `drive(ctx, amount, out)` | the parts to build your own: `from`, `to`, `glide`, `wave`, `attack`, `hold`, `fall`, `volume`, `pan`; `kind`, `q`, `panTo` |
-| `music(ctx, seconds, {mood, bpm, root, drop, start, volume}, out)` | `epic` and `dark` as a film score (strings that drive, big drums, brass at `drop`), `happy`, `calm`; returns the time of every beat |
+| `cues(ctx, list, out)` | loads and plays a list; every time is the loudest moment, a riser's is its end |
+| `play(ctx, at, name, options, out)` | one sound after `load`; starts at `at`, with `land: true` peaks there |
+| `song(ctx, name, {start, seconds, bar, db, fade, fadeIn}, out)` | a loop of music or a place from any bar; gives `beats` and `bars` in seconds |
+| `duck(tune, [seconds], {db, attack, hold, release})` | makes room for hits |
+| `master(ctx)`, `room(ctx, {seconds, wet}, out)` | the last node; a hall |
 
-## Building an effect
+Options: `db`, `pitch` (semitones), `rate`, `pan`, `panTo`, `until` (cut off at this second), `before`
+(at most so many seconds ahead of the peak), `from`, `seconds`, `fade`, `fadeIn`, `low`, `high`
+(filters in Hz), `room` 0 to 1 with `hall` in seconds, `reverse`, `take`. Takes change and vary by
+themselves. A name can be a file of the project: `"media/sounds/own.ogg"`.
 
-One call alone sounds like a sample from a list. A sound people remember has **a before, a hit, a
-body and an after**, and every layer has its own range:
+## 3. A blow
 
-| Layer | Range | From |
-|---|---|---|
-| before | rising | `suck`, `riser`, .3 to 1 s, then 20 to 60 ms of nothing |
-| crack | above 2 kHz, under 40 ms | `thunder` short, `air` high, `click` |
-| body | 80 to 800 Hz | `impact`, `roar`, driven `tone`s |
-| sub | 30 to 60 Hz | `impact` size above 1, a sine that falls |
-| character | what it is made of | `electric`, `magic`, `slash`, `roar`: quieter than you think |
-| after | 1 to 3 s | debris, `room`, a second quiet crack, embers |
+One **body**, one **low**, one **element**, one **tail**, all on one point. More layers make it smaller.
 
-- Put the layers 5 to 30 ms apart, not on one point; spread the small ones left and right, keep low
-  ones in the middle. Two layers in one range: cut one with `air`/filters or drop it.
-- Low means large, high means small. Falling pitch means heavy or lost, rising means gained. Silence
-  before a hit makes it twice as loud.
-- No scales, no beeps, no lone sine tones in a fight; `coin` and `pop` belong to interfaces.
-- An action that repeats needs three to five versions: vary pitch by up to 6 percent, length and
-  volume a little. The game picks one at random.
-- Keep interface sounds under 150 ms and quiet; keep the loudest thing in the mix rare.
-- Speech, real animals, engines and crowds are better as recordings: say so, and what to look for.
+- What leads up to it lies 10 to 15 dB below and is cut 60 to 90 ms before; under music make a hole
+  of 0.3 s in everything. The hole makes the hit, not the volume.
+- The first 0.1 s must be at least 12 dB above the 0.3 s before it. Measure it.
+- Some takes have a lead-in of up to 2 s (glass, thunder, fire): `before: 0.05` keeps it out of the hole.
+- One blow in a scene is the biggest. Everything else stays 6 dB under it.
 
-## Check
+| Event | From the kit (dB beside the file's own level) |
+|---|---|
+| sword hits | blade-swing 0.12 s before, blade-cut or blade-clash 0, impact-body -4 |
+| finishing cut | accent-sheen 1 s before, hole, blade-cut +3, impact-energy +2, boom -3 |
+| punch | whoosh-light 0.1 s before, impact-punch 0; the last one impact-heavy, boom -4 |
+| thrown against a wall | impact-stone, debris 0.1 s later -3, impact-body as he falls |
+| power aura | magic-charge until the burst, magic-burst, then electric-arc or wind-gust -6 while it stands |
+| summoning | magic-summon (hit 1.6 s in), then the creature's own sound |
+| explosion | explosion-near or -big, debris +0.2 s; far away explosion-far, later than the light |
+| lightning | hole, thunder-near {before: 0.05} on the flash, electric-zap where it lands |
+| fire, ice, water | fire-ignite then fire-burst; magic-freeze then break-glass; water-big |
+| heal, buff | magic-heal, magic-shimmer -3 |
+| teleport | reverse until it goes, magic-teleport where it arrives |
+| boss enters | impact-ground nearer and nearer (`low` 900, 2500, open), all out, roar-monster alone, music back on the bar |
+| jump, landing | whoosh-cloth -4; the step of the ground, impact-ground -10 when heavy |
+| walking | the step of the ground on every contact of the foot, -3, left and right a little apart |
+| pet | pet-happy, pet-squeak, pet-bark; wings |
+| click, open, buy | ui-click, ui-open, ui-buy; ui-coin one semitone higher for each coin |
+| level, rare thing | ui-levelup with magic-shimmer; ui-rare, the picture opens 1.3 s in |
+| won, lost, secret | sting-victory, sting-defeat, sting-secret, music out before |
+| cut to a new place | whoosh-heavy -6 on the cut, the new bed fades in over it |
+| title, reveal | riser, hole, braam or accent-hit with boom |
 
-`media_watch` tells you what a listener would recognise, when each sound starts, the tempo and the
-loudness, and shows the wave and the pitches:
-the attack stands at the start, nothing is cut off at the end, the peak stays under -1 dB, and
-the pitches lie where you meant them. Ask the user to listen, and never describe how it sounds.
-Effects about -16 LUFS or by peak, background music around -20 under speech or effects.
+Close is dry, bright and in the middle; far is dull (`low` 1500), 12 dB down and in a `room`. Large is
+the same sound lower (`pitch` -3 to -7), small higher. Panning follows the picture.
 
-In Roblox, sounds are uploaded by the user and used by asset id: hand over the files with the
-names, lengths and places they are for, and set `Volume`, `RollOffMaxDistance`,
-`PlaybackSpeed` variation and SoundGroups in the code.
+## 4. Music and places
+
+- Take music by scene and tempo first, plan the pictures in its bars after, put the biggest moment on
+  the strongest bar (`lift` in music.json). Change the piece on a bar, under a whoosh or a hole.
+- Under action -5 to -8 dB, under speech -14, calm scenes 0. Every scene in a world has a bed
+  (`bed-forest`, `bed-cave` ...) unless silence is meant. Not every second needs music.
+- Styles with their recipes and a preview: the sound styles of the Repertoire (epic, anime battle, dark
+  boss, horror, cute simulator, cartoon, neon, phonk, tavern).
+  Realistic: real layers only, no music under short events, more bed and room, small things audible.
+
+## 5. More sounds
+
+`media_sounds` with `more: true` searches 3,200 CC0 effects of a film archive and, when the user agrees,
+Wikimedia Commons, in English words. `take` fetches into the project and writes CREDITS.md. Look at
+what came with `media_watch` before you use it: old recordings have hiss, long lead-ins and several
+takes in one file (`from`, `seconds`, `low`). Licence CC BY: tell the user the credit they owe. Songs and
+effects from other games, films or the web are somebody's: never take them. Speech and well-known
+tunes are for the user to bring.
+
+## 6. Check
+
+1. `media_watch`: the wave starts at the event, nothing is cut off, peak under -1 dB, video -16 to
+   -14 LUFS.
+2. Render the effects without music and watch them again: is what it recognises at each second
+   what the table of step 1 says? A stone hit heard as glass is replaced, not turned up. Magic,
+   electricity and drawn sounds often have no name there; judge those by time and level.
+3. Hits against the 0.3 s before them, each on its frame.
+4. Tell the user what you chose for which moment, that you measured and could not hear it, and ask
+   them to listen. Never claim that it sounds good.
+
+## 7. In a game
+
+Roblox: `library_get("sound-kit")` gives SoundKit.luau (takes in turn, distance, buses, music on the bar,
+ducking, steps by ground, buttons). Two sources for ids:
+
+- **The kit**: `media_sounds` `take`, the user uploads the files (.ogg, .mp3, .wav, .flac; under 20 MB and
+  7 minutes; 100 free uploads in 30 days, 2,000 with a verified identity) and gives you the ids.
+  Another owner's experience needs permission for each.
+- **Creator Store**: free to use by id. Search in Studio with `search_asset`, or, when it finds no audio, with
+  `AssetService:SearchAudioAsync(params)` (AudioSearchParams: SearchKeyword, AudioSubType Music or
+  SoundEffect, MinDuration, MaxDuration), one page through `execute_luau`; choose by title, length and
+  creator, prefer IsEndorsed, and play it in a test before you rely on it: ids can be private.
+
+The server says what happened, clients play it. Repeated sounds need takes and spread. Limit how many
+play at once. Give the player a volume for music, effects and interface. Other engines: copy the files,
+same buses and levels.

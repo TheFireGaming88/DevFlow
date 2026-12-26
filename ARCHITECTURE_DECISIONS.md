@@ -1255,3 +1255,27 @@ Status: accepted. Particles and moving noise looked like a game engine's default
 aura in an anime is a drawing that changes twelve times a second. `drawn.js` draws flames and blade
 bands as flat shapes with a hard rim, in sheets of sixteen pictures; the preview and Roblox (flipbook
 particles, or pictures on a mesh) show the same sheet.
+
+## ADR-076: Sounds are recordings, chosen by name and set by their loudest moment
+
+Status: accepted. Synthesised effects sounded like synthesised effects, whatever the settings. The program now
+carries recordings and music that are CC0 or in the public domain (about 16 MB; every source with its page and
+licence in `sources.json`, checked on the day it was taken). Only such licences are allowed in: a user can
+publish a game or a video without naming anyone and without a licence question.
+
+Claude cannot hear. So each recording comes with what a listener would know: what it is, how long, how loud and
+where its loudest moment lies (`hit`), and each piece of music with tempo, bars and the level of every bar.
+`df.sound.cues` puts the loudest moments on the seconds of the picture, `until` cuts a sound for the silence
+before a blow, `duck` lowers the music under it. The result is judged by measurement (level before, at and after
+the blow; loudness; peaks), and by the user's ears.
+
+Rejected: services that make sounds with a model or need an account, and libraries that ask for a credit in every
+work made with them.
+
+## ADR-077: One kit for interfaces, nine themes, drawn in a page first
+
+Status: accepted. A style is data (colours, corners, fonts, outlines, how things move, which sounds), the
+components are one module. A new style is a new table, and an interface can change its style without new code. The
+page shows a style complete with its drawings before anything goes into Roblox. Shapes Roblox does not have
+(leaning, torn, pixel) are pictures the user uploads; without them the kit draws plain rectangles in the same
+colours, so that a game never breaks for want of a picture.

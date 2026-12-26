@@ -1,1 +1,308 @@
-[]
+[
+  {
+    "id": "sound-epic",
+    "kind": "sound",
+    "title": {
+      "en": "Epic orchestra",
+      "it": "Orchestra epica"
+    },
+    "about": {
+      "en": "A film theme that marches on, steel, and blows with a hole of silence in front of them. For trailers, armies, big reveals.",
+      "it": "Un tema da film che marcia, acciaio e colpi con un vuoto di silenzio davanti. Per trailer, eserciti, grandi rivelazioni."
+    },
+    "keywords": [
+      "epic music",
+      "epic sound",
+      "orchestral music",
+      "orchestral sound",
+      "cinematic sound",
+      "trailer music",
+      "trailer sound",
+      "musica epica",
+      "suono epico",
+      "suoni epici",
+      "musica orchestrale",
+      "suono cinematografico",
+      "musica da trailer"
+    ],
+    "say": {
+      "en": "with epic orchestral sound",
+      "it": "con suoni epici e orchestra"
+    },
+    "recipe": "Music: music-epic (80 bpm, a bar is 3 s). The strongest bar is 13 (bar: 12): lay the reveal there.\nBlow: impact-heavy + boom + debris; the biggest one explosion-big. Cut everything 0.3 s before it (S.duck by -46 dB, riser until 0.3 s before).\nSteel: blade-draw on a quiet beat, blade-clash on beats, never on every beat.\nCreatures: roar-dragon alone, with the music 14 dB down. Reveal of a title: braam + accent-hit.\nRise: riser take 2 (4 s) or whoosh-deep. Ending: sting-victory, or the last bar and its tail.",
+    "guide": "devflow-sound-design",
+    "picture": "sound-epic.jpg",
+    "sound": "sound-epic.mp3"
+  },
+  {
+    "id": "sound-anime-battle",
+    "kind": "sound",
+    "title": {
+      "en": "Anime battle",
+      "it": "Battaglia anime"
+    },
+    "about": {
+      "en": "Fast rock, a sheen on the blade, silence, then the cut. Clashes run on the beat and the last blow tears the music open.",
+      "it": "Rock veloce, un riflesso sulla lama, silenzio, poi il taglio. Gli scontri vanno a tempo e l'ultimo colpo squarcia la musica."
+    },
+    "keywords": [
+      "anime battle music",
+      "anime sound",
+      "anime sounds",
+      "anime sfx",
+      "anime fight sound",
+      "shonen music",
+      "suoni anime",
+      "suono anime",
+      "musica anime",
+      "effetti sonori anime",
+      "musica da battaglia anime"
+    ],
+    "say": {
+      "en": "with anime battle sound",
+      "it": "con suoni anime da battaglia"
+    },
+    "recipe": "Music: music-battle (165 bpm, a bar is 1.45 s), full from bar 2.\nThe finishing cut: accent-sheen 1 s before, everything silent for 0.36 s, then blade-cut {before: 0.02} + impact-energy + boom on one point.\nFlurry: blade-clash on half beats, left and right in turn, each 0.4 dB louder than the last; 6 are enough.\nMoves: dash and whoosh-light with pan to panTo along the picture. Technique: magic-charge (power up, ends on the blow), magic-burst, explosion-near.\nA face or an eye: accent-sheen. A thought before the end: accent-heartbeat without music.",
+    "guide": "devflow-sound-design",
+    "picture": "sound-anime-battle.jpg",
+    "sound": "sound-anime-battle.mp3"
+  },
+  {
+    "id": "sound-dark-boss",
+    "kind": "sound",
+    "title": {
+      "en": "Dark boss",
+      "it": "Boss oscuro"
+    },
+    "about": {
+      "en": "Steps that come closer, a growl, a roar into the silence, and the orchestra falls back in. For boss doors and dark fantasy.",
+      "it": "Passi che si avvicinano, un ringhio, un ruggito nel silenzio e l'orchestra che ripiomba. Per l'arrivo dei boss e il dark fantasy."
+    },
+    "keywords": [
+      "boss music",
+      "boss sound",
+      "dark fantasy sound",
+      "dark fantasy music",
+      "boss entrance sound",
+      "monster sounds",
+      "musica boss",
+      "suono del boss",
+      "suoni oscuri",
+      "suoni dark fantasy",
+      "musica oscura",
+      "suoni di mostri"
+    ],
+    "say": {
+      "en": "with dark boss sound",
+      "it": "con suoni oscuri da boss"
+    },
+    "recipe": "Music: music-boss (88 bpm, a bar is 2.73 s) over bed-cave.\nHe comes: impact-ground three times, a bar or half a bar apart, first {low: 900, db: -6}, then {low: 2500, db: -3}, then open; debris after the last.\nHe shows himself: growl, then all music out for two beats and roar-monster alone, then music, impact-heavy and boom together on the bar.\nMagic: magic-dark, magic-summon (its hit is 1.6 s in), braam for the name on the screen.\nSecond phase: music-battle or the same tune with every layer open. Defeat: music out, break-stone, silence, sting-victory.",
+    "guide": "devflow-sound-design",
+    "picture": "sound-dark-boss.jpg",
+    "sound": "sound-dark-boss.mp3"
+  },
+  {
+    "id": "sound-horror",
+    "kind": "sound",
+    "title": {
+      "en": "Horror",
+      "it": "Horror"
+    },
+    "about": {
+      "en": "A tune that is not quite right, steps on old wood, a heartbeat, nothing at all, and then the stab.",
+      "it": "Una melodia non del tutto giusta, passi sul legno vecchio, un battito, il nulla, e poi lo stacco."
+    },
+    "keywords": [
+      "horror sound",
+      "horror music",
+      "scary sound",
+      "scary music",
+      "creepy sound",
+      "jumpscare",
+      "suoni horror",
+      "suono horror",
+      "musica horror",
+      "suoni spaventosi",
+      "suoni inquietanti"
+    ],
+    "say": {
+      "en": "with horror sound",
+      "it": "con suoni horror"
+    },
+    "recipe": "Bed first: bed-night, bed-wind or bed-cave, always there and quiet. music-eerie only now and then, very low.\nFew events, far apart, never on a beat: step-wood {room: 0.4}, water-drop {room: 0.5}, each from another side.\nTension: accent-heartbeat closer and closer, then the whole mix fades to nothing for 0.5 to 1 s. The silence frightens, the bang only ends it.\nScare: accent-stab + boom, once in a scene; not more than one in several minutes of play.\nSomething is there: growl {low: 1200}, wings, reverse. Never a roar in full before it is seen.",
+    "guide": "devflow-sound-design",
+    "picture": "sound-horror.jpg",
+    "sound": "sound-horror.mp3"
+  },
+  {
+    "id": "sound-cute-simulator",
+    "kind": "sound",
+    "title": {
+      "en": "Cute simulator",
+      "it": "Simulatore carino"
+    },
+    "about": {
+      "en": "A sunny tune, round pops, coins that climb, a pet that answers and a level up that glitters.",
+      "it": "Una melodia solare, pop rotondi, monete che salgono, un pet che risponde e un livello che brilla."
+    },
+    "keywords": [
+      "cute sound",
+      "cute sounds",
+      "cute music",
+      "simulator sound",
+      "simulator music",
+      "pet sounds",
+      "shop sound",
+      "suoni carini",
+      "suoni teneri",
+      "musica allegra",
+      "suoni da simulatore",
+      "suoni dei pet",
+      "musica da simulatore"
+    ],
+    "say": {
+      "en": "with cute simulator sound",
+      "it": "con suoni carini da simulatore"
+    },
+    "recipe": "Music: music-cute (96 bpm) in the main place, music-cosy for menus and building, 10 dB under the effects.\nCoins: ui-coin for each, one semitone higher each time (pitch: i), 0.15 s apart, at most eight; then ui-buy.\nPets: pet-happy when petted or fed, pet-squeak when small ones hop, pet-bark for dogs. Not more than once in 4 s for each.\nReward: ui-reward for common things, ui-levelup + magic-shimmer for a level, ui-rare (its hit is 1.3 s in: the picture opens there) only for the rare.\nInterface: ui-hover, ui-click-soft, ui-open and ui-close, ui-error soft and never punishing.",
+    "guide": "devflow-sound-design",
+    "picture": "sound-cute-simulator.jpg",
+    "sound": "sound-cute-simulator.mp3"
+  },
+  {
+    "id": "sound-cartoon",
+    "kind": "sound",
+    "title": {
+      "en": "Cartoon comedy",
+      "it": "Comico da cartone"
+    },
+    "about": {
+      "en": "Bassoon on tiptoe, a spring, a bonk, broken glass, and the music stops to look at it.",
+      "it": "Fagotto in punta di piedi, una molla, una botta, vetri rotti, e la musica si ferma a guardare."
+    },
+    "keywords": [
+      "cartoon sound",
+      "cartoon sounds",
+      "cartoon music",
+      "funny sound",
+      "funny sounds",
+      "comedy music",
+      "suoni da cartone",
+      "suoni cartoon",
+      "suono buffo",
+      "suoni buffi",
+      "suoni divertenti",
+      "musica comica"
+    ],
+    "say": {
+      "en": "with funny cartoon sound",
+      "it": "con suoni buffi da cartone"
+    },
+    "recipe": "Music: music-comedy (90 bpm): steps, looks and falls lie on its beats.\nEvery movement has its own sound: up toon-up, down toon-down, landing toon-boing, a head toon-bonk, a fist toon-punch, appearing toon-pop.\nThe joke is the pause: stop the music 0.2 s before the accident, let it break (break-glass, impact-metal), wait a beat, then toon-fail.\nFeet: step-wood {pitch: 3}. Chase: music-arcade or music-tavern.\nOne real sound among the drawn ones (glass, a door, a dog) makes them funnier.",
+    "guide": "devflow-sound-design",
+    "picture": "sound-cartoon.jpg",
+    "sound": "sound-cartoon.mp3"
+  },
+  {
+    "id": "sound-neon",
+    "kind": "sound",
+    "title": {
+      "en": "Neon science fiction",
+      "it": "Fantascienza al neon"
+    },
+    "about": {
+      "en": "Synthesizers of the eighties, terminals that answer, shots across the street and a jump through space.",
+      "it": "Sintetizzatori anni ottanta, terminali che rispondono, spari da un lato all'altro della strada e un salto nello spazio."
+    },
+    "keywords": [
+      "sci fi sound",
+      "sci fi sounds",
+      "sci fi music",
+      "science fiction sound",
+      "synthwave",
+      "cyberpunk music",
+      "cyberpunk sound",
+      "laser sound",
+      "suoni fantascientifici",
+      "musica fantascientifica",
+      "suoni futuristici",
+      "musica synthwave"
+    ],
+    "say": {
+      "en": "with neon science fiction sound",
+      "it": "con suoni fantascientifici al neon"
+    },
+    "recipe": "Music: music-neon (103 bpm, a bar is 2.33 s).\nTerminals: ui-click-tech in threes, then ui-open; ui-notify for a message, ui-error for no entry.\nShots: laser with pan to panTo along the beam, electric-zap where it lands, electric-arc for a broken cable.\nJump or teleport: magic-charge until 0.3 s before, silence, magic-teleport {before: 0.03} + boom.\nShips: whoosh-deep with pan -0.9 to 0.9, slowed (rate: 0.7) for big ones. Hangars: room: 0.35, hall: 3.",
+    "guide": "devflow-sound-design",
+    "picture": "sound-neon.jpg",
+    "sound": "sound-neon.mp3"
+  },
+  {
+    "id": "sound-phonk",
+    "kind": "sound",
+    "title": {
+      "en": "Phonk edit",
+      "it": "Edit phonk"
+    },
+    "about": {
+      "en": "Heavy slow drums, a car goes by, the picture stops, and the punch lands with the bass.",
+      "it": "Batteria lenta e pesante, passa un'auto, l'immagine si ferma e il colpo arriva con il basso."
+    },
+    "keywords": [
+      "phonk",
+      "phonk music",
+      "phonk edit",
+      "trap beat",
+      "edit music",
+      "drift music",
+      "electronic action",
+      "musica phonk",
+      "musica trap",
+      "musica per edit",
+      "musica da drift"
+    ],
+    "say": {
+      "en": "with phonk edit sound",
+      "it": "con suoni da edit phonk"
+    },
+    "recipe": "Music: music-phonk (92.02 bpm, a bar is 2.61 s), equally strong in every bar: cut the picture on bars, small changes on beats.\nThe hit of the edit: music and everything out for 0.33 s, then impact-punch or impact-heavy + boom on the bar.\nPasses: whoosh-heavy with pan -0.9 to 0.9 on the cut; reverse until 0.3 s before a hit.\nMetal, glass and light: impact-metal, break-glass, accent-sheen, one for each shot.\nFaster: music-battle or music-arcade. No voices or known songs: they are somebody's.",
+    "guide": "devflow-sound-design",
+    "picture": "sound-phonk.jpg",
+    "sound": "sound-phonk.mp3"
+  },
+  {
+    "id": "sound-tavern",
+    "kind": "sound",
+    "title": {
+      "en": "Tavern and village",
+      "it": "Taverna e villaggio"
+    },
+    "about": {
+      "en": "A village dance by the fire, mugs on the table, coins, a dog, and then somebody draws a sword.",
+      "it": "Un ballo di paese vicino al fuoco, boccali sul tavolo, monete, un cane, e poi qualcuno estrae una spada."
+    },
+    "keywords": [
+      "medieval music",
+      "medieval sound",
+      "medieval sounds",
+      "tavern music",
+      "tavern sound",
+      "fantasy village sound",
+      "nature sounds",
+      "forest sounds",
+      "musica medievale",
+      "suoni medievali",
+      "musica da taverna",
+      "suoni della natura",
+      "suoni del bosco"
+    ],
+    "say": {
+      "en": "with medieval tavern sound",
+      "it": "con suoni medievali da taverna"
+    },
+    "recipe": "Inside: music-tavern (145 bpm) over bed-fire; mugs and doors impact-wood, coins ui-coin {pitch: -3}, step-wood, pet-bark far to one side.\nOutside: bed-forest by day, bed-night after dark, bed-rain or bed-wind for weather, bed-sea at the coast; music-wonder rarely. The place carries it, not the tune.\nA quarrel: duck the music by 8 dB, blade-draw, blade-clash twice, break-wood. Real sounds, no magic.\nCraft and farm: impact-metal for the anvil on beats, impact-wood for the axe, step-dirt, step-grass, water-splash at the well.\nEach place gets one bed and three or four sounds that come at random 5 to 20 s apart.",
+    "guide": "devflow-sound-design",
+    "picture": "sound-tavern.jpg",
+    "sound": "sound-tavern.mp3"
+  }
+]

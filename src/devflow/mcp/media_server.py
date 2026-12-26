@@ -1,8 +1,8 @@
 """``devflow mcp-server media``: an MCP server that makes pictures, videos and sounds.
 
 What it writes stays inside the project, and what it runs is DevFlow's own: no tool here
-takes a command. Fetching FFmpeg always asks the user; filming a window asks unless the
-user let the task work without asking.
+takes a command. Fetching FFmpeg always asks the user; filming a window and looking for sounds
+online ask unless the user let the task work without asking.
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ from typing import Any
 
 from devflow.domain.enums import ActionCategory
 from devflow.errors import DevFlowError
+from devflow.mcp import sounds
 from devflow.mcp.server import text
 from devflow.media import edit as edit_mod
 from devflow.media import hear, look, record, tools, watch
@@ -29,8 +30,9 @@ INSTRUCTIONS = (
     "CSS, SVG, canvas, WebGL) and media_render turns it into a picture, a video or a sound. "
     "media_edit joins clips, layers and sounds. media_look shows the result: use it on "
     "everything you make before you call it finished. media_watch is how you watch and listen "
-    "to a video or a sound, the user's or your own: use it on every finished video. Paths are "
-    "relative to the project."
+    "to a video or a sound, the user's or your own: use it on every finished video. "
+    "media_sounds finds recordings and music: use it before you make a sound yourself. Paths "
+    "are relative to the project."
 )
 
 _READ = {"readOnlyHint": True, "openWorldHint": False}
@@ -205,6 +207,31 @@ TOOLS: list[dict[str, Any]] = [
         "annotations": _READ,
     },
     {
+        "name": "media_sounds",
+        "description": (
+            "Find recordings and music by words (English or Italian: material, event, mood) in "
+            "DevFlow's kit: effects, interface, cuts, ambience, loops in 14 styles, all free of "
+            "duties. Pages play them by name with df.sound.play without copying. `more` also "
+            "looks in a CC0 effects collection and at Wikimedia Commons (English words only). "
+            "`take` puts sounds into the project with their credits: for a game, for media_edit, "
+            "or to use one that `more` found."
+        ),
+        "inputSchema": _object(
+            {
+                "words": {**_FILE, "description": "e.g. heavy sword hit, or bosco di notte"},
+                "longest": {**_NUMBER, "description": "seconds a sound may last"},
+                "more": {"type": "boolean", "description": "when the kit has nothing that fits"},
+                "take": {
+                    "type": "array",
+                    "items": _FILE,
+                    "description": "names or ids from a search",
+                },
+                "folder": {**_FILE, "description": f"for take; {sounds.FOLDER} unless said"},
+            }
+        ),
+        "annotations": {**_WRITE, "openWorldHint": True},
+    },
+    {
         "name": "media_record",
         "description": (
             "Film the open window of Roblox Studio, Roblox or Maya (Windows), without sound. "
@@ -274,6 +301,7 @@ class MediaTools:
         attached: Path | None = None,
         ask: bool = True,
         made: Callable[[str, list[str]], None] = lambda file, used: None,
+        library: sounds.Sounds | None = None,
     ) -> None:
         """``made`` is told of every finished file and of the project's files that went
         into it."""
@@ -284,6 +312,7 @@ class MediaTools:
         self.captures = captures
         self.attached = attached
         self.ask = ask
+        self.library = library or sounds.Sounds()
         self._getting = threading.Lock()
         self._deaf = ""  # why sounds are not named: asked and told once
 
@@ -295,6 +324,7 @@ class MediaTools:
             "media_edit": self._edit,
             "media_look": self._look,
             "media_watch": self._watch,
+            "media_sounds": self._sounds,
             "media_record": self._record,
             "media_collect": self._collect,
         }
@@ -523,6 +553,102 @@ class MediaTools:
         )
         shot = ", ".join(f"{m:g}" for m in moments)
         return shown([picture], *lines, f"the frames, row by row, are at {shot} s", *notes)
+
+    def _sounds(
+        self, args: dict[str, Any], stop: threading.Event, notify: Notify
+    ) -> dict[str, Any]:
+        names = [str(n) for n in args.get("take") or []]
+        if names:
+            return self._take(names, str(args.get("folder") or sounds.FOLDER), stop, notify)
+        words = str(args.get("words") or "")
+        longest = edit_mod.number(args, "longest", 0, 0, 600)
+        found = sounds.search(words, longest=longest)
+        lines = [sounds.told(name) for name in found]
+        if not lines:
+            lines.append("the kit has nothing for these words; try the material or the event")
+        if args.get("more"):
+            lines += self._more(words, longest, stop, notify)
+        return text("\n".join(lines))
+
+    def _more(self, words: str, longest: float, stop: threading.Event, notify: Notify) -> list[str]:
+        found = self.library.archive(words, longest=longest)
+        notes = []
+        if self._may_go_online(
+            "search",
+            "Wikimedia Commons",
+            f"Look for sounds at Wikimedia Commons (commons.wikimedia.org) with the words "
+            f"\u201c{words}\u201d.",
+            "The words of the search go to Wikimedia. Nothing is downloaded yet.",
+            "Allow looking for sounds online for the rest of this task",
+            stop,
+            notify,
+        ):
+            try:
+                found += self.library.commons(words, longest=longest)
+            except DevFlowError as exc:
+                notes.append(f"Wikimedia Commons was of no help: {exc}")
+        else:
+            notes.append("Wikimedia Commons was not asked: the user did not agree")
+        lines = [
+            f"{f.id}: {f.about} ({f.seconds:g} s, {f.size / 1e6:.1f} MB, {f.licence}, "
+            f"{f.author}{', must be named' if f.must_be_named else ''}, {f.page})"
+            for f in found
+        ]
+        return ["", "from outside, not heard and not levelled by DevFlow:", *lines, *notes]
+
+    def _take(
+        self, names: list[str], folder: str, stop: threading.Event, notify: Notify
+    ) -> dict[str, Any]:
+        place = self.places.target(f"{folder}/x.ogg").parent
+        outside = [self.library.named(n) for n in names if n not in sounds.kit()]
+        if outside:
+            said = "; ".join(f"{f.file} ({f.licence}, {f.author}, {f.page})" for f in outside)
+            size = sum(f.size for f in outside) / 1e6
+            if not self._may_go_online(
+                "take",
+                f"{len(outside)} sounds" if len(outside) > 1 else outside[0].file,
+                f"Download {said}: {size:.1f} MB, into {self.places.named(place)}.",
+                "The files stay in the project until you delete them; where they are from is "
+                f"written into {sounds.CREDITS} beside them.",
+                "Allow every sound with a free licence for the rest of this task",
+                stop,
+                notify,
+            ):
+                return text("the user did not approve this download", error=True)
+            notify("downloading sounds")
+        taken = self.library.take(names, place)
+        lines = [f"{self.places.named(place)}/{f}" for f in taken.files]
+        if taken.owed:
+            lines.append(
+                "These licences ask for a credit: tell the user to put it where players or "
+                "viewers find it (description, credits screen):"
+            )
+            lines += taken.owed
+        return text("\n".join(lines))
+
+    def _may_go_online(
+        self,
+        key: str,
+        target: str,
+        description: str,
+        consequences: str,
+        remember: str,
+        stop: threading.Event,
+        notify: Notify,
+    ) -> bool:
+        return (
+            not self.ask
+            or self.asker.ask(
+                ActionCategory.INSTALL_CAPABILITY,
+                key=f"sounds:{key}",
+                target=target,
+                description=description,
+                consequences=consequences,
+                remember_label=remember,
+                stop=stop,
+                notify=notify,
+            ).allowed
+        )
 
     def _record(
         self, args: dict[str, Any], stop: threading.Event, notify: Notify

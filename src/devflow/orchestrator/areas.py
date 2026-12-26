@@ -199,13 +199,13 @@ AREAS: tuple[Area, ...] = (
         "Sound and SFX",
         "Suoni ed effetti sonori",
         "Sound effects, music, mixing, audio code.",
-        "You can make sound with code through media_render and listen with media_watch: it "
-        "names what is heard and measures beat, hits and loudness, not beauty. Build an effect "
-        "from a before, a hit, a body and an after, each layer in a range of its own (crack, "
-        "weight, sub, character, room), never a lone beep; vary repeated ones, and check that it "
-        "is recognised as what it should be. In the game set volume, distance, pitch variation, "
-        "limits on how many play at once, groups and ducking. Say which sounds a recording would "
-        "do better, and leave the last word on how it sounds to the user.",
+        "Use recordings, not beeps made in code: media_sounds finds effects, music and places by "
+        "words, media_render puts them to the picture and media_watch names what is heard and "
+        "measures beat, hits and loudness, not beauty. List first what is seen, what it is made "
+        "of and how big it is, then choose; a blow has one body, one low, one element and one "
+        "tail, with a breath of silence before it. In the game set volume, distance, pitch "
+        "variation, limits on how many play at once, groups and ducking. Leave the last word on "
+        "how it sounds to the user.",
         "sound sfx audio music mixing suono suoni musica effetto sonoro volume",
         ("Roblox_Studio",),
         "",

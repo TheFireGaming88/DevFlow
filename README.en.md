@@ -79,10 +79,10 @@ the first two seconds, chosen among several ideas, and builds the rest so that p
 Then it draws, edits, watches and listens to the result like a stranger who scrolls past, and corrects. The result shows in the
 conversation, ready to play and save; the files stay in the project's `media` folder.
 
-It makes thumbnails, icons, covers, animated titles, trailers, vertical clips, simple music and
-sound effects. It can use your own pictures and videos, pictures of the models in Maya, captures of
-Roblox Studio and, on Windows, recordings of the Roblox, Roblox Studio and Maya windows (without the
-game's sound). Scenes are pages drawn frame by frame by Microsoft Edge or Google Chrome; FFmpeg puts
+It makes thumbnails, icons, covers, animated titles, trailers, vertical clips, music and
+recorded sound effects set to the picture. It can use your own pictures and videos, pictures of the
+models in Maya, captures of Roblox Studio and, on Windows, recordings of the Roblox, Roblox Studio and
+Maya windows (without the game's sound). Scenes are pages drawn frame by frame by Microsoft Edge or Google Chrome; FFmpeg puts
 the video together: DevFlow asks once whether it may fetch it (39 MB) and checks the file.
 
 Claude **sees and hears videos**, its own and those you attach (up to 500 MB): frames from the moments
@@ -139,7 +139,7 @@ become short rules for the project, which you can change or remove under **Exper
 | Rigging and animation | Movement with weight, hit stop, sword trails, flying creatures, seen as film before it goes into the game; skeletons | Maya or Studio |
 | Materials | Painted textures with colour gradients, procedural materials; no photographs | Maya or Studio |
 | 3D sculpting | Creatures, mounts and bosses with clean planes, armour and a pose, built by script; not realistic pores and wrinkles | Maya |
-| Sound | Layered effects (impacts, thunder, roars, blades, magic) and trailer music made from scratch, where and how they play; no voices | nothing else |
+| Sound | More than 250 real recordings (blows, blades, magic, creatures, steps, interface) and 14 pieces of music in different styles, chosen by what is seen and set to its time; more found online after your yes; where and how they play in the game; no voices | nothing else |
 | Game design and writing | Economy, progression, documents, dialogue, translations | nothing else |
 
 ## Also

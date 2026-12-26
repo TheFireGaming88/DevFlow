@@ -137,7 +137,7 @@ def _picture(view: Browser, form: str, scale: float = 1, shot: Shot | None = Non
 def _still(view: Browser, out: Path, shot: Shot, made: Made) -> None:
     step = 1000 / shot.fps
     for number in range(int(shot.at * 1000 / step)):  # what a script built up frame by frame
-        view.run(f"__devflow.to({number * step})")
+        view.run(f"__devflow.to({number * step}, true)")
     view.run(f"__devflow.to({shot.at * 1000})")
     out.write_bytes(_picture(view, _STILL[out.suffix.lower()]))
     longest = max(shot.width, shot.height)

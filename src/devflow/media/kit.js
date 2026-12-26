@@ -236,7 +236,6 @@
     enter.connect(echo).connect(heard).connect(out || ctx.destination);
     return enter;
   };
-  const say = (volume, times) => volume * times;
   // Warmth and weight: soft clipping, as tape or an amplifier does it.
   const drive = (ctx, amount = 2, out) => {
     const shaper = ctx.createWaveShaper(), enter = ctx.createGain(), leave = ctx.createGain();
@@ -259,28 +258,6 @@
     limit.curve = curve; limit.oversample = "4x";
     glue.connect(gain).connect(limit).connect(ctx.destination);
     return glue;
-  };
-  // A filter that moves through [seconds, hertz] points.
-  const moving = (ctx, at, kind, points, q = 1) => {
-    const filter = ctx.createBiquadFilter();
-    filter.type = kind; filter.Q.value = q;
-    filter.frequency.setValueAtTime(points[0][1], at);
-    for (const [after, hertz] of points.slice(1)) filter.frequency.exponentialRampToValueAtTime(hertz, at + after);
-    return filter;
-  };
-  // Loudness that follows [seconds, volume] points.
-  const shaped = (ctx, at, points, out) => {
-    const gain = ctx.createGain();
-    gain.gain.setValueAtTime(points[0][1], at);
-    for (const [after, v] of points.slice(1)) gain.gain.linearRampToValueAtTime(v, at + after);
-    gain.connect(out || ctx.destination);
-    return gain;
-  };
-  const hissing = (ctx, at, seconds) => {
-    const source = ctx.createBufferSource();
-    source.buffer = noiseOf(ctx); source.loop = true;
-    source.start(at, Math.random() * 3); source.stop(at + seconds);
-    return source;
   };
   // --- Recordings: the shipped kits by name, or a file of the project by its path ---
   const KITS = ["sound-kit/sounds.json", "sound-kit-music/music.json"];
@@ -407,217 +384,15 @@
       last = at + hold + release;
     }
   };
-  const sound = {
-    load, play: playing, cues, song, duck, tone, air, room, drive, master,
-    click: (ctx, at, { volume = 0.4, pitch = 1800 } = {}, out) => {
-      tone(ctx, at, { from: pitch, to: pitch * 0.6, glide: 0.02, wave: "triangle", attack: 0.001, fall: 0.04, volume }, out);
-      air(ctx, at, { from: 5000, kind: "highpass", attack: 0.001, fall: 0.015, volume: say(volume, 0.4) }, out);
-    },
-    pop: (ctx, at, { volume = 0.5, pitch = 320 } = {}, out) =>
-      tone(ctx, at, { from: pitch, to: pitch * 2.4, glide: 0.06, attack: 0.002, fall: 0.09, volume }, out),
-    coin: (ctx, at, { volume = 0.35, pitch = 988 } = {}, out) => {
-      tone(ctx, at, { from: pitch, wave: "square", fall: 0.08, volume: say(volume, 0.5) }, out);
-      tone(ctx, at + 0.08, { from: pitch * 1.335, wave: "square", fall: 0.4, volume: say(volume, 0.5) }, out);
-      tone(ctx, at + 0.08, { from: pitch * 2.67, fall: 0.5, volume: say(volume, 0.4) }, out);
-    },
-    whoosh: (ctx, at, { volume = 0.6, seconds = 0.5, low = 300, high = 3200, left = -0.7, right = 0.7 } = {}, out) => {
-      const half = seconds / 2;
-      air(ctx, at, { from: low, to: high, glide: half, q: 1.2, attack: half, fall: half, volume, pan: left, panTo: right }, out);
-      air(ctx, at + half * 0.4, { from: low * 0.5, to: high * 0.4, glide: seconds, q: 0.8, attack: half * 0.6, fall: half, volume: say(volume, 0.5) }, out);
-    },
-    // A blow in five layers: crack, body, sub, debris and the room it happens in.
-    impact: (ctx, at, { volume = 0.9, size = 1, debris = 0.6 } = {}, out) => {
-      const hot = drive(ctx, 2.6, out), hall = room(ctx, { seconds: 1.2 + size, wet: 0.35 }, out);
-      air(ctx, at, { from: 6500, kind: "highpass", attack: 0.0005, fall: 0.03, volume: say(volume, 0.5) }, out);
-      air(ctx, at, { from: 2600, to: 500, glide: 0.09, q: 0.7, attack: 0.001, fall: 0.13 * size, volume: say(volume, 0.8) }, hot);
-      tone(ctx, at, { from: 210 / size, to: 44 / size ** 0.5, glide: 0.11 * size, attack: 0.001, fall: 0.5 * size, volume: say(volume, 0.75) }, hot);
-      tone(ctx, at + 0.01, { from: 62, to: 31, glide: 0.9 * size, attack: 0.01, hold: 0.1 * size, fall: 1.1 * size, volume: say(volume, 0.8) }, out);
-      air(ctx, at + 0.02, { from: 900, to: 90, glide: 0.8 * size, kind: "lowpass", attack: 0.01, fall: 1.1 * size, volume: say(volume, 0.7) }, hall);
-      for (let i = 0; i < 26 * size * debris; i++) {
-        const p = Math.random(), late = at + 0.06 + p * p * 1.3 * size;
-        air(ctx, late, { from: 500 + Math.random() * 3800, q: 3 + Math.random() * 6, attack: 0.001, fall: 0.02 + Math.random() * 0.07, volume: say(volume, 0.34 * (1 - p) * Math.random()), pan: Math.random() * 1.6 - 0.8 }, hall);
-      }
-    },
-    // The crack of a near stroke, torn into splinters, then the rumble that rolls away.
-    thunder: (ctx, at, { volume = 0.9, seconds = 3.5, near = 1 } = {}, out) => {
-      const hot = drive(ctx, 3, out), hall = room(ctx, { seconds: 3, wet: 0.5 }, out);
-      let late = 0;
-      for (let i = 0; i < 16; i++) {
-        const loud = (1 - i / 16) ** 1.4 * near;
-        air(ctx, at + late, { from: 5200 - i * 240, to: 700, glide: 0.05, q: 0.5, attack: 0.0005, fall: 0.035 + Math.random() * 0.06, volume: say(volume, loud), pan: Math.random() * 1.2 - 0.6 }, i % 2 ? hall : hot);
-        late += 0.006 + Math.random() * 0.035;
-      }
-      const points = [[0, 0.0001], [0.05, volume]];
-      for (let t = 0.2; t < seconds; t += 0.12 + Math.random() * 0.2) points.push([t, volume * (1 - t / seconds) ** 1.3 * (0.35 + 0.65 * Math.random())]);
-      points.push([seconds, 0.0001]);
-      const low = moving(ctx, at, "lowpass", [[0, 420], [seconds * 0.3, 150], [seconds, 60]], 0.8);
-      hissing(ctx, at, seconds).connect(low).connect(shaped(ctx, at, points, drive(ctx, 5, hall)));
-      tone(ctx, at, { from: 95, to: 33, glide: 0.5, attack: 0.002, hold: 0.2, fall: 1.2, volume: say(volume, 0.7) }, hot);
-    },
-    // Live current: a buzzing arc with sparks that jump at random.
-    electric: (ctx, at, { volume = 0.4, seconds = 1, pitch = 58 } = {}, out) => {
-      const band = moving(ctx, at, "bandpass", [[0, 1800], [seconds * 0.5, 3600], [seconds, 1500]], 0.8), hot = drive(ctx, 6, band);
-      const points = [[0, 0]];
-      for (let t = 0.01; t < seconds; t += 0.012 + Math.random() * 0.05) points.push([t, Math.random() < 0.3 ? 0 : volume * (0.3 + 0.7 * Math.random())]);
-      points.push([seconds, 0]);
-      band.connect(shaped(ctx, at, points, out));
-      for (const [times, detune] of [[1, 0], [2.01, 13], [3.98, -21]]) tone(ctx, at, { from: pitch * times, detune, wave: "sawtooth", attack: 0.005, hold: seconds, fall: 0.03, volume: 0.3 }, hot);
-      hissing(ctx, at, seconds).connect(shaped(ctx, at, [[0, 0.25], [seconds, 0.25]], hot));
-      for (let t = 0; t < seconds; t += 0.02 + Math.random() * 0.11) air(ctx, at + t, { from: 4000 + Math.random() * 5000, q: 1.5, attack: 0.0004, fall: 0.006 + Math.random() * 0.02, volume: volume * (0.4 + Math.random()), pan: Math.random() * 1.6 - 0.8 }, out);
-    },
-    // A throat: a rough voice and breath through the resonances of a mouth that opens and shuts.
-    // size 1 is a wolf, 2 a bear, 3 and more a monster.
-    roar: (ctx, at, { volume = 0.8, seconds = 1.6, size = 2, open = 1 } = {}, out) => {
-      const base = 118 / size ** 0.7, mouth = 1 / size ** 0.28, hot = drive(ctx, 3.5, room(ctx, { seconds: 1.6, wet: 0.25 }, out));
-      const swell = shaped(ctx, at, [[0, 0], [seconds * 0.12, 0.75], [seconds * 0.35, 1], [seconds * 0.7, 0.7], [seconds, 0]].map(([t, v]) => [t, v * volume]), hot);
-      const throat = ctx.createGain();
-      const ways = [[320, 720, 380], [800, 1250, 820], [2100, 2700, 2200], [3300, 3800, 3300]];
-      ways.forEach(([a, b, c], i) => {
-        const mix_ = ctx.createGain(); mix_.gain.value = [1.5, 1.1, 0.5, 0.25][i];
-        throat.connect(moving(ctx, at, "bandpass", [[0, a * mouth], [seconds * 0.35, mix(a, b, open) * mouth], [seconds, c * mouth]], 3.2)).connect(mix_).connect(swell);
-      });
-      const wobble = ctx.createGain(); wobble.gain.value = base * 0.55; // a voice that breaks
-      hissing(ctx, at, seconds).connect(moving(ctx, at, "lowpass", [[0, 60], [seconds, 45]], 0.7)).connect(wobble);
-      const beat = ctx.createOscillator(), depth = ctx.createGain(), rough = ctx.createGain();
-      beat.type = "sawtooth"; beat.frequency.setValueAtTime(27, at); beat.frequency.linearRampToValueAtTime(19, at + seconds); depth.gain.value = 0.45; rough.gain.value = 0.6;
-      beat.connect(depth).connect(rough.gain); beat.start(at); beat.stop(at + seconds); rough.connect(throat);
-      for (const [times, detune, loud] of [[1, 0, 0.5], [0.5, 9, 0.6], [1.5, -14, 0.25], [2, 7, 0.2]]) {
-        const voice = ctx.createOscillator(), gain = ctx.createGain();
-        voice.type = "sawtooth"; voice.detune.value = detune; gain.gain.value = loud;
-        for (const [after, up] of [[0, 0.8], [seconds * 0.3, 1.25], [seconds, 0.62]]) after ? voice.frequency.exponentialRampToValueAtTime(base * times * up, at + after) : voice.frequency.setValueAtTime(base * times * up, at);
-        wobble.connect(voice.frequency); voice.connect(gain).connect(rough); voice.start(at); voice.stop(at + seconds);
-      }
-      hissing(ctx, at, seconds).connect(shaped(ctx, at, [[0, 0.35], [seconds * 0.4, 0.22], [seconds, 0.4]], throat));
-    },
-    // A blade: air torn in two bands, and the steel that sings after it.
-    slash: (ctx, at, { volume = 0.6, seconds = 0.28, metal = 0.5, left = -0.6, right = 0.6 } = {}, out) => {
-      air(ctx, at, { from: 900, to: 5200, glide: seconds * 0.55, q: 1.6, attack: seconds * 0.45, fall: seconds * 0.4, volume, pan: left, panTo: right }, out);
-      air(ctx, at + seconds * 0.1, { from: 300, to: 1300, glide: seconds * 0.6, q: 0.9, attack: seconds * 0.4, fall: seconds * 0.6, volume: say(volume, 0.8), pan: left, panTo: right }, out);
-      for (const [n, f] of [1, 1.51, 2.27, 2.93, 4.1, 5.43].entries()) tone(ctx, at + seconds * 0.45, { from: 1480 * f, detune: Math.random() * 30, attack: 0.002, fall: 0.55 / (1 + n * 0.4), volume: say(volume, (0.12 * metal) / (1 + n * 0.5)), pan: right * 0.6 }, out);
-    },
-    // Air drawn in before something happens: a tail played backwards, cut off at its loudest.
-    suck: (ctx, at, { volume = 0.6, seconds = 0.8 } = {}, out) => {
-      const swell = (loud) => shaped(ctx, at, [0, 0.4, 0.7, 0.88, 0.97, 1].map((p, i) => [p * seconds, i === 5 ? 0 : loud * p ** 4]), out);
-      hissing(ctx, at, seconds).connect(moving(ctx, at, "bandpass", [[0, 300], [seconds, 4200]], 0.8)).connect(swell(volume));
-      for (const from of [82, 123.5]) tone(ctx, at, { from: from * 0.5, to: from * 2, glide: seconds, wave: "sawtooth", attack: seconds * 0.98, fall: 0.02, volume: say(volume, 0.16) }, out);
-    },
-    riser: (ctx, at, { volume = 0.4, seconds = 2 } = {}, out) => {
-      const beat = shaped(ctx, at, [[0, 0]], out);
-      for (let t = 0, gap = 0.24; t < seconds; gap = Math.max(0.045, gap * 0.9), t += gap) { // faster and faster
-        const loud = (0.15 + 0.85 * (t / seconds) ** 1.6) * volume;
-        beat.gain.linearRampToValueAtTime(loud, at + t + gap * 0.25); beat.gain.linearRampToValueAtTime(loud * 0.35, at + Math.min(t + gap * 0.95, seconds - 0.01));
-      }
-      beat.gain.linearRampToValueAtTime(0, at + seconds);
-      hissing(ctx, at, seconds).connect(moving(ctx, at, "bandpass", [[0, 250], [seconds, 7500]], 1.4)).connect(beat);
-      const low = moving(ctx, at, "lowpass", [[0, 300], [seconds, 6000]], 2);
-      low.connect(beat);
-      for (const [from, detune] of [[55, 0], [55, 12], [82.4, -9], [110, 6]]) tone(ctx, at, { from, to: from * 4, glide: seconds, detune, wave: "sawtooth", attack: 0.05, hold: Math.max(seconds - 0.1, 0.01), fall: 0.04, volume: 0.22, pan: detune / 14 }, low);
-    },
-    // The low brass of a trailer.
-    braam: (ctx, at, { volume = 0.7, seconds = 2.4, pitch = 41.2 } = {}, out) => {
-      const hall = room(ctx, { seconds: 3, wet: 0.35 }, out), hot = drive(ctx, 3, shaped(ctx, at, [[0, 0], [0.03, 1], [0.25, 0.75], [seconds * 0.6, 0.5], [seconds, 0]].map(([t, v]) => [t, v * volume]), hall));
-      const low = moving(ctx, at, "lowpass", [[0, 180], [0.09, 1900], [seconds * 0.5, 620], [seconds, 140]], 1.2);
-      low.connect(hot);
-      for (const times of [0.5, 1, 1.498, 2, 3]) for (const detune of [-13, 0, 11]) tone(ctx, at, { from: pitch * times * 0.985, to: pitch * times, glide: 0.12, detune, wave: "sawtooth", attack: 0.01, hold: seconds, fall: 0.05, volume: 0.2 / times ** 0.6, pan: detune / 20 }, low);
-      air(ctx, at, { from: 3000, to: 200, glide: 0.4, kind: "lowpass", attack: 0.002, fall: 0.5, volume: say(volume, 0.35) }, hall);
-    },
-    // A cloud of glass and light, without a tune.
-    magic: (ctx, at, { volume = 0.3, pitch = 1046, notes = 28, seconds = 1.4 } = {}, out) => {
-      const hall = room(ctx, { seconds: 2.6, wet: 0.7 }, out), scale = [0, 7, 12, 14, 19, 24, 26, 31];
-      for (let i = 0; i < notes; i++) {
-        const p = Math.random() ** 1.5, from = pitch * 2 ** (scale[Math.floor(Math.random() * scale.length)] / 12) * (1 + Math.random() * 0.006);
-        for (const [times, loud] of [[1, 0.24], [2.76, 0.1], [5.4, 0.04]]) if (from * times < 16000) tone(ctx, at + p * seconds, { from: from * times, attack: 0.002, fall: (0.25 + Math.random() * 0.9) / times ** 0.5, volume: volume * loud * (1 - p * 0.7), pan: Math.random() * 1.8 - 0.9 }, hall);
-      }
-      air(ctx, at, { from: 2500, to: 10000, glide: seconds, q: 0.7, attack: seconds * 0.2, fall: seconds, volume: say(volume, 0.22), pan: -0.6, panTo: 0.6 }, hall);
-      tone(ctx, at, { from: pitch / 8, to: pitch / 4, glide: seconds * 0.6, attack: seconds * 0.3, fall: seconds, volume: say(volume, 0.5) }, hall);
-    },
-    // A big drum, as in a film score.
-    taiko: (ctx, at, { volume = 0.8, pitch = 68 } = {}, out) => {
-      tone(ctx, at, { from: pitch * 2.1, to: pitch, glide: 0.05, attack: 0.001, fall: 0.55, volume }, out);
-      tone(ctx, at, { from: pitch * 1.59, fall: 0.22, volume: say(volume, 0.35) }, out);
-      air(ctx, at, { from: 1900, to: 260, glide: 0.06, kind: "lowpass", attack: 0.0008, fall: 0.09, volume: say(volume, 0.9) }, out);
-    },
-    kick: (ctx, at, { volume = 0.9 } = {}, out) => {
-      tone(ctx, at, { from: 160, to: 46, glide: 0.09, attack: 0.001, fall: 0.32, volume }, out);
-      air(ctx, at, { from: 4000, kind: "highpass", attack: 0.001, fall: 0.012, volume: say(volume, 0.25) }, out);
-    },
-    snare: (ctx, at, { volume = 0.5 } = {}, out) => {
-      tone(ctx, at, { from: 230, to: 160, glide: 0.06, wave: "triangle", attack: 0.001, fall: 0.12, volume: say(volume, 0.8) }, out);
-      air(ctx, at, { from: 1700, kind: "highpass", attack: 0.001, fall: 0.17, volume }, out);
-    },
-    hat: (ctx, at, { volume = 0.18, open = false } = {}, out) =>
-      air(ctx, at, { from: 8000, kind: "highpass", attack: 0.001, fall: open ? 0.25 : 0.045, volume }, out),
-    pluck: (ctx, at, { volume = 0.3, pitch = 440, fall = 0.4, pan = 0 } = {}, out) => {
-      tone(ctx, at, { from: pitch, wave: "triangle", fall, volume, pan }, out);
-      tone(ctx, at, { from: pitch * 2, fall: fall * 0.5, volume: say(volume, 0.4), pan: -pan }, out);
-    },
-    pad: (ctx, at, { volume = 0.2, notes = [220, 277, 330], seconds = 4, bright = 1200 } = {}, out) => {
-      const filter = ctx.createBiquadFilter();
-      filter.type = "lowpass"; filter.frequency.value = bright;
-      filter.connect(out || ctx.destination);
-      const edge = Math.min(seconds * 0.25, 1);
-      for (const from of notes) {
-        for (const detune of [-7, 6]) {
-          tone(ctx, at, { from, detune, wave: "sawtooth", attack: edge, hold: Math.max(seconds - 2 * edge, 0), fall: edge, volume: volume / notes.length, pan: detune / 14 }, filter);
-        }
-      }
-    },
-    // Background music without a tune of its own: chords, bass, drums from `drop` on.
-    // moods: epic, happy, calm, dark. Returns the seconds of every beat, to cut on.
-    music: (ctx, seconds, { mood = "epic", bpm, root, drop = 0, volume = 1, start = 0 } = {}, out) => {
-      const kinds = {
-        epic: { bpm: 100, root: 38, chords: [[0, 3, 7], [-4, 0, 3], [3, 7, 10], [-2, 2, 5]], bright: 1300, score: true },
-        happy: { bpm: 124, root: 48, chords: [[0, 4, 7], [7, 11, 14], [9, 12, 16], [5, 9, 12]], bright: 2600 },
-        calm: { bpm: 76, root: 45, chords: [[0, 4, 7, 11], [5, 9, 12, 16], [9, 12, 16, 19], [7, 11, 14]], bright: 900 },
-        dark: { bpm: 84, root: 36, chords: [[0, 3, 7], [1, 5, 8], [0, 3, 7], [-2, 1, 5]], bright: 800, score: true },
-      };
-      const kind = kinds[mood];
-      if (!kind) throw new Error(`mood must be one of ${Object.keys(kinds)}`);
-      const main = ctx.createGain();
-      main.gain.value = volume * 0.55;
-      main.connect(out || ctx.destination);
-      const hall = room(ctx, { seconds: 2.2, wet: 0.35 }, main);
-      const beat = 60 / (bpm || kind.bpm);
-      const hertz = (note) => 440 * 2 ** (((root || kind.root) + note - 69) / 12);
-      const beats = [];
-      for (let n = 0; start + n * beat < seconds; n++) {
-        const at = start + n * beat;
-        const chord = kind.chords[Math.floor(n / 4) % 4];
-        const left = seconds - at;
-        beats.push(at);
-        if (kind.score) { // strings that drive, big drums, brass on the first beat of the drop
-          const full = at >= drop - 0.01, low = moving(ctx, at, "lowpass", [[0, full ? kind.bright * 1.6 : kind.bright * 0.5], [beat, full ? kind.bright : kind.bright * 0.6]], 1);
-          low.connect(hall);
-          const deep = moving(ctx, at, "lowpass", [[0, 700], [beat, 180]], 1), bass = drive(ctx, 3, deep);
-          deep.connect(main);
-          if (n % 4 === 0) sound.pad(ctx, at, { notes: chord.flatMap((c) => [hertz(c + 12), hertz(c + 24)]), seconds: Math.min(beat * 4.2, left), bright: kind.bright, volume: full ? 0.5 : 0.35 }, hall);
-          for (let k = 0; k < 4; k++) {
-            const when = at + (k * beat) / 4, note = chord[[0, 0, 2, 1][k]] + (k === 3 ? 12 : 0);
-            if (when > seconds - 0.05) break;
-            for (const detune of [-9, 8]) tone(ctx, when, { from: hertz(note + 12), detune, wave: "sawtooth", attack: 0.006, fall: beat * 0.2, volume: (k ? 0.1 : 0.17) * (full ? 1 : 0.7), pan: detune / 16 }, low);
-            if (full && (k === 0 || (n % 4 === 1 && k === 2) || (n % 4 === 3 && k > 0))) sound.taiko(ctx, when, { volume: k ? 0.32 : n % 2 ? 0.55 : 0.85, pitch: k ? 92 : 62 }, hall);
-          }
-          if (full) for (const detune of [-6, 6]) tone(ctx, at, { from: hertz(chord[0]), detune, wave: "sawtooth", attack: 0.01, hold: beat * 0.55, fall: beat * 0.3, volume: 0.2 }, bass);
-          if (full && n % 4 === 2) sound.snare(ctx, at, { volume: 0.4 }, hall);
-          if (full && Math.abs(at - drop) < beat * 0.51) sound.braam(ctx, at, { pitch: hertz(chord[0]), seconds: beat * 3.5, volume: 0.5 }, main);
-          continue;
-        }
-        if (n % 4 === 0) {
-          sound.pad(ctx, at, { notes: chord.map((c) => hertz(c + 12)), seconds: Math.min(beat * 4.2, left), bright: kind.bright, volume: 0.35 }, hall);
-        }
-        const plucked = chord[n % chord.length] + 24;
-        for (const half of mood === "calm" ? [0] : [0, 0.5]) {
-          if (half * beat < left) sound.pluck(ctx, at + half * beat, { pitch: hertz(plucked + (half ? 12 : 0)), volume: 0.16, pan: half ? 0.4 : -0.4 }, hall);
-        }
-        if (at < drop - 0.01) continue;
-        tone(ctx, at, { from: hertz(chord[0]), wave: "triangle", hold: beat * 0.5, fall: beat * 0.3, volume: 0.5 }, main);
-        if (mood === "calm") continue;
-        if (mood === "happy" || n % 2 === 0) sound.kick(ctx, at, {}, main);
-        if (n % 4 === 2 || (mood === "happy" && n % 2 === 1)) sound.snare(ctx, at, {}, hall);
-        for (const part of [0, 0.5]) sound.hat(ctx, at + part * beat, { open: part > 0 && n % 4 === 3 }, main);
-      }
-      return beats;
-    },
-  };
+  // A sine that falls: the weight under a blow, never a sound of its own.
+  const sub = (ctx, at, { from = 95, to = 32, seconds = 0.8, volume = 0.5 } = {}, out) =>
+    tone(ctx, at, { from, to, glide: seconds * 0.5, attack: 0.004, fall: seconds, volume }, out);
+  const sound = { load, play: playing, song, cues, duck, master, room, drive, tone, air, sub };
+  // What used to be made of sines and noise: a recording says it better.
+  for (const [old, name] of Object.entries({
+    click: "ui-click", pop: "ui-pop", coin: "ui-coin", whoosh: "whoosh-heavy", impact: "impact-heavy", thunder: "thunder-near",
+    electric: "electric-arc", roar: "roar-monster", slash: "blade-cut", suck: "reverse", riser: "riser", braam: "braam",
+    magic: "magic-burst", music: "music-epic",
+  })) sound[old] = () => { throw new Error(`df.sound.${old} is now a recording: await df.sound.cues(ctx, [[seconds, "${name}"]], out)`); };
   window.df = { clamp, mix, ease, span, library, noise, clouds, shake, play, split, fit, paint, normals, effect, sheet, sound };
 })();

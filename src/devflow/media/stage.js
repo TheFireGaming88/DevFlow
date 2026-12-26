@@ -586,6 +586,9 @@ void main() {
     };
     // Draws one frame. yaw and pitch in degrees about the middle; zoom: 1 fills the picture.
     const draw = (given = {}) => {
+      const clock = window.__devflow;
+      if (clock?.hurry) { clock.owed.set(gl, () => draw(given)); return; }
+      clock?.owed?.delete(gl);
       const o = {
         yaw: 30, pitch: 12, zoom: 1, angle: 28, light: [-0.55, 0.75, 0.5], warm: "#ffe2c0", lit: 1, rim: "#7fb4ff", rimway: null, up: "#8fa3c8", down: "#3a3038",
         floor: true, ground: null, dark: 0.7, bloom: 0.35, exposure: 1, contrast: 0.25, colourful: 1.05, flash: 0, hit: 0, rush: 0, rushAt: null, fringe: 0, waves: [], hole: null, fog: null, mist: null, eye: null, shake: 0, time: 0, roll: 0,

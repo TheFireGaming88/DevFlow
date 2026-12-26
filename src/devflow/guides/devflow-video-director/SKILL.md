@@ -162,23 +162,31 @@ function of time, so any frame can be drawn alone. `df` is there in every page.
 
 ## 5. Sound
 
-One page makes the soundtrack of the whole video (see devflow-sound-design):
+One page makes the soundtrack of the whole video, from recordings (names: devflow-sound-design):
 
 ```html
 <!doctype html><meta charset="utf-8">
 <script>
+const BAR = (60 / 88) * 4, HIT = 2 * BAR, CUT = 3 * BAR; // music-boss: 88 bpm, 2.73 s a bar
 window.soundtrack = async (ctx, seconds) => {
-  const hall = df.sound.room(ctx, { seconds: 2, wet: 0.2 });
-  df.sound.music(ctx, seconds, { mood: "epic", bpm: 120, drop: 2, volume: 0.7 });
-  df.sound.riser(ctx, 0, { seconds: 2 }, hall);
-  for (const cut of [2, 4, 6]) df.sound.impact(ctx, cut, { volume: 0.6 }, hall);
-  for (const move of [3.8, 5.8]) df.sound.whoosh(ctx, move, { seconds: 0.4 }, hall);
+  const S = df.sound, out = S.master(ctx);
+  await S.load(ctx, "music-boss");
+  const tune = S.song(ctx, "music-boss", { start: 0, seconds, db: -12, fade: 0.8 }, out);
+  S.duck(tune, [HIT], { db: -14, attack: 0.02, hold: 0.4, release: 1 });
+  await S.cues(ctx, [ // [second, name, options]: the loudest moment of the sound falls on that second
+    [HIT - 0.07, "riser-air", { db: -10, until: HIT - 0.06 }], // cut off: a breath of silence
+    [HIT, "impact-heavy", { db: 2 }], [HIT, "boom", { db: -1 }], [HIT + 0.5, "debris", { db: -9 }],
+    [CUT, "whoosh-heavy", { db: -8 }],
+  ], out);
 };
 </script>
 ```
 
-Choose the tempo so that cuts fall on beats: at 120 bpm a beat is 0.5 s and a bar 2 s. Every cut
-that matters gets a sound, every word that flies in a small one, and silence before the peak. If
+Choose the music first, read its tempo, and plan the shots in bars: every cut on a bar or a beat, the
+drop on the strongest picture. Another mood is another piece, changed on a cut. What matters gets a
+sound that says what it is made of (metal, stone, water), every word that flies in a small one, and
+the peak gets silence before it. Music 8 to 12 dB under the blows. After `media_render`, measure:
+the first 0.1 s of a blow at least 12 dB above the 0.3 s before it. If
 the user has a track they may use, use that and cut to it.
 
 ## 6. Cut, then watch it as a stranger

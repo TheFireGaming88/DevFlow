@@ -133,7 +133,9 @@ Dependency-ordered. Each milestone ends with passing tests and updated status do
   into points, open points taken up again, a reviewer for visual work, results shown in the
   conversation, going on after the five-hour limit; a repertoire of styles with a library of finished
   work, clips and effects that play alike in the preview and in Roblox, a kit for worlds, Maya tools that
-  close the gap to Blender, adapted Blender skills, and rules learned from feedback.
+  close the gap to Blender, adapted Blender skills, and rules learned from feedback; the fewest triangles
+  at the same look (ADR-073), cutscenes from one file (ADR-074), drawn effects (ADR-075), recordings and
+  music instead of synthesis (ADR-076), and interfaces in nine styles (ADR-077).
 
 ## Next
 

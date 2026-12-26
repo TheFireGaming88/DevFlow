@@ -41,7 +41,7 @@ def test_the_catalogue_that_ships_is_whole() -> None:
     assert max(Counter(s.id for s in styles).values()) == 1
     for s in styles:
         assert s.keywords and s.picture, s.id
-        for name in filter(None, (s.picture, s.clip)):
+        for name in filter(None, (s.picture, s.clip, s.sound)):
             assert (PICTURES / name).is_file(), f"{s.id}: {name} is missing"
         assert not s.guide or (GUIDES / s.guide).is_dir(), f"{s.id}: no guide {s.guide}"
         # Its own words find it, in both languages.

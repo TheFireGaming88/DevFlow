@@ -455,8 +455,8 @@ def test_ffmpeg_is_fetched_once_after_a_yes_and_only_if_it_is_the_right_file(
 
 def test_every_tool_is_described() -> None:
     assert [t["name"] for t in TOOLS] == [
-        "media_render", "media_edit", "media_look", "media_watch", "media_record",
-        "media_collect",
+        "media_render", "media_edit", "media_look", "media_watch", "media_sounds",
+        "media_record", "media_collect",
     ]  # fmt: skip
     for tool in TOOLS:
         assert set(tool["inputSchema"]["required"]) <= set(tool["inputSchema"]["properties"])
@@ -481,7 +481,7 @@ def test_the_examples_of_the_guides_draw_and_sound(project: Path) -> None:
         (thumbnail, "thumbnail.png", {"width": 1920, "height": 1080}),
         (wood, "wood.png", {"width": 1024, "height": 1024}),
         (track, "track.wav", {"seconds": 6}),
-        (effect, "effect.wav", {"seconds": 2.5}),
+        (effect, "effect.wav", {"seconds": 4}),
     ]
     for source, out, given in pages:
         page = Path(out).with_suffix(".html").name
@@ -581,7 +581,7 @@ def test_a_stage_says_what_is_missing_and_a_page_what_is_cut_off(project: Path) 
 
 @needs_browser
 @needs_ffmpeg
-def test_the_kit_tiles_and_makes_every_sound(project: Path) -> None:
+def test_the_kit_tiles_and_plays_recordings(project: Path) -> None:
     media = server(project)
     (project / "kit.html").write_text(
         """<!doctype html><meta charset=utf-8><canvas id=c width=64 height=64></canvas>
@@ -596,11 +596,28 @@ def test_the_kit_tiles_and_makes_every_sound(project: Path) -> None:
           console.error("not flat " + n.getContext("2d").getImageData(5, 5, 1, 1).data.join());
         }
         window.soundtrack = async (ctx, seconds) => {
-          const names = Object.keys(df.sound).filter((k) => !["room", "music"].includes(k));
-          names.forEach((name, i) => df.sound[name](ctx, i * 0.5));
-          for (const mood of ["epic", "happy", "calm", "dark"]) {
-            const beats = df.sound.music(ctx, seconds, { mood, start: 6, drop: 8, volume: 0.2 });
-            if (beats.length < 5) console.error("no beats");
+          const S = df.sound, out = S.master(ctx);
+          await S.cues(ctx, [
+            [1, "impact-heavy"], [1.6, "impact-heavy", { room: 0.3, reverse: true }],
+            [3, "riser", { until: 2.94 }],
+            [4, "blade-cut", { before: 0.1, low: 6000, pan: -1, panTo: 1 }],
+          ], out);
+          await S.load(ctx, "music-battle", "bed-rain");
+          const tune = S.song(ctx, "music-battle", { start: 4, seconds: 7, bar: 2, db: -10 }, out);
+          S.duck(tune, [5, 5.2, 7], { db: -12 });
+          S.song(ctx, "bed-rain", { start: 4, seconds: 8 }, out);
+          const bar = tune.bars[1] - tune.bars[0];
+          if (Math.abs(bar - 240 / 165) > 1e-6 || tune.beats.length < 18) console.error("no bars");
+          const hall = S.room(ctx, {}, S.drive(ctx, 2, out));
+          for (const layer of ["tone", "air", "sub"]) S[layer](ctx, 0.2, { volume: 0.05 }, hall);
+          for (const [wrong, said] of [
+            [() => S.load(ctx, "impact-heavi"), "impact-heavy"],
+            [() => S.play(ctx, 0, "braam"), "load"],
+            [() => S.impact(ctx, 0), "impact-heavy"],
+          ]) {
+            let complaint = "";
+            try { await wrong(); } catch (e) { complaint = e.message; }
+            if (!complaint.includes(said)) console.error(`no word of ${said}: ${complaint}`);
           }
         };</script>""",
         encoding="utf-8",

@@ -76,7 +76,12 @@
       await window.ready;
       realStop(loading);
     },
-    async to(time) {
+    // `hurry`: on the way to a later moment. Scripts run, nothing is drawn: a stage leaves what it
+    // would have drawn in `owed`, so that a page that draws only once is not left empty.
+    owed: new Map(),
+    hurry: false,
+    async to(time, hurry = false) {
+      this.hurry = hurry;
       ring(time);
       now = time;
       const due = frames;
@@ -87,6 +92,9 @@
         animation.currentTime = now - born.get(animation);
       }
       await Promise.all([...document.querySelectorAll("video")].filter((v) => !v.error).map((v) => seek(v, now / 1000)));
+      if (hurry) return;
+      for (const draw of this.owed.values()) guarded(draw);
+      this.owed.clear();
       await new Promise((done) => realFrame(() => realFrame(done)));
     },
     // The page's own soundtrack(context, seconds), rendered without playing it.
