@@ -236,6 +236,46 @@ def _own_normals(part: Part, kept: dict[Vec, int]) -> None:
         part.triangles[i] = tuple(corners)
 
 
+def united(parts: list[Part]) -> list[Part]:
+    """One mesh for each look out of the objects that cannot move by themselves: a creature of
+    a hundred pieces is a hundred assets to store and a hundred things to draw otherwise. An
+    object with a joint stays: it has a pivot, a parent, or something that hangs on it."""
+    of = {p.name: p.shape for p in parts}
+    joined = {p.shape for p in parts if p.pivot is not None and any(p.pivot)}
+    for part in parts:
+        above = of.get(part.parent or "", part.shape)
+        if above != part.shape:
+            joined |= {part.shape, above}
+    out: list[Part] = []
+    open_: list[Part] = []  # what can still take more, one for each look
+    most: dict[int, int] = {}
+    for part in parts:
+        if part.shape in joined:
+            out.append(part)
+            continue
+        into = next((p for p in open_ if p.look == part.look), None)
+        if into is None or (
+            len(into.triangles) + len(part.triangles) > MAX_TRIANGLES
+            or len(into.points) + len(part.points) > MAX_POINTS
+        ):
+            open_ = [p for p in open_ if p is not into]
+            into = Part(part.name, part.look, shape=part.shape)
+            open_.append(into)
+            out.append(into)
+        if len(part.triangles) > most.get(id(into), 0):  # it has the name of the largest
+            into.name, most[id(into)] = part.name, len(part.triangles)
+        p, n, t = len(into.points), len(into.normals), len(into.uvs)
+        into.points += part.points
+        into.normals += part.normals
+        into.uvs += part.uvs
+        into.source += part.source
+        into.triangles += [
+            tuple((a + p, b + n, c + t) for a, b, c in tri) for tri in part.triangles
+        ]
+        _box(into)
+    return out
+
+
 def place(parts: list[Part], *, scale: float, turn: float) -> None:
     """Scale and turn a whole model about the up axis, in degrees."""
     for part in parts:

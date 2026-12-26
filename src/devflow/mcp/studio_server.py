@@ -55,9 +55,10 @@ TOOLS: list[dict[str, Any]] = [
         "name": "studio_import_model",
         "description": (
             "Put an OBJ file of the project (with its MTL and PNG textures) into the open place "
-            "as a Model of real, textured MeshParts, stored as assets of the game. One MeshPart "
-            "per object; parts with a pivot or a parent are joined with Motor6D and can be "
-            "animated, a skeleton from shapes.rig becomes Bones. The front (+Z in Maya) becomes "
+            "as a Model of real, textured MeshParts, stored as assets of the game. Objects with a "
+            "pivot or a parent become parts of their own, joined with Motor6D, and can be "
+            "animated; all others become one part for each material; a skeleton from shapes.rig "
+            "becomes Bones. The front (+Z in Maya) becomes "
             "Roblox's front. Importing the same name again replaces the model where it stands."
         ),
         "inputSchema": {
@@ -72,6 +73,7 @@ TOOLS: list[dict[str, Any]] = [
                 "position": {**_THREE, "description": "studs, where the model's ground point is"},
                 "height": {"type": "number", "description": "studs; else one unit is one stud"},
                 "rig": {"type": "string", "description": "the .json that shapes.rig wrote"},
+                "separate": {"type": "boolean", "description": "every object its own part"},
                 "collision": {"enum": ["Box", "Hull", "Default", "PreciseConvexDecomposition"]},
                 "solid": {"type": "boolean", "description": "can be bumped into; yes if not said"},
                 "studio_id": _STUDIO,
@@ -218,7 +220,14 @@ class StudioTools:
                 raise StudioError("the open place is not published yet", "unpublished")
             store = _Store(self.studio, self.file, str(place["creator"]), stop, notify)
             if name == "studio_import_model":
-                return self._import(args, store, notify)
+                try:
+                    return self._import(args, store, notify)
+                except StudioError as exc:
+                    if exc.state != "gone" or not store.used:
+                        raise
+                    notify("storing again what is no longer on Roblox")
+                    store.forget()
+                    return self._import(args, store, notify)
             return self._upload(args, store, notify)
         finally:
             with contextlib.suppress(StudioError):  # what is left is not saved with the place
@@ -253,6 +262,9 @@ class StudioTools:
             rig = model_file.rig_of(self._path(args["rig"], ".json"))
             if rig is None:
                 raise ValidationError(f"{args['rig']} is not a file that shapes.rig wrote")
+        objects = len(parts)
+        if rig is None and not args.get("separate"):
+            parts = model_file.united(parts)
         scale = 1.0
         if args.get("height"):
             heights = [p[1] for part in parts for p in part.points]
@@ -333,6 +345,13 @@ class StudioTools:
         said = [
             f"{done['path']}: {len(parts)} MeshPart(s), {triangles} triangles, {size} studs"
             + (", in the place of the old one" if done.get("replaced") else ""),
+            f"The objects without a joint are one part for each material ({objects} objects)."
+            if len(parts) < objects
+            else "",
+            "Nothing in it moves by itself. For legs, a jaw or a wheel: shapes.join(name, parts, "
+            "pivot=, parent=) in Maya, save, import again."
+            if objects > 5 and not moving
+            else "",
             store.summary(),
             "Parts are joined with Motor6D at their pivots; the model is anchored by its root."
             if moving and not bones
@@ -430,6 +449,7 @@ class _Store:
         self.studio, self.file, self.creator = studio, file, creator
         self.stop, self.notify = stop, notify
         self.new = self.old = 0
+        self.used: set[str] = set()  # what was stored before this call
 
     def summary(self) -> str:
         return f"{self.new} new asset(s) of {self.creator}, {self.old} already stored"
@@ -460,6 +480,7 @@ class _Store:
         mine = known.get(self.creator) or {}
         if key in mine:
             self.old += 1
+            self.used.add(key)
             return dict(mine[key])
         self.notify(f"storing {name}")
         while True:
@@ -476,11 +497,22 @@ class _Store:
         made = {"uri": str(made["uri"]), "clear": float(made.get("clear") or 0)}
         known = self._known()  # another task may have stored something meanwhile
         known.setdefault(self.creator, {})[key] = made
+        self._keep(known)
+        self.new += 1
+        return made
+
+    def forget(self) -> None:
+        """What this call took as stored is not on Roblox any more."""
+        known = self._known()
+        for key in self.used:
+            known.get(self.creator, {}).pop(key, None)
+        self._keep(known)
+        self.old, self.used = 0, set()
+
+    def _keep(self, known: dict[str, Any]) -> None:
         new = self.file.with_suffix(".new")
         new.write_text(json.dumps(known, indent=1), encoding="utf-8")
         os.replace(new, self.file)
-        self.new += 1
-        return made
 
     def _known(self) -> dict[str, Any]:
         try:

@@ -189,6 +189,8 @@ def _refused(answer: dict[str, Any]) -> StudioError:
             f"({answer.get('reason') or 'not allowed'})",
             "no_uploads",
         )
+    if code == "AssetGone":
+        return StudioError(f"Roblox does not find what was stored before: {said}", "gone")
     if code == "RateLimited" or (code == "UploadFailed" and answer.get("retry")):
         after = answer.get("after")
         wait = float(after) if isinstance(after, int | float) else 20.0

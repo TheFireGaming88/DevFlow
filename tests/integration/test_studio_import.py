@@ -241,6 +241,40 @@ def test_an_object_with_two_materials_becomes_two_parts(tmp_path: Path) -> None:
     assert second.source == [0, 1, 3]  # for the skin, which counts the object's points
 
 
+def test_objects_without_a_joint_become_one_mesh_for_each_look(tmp_path: Path) -> None:
+    lines, at = ["mtllib m.mtl"], 0
+
+    def object_(name: str, looks: str, *notes: str) -> None:
+        nonlocal at
+        lines.extend([f"o {name}", *(f"# {n}" for n in notes)])
+        for k, look in enumerate(looks):
+            lines.extend(
+                [f"v {at + k} 0 0", f"v {at + k} 1 0", f"v {at + k} 0 1", f"usemtl {look}"]
+            )
+            lines.append(f"f {at + 3 * k + 1} {at + 3 * k + 2} {at + 3 * k + 3}")
+        at += 3 * len(looks)
+
+    object_("Scale1", "A", "pivot 0 0 0")
+    object_("Horn", "B", "pivot 0 0 0")
+    object_("Eye", "AB", "pivot 0 0 0")
+    object_("Neck", "A", "pivot 0 0 0")
+    object_("Jaw", "A", "pivot 0 0 0", "parent Neck")
+    object_("Wheel", "A", "pivot 0 2 0")
+    (tmp_path / "m.obj").write_text("\n".join(lines))
+    (tmp_path / "m.mtl").write_text("newmtl A\nKd 1 0 0\nnewmtl B\nKd 0 1 0\n")
+    parts = model_file.read(tmp_path / "m.obj")
+    corners = {p.points[c[0]] for p in parts for t in p.triangles for c in t}
+    joined = model_file.united(parts)
+    assert [(p.name, p.parent, len(p.triangles)) for p in joined] == [
+        ("Scale1", None, 2),
+        ("Horn", None, 2),
+        ("Neck", None, 1),
+        ("Jaw", "Neck", 1),
+        ("Wheel", None, 1),
+    ]
+    assert {p.points[c[0]] for p in joined for t in p.triangles for c in t} == corners
+
+
 def test_values_and_studios_are_written_and_read() -> None:
     assert lua({"a": [1, 2.5, True, None], "b": 'x"\\\n'}) == (
         '{["a"]={1,2.5,true,nil},["b"]="x\\"\\\\\\n"}'
@@ -364,6 +398,18 @@ def test_a_model_imported_again_takes_the_old_ones_place(
     assert "1 new asset(s) of user:77, 3 already stored" in said
     seen = luau(studio, "return { #workspace:GetChildren(), workspace.dino.Body.CFrame.X }")
     assert seen == [1, 7]
+
+
+@needs_luau
+def test_what_is_gone_from_roblox_is_stored_again(tools: StudioTools, studio: Studio) -> None:
+    model(tools.project)
+    first = use(tools, "studio_import_model", file="models/dino.obj")
+    assert "4 new asset(s)" in first
+    luau(studio, "local uri = workspace.dino.Jaw.MeshId studio.stored[uri] = nil return 1")
+    said = use(tools, "studio_import_model", file="models/dino.obj")
+    assert "in the place of the old one" in said and "4 new asset(s)" in said
+    assert luau(studio, "return studio.stored[workspace.dino.Jaw.MeshId] ~= nil") is True
+    assert "4 already stored" in use(tools, "studio_import_model", file="models/dino.obj")
 
 
 @needs_luau

@@ -427,6 +427,13 @@ local function undoable(name, f)
 	return out
 end
 
+-- What was stored before can have been deleted on Roblox since.
+local function kept(f)
+	local ok, out = pcall(f)
+	if not ok then error({ Code = "AssetGone", Message = tostring(out) }, 0) end
+	return out
+end
+
 local function dressed(part, given)
 	part.Color = Color3.new(table.unpack(given.colour))
 	part.Material = Enum.Material[given.material]
@@ -436,7 +443,7 @@ local function dressed(part, given)
 		for word, name in { colour = "ColorMap", normal = "NormalMap", rough = "RoughnessMap", metal = "MetalnessMap", glow = "EmissiveMask" } do
 			if maps[word] then content[name] = Content.fromUri(maps[word]) end
 		end
-		local surface = Assets:CreateSurfaceAppearanceAsync(content)
+		local surface = kept(function() return Assets:CreateSurfaceAppearanceAsync(content) end)
 		if given.clear then surface.AlphaMode = Enum.AlphaMode.Transparency end
 		surface.Parent = part
 	elseif maps.colour then
@@ -449,18 +456,18 @@ function job.build(given)
 		local into = find(given.into)
 		local place = CFrame.new(table.unpack(given.at))
 		local old = into:FindFirstChild(given.name)
-		if old and old:GetAttribute("DevFlowModel") then -- a newer version takes its place
-			if not given.moved then place = old:GetPivot() end
-			old:Destroy()
-		end
+		if old and not old:GetAttribute("DevFlowModel") then old = nil end
+		if old and not given.moved then place = old:GetPivot() end -- a newer version takes its place
 		local model = Instance.new("Model")
 		model.Name = given.name
 		model:SetAttribute("DevFlowModel", given.file)
 		local made, root = {}, nil
 		for _, one in given.parts do
-			local part = Assets:CreateMeshPartAsync(Content.fromUri(one.mesh), {
-				CollisionFidelity = Enum.CollisionFidelity[given.collision],
-			})
+			local part = kept(function()
+				return Assets:CreateMeshPartAsync(Content.fromUri(one.mesh), {
+					CollisionFidelity = Enum.CollisionFidelity[given.collision],
+				})
+			end)
 			part.Name = one.name
 			part.Size = Vector3.new(table.unpack(one.size))
 			part.CFrame = place * CFrame.new(table.unpack(one.centre))
@@ -495,8 +502,9 @@ function job.build(given)
 				part.Anchored = false
 			end
 		end
+		if old then old:Destroy() end
 		model.Parent = into
-		return { path = model:GetFullName(), replaced = old ~= nil and old:GetAttribute("DevFlowModel") ~= nil }
+		return { path = model:GetFullName(), replaced = old ~= nil }
 	end)
 end
 
