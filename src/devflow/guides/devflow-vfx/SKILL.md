@@ -216,8 +216,8 @@ clip is worth showing, then send it to the user with the effect.
 
 ## 5. In Roblox
 
-Meshes come in through Studio's importer, textures as images: the user uploads them once (or you do,
-where the connected Studio has a tool for it) and you use the asset ids. Per part of the effect:
+Bring meshes in with `studio_import_model` and textures with `studio_upload_images`; they come back as
+asset ids. Without a connected Studio the user uploads them once. Per part of the effect:
 
 - **MeshPart** with `Material = Neon` and a colour for solid light; or `Transparency = 1` with a
   `Decal` or `Texture` that carries the drawn picture. `Texture` slides with `OffsetStudsU/V` and

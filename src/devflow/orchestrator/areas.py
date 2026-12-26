@@ -67,7 +67,8 @@ AREAS: tuple[Area, ...] = (
         "piece. After every pass look at it from several sides, name the three weakest things and "
         "fix them. Finish clean: closed meshes, quads where possible, frozen transforms, sensible "
         "pivots and names. For Roblox one mesh may have at most 20,000 triangles and must be "
-        "watertight; report the triangle count.",
+        "watertight; report the triangle count, bring it in with studio_import_model and look at "
+        "it in the place. Studs are Roblox's own small square ones, never round Lego pegs.",
         "model mesh prop topology uv maya blender fbx poly modello modella modellare modellazione "
         "oggetto sedia casa arma spada veicolo",
         ("devflow_maya", "Roblox_Studio"),
@@ -150,12 +151,14 @@ AREAS: tuple[Area, ...] = (
         "UI design",
         "Design UI",
         "Interfaces: menus, HUDs, shops, layouts, icons placement, responsive screens.",
-        "Pick one style and carry it into every corner: the repertoire has nine, and the library's "
-        "ui-kit builds them in Roblox (windows, buttons, cards, bars, icons, motion, slabs in the "
-        "world). Settle rank, spacing, type sizes and a small colour set first, and reuse the "
-        "project's own components. Smallest screen first: targets that are large enough, safe "
-        "areas, text that fits in every language. Cover empty, loading, disabled and error "
-        "states. Look at a real capture at more than one size, beside the style's picture, and "
+        "Pick one style and carry it into every corner: the library's ui-kit builds those of the "
+        "repertoire in Roblox (windows, buttons, cards, bars, icons, motion, slabs in the world). "
+        "Icons decide how professional it looks: take them from the kit or, with media_icons, from "
+        "the user's own collection when one there is at least as good, all of one family; never "
+        "letters, emoji or a few plain shapes. Settle rank, spacing, type sizes and a small colour "
+        "set first, and reuse the project's own components. Smallest screen first: targets that "
+        "are large enough, safe areas, text that fits in every language. Cover empty, loading, "
+        "disabled and error states. Look at a real capture at more than one size, beside the style's picture, and "
         "fix what overlaps, clips, lacks contrast or looks plainer than it.",
         "ui ux hud menu button interface layout screen gui interfaccia schermata pulsante "
         "bottone negozio inventario grafica",
@@ -227,7 +230,7 @@ AREAS: tuple[Area, ...] = (
         "the end. Three sizes of detail, dense at the paths and calm elsewhere, no two neighbours "
         "alike. Walk it in a playtest. Keep parts anchored, grouped and named, and watch part "
         "count and streaming. Check the view a player really has with captures at eye height, and "
-        "name and fix the three weakest places twice.",
+        "name and fix the three weakest places twice; studio_check counts what is bare or floats.",
         "map level world terrain lighting lobby arena mappa livello mondo terreno illuminazione "
         "ambiente",
         ("Roblox_Studio", "devflow_maya"),

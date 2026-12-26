@@ -370,9 +370,13 @@ def test_a_request_runs_as_written_when_it_cannot_be_read(
 
 def test_preferences_and_setup(web, home: Path) -> None:  # type: ignore[no-untyped-def]
     client, _, _, _ = web
-    assert client.get("/api/preferences").json() == {"theme": "system", "language": "system"}
+    assert client.get("/api/preferences").json() == {
+        "theme": "system",
+        "language": "system",
+        "icons": "",
+    }
     saved = client.put("/api/preferences", json={"language": "it"}).json()
-    assert saved == {"theme": "system", "language": "it"}
+    assert saved == {"theme": "system", "language": "it", "icons": ""}
     assert client.put("/api/preferences", json={"theme": "pink"}).status_code == 422
     assert client.get("/api/preferences").json()["language"] == "it"
     assert {a["id"] for a in client.get("/api/areas").json()} >= {"modeling_3d", "vfx", "audio"}
