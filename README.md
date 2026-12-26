@@ -53,6 +53,8 @@ elimini la cartella.
    più utili spiegando perché. Le installa solo se dici di sì.
 3. **Prepara il contesto**: istruzioni del progetto, convenzioni trovate nei file, file
    pertinenti, lezioni che hai approvato, cosa vi siete detti prima.
+   Se la richiesta ha bisogno di Maya o di Roblox Studio, prova prima se rispondono. Se uno manca si
+   ferma, ti dice quale e aspetta: riparte da solo appena lo apri, oppure prosegue senza se lo dici tu.
 4. **Fa lavorare Claude** nella cartella del progetto e, se collegati, in Roblox Studio e Maya,
    per tutto il tempo che serve. Il modello che hai scelto fa da architetto: decide, tiene per sé
    le parti difficili e affida le altre ad aiutanti Sonnet e Haiku, anche più insieme. Vedi ogni
@@ -63,7 +65,8 @@ elimini la cartella.
    pulsante per annullare, che conserva per 30 giorni ciò che toglie.
 6. **Punta al risultato migliore.** Prima di iniziare Claude decide cosa distingue un lavoro
    eccellente da uno normale, poi confronta il risultato con quei criteri. Per ciò che si guarda, un
-   revisore separato osserva immagini, modelli o video e dice cosa non va.
+   revisore separato osserva immagini, modelli o video e dice cosa non va. **Se alleghi delle
+   immagini, sono il metro**: le vedono anche gli aiutanti e il revisore.
 7. **Controlla il risultato** con i comandi del progetto (test, StyLua, selene, build Rojo) e, se
    qualcosa fallisce, fa correggere entro un limite. Se Claude dice di non aver finito un punto che
    poteva finire, DevFlow lo fa continuare, al massimo due volte.
@@ -107,6 +110,23 @@ da 5 ore** può usare ogni richiesta: la prima conta, quindi "fino a 3" vuol dir
 - DevFlow deve restare aperto. Mentre lavora o aspetta chiede a Windows di non andare in sospensione;
   se chiudi il coperchio del portatile il PC può sospendersi lo stesso, e il lavoro riparte al risveglio.
 - Il limite settimanale non viene aspettato, perché possono volerci giorni: DevFlow si ferma e lo dice.
+
+## Modelli, mappe e interfacce in Roblox Studio
+
+- **I modelli fatti in Maya arrivano nel place come vere MeshPart**, con le loro texture e, se devono
+  muoversi, con le articolazioni. DevFlow li salva come risorse del tuo gioco.
+- **Pubblica il place una volta** (in Studio: File > Publish to Roblox; può restare privato). Senza un gioco
+  pubblicato Roblox non ha dove salvare mesh e immagini, e DevFlow te lo chiede.
+- **Gli studs sono quelli di Roblox**, piccoli e quadrati, sui blocchi, sui modelli e nelle interfacce.
+- **Le icone possono essere le tue.** DevFlow cerca nei Documenti una cartella di icone, oppure la
+  scegli tu in **Impostazioni**. Claude ne prende una solo se vale almeno quanto quella che disegnerebbe.
+- **Un gioco è finito quando è stato provato.** Claude lo avvia e cerca pezzi rimasti in aria, modelli
+  senza texture, mappe spoglie, icone mancanti e testi tagliati, poi corregge.
+
+## I documenti che scrive
+
+I file `.md` nominati nella chat si aprono con un clic: **Formattato** per leggerli, **Originale** per il
+testo così com'è. Non serve cercarli nelle cartelle.
 
 ## Le immagini del lavoro
 
@@ -159,7 +179,7 @@ DevFlow riconosce l'area da solo; puoi anche sceglierla tu nelle opzioni del mes
 |---|---|---|
 | Programmazione | Il punto più solido: Luau e Roblox, ma anche altri linguaggi, con sistemi riutilizzabili, test, controlli e un revisore per le modifiche grandi | niente altro |
 | Design UI | Menu, HUD, negozi e interfacce 3D in nove stili pronti (simulator, neon, studs, anime, pixel fantasy e altri), con icone proprie e animazioni, adattati allo schermo piccolo; controllo a occhio dentro Studio | Roblox Studio collegato |
-| Modellazione 3D | Creature, pet, personaggi e oggetti rifiniti e colorati, costruiti nella tua scena, guardati da più lati e controllati nella geometria | Maya collegato |
+| Modellazione 3D | Creature, pet, personaggi e oggetti rifiniti e colorati, costruiti nella tua scena, guardati da più lati, controllati nella geometria e portati nel place come mesh vere | Maya collegato; Studio per portarli nel gioco |
 | Regia video | Trailer, clip brevi e titoli animati con suono, dalle riprese o disegnati | niente altro |
 | Immagini e miniature | Miniature, icone e copertine, controllate anche in piccolo | niente altro |
 | Effetti visivi | Fendenti, esplosioni, fulmini, aure e portali a molti strati: mesh animate fatte apposta, fiamme e lame disegnate fotogramma per fotogramma come in un anime, scintille, detriti, fumo, terreno che si crepa, con un'anteprima filmata | Roblox Studio; Maya per le mesh |
@@ -183,7 +203,7 @@ effetto dominio anime*".
 | Effetti | dominio anime, aura di potere, cosmico, ingranaggi e tempo, lama elementale, colpo di tuono, scoppio cartoon |
 | Animazioni | realistica, anime, cartoon, esagerata, pesante, cutscene, posa da combattimento, corsa, colpo pesante, combo di spada, rimbalzo elastico, volo, assemblaggio |
 | Interfacce | simulator lucida, vetro al neon, negozio 3D con studs, menu editoriale inclinato, HUD a inchiostro strappato, fantasy in pixel, negozio anime, indice di personaggi anime, profilo cosmico |
-| Ambienti | canyon di blocchi, isole fluttuanti, rovine antiche, città al neon, villaggio tenero, foresta stregata, arena vulcanica |
+| Ambienti | Roblox moderno studs, studs, Roblox moderno, simulator, cartoon, dark fantasy, futuristico, anime, a blocchi, low poly, horror. Ognuno vale per qualsiasi luogo: lobby, villaggio, giungla, deserto, miniera, arena |
 
 ![Nove stili di modelli](docs/images/stili-modelli.jpg)
 

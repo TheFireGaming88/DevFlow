@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.3.0 (unreleased)
+## 1.3.0 (2026-12-26)
 
 - **Goes on after the usage limit for real.** Claude Code ends a turn politely when the limit cuts it off,
   and DevFlow took that for finished work. It now recognises it, waits for the reset and continues.
@@ -11,7 +11,16 @@
   says which and asks, instead of building something else.
 - **Finished games are checked.** Claude plays the game through and looks for leftovers in the air, plain
   meshes, bare maps, empty pictures and cut off text before it calls the game finished.
-- **Real Roblox studs**, the small square ones: on blocks, on meshes and on interfaces.
+- **Real Roblox studs**, the small square ones: on blocks, on meshes and on interfaces. Round building-brick
+  studs are gone, and the check of a game reports them.
+- **Creatures in the modern studs style, rebuilt**: mean heads, layered plates, horns and claws, one mesh per
+  material and joints where they move.
+- **Environments are styles now, not fixed places.** Eleven styles (modern Roblox studs, studs, modern Roblox,
+  simulator, cartoon, dark fantasy, futuristic, anime, block-built, low poly, horror) for any place: town,
+  jungle, arena, lobby, mine, plots. The kit dresses the ground densely and measures whether a map is still bare.
+- **Interfaces at a professional level.** A new studs style with sharp corners, dark outlines and tiled studs;
+  glossy simulator, neon glass and anime redone; new icons in several looks.
+- **The pictures you attach are the measure.** The helpers and the reviewer see them and compare with them.
 - **Your own icons.** DevFlow finds your folder of icons, or you choose it in the settings. Claude looks there
   and uses one where it is at least as good as what it would draw.
 - **Markdown files open in the chat**, formatted or as written.

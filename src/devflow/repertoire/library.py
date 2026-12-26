@@ -55,7 +55,7 @@ class Item(Record):
     kind: Kind
     title: str = Field(min_length=1, max_length=120)
     about: str = Field(min_length=1, max_length=600)
-    tags: list[str] = Field(default_factory=list, max_length=20)
+    tags: list[str] = Field(default_factory=list, max_length=40)
     use: str = Field(min_length=1, max_length=4_000)
     files: list[str] = Field(default_factory=list)
     styles: list[str] = Field(default_factory=list)

@@ -39,6 +39,8 @@ to update; your data stays. On macOS and Linux use the ZIP and `sh install.sh`.
    the reason. They are installed only if you say yes.
 3. **Context is prepared**: project instructions and conventions, matching files, lessons you
    approved, the conversation so far.
+   When the request needs Maya or Roblox Studio, DevFlow first tries whether they answer. If one is
+   missing it stops, says which and waits: it goes on as soon as you open it, or without it if you say so.
 4. **Claude works** in the project's folder and, if connected, in Roblox Studio and Maya, for as
    long as it takes. The model you chose is the architect: it decides, keeps the hard parts and
    gives the others to Sonnet and Haiku helpers, several at once. You see each step and picture.
@@ -47,6 +49,7 @@ to update; your data stays. On macOS and Linux use the ZIP and `sh install.sh`.
    and the button to undo, which keeps what it removes for 30 days.
 6. **DevFlow checks the result** with the project's own commands and has failures corrected,
    within a limit.
+   **Pictures you attach are the measure**: the helpers and the reviewer see them too.
 7. **You get an answer in your language**: what was done, what was verified and what was not.
 
 ## While Claude works
@@ -71,6 +74,20 @@ on from the start. Below the message box you can switch it off or choose **how m
 windows** each request may use, the first one included. The conversation says when it goes on; **Stop**
 ends the wait. DevFlow must stay open and asks Windows not to sleep meanwhile. The weekly limit is not
 waited for.
+
+## Models, maps and interfaces in Roblox Studio
+
+- **Models made in Maya arrive in the place as real MeshParts**, with their textures and, where they
+  must move, their joints. DevFlow stores them as assets of your game.
+- **Publish the place once** (in Studio: File > Publish to Roblox; it can stay private). Without a
+  published game Roblox has nowhere to store meshes and pictures, and DevFlow asks you for it.
+- **Studs are Roblox's own**, small and square, on parts, models and interfaces.
+- **Icons can be yours.** DevFlow looks for a folder of icons in your documents, or you choose it in
+  **Settings**. Claude uses one only where it is at least as good as what it would draw.
+- **A game is finished when it has been played.** Claude starts it and looks for pieces left in the air,
+  models without textures, bare maps, missing icons and cut-off text, then corrects them.
+
+`.md` files named in the chat open with a click, **Formatted** or **Original**.
 
 ## Video, pictures and sound
 
@@ -112,7 +129,7 @@ or Italian ("a wolf *in the studded creature style*").
 | Effects | anime domain, power aura, cosmic, clockwork, elemental blade, thunder strike, cartoon pop |
 | Animations | realistic, anime, cartoon, exaggerated, heavy, cutscene, fighting stance, run, heavy hit, blade combo, squash and stretch, wing flight, assembly |
 | Interfaces | glossy simulator, neon glass, 3D studded shop, editorial slanted menu, torn ink HUD, pixel dark fantasy, anime store, anime index, cosmic profile |
-| Worlds | block-built ravine, floating islands, ancient ruins, neon city, cute village, haunted forest, volcanic arena |
+| Worlds | modern Roblox studs, studs, modern Roblox, simulator, cartoon, dark fantasy, futuristic, anime, block-built, low poly, horror. Each works for any place: lobby, town, jungle, desert, mine, arena |
 
 ![Nine styles of models](docs/images/stili-modelli.jpg)
 
@@ -131,7 +148,7 @@ become short rules for the project, which you can change or remove under **Exper
 |---|---|---|
 | Programming | The strongest part: Luau and Roblox, other languages too, with reusable systems, tests, checks and a reviewer for larger changes | nothing else |
 | UI design | Menus, HUDs, shops and 3D interfaces in nine finished styles (simulator, neon, studs, anime, pixel fantasy and more), with own icons and motion, that fit small screens, looked at inside Studio | Roblox Studio |
-| 3D modelling | Refined, painted creatures, pets, characters and props built in your scene, looked at from several sides, geometry checked | Maya |
+| 3D modelling | Refined, painted creatures, pets, characters and props built in your scene, looked at from several sides, geometry checked, brought into the place as real meshes | Maya; Studio to bring them into the game |
 | Video direction | Trailers, short clips and animated titles with sound, recorded or drawn | nothing else |
 | Images and thumbnails | Thumbnails, icons and covers, checked at small size too | nothing else |
 | VFX | Slashes, explosions, lightning, auras and portals in many layers: animated meshes of their own, sparks, debris, smoke, ground that cracks, with a filmed preview | Roblox Studio; Maya for the meshes |

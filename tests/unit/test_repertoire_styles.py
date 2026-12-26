@@ -193,3 +193,11 @@ def test_only_what_the_user_really_said_is_feedback() -> None:
         ("Do it again", False),
     ]
     assert _read(request, feedback="none").feedback == []
+
+
+def test_every_item_that_comes_with_devflow_can_be_found() -> None:
+    """One that breaks a rule is left out with a line in the log, and Claude works without it."""
+    from devflow.repertoire.library import FILE, SHIPPED, shipped
+
+    folders = {f.parent.name for f in SHIPPED.glob(f"*/{FILE}")}
+    assert {entry.item.id for entry in shipped()} == folders
