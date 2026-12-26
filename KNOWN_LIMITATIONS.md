@@ -18,7 +18,8 @@
 - **Sounds are chosen, not heard.** Recordings and music come from the program's collection (102 sounds,
   14 pieces, 7 ambiences) or, after your yes, from the Internet Archive and Wikimedia Commons, picked by
   description and set by measurement. No voices, no song made for you. Whether they fit is for you to
-  judge; DevFlow can use sounds you put into the project.
+  judge; DevFlow can use sounds you put into the project. The program's own listening model recognised
+  176 of the 251 recordings; footsteps, interface clicks and electricity are the least clear ones.
 - **In Roblox, sounds and pictures of an interface must be uploaded.** The kit names the files; without
   their ids it is silent, icons are letters, and leaning, torn or pixel shapes are plain rectangles.
   Fantasy pixel letters do not exist in Roblox: such a title needs a picture.

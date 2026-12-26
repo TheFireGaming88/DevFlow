@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.2.0 (2026-12-25)
+## 1.2.0 (2026-12-26)
 
 - **Goes on by itself after the usage limit.** At the five-hour limit DevFlow waits for the reset and
   continues in the same session. On by default; below the message box you choose how many five-hour
@@ -14,8 +14,8 @@
 - **Images.** Thumbnails, icons and covers, also checked at the size they are seen in a list.
 - **Real sounds and music instead of a synthesizer.** More than 250 recordings under 102 names (blows, blades, magic, fire,
   thunder, explosions, steps, creatures, buttons, prizes, cartoon gags, trailer hits), fourteen pieces of music
-  from epic to phonk, cosy and eerie, and seven ambiences, all free to use without naming anybody. Claude puts the
-  loudest moment of each on the picture's frame, leaves a breath of silence before a blow and cuts on the music's
+  from epic to phonk, cosy and eerie, and seven ambiences, all free to use without naming anybody; more is searched at the Internet
+  Archive and, after your yes, Wikimedia Commons. Claude puts the loudest moment of each on the picture's frame, leaves a breath of silence before a blow and cuts on the music's
   bars; loudness and peaks are measured. Made-up sounds remain as an addition.
 - **Interfaces for games in nine styles**: studs in 3D, glossy simulator, anime shop, anime index, neon glass,
   cosmic, pixel fantasy, torn ink and editorial. Windows, buttons, tabs, bars, counters, prizes, notices and

@@ -96,7 +96,7 @@
       "en": "with dark boss sound",
       "it": "con suoni oscuri da boss"
     },
-    "recipe": "Music: music-boss (88 bpm, a bar is 2.73 s) over bed-cave.\nHe comes: impact-ground three times, a bar or half a bar apart, first {low: 900, db: -6}, then {low: 2500, db: -3}, then open; debris after the last.\nHe shows himself: growl, then all music out for two beats and roar-monster alone, then music, impact-heavy and boom together on the bar.\nMagic: magic-dark, magic-summon (its hit is 1.6 s in), braam for the name on the screen.\nSecond phase: music-battle or the same tune with every layer open. Defeat: music out, break-stone, silence, sting-victory.",
+    "recipe": "Music: music-boss (88 bpm, a bar is 2.73 s) over bed-cave.\nHe comes: impact-ground three times, a bar or half a bar apart, first {low: 900, db: -6}, then {low: 2500, db: -3}, then open; debris after the last.\nHe shows himself: growl, then all music out for two beats and roar-monster alone, 0.3 s of nothing at all (the bed too), then music, impact-heavy and boom together on the bar.\nMagic: magic-dark, magic-summon (its hit is 1.6 s in), braam for the name on the screen.\nSecond phase: music-battle or the same tune with every layer open. Defeat: music out, break-stone, silence, sting-victory.",
     "guide": "devflow-sound-design",
     "picture": "sound-dark-boss.jpg",
     "sound": "sound-dark-boss.mp3"
