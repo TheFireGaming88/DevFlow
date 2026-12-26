@@ -198,13 +198,16 @@ It lights models as in a studio, adds light far above white and films it. `detai
         waves: [{ at: [0, 0.8, 0], radius: 0.4 + 7 * r, width: 0.8, power: kick(0.6) }] });
     });
   })();
-  window.soundtrack = (ctx) => {
-    const S = df.sound, out = S.master(ctx);
-    S.suck(ctx, 0, { seconds: HIT, volume: 0.5 }, out); S.impact(ctx, HIT, { size: 1.7 }, out);
-    S.slash(ctx, HIT + 0.12, { metal: 0.8 }, out); S.thunder(ctx, HIT, { volume: 0.4, seconds: 2 }, out);
-  };
+  window.soundtrack = (ctx) => df.sound.cues(ctx, [ // recordings; the loudest moment of each falls on its second
+    [HIT - 0.07, "magic-charge", { db: -10, until: HIT - 0.06 }],
+    [HIT, "impact-heavy", { db: 2 }], [HIT, "boom", { db: -1, until: HIT + 1.4, fade: 1 }], [HIT + 0.03, "fire-burst", { db: -3, before: 0.04 }],
+    [HIT + 0.2, "blade-swing-heavy", { db: -4 }], [HIT + 0.6, "debris", { db: -10 }],
+  ]);
 </script>
 ```
+
+**Sound**: one body, one low, one element and one tail for a blow, never a pile. What leads up to it lies 10 to
+15 dB below and is cut 60 to 90 ms before (`until`): the hole makes the hit. Names: devflow-sound-design.
 
 `media_render` it as a clip, then `media_watch` with `start` and `end` around the break and 9 to 12
 frames. The canvas has the size you render. Ask: do I feel the hit? Is there a frame that would make a cover? What is the same size or

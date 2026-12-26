@@ -39,5 +39,10 @@ show({ angle: 32, sky: LOOK.sky }, async (stage, add) => {
       ground: { colour: LOOK.ground, cracks: 0.85, heat: on ? 0.8 + 0.7 * kick(1) : 0.5 * clamp(t / 0.6), reach: on ? 1.7 + 3 * r : 1.3, hot: LOOK.lamp, wide: 8 }, waves: on ? [{ at: [0, 1.5, 0], radius: 0.4 + 9 * r, width: 1.1, power: kick(0.6) }] : [] });
   };
 });
-window.soundtrack = (ctx) => { const S = df.sound, out = S.master(ctx); S.riser(ctx, 0, { seconds: HIT, volume: 0.35 }, out); S.impact(ctx, HIT, { size: 1.4 }, out); S.electric(ctx, HIT, { seconds: 1.4, volume: 0.35 }, out); S.whoosh(ctx, HIT, { seconds: 1, volume: 0.5 }, out); };
+window.soundtrack = (ctx) => df.sound.cues(ctx, [
+  [HIT - 0.07, "magic-charge", { db: -9, until: HIT - 0.06 }], [0.4, "debris", { db: -12, until: HIT - 0.06 }],
+  [HIT, "impact-energy", { db: 2 }], [HIT, "boom", { db: 0, until: HIT + 1.4, fade: 1.1 }], [HIT + 0.03, "fire-burst", { db: -3, before: 0.04, until: HIT + 1.3, fade: 0.9 }],
+  [HIT + 0.45, "electric-zap", { db: -10, pan: 0.4 }], [HIT + 1, "electric-zap", { db: -11, pan: -0.5 }],
+  [HIT + 1.1, "fire-ignite", { db: -13, fadeIn: 0.3 }], [HIT + 1.7, "fire-burst", { db: -17, low: 1600, fadeIn: 0.3 }],
+]);
 </script>

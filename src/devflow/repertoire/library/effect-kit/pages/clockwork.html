@@ -49,5 +49,11 @@ show({ angle: 36, sky: { top: "#0a0508", horizon: "#7a2c08", under: "#1a0a06", c
       ground: dark ? null : { colour: "#4a3024", cracks: 0.9, heat: since < 0 ? 0.6 * clamp(t / SET) : 1.4 * clamp(1.5 - since), reach: since < 0 ? 4 : 3 + 7 * r, hot: since < 0 ? "#ff9a30" : "#58b8ff", wide: 9 }, waves: since > 0 ? [{ at: [0, 1.5, 0], radius: 0.5 + 11 * r, width: 1.3, power: kick(0.7) }] : [] });
   };
 });
-window.soundtrack = (ctx) => { const S = df.sound, out = S.master(ctx); for (let i = 0; i < 8; i++) S.click(ctx, 0.12 * i, { pitch: 900 + 90 * i, volume: 0.35 }, out); S.riser(ctx, 0, { seconds: STOP, volume: 0.4 }, out); S.taiko(ctx, STOP, { volume: 0.9 }, out); S.impact(ctx, HIT, { size: 2 }, out); S.electric(ctx, HIT, { seconds: 1.2 }, out); };
+window.soundtrack = (ctx) => df.sound.cues(ctx, [
+  // every wheel locks in with a clink, then the strokes run towards the stop
+  ...[0.3, 0.42, 0.55, 0.68, 0.82, 0.98].map((t, i) => [t, "impact-metal", { db: -14 + i, pan: i % 2 ? 0.5 : -0.5, pitch: i, until: t + 0.3, fade: 0.2 }]),
+  [SET, "impact-metal", { db: -5, until: SET + 0.33, fade: 0.2 }], ...[1, 2, 3, 4, 5].map((i) => [SET + 0.06 * i, "ui-tick", { db: 4, pitch: i }]),
+  [STOP, "impact-metal-big", { db: -4, before: 0.03, until: HIT - 0.09, fade: 0.12 }],
+  [HIT, "impact-heavy", { db: 2 }], [HIT, "explosion-near", { db: -1, until: HIT + 1.2, fade: 0.9 }], [HIT, "boom", { db: 0, until: HIT + 1.4, fade: 1.1 }], [HIT + 0.02, "break-glass", { db: -7, before: 0.03 }], [HIT + 0.02, "impact-metal-big", { db: -9, before: 0.03, room: 0.35, hall: 3 }], [HIT + 0.6, "debris", { db: -10 }],
+]);
 </script>

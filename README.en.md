@@ -111,9 +111,12 @@ or Italian ("a wolf *in the studded creature style*").
 | Models | modern Roblox, anime ink, studded, built from blocks, cute pet, dark fantasy, low poly, hand-painted, sci-fi |
 | Effects | anime domain, power aura, cosmic, clockwork, elemental blade, thunder strike, cartoon pop |
 | Animations | realistic, anime, cartoon, exaggerated, heavy, cutscene, fighting stance, run, heavy hit, blade combo, squash and stretch, wing flight, assembly |
+| Interfaces | glossy simulator, neon glass, 3D studded shop, editorial slanted menu, torn ink HUD, pixel dark fantasy, anime store, anime index, cosmic profile |
 | Worlds | block-built ravine, floating islands, ancient ruins, neon city, cute village, haunted forest, volcanic arena |
 
 ![Nine styles of models](docs/images/stili-modelli.jpg)
+
+![Nine styles of interfaces](docs/images/stili-interfacce.jpg)
 
 ![Six places built by the kit for worlds](docs/images/ambienti.jpg)
 

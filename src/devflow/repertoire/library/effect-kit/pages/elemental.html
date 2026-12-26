@@ -40,5 +40,13 @@ show({ angle: 33, sky: LOOK.sky }, async (stage, add) => {
       ground: { colour: LOOK.ground, cracks: 0.8, heat: 1.3 * kick(1.7), at, reach: 0.5 + 5 * r, hot: LOOK.light, wide: 8 }, waves: since > 0 ? [{ at, radius: 0.4 + 8 * r, width: 1, power: kick(0.6) }] : [] });
   };
 });
-window.soundtrack = (ctx) => { const S = df.sound, out = S.master(ctx); [0.28, 0.74, 1.5].forEach((c, i) => S.slash(ctx, c, { metal: 0.6, volume: 0.6 + 0.1 * i }, out)); S.impact(ctx, HIT, { size: 1.3 }, out); };
+window.soundtrack = (ctx) => {
+  // what the element does at a cut, and where the last one falls
+  const [cut, fall] = { water: ["water-splash", "water-big"], fire: ["fire-ignite", "fire-burst"], ice: ["break-glass", "magic-freeze"], shadow: ["magic-teleport", "magic-dark"], wind: ["dash", "wind-gust"] }[style];
+  return df.sound.cues(ctx, [
+    [0.34, "blade-swing", { db: 0, pan: -0.4, panTo: 0.4 }], [0.42, cut, { db: -3, pan: 0.3, until: 1.1, fade: 0.4 }], [0.8, "blade-swing", { db: 0, pan: 0.4, panTo: -0.4 }], [0.88, cut, { db: -3, pan: -0.3, until: 1.4, fade: 0.4 }],
+    [1.2, "whoosh-cloth", { db: -8 }], [HIT - 0.12, "blade-swing-heavy", { db: -4, until: HIT - 0.05 }],
+    [HIT, "impact-heavy", { db: 2 }], [HIT, "boom", { db: -4, until: HIT + 1, fade: 0.8 }], [HIT + 0.05, fall, { db: -1, before: 0.05 }], [HIT + 0.16, "magic-freeze", { db: -10, before: 0.1 }], [HIT + 0.45, "debris", { db: -11, before: 0.1 }],
+  ]);
+};
 </script>

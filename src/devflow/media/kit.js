@@ -216,11 +216,20 @@
     const enter = ctx.createGain();
     const echo = ctx.createConvolver();
     const heard = ctx.createGain();
-    const buffer = ctx.createBuffer(2, Math.ceil(ctx.sampleRate * seconds), ctx.sampleRate);
-    for (let c = 0; c < 2; c++) {
-      const data = buffer.getChannelData(c);
-      for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length) ** 3;
-    }
+    const rate = ctx.sampleRate, buffer = once(`room ${rate} ${seconds}`, () => {
+      const made = ctx.createBuffer(2, Math.ceil(rate * seconds), rate);
+      for (let c = 0; c < 2; c++) {
+        const data = made.getChannelData(c);
+        let dull = 0;
+        for (let i = 0; i < data.length; i++) { // the highs die first, as in a real hall
+          const p = i / data.length, soft = 0.25 + 0.7 * p;
+          dull += (Math.random() * 2 - 1 - dull) * (1 - soft);
+          data[i] = dull * 10 ** (-3 * p) * Math.min(1, i / (rate * 0.03)) * (1 + 2 * p);
+        }
+        for (let n = 1; n < 9; n++) data[Math.floor(rate * (0.004 + 0.0052 * n * (1 + 0.13 * c) + Math.random() * 0.003))] += (n % 2 ? 1 : -1) * 0.9 * 0.78 ** n;
+      }
+      return made;
+    });
     echo.buffer = buffer;
     heard.gain.value = wet;
     enter.connect(out || ctx.destination);
@@ -237,12 +246,18 @@
     enter.connect(shaper).connect(leave).connect(out || ctx.destination);
     return enter;
   };
-  // The last thing before the speakers: glues the layers together and keeps the peaks in.
+  // The last thing before the speakers: glues the layers a little and rounds only the peaks.
   const master = (ctx, { volume = 0.9 } = {}) => {
-    const glue = ctx.createDynamicsCompressor(), gain = ctx.createGain();
-    glue.threshold.value = -16; glue.ratio.value = 3; glue.attack.value = 0.008; glue.release.value = 0.16;
+    const glue = ctx.createDynamicsCompressor(), gain = ctx.createGain(), limit = ctx.createWaveShaper();
+    glue.threshold.value = -14; glue.ratio.value = 2.2; glue.knee.value = 12; glue.attack.value = 0.012; glue.release.value = 0.18;
     gain.gain.value = volume;
-    glue.connect(gain).connect(drive(ctx, 1.4));
+    const curve = new Float32Array(4097), free = 0.7;
+    for (let i = 0; i <= 4096; i++) {
+      const x = i / 2048 - 1, over = Math.abs(x) - free;
+      curve[i] = over <= 0 ? x : Math.sign(x) * (free + (1 - free) * Math.tanh(over / (1 - free)));
+    }
+    limit.curve = curve; limit.oversample = "4x";
+    glue.connect(gain).connect(limit).connect(ctx.destination);
     return glue;
   };
   // A filter that moves through [seconds, hertz] points.
@@ -267,8 +282,133 @@
     source.start(at, Math.random() * 3); source.stop(at + seconds);
     return source;
   };
+  // --- Recordings: the shipped kits by name, or a file of the project by its path ---
+  const KITS = ["sound-kit/sounds.json", "sound-kit-music/music.json"];
+  const asked = new Map(), turned = new WeakMap(), turns = new WeakMap();
+  const once = (key, make) => {
+    if (!asked.has(key)) asked.set(key, make());
+    return asked.get(key);
+  };
+  const reach = async (url, what) => {
+    const answer = await fetch(url);
+    if (!answer.ok) throw new Error(`there is no sound ${what}`);
+    return answer;
+  };
+  const index = () => once("index", async () => {
+    const lists = await Promise.all(KITS.map(async (kit) => {
+      const list = await (await reach(library(kit), kit)).json();
+      for (const one of Object.values(list)) one.files = one.files.map((f) => library(`${kit.split("/")[0]}/${f}`));
+      return list;
+    }));
+    return Object.assign({}, ...lists);
+  });
+  const ready = new Map(); // name -> what the index says, with its decoded takes
+  // await S.load(ctx, "impact-heavy", "sounds/own.ogg"): before anything of it can play.
+  const load = async (ctx, ...names) => {
+    const all = await index();
+    const got = await Promise.all(names.flat().map(async (name) => {
+      const known = all[name] || (/\.\w{3,4}$/.test(name) && { files: [name], hit: [0] });
+      if (!known) {
+        const near = Object.keys(all).filter((k) => name.split("-").some((w) => k.includes(w)));
+        throw new Error(`there is no sound ${name}; near it: ${near.join(", ") || Object.keys(all).join(", ")}`);
+      }
+      const takes = await Promise.all(known.files.map((url) => once(`${ctx.sampleRate} ${url}`, async () =>
+        ctx.decodeAudioData(await (await reach(url, url)).arrayBuffer()))));
+      ready.set(`${ctx.sampleRate} ${name}`, { ...known, takes });
+      return { name, ...known, takes };
+    }));
+    return got.length === 1 ? got[0] : got;
+  };
+  const loaded = (ctx, name) => {
+    const one = ready.get(`${ctx.sampleRate} ${name}`);
+    if (!one) throw new Error(`first: await df.sound.load(ctx, "${name}")`);
+    return one;
+  };
+  const backwards = (ctx, buffer) => {
+    if (!turned.has(buffer)) {
+      const back = ctx.createBuffer(buffer.numberOfChannels, buffer.length, buffer.sampleRate);
+      for (let c = 0; c < buffer.numberOfChannels; c++) back.getChannelData(c).set(buffer.getChannelData(c).slice().reverse());
+      turned.set(buffer, back);
+    }
+    return turned.get(buffer);
+  };
+  const decibel = (d) => 10 ** (d / 20);
+  // One recording. `land`: its loudest moment (of a riser: its end) falls on `at`, else its start.
+  // `until`: cut off there, and `before`: at most so many seconds are heard ahead of the loudest
+  // moment. Both keep a breath of silence in front of a blow.
+  // Takes change by themselves and differ a little in pitch and level, as real ones do.
+  const playing = (ctx, at, name, {
+    volume = 1, db = 0, rate = 1, pitch = 0, pan = 0, panTo = pan, from = 0, seconds, fade = 0.01, fadeIn = 0,
+    reverse = false, until = Infinity, before, low, high, room: wet = 0, hall = 2, land = false, take, spread = 1, loop = false,
+  } = {}, out) => {
+    const one = loaded(ctx, name);
+    if (!turns.has(ctx)) turns.set(ctx, new Map());
+    const count = turns.get(ctx).get(name) || 0;
+    turns.get(ctx).set(name, count + 1);
+    const n = take === undefined ? count % one.takes.length : (take - 1) % one.takes.length;
+    const loose = loop || !count ? 0 : spread * (Math.random() * 2 - 1);
+    const speed = rate * 2 ** ((pitch + loose * 0.5) / 12);
+    const buffer = reverse ? backwards(ctx, one.takes[n]) : one.takes[n];
+    const peak = one.hit ? (reverse ? buffer.duration - one.hit[n] : one.hit[n]) : 0;
+    if (land && before !== undefined) from = Math.max(from, peak - before * speed);
+    let start = at - (land ? Math.max(peak - from, 0) / speed : 0);
+    if (start < 0) { from -= start * speed; start = 0; }
+    const lasts = Math.min(seconds ?? Infinity, until - start, loop ? Infinity : (buffer.duration - from) / speed);
+    if (!(lasts > 0) || (loop && seconds === undefined)) { if (loop) throw new Error("a loop needs seconds"); return null; }
+    const source = ctx.createBufferSource(), gain = ctx.createGain(), side = ctx.createStereoPanner();
+    source.buffer = buffer; source.playbackRate.value = speed; source.loop = loop;
+    const loud = volume * decibel(db + loose);
+    const rise = Math.min(fadeIn, lasts / 2), fall = Math.min(fade, lasts / 2), end = start + lasts;
+    gain.gain.setValueAtTime(rise ? 0 : loud, start);
+    if (rise) gain.gain.linearRampToValueAtTime(loud, start + rise);
+    gain.gain.setValueAtTime(loud, end - fall);
+    gain.gain.linearRampToValueAtTime(0, end);
+    side.pan.setValueAtTime(pan, start); side.pan.linearRampToValueAtTime(panTo, end);
+    let last = source;
+    for (const [kind, hertz] of [["lowpass", low], ["highpass", high]]) if (hertz) {
+      const filter = ctx.createBiquadFilter();
+      filter.type = kind; filter.frequency.value = hertz;
+      last = last.connect(filter);
+    }
+    last.connect(side).connect(gain);
+    gain.connect(wet ? room(ctx, { seconds: hall, wet }, out) : out || ctx.destination);
+    source.start(start, loop ? from % buffer.duration : from, loop ? undefined : lasts * speed);
+    source.stop(end);
+    return { gain, start, end, hit: start + (peak - from) / speed };
+  };
+  // Music and beds that go round without a seam: in bars, from `bar` on, cut on a bar.
+  // Returns its fader (for duck) and the seconds of every beat and bar, to cut on.
+  const song = (ctx, name, { start = 0, seconds, bar = 0, volume = 1, db = 0, fade = 0.4, fadeIn = 0.005, ...rest } = {}, out) => {
+    const one = loaded(ctx, name), beat = one.bpm ? 60 / one.bpm : 0, bars = beat * (one.bar || 4);
+    const fader = ctx.createGain();
+    fader.connect(out || ctx.destination);
+    playing(ctx, start, name, { ...rest, seconds, volume, db, fade, fadeIn, from: bar * bars, loop: true, take: rest.take || 1 }, fader);
+    const every = (gap) => (gap ? Array.from({ length: Math.ceil(seconds / gap - 0.001) }, (_, i) => start + i * gap) : []);
+    return { gain: fader, bpm: one.bpm, beats: every(beat), bars: every(bars) };
+  };
+  // A whole list at once: S.cues(ctx, [[0.8, "impact-heavy", { db: -2 }], ...]). It loads what
+  // it needs, and the loudest moment of every recording falls on its second.
+  const cues = async (ctx, list, out = master(ctx)) => {
+    await load(ctx, [...new Set(list.map(([, name]) => name))]);
+    for (const [at, name, given] of list) playing(ctx, at, name, { land: true, ...given }, out);
+    return out;
+  };
+  // The music steps back under every hit: S.duck(tune, [2, 4.1], { db: -7 }).
+  const duck = (what, times, { db = -6, attack = 0.03, hold = 0.12, release = 0.45 } = {}) => {
+    const gain = (what.gain?.gain || what.gain || what), full = gain.value, down = full * decibel(db);
+    let last = -1;
+    for (const at of [...times].sort((a, b) => a - b)) {
+      const go = Math.max(at - attack, 0);
+      if (go < last) gain.cancelScheduledValues(last - release - hold + 0.001); // it is still down: stay there
+      else gain.setValueAtTime(full, go);
+      gain.linearRampToValueAtTime(down, at);
+      gain.setValueAtTime(down, at + hold);
+      gain.linearRampToValueAtTime(full, at + hold + release);
+      last = at + hold + release;
+    }
+  };
   const sound = {
-    tone, air, room, drive, master,
+    load, play: playing, cues, song, duck, tone, air, room, drive, master,
     click: (ctx, at, { volume = 0.4, pitch = 1800 } = {}, out) => {
       tone(ctx, at, { from: pitch, to: pitch * 0.6, glide: 0.02, wave: "triangle", attack: 0.001, fall: 0.04, volume }, out);
       air(ctx, at, { from: 5000, kind: "highpass", attack: 0.001, fall: 0.015, volume: say(volume, 0.4) }, out);

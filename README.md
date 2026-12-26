@@ -182,9 +182,12 @@ effetto dominio anime*".
 | Modelli | Roblox moderno, anime a inchiostro, studs, fatto di blocchi, pet tenero, dark fantasy, low poly, dipinto a mano, fantascienza |
 | Effetti | dominio anime, aura di potere, cosmico, ingranaggi e tempo, lama elementale, colpo di tuono, scoppio cartoon |
 | Animazioni | realistica, anime, cartoon, esagerata, pesante, cutscene, posa da combattimento, corsa, colpo pesante, combo di spada, rimbalzo elastico, volo, assemblaggio |
+| Interfacce | simulator lucida, vetro al neon, negozio 3D con studs, menu editoriale inclinato, HUD a inchiostro strappato, fantasy in pixel, negozio anime, indice di personaggi anime, profilo cosmico |
 | Ambienti | canyon di blocchi, isole fluttuanti, rovine antiche, città al neon, villaggio tenero, foresta stregata, arena vulcanica |
 
 ![Nove stili di modelli](docs/images/stili-modelli.jpg)
+
+![Nove stili di interfaccia](docs/images/stili-interfacce.jpg)
 
 ![Sei ambienti costruiti dal kit dei mondi](docs/images/ambienti.jpg)
 

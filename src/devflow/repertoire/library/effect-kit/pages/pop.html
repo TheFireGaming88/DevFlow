@@ -23,5 +23,7 @@ show({ angle: 32, sky: { top: "#0f7cf0", horizon: "#8fdcff", under: "#4ab070", c
     stage.draw({ yaw: 24, pitch: 5, middle: [0, 2.5, 0], size: 4.9, time: t, lit: 0.95, rim: "#ffffff", up: "#b8d0f8", down: "#7f78c8", bloom: 0.12, exposure: 0.85, contrast: 0.1, shake: 0.07 * kick(0.3), flash: 0.5 * kick(0.08), ground: { colour: "#3aa556", tiles: 1.4, cracks: 0, wide: 9 } });
   };
 });
-window.soundtrack = (ctx) => { const S = df.sound, out = S.master(ctx); S.whoosh(ctx, 0.1, { seconds: 0.35, volume: 0.35 }, out); S.pop(ctx, HIT, { volume: 0.7 }, out); S.impact(ctx, HIT, { size: 0.5, volume: 0.5 }, out); S.magic(ctx, HIT + 0.05, { notes: 9, seconds: 0.6 }, out); };
+window.soundtrack = (ctx) => df.sound.cues(ctx, [
+  [HIT - 0.06, "toon-up", { db: -3 }], [HIT, "toon-pop", { db: 2 }], [HIT, "ui-pop", { db: 0 }], [HIT + 0.02, "whoosh-light", { db: -5 }], [HIT + 0.2, "toon-boing", { db: -7 }], [HIT + 0.35, "magic-shimmer", { db: -3 }], [HIT + 0.55, "ui-pop", { db: -5, pitch: 5 }],
+]);
 </script>

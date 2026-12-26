@@ -127,8 +127,8 @@ function openStyle(style) {
   const title = inLanguage(style.title);
   const { frame } = styleMedia({ ...style, clip: "" });
   if (style.clip) {
-    const video = el("video", { src: style.clip, poster: style.picture, loop: true, playsinline: true, controls: calm(), "aria-label": title });
-    video.muted = true;
+    const video = el("video", { src: style.clip, poster: style.picture, loop: true, playsinline: true, controls: true, "aria-label": title });
+    video.muted = true; // its sound, if it has one, is one press on the speaker away
     frame.replaceChildren(video);
     if (!calm()) video.play().catch(() => {});
   }

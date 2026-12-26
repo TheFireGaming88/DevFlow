@@ -67,5 +67,11 @@ show({ angle: 34, sky: { top: "#12062e", horizon: "#5a1f8c", under: "#1a0a30", s
       ground: { colour: "#4b3c66", cracks: 0.9, heat: since < 0 ? 0.25 : 1.2 * clamp(1.6 - since), at: since < 0 ? [0, 0, -2] : goal, reach: since < 0 ? 2.4 * near : 2 + 8 * r, hot: "#b050ff", wide: 9 }, waves: since > 0 ? [{ at: [0, 1.5, goal[2]], radius: 0.5 + 12 * r, width: 1.4, power: kick(0.7) }] : [] });
   };
 });
-window.soundtrack = (ctx) => { const S = df.sound, out = S.master(ctx); S.suck(ctx, 0, { seconds: MERGE, volume: 0.6 }, out); S.impact(ctx, MERGE, { size: 0.8 }, out); S.whoosh?.(ctx, GO, { volume: 0.6 }, out); S.impact(ctx, HIT, { size: 2 }, out); S.thunder(ctx, HIT, { volume: 0.5, seconds: 2 }, out); };
+window.soundtrack = (ctx) => df.sound.cues(ctx, [
+  [MERGE - 0.05, "magic-charge", { db: -11, until: MERGE - 0.04 }], [0.4, "whoosh-light", { db: -7, pan: -0.6, panTo: 0.6 }], [0.7, "whoosh-light", { db: -7, pan: 0.6, panTo: -0.6 }],
+  [MERGE, "impact-energy", { db: -5, until: MERGE + 0.5, fade: 0.35 }],
+  [GO + 0.03, "dash", { db: -3 }], [HIT - 0.1, "whoosh-heavy", { db: -8, until: HIT - 0.07 }],
+  [HIT, "impact-heavy", { db: 2 }], [HIT, "explosion-big", { db: 1, before: 0.02, until: HIT + 1.7, fade: 1.5 }], [HIT + 0.02, "accent-hit", { db: -8, room: 0.25, until: HIT + 1.6, fade: 1 }], [HIT + 0.05, "break-glass", { db: -9, before: 0.03 }],
+  [HIT + 0.7, "debris", { db: -11, pan: -0.4 }], [HIT + 1.2, "debris", { db: -15, pan: 0.5 }],
+]);
 </script>

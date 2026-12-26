@@ -41,5 +41,9 @@ show({ angle: 34, sky: { top: "#070a1a", horizon: "#2a3560", under: "#0c1020", s
       ground: { colour: "#4b5270", cracks: 1, wet: 0.5, heat: since < 0 ? 0.3 * gather : 1.5 * kick(2.2), reach: since < 0 ? 1.4 : 1 + 6 * r, hot: "#6aa8ff", wide: 8 }, waves: since > 0 ? [{ at: [0, 0.8, 0], radius: 0.4 + 9 * r, width: 1.1, power: kick(0.6) }] : [] });
   };
 });
-window.soundtrack = (ctx) => { const S = df.sound, out = S.master(ctx); S.electric(ctx, 0, { seconds: HIT, volume: 0.35 }, out); S.suck(ctx, 0.2, { seconds: 0.6 }, out); S.thunder(ctx, HIT, { volume: 1, seconds: 3 }, out); S.impact(ctx, HIT, { size: 1.8 }, out); S.electric(ctx, HIT + 0.1, { seconds: 1.4, volume: 0.4 }, out); };
+window.soundtrack = (ctx) => df.sound.cues(ctx, [
+  [0.4, "electric-arc", { db: -13, until: HIT - 0.08 }], [HIT - 0.08, "reverse", { db: -13, until: HIT - 0.07 }],
+  [HIT, "thunder-near", { db: 1, before: 0.03 }], [HIT, "electric-zap", { db: -1 }], [HIT, "impact-heavy", { db: 0 }], [HIT, "boom", { db: -2, until: HIT + 1.4, fade: 1 }], [HIT + 0.15, "electric-zap", { db: -5, pan: 0.5 }],
+  [HIT + 0.6, "debris", { db: -10 }], [HIT + 1, "electric-arc", { db: -16, pan: 0.3 }],
+]);
 </script>

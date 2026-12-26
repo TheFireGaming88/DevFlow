@@ -1,0 +1,53 @@
+<!doctype html><meta charset="utf-8"><title>The textures of the kit: one a second, drawn at its own size on nothing</title><link rel="stylesheet" href="devflow/library/ui-kit/pages/kit.css">
+<style>body { background: none } svg { position: absolute; left: 0; top: 0 }</style>
+<script src="devflow/library/ui-kit/pages/icons.js"></script><script src="devflow/library/ui-kit/pages/draw.js"></script>
+<body><script>
+// White and grey ones take their colour in Roblox (ImageColor3, UIGradient). Second n of the page
+// is file n: draw a still of the page at second n, in the size written here, as a clear PNG.
+const W = "#ffffff", even = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join("");
+const atlas = (look, o = {}) => [1024, 1024, () => NAMES.map((n, i) => icon(n, (i % 8) * 128 + 12, Math.floor(i / 8) * 128 + 12, 104, { look, ...o })).join("")];
+const pixels = (rows, x, y, k, fx = 1, fy = 1) => rows.map((row, j) => [...row].map((c, i) => tint[c] ? `<rect x="${x + k * (fx > 0 ? i : row.length - 1 - i)}" y="${y + k * (fy > 0 ? j : rows.length - 1 - j)}" width="${k}" height="${k}" fill="${tint[c]}"/>` : "").join("")).join("");
+const px = (x, y, w, h, c) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c}"/>`;
+const ink = torn(70, 172, 880, 176, 8), inkLow = torn(56, 92, 400, 84, 19), cutBox = (e) => poly([[e, e, 6], [96 - 22, e, 3], [96 - e, 22, 3], [96 - e, 96 - e, 6], [22, 96 - e, 3], [e, 96 - 22, 3]]), lean = (e) => poly([[26 + e, e, 5], [160 - e * 1.4, e, 5], [134 - e, 96 - e, 5], [e * 1.4, 96 - e, 5]]);
+const tall = (w, h, by, r) => (e) => poly([[by + e, e, r], [w - e * 1.1, e, r], [w - by - e, h - e, r], [e * 1.1, h - e, r]]), card = tall(200, 192, 21, 9), panel = tall(260, 400, 43, 10);
+const PIECES = { // drawn on the sheets below
+  spark: [128, 128, () => spark(64, 64, 60, { glow: "", thin: 0.12 })],
+  cut: [96, 96, () => `<path d="${cutBox(1)}" fill="#fff"/>`], "cut-line": [96, 96, () => path(cutBox(4), { line: [W, 5] })],
+  slant: [160, 96, () => `<path d="${lean(1)}" fill="#fff"/>`], "slant-line": [160, 96, () => path(lean(4), { line: [W, 5] })],
+  "slant-card": [200, 192, () => `<path d="${card(1)}" fill="#fff"/>`], "slant-card-line": [200, 192, () => path(card(4), { line: [W, 6] })],
+  "slant-panel": [260, 400, () => `<path d="${panel(1)}" fill="#fff"/>`], "slant-panel-line": [260, 400, () => path(panel(3.5), { line: [W, 5] })],
+  "slant-panel-glow": [324, 464, () => `<g transform="translate(32 32)"><path d="${panel(2)}" fill="none" stroke="#fff" stroke-width="16" ${blur(10)}/><path d="${panel(2)}" fill="none" stroke="#fff" stroke-width="8" opacity=".7" ${blur(4)}/></g>`],
+  "slant-glow": [224, 160, () => `<g transform="translate(32 32)"><path d="${lean(2)}" fill="none" stroke="#fff" stroke-width="14" ${blur(9)}/><path d="${lean(2)}" fill="none" stroke="#fff" stroke-width="8" opacity=".7" ${blur(4)}/></g>`],
+  ribbon: [384, 128, () => `<path d="${poly([[4, 22, 6], [380, 4, 5], [330, 62, 5], [364, 124, 5], [34, 118, 6]])}" fill="#fff"/>`],
+  bevel: [96, 96, () => `<path d="M0,0H96L82,14H14Z" fill="#fff" opacity=".62"/><path d="M0,0V96L14,82V14Z" fill="#fff" opacity=".4"/><path d="M96,0V96L82,82V14Z" fill="#000" opacity=".36"/><path d="M0,96H96L82,82H14Z" fill="#000" opacity=".5"/><path d="M1.5,94V1.5H94" fill="none" stroke="#fff" stroke-width="3" opacity=".7"/><path d="M14,82V14H82" fill="none" stroke="#000" stroke-width="2" opacity=".2"/>`],
+  torn: [1024, 340, () => `<path d="${ink}" fill="#02040c" stroke="#02040c" stroke-width="8" opacity=".45" ${blur(9)}/><path d="${ink}" fill="none" stroke="#2f62ff" stroke-width="7" opacity=".5" ${blur(4)}/><path d="${ink}" fill="none" stroke="#2a4c9e" stroke-width="3"/><path d="${ink}" fill="${grad([["#0a1330", 0], ["#050a18", 0.55], ["#071026", 1]], 20)}" stroke="#050a18"/>` + clipped(ink, [[210, 190, 92], [360, 170, 66], [540, 150, 96], [770, 160, 74]].map(([x, y, r]) => `<g fill="none" stroke="#c9a35a" opacity=".34"><circle cx="${x}" cy="${y}" r="${r}" stroke-width="3" stroke-dasharray="${r * 2.2} 14"/><circle cx="${x}" cy="${y}" r="${r * 0.84}" stroke-width="1.4" stroke-dasharray="7 6"/></g>`).join(""))],
+  "torn-panel": [900, 700, () => { const d = blot(96, 96, 708, 508, 27); return `<path d="${d}" fill="none" stroke="#2f62ff" stroke-width="8" opacity=".5" ${blur(5)}/><path d="${d}" fill="none" stroke="#2a4c9e" stroke-width="3.4"/><path d="${d}" fill="${grad([["#0b1534", 0], ["#050a18", 0.5], ["#081230", 1]], 30)}" stroke="#050a18"/>` + clipped(d, [[260, 260, 150], [600, 420, 190], [520, 180, 96]].map(([x, y, r]) => `<g fill="none" stroke="#c9a35a" opacity=".22"><circle cx="${x}" cy="${y}" r="${r}" stroke-width="3" stroke-dasharray="${r * 2.2} 14"/><circle cx="${x}" cy="${y}" r="${r * 0.84}" stroke-width="1.4" stroke-dasharray="7 6"/></g>`).join("")); }],
+  "torn-small": [512, 200, () => `<path d="${inkLow}" fill="none" stroke="#2f62ff" stroke-width="6" opacity=".5" ${blur(4)}/><path d="${inkLow}" fill="#050a18" stroke="#2a4c9e" stroke-width="2.4"/><path d="${inkLow}" fill="#070d1e"/>`],
+  cloud: [512, 288, () => cloud(14, 4, 0.94, [[110, 190, 70], [210, 120, 84], [330, 110, 78], [410, 190, 66], [260, 196, 74]], [[118, 200, 34], [220, 122, 40, 30], [336, 118, 36, -20], [404, 200, 30, 60]])],
+  bolt: [256, 1024, () => { const b = [[150, -20], [222, -20], [126, 430], [222, 392], [112, 1044], [40, 1044], [104, 546], [16, 584]]; return path(poly(b.map(([x, y]) => [x + 16, y + 10])), { fill: "#1b0733" }) + path(poly(b, 4), { fill: W, ink: ["#1b0733", 11] }); }],
+  "pixel-frame": [128, 128, () => { const k = 2, n = 64; return px(0, 0, 128, 128, "#08070a") + px(k, k, 124, 124, "#1a181b") + px(2 * k, k, 120, k, B2) + px(2 * k, 128 - 2 * k, 120, k, B2) + px(k, 2 * k, k, 120, B1) + px(128 - 2 * k, 2 * k, k, 120, B1) + [[1, 1], [n - 11, 1], [1, n - 11], [n - 11, n - 11]].map(([x, y]) => pixels(CORNER, x * k, y * k, k, x > 9 ? -1 : 1, y > 9 ? -1 : 1)).join(""); }],
+  "pixel-slot": [32, 32, () => px(0, 0, 32, 32, "#08070a") + px(2, 2, 28, 28, "#242022") + px(4, 2, 24, 2, B2) + px(4, 28, 24, 2, B2) + px(2, 4, 2, 24, B1) + px(28, 4, 2, 24, B1) + [[2, 2], [28, 2], [2, 28], [28, 28]].map(([x, y]) => px(x, y, 2, 2, B3)).join("")],
+  "pixel-crown": [68, 20, () => pixels(CROWN, 0, 0, 4)],
+  "pixel-rule": [256, 16, () => even(128, (i) => { const p = 1 - Math.abs(i / 128 - 0.5) * 2; return p < 0.25 && i % 2 ? "" : `<rect x="${i * 2}" width="2" height="16" fill="${p > 0.8 ? B4 : B2}" opacity="${Math.min(1, Math.ceil(p * 5) / 4)}"/>`; })],
+};
+// Where each piece lies on its sheet; Assets.luau has the same numbers.
+const SHAPES = {
+  "slant-panel-glow": [0, 0], "slant-panel": [328, 0], "slant-panel-line": [592, 0], bolt: [856, 0, 0.44],
+  "torn-small": [0, 468], cloud: [516, 468, 0.72], spark: [890, 468],
+  "slant-card": [0, 688], "slant-card-line": [204, 688], "slant-glow": [408, 688], ribbon: [636, 688], "pixel-rule": [636, 824], "pixel-crown": [896, 824],
+  "pixel-frame": [0, 884], slant: [132, 884], "slant-line": [296, 884], cut: [460, 884], "cut-line": [560, 884], bevel: [660, 884], "pixel-slot": [760, 884],
+}, INK = { torn: [0, 0], "torn-panel": [0, 344, 0.96] };
+const sheet = (where) => [1024, 1024, () => Object.entries(where).map(([name, [x, y, k = 1]]) => `<g transform="translate(${x} ${y}) scale(${k})">${PIECES[name][2]()}</g>`).join("")];
+const LIST = {
+  "icons-sticker": atlas("sticker"), "icons-flat": atlas("flat"), "icons-ghost": atlas("ghost"),
+  studs: [64, 64, () => `<rect x="17" y="17" width="30" height="30" rx="3" fill="#fff" opacity=".16"/><path d="M47,18V47H18" fill="none" stroke="#000" stroke-width="5" opacity=".5"/><path d="M17,46V17H46" fill="none" stroke="#fff" stroke-width="4" opacity=".62"/>`],
+  halftone: [512, 512, () => halftone(0, 0, 512, 512, { cell: 20, colour: W, alpha: 1, angle: 45, from: 0.3, to: 1.05, most: 0.9 })],
+  stars: [256, 208, () => { const r = 74, star = (x, y) => `M${x},${y - r}Q${x + 11},${y - 11} ${x + r},${y}Q${x + 11},${y + 11} ${x},${y + r}Q${x - 11},${y + 11} ${x - r},${y}Q${x - 11},${y - 11} ${x},${y - r}Z`; return `<path d="${star(64, 52)}${star(192, 156)}${star(-64, 156)}${star(320, 52)}${star(192, -52)}${star(64, 260)}" fill="#fff"/>`; }],
+  rays: [512, 512, () => `<path d="${even(20, (i) => { const a = (i / 20) * 6.2832, b = a + 0.15; return `M256,256L${n1(256 + 380 * Math.cos(a))},${n1(256 + 380 * Math.sin(a))}L${n1(256 + 380 * Math.cos(b))},${n1(256 + 380 * Math.sin(b))}Z`; })}" fill="${`url(#fade)`}"/><radialGradient id="fade" gradientUnits="userSpaceOnUse" cx="256" cy="256" r="256"><stop offset="0" stop-color="#fff"/><stop offset=".55" stop-color="#fff" stop-opacity=".7"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>`],
+  shapes: sheet(SHAPES), ink: sheet(INK),
+};
+window.ready = document.fonts.ready.then(() => df.play((t) => {
+  defs.length = 0; const [w, h, draw] = Object.values(LIST)[Math.min(Math.round(t), Object.keys(LIST).length - 1)], inner = draw();
+  document.body.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" style="width:100vw;height:100vh">${`<defs>${defs.join("")}</defs>`}${inner}</svg>`;
+}));
+</script>

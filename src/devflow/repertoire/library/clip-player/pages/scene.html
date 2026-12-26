@@ -26,5 +26,18 @@ show({ angle: 36, sky: { top: "#233a8a", horizon: "#ff9a5a", under: "#4a3450", c
       ground: { colour: "#8a6a62", cracks: 0.75, heat: 0.9 * kick(1.4), at: here, reach: 0.6 + 4 * r, hot: "#ff9a4a", wide: 12 }, waves: since > 0 ? [{ at: [0, 1.5, here[2]], radius: 0.4 + 10 * r, width: 1.2, power: kick(0.6) }] : [] });
   };
 });
-window.soundtrack = (ctx) => { const S = df.sound, out = S.master(ctx); S.whoosh(ctx, 3.6, { seconds: 1, volume: 0.5 }, out); S.riser(ctx, 4.7, { seconds: 0.9, volume: 0.35 }, out); S.impact(ctx, 5.6, { size: 1.7 }, out); };
+const STILL = 5.53; // a breath of silence before the blow
+window.soundtrack = (ctx) => df.sound.cues(ctx, [
+  // the plain: wind, dread, a coat in the wind; then two faces, one heart
+  [0.9, "wind-gust", { db: -12, fadeIn: 0.3, until: 2.6, fade: 0.5 }], [0.9, "accent-dread", { db: -13, room: 0.3, until: 2.6, fade: 0.8 }], [0.75, "whoosh-cloth", { db: -10, pan: -0.4 }],
+  [1.74, "accent-heartbeat", { db: 0 }], [2.36, "accent-heartbeat", { db: 0 }], [2.72, "accent-stab", { db: -10, room: 0.3, until: 3.5, fade: 0.4 }],
+  // the run
+  [3.6, "dash", { db: -5 }], [3.98, "whoosh-heavy", { db: -10, pan: -0.5, panTo: 0.5 }], ...[3.7, 3.94, 4.18, 4.42, 4.66].map((t) => [t, "step-gravel", { db: 4 }]),
+  // the leap pulls the air up with it
+  [5.1, "whoosh-cloth", { db: -7 }], [STILL, "reverse", { db: -9, until: STILL + 0.02 }], [STILL, "riser-air", { db: -13, until: STILL + 0.02 }],
+  // the blow: crack, weight, ground, orchestra; then stones, and a knee on the ground
+  [5.6, "impact-heavy", { db: 3 }], [5.6, "boom", { db: 0, until: 7.4, fade: 1.4 }], [5.62, "impact-ground", { db: -4 }], [5.63, "accent-hit", { db: -8, room: 0.25, until: 7.2, fade: 1 }],
+  [6.0, "debris", { db: -5, pan: -0.5 }], [6.24, "impact-body", { db: -5, pan: 0.3 }], [6.8, "debris", { db: -10, pan: 0.6 }],
+  [7.6, "wind-gust", { db: -14, fadeIn: 0.4 }], [7.15, "whoosh-cloth", { db: -11, pan: -0.3 }],
+]);
 </script>
