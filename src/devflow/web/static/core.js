@@ -12,6 +12,7 @@ const state = {
   mode: null,  // the permission mode chosen for a conversation that does not exist yet
   windows: null,  // the same for the five-hour windows a request may use
   shots: [],  // pictures the running task has taken so far, as image ids
+  writing: new Set(),  // tool calls of the running task that write a Markdown file
   log: [],  // the running task's events, kept to draw them again in another language
 };
 const $ = (id) => document.getElementById(id);

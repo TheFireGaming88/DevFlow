@@ -14,6 +14,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import math
 import tempfile
 import threading
 from pathlib import Path
@@ -24,9 +25,15 @@ from devflow.errors import DevFlowError
 from devflow.mcp import maya_file, maya_jobs, maya_port, mesh_check, polyhaven
 from devflow.mcp.server import text
 from devflow.policy.inline import InlineApprovals, Notify
+from devflow.policy.programs import MAYA, Missing, ask_for
 
 MAX_CODE = 100_000
 STATUS_TIMEOUT = 10.0  # shorter than the connection test's own limit (client.DEFAULT_TIMEOUT)
+
+GONE = (
+    "Maya does not answer, and the user chose to go on without it. Do what can be done without it, "
+    "build no models out of parts or scripts in its place, and say at the end what is still to do."
+)
 
 INSTRUCTIONS = (
     "Tools for the Maya session open on this computer. Look before you change: maya_status, "
@@ -246,6 +253,37 @@ class MayaTools:
         self.ask = ask
 
     def call(
+        self, name: str, args: dict[str, Any], stop: threading.Event, notify: Notify
+    ) -> dict[str, Any]:
+        """In a task a call that finds Maya closed waits until the user has it back: the model
+        would build something poorer in its place. The connection test only gets the reason."""
+        while True:
+            try:
+                return self._call(name, args, stop, notify)
+            except maya_port.MayaError as exc:
+                if self.asker.task_id is None or exc.state != "silent":
+                    raise
+                asker = InlineApprovals(
+                    self.asker.approvals,
+                    task_id=self.asker.task_id,
+                    session_id=self.asker.session_id,
+                    wait=math.inf,
+                    poll_seconds=self.asker.poll_seconds,
+                )
+                missing = Missing(MAYA, "silent", str(exc))
+                answer = ask_for(asker, missing, back=self._answers, stop=stop, notify=notify)
+                if not answer.allowed:
+                    note = f" They wrote: {answer.note}" if answer.note else ""
+                    return text(GONE + note, error=True)
+
+    def _answers(self) -> bool:
+        try:
+            maya_port.run(maya_port.STATUS, undo=False, port=self.port, timeout=STATUS_TIMEOUT)
+        except maya_port.MayaError:
+            return False
+        return True
+
+    def _call(
         self, name: str, args: dict[str, Any], stop: threading.Event, notify: Notify
     ) -> dict[str, Any]:
         if name == "maya_status":

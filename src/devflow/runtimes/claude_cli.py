@@ -112,6 +112,8 @@ UNUSED_TOOLS = (
 CHILD_ENV = {
     "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS": "0",  # wait for its subagents, however long
     "CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT": "0",  # a build in Studio or a render in Maya
+    "CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS": "0",  # nor go on without its result
+    "MCP_TIMEOUT": "120000",  # a virus scanner can hold a program's first start for long
     "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",  # DevFlow keeps the project's memory
 }
 AUTO, ACCEPT_EDITS = "auto", "acceptEdits"
@@ -717,6 +719,7 @@ class ClaudeCliAdapter:
             "billing_stop": False,
             "mcp_stop": False,
             "mode_stop": False,
+            "server_stop": False,
             "interrupted": False,
             "never_started": False,
         }
@@ -755,7 +758,7 @@ class ClaudeCliAdapter:
                 if cancel.wait(0.2):
                     interrupt(cancel.reason or "cancelled")
                     return
-                if outcome["mode_stop"]:
+                if outcome["mode_stop"] or outcome["server_stop"]:
                     interrupt("auto mode is not available")
                     return
                 if timeout and time.monotonic() > deadline + cancel.paused_seconds:
@@ -841,7 +844,7 @@ class ClaudeCliAdapter:
         try:
             for line in _lines_while_running(proc):
                 said["at"] = time.monotonic()
-                if outcome["mode_stop"]:
+                if outcome["mode_stop"] or outcome["server_stop"]:
                     continue
                 for event in parse_line(line, state):
                     if event.kind != EventKind.WARNING and not heard.is_set():
@@ -866,6 +869,9 @@ class ClaudeCliAdapter:
                     ):
                         outcome["billing_stop"] = True
                         cancel.cancel("CLI reported API-key authentication")
+                    if event.kind == EventKind.STARTED and _not_there(state.mcp_servers, req):
+                        outcome["server_stop"] = True
+                        break
                     if event.kind == EventKind.STARTED and self.settings.mcp == "approved":
                         known = {**req.mcp_servers, APPROVAL_SERVER: {}}
                         stray = _unapproved_servers(state.mcp_servers, known)
@@ -885,6 +891,15 @@ class ClaudeCliAdapter:
         log.info("claude ended with code %s", proc.returncode)
         if outcome["mode_stop"] and not cancel.cancelled:
             return RunResult(status="failed", runtime=NAME, error_type="mode_refused")
+        if outcome["server_stop"] and not cancel.cancelled:
+            missing = ", ".join(_not_there(state.mcp_servers, req))
+            return RunResult(
+                status="failed",
+                runtime=NAME,
+                error=f"Claude Code could not start the connection to {missing}",
+                error_type="server_missing",
+                exit_code=proc.returncode,
+            )
         if outcome["never_started"] and not cancel.cancelled:
             what = ", ".join(servers) or "the computer"
             return RunResult(
@@ -1062,6 +1077,12 @@ def _parse_auth(stdout: str | None) -> dict[str, Any]:
     except json.JSONDecodeError:
         return {}
     return data if isinstance(data, dict) else {}
+
+
+def _not_there(loaded: list[dict[str, Any]], req: RunRequest) -> list[str]:
+    """Servers the work needs whose connection failed; one still connecting may come."""
+    failed = {s.get("name") for s in loaded if s.get("status") == "failed"}
+    return [name for name in req.required_servers if name in failed]
 
 
 def _unapproved_servers(loaded: list[dict[str, Any]], approved: Mapping[str, Any]) -> list[str]:

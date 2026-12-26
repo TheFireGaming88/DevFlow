@@ -66,9 +66,11 @@ class InlineApprovals:
         notify: Notify,
         hint: dict[str, Any] | None = None,
         on_asked: Callable[[Approval], None] | None = None,
+        until: Callable[[], bool] | None = None,
     ) -> Answer:
         """Wait for a decision. ``key`` names what "for the rest of this task" covers;
-        without a ``remember_label`` the user can only decide on this one call."""
+        without a ``remember_label`` the user can only decide on this one call. ``until``
+        answers with yes by itself, once what was asked about has settled."""
         if remember_label and self._remembered(key):
             return Answer(True)
         approval = self.approvals.request(
@@ -96,6 +98,9 @@ class InlineApprovals:
             # "For the rest of this task" on one request answers its waiting twins too.
             if remember_label and self._remembered(key):
                 self._withdraw(approval.id, "covered by an approval for the rest of the task")
+                return Answer(True)
+            if until is not None and until():
+                self._withdraw(approval.id, "settled by itself")
                 return Answer(True)
             waited = time.monotonic() - started
             if stop.is_set() or waited > self.wait:

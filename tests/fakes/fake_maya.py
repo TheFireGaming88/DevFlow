@@ -8,6 +8,7 @@ behave: that needs Maya.
 
 from __future__ import annotations
 
+import contextlib
 import socket
 import sys
 import threading
@@ -54,18 +55,21 @@ class _Mesh:
 
 
 class FakeMaya:
-    def __init__(self, *, mel_port: bool = False) -> None:
+    def __init__(self, *, mel_port: bool = False, port: int = 0) -> None:
         self.mel_port = mel_port
         self.calls: list[tuple[str, tuple[Any, ...], dict[str, Any]]] = []
         self.nodes: list[str] = []
         self.view: dict[str, Any] = {"camera": "persp", "grid": True, "viewSelected": False}
         self.mesh: dict[str, Any] = {"points": [], "faces": [], "uvs": []}
-        self.sock = socket.create_server(("127.0.0.1", 0))
+        self.sock = socket.create_server(("127.0.0.1", port))
         self.port = int(self.sock.getsockname()[1])
         self._install()
         threading.Thread(target=self._serve, daemon=True).start()
 
     def close(self) -> None:
+        # On Linux a thread that waits in accept() keeps a closed socket alive.
+        with contextlib.suppress(OSError):
+            self.sock.shutdown(socket.SHUT_RDWR)
         self.sock.close()
         for name in ("maya", "maya.cmds", "maya.mel", "maya.api", "maya.api.OpenMaya"):
             sys.modules.pop(name, None)

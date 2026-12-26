@@ -112,6 +112,8 @@ from devflow.orchestrator.outcome_schema import (
     str_list,
     unfinished,
 )
+from devflow.orchestrator.programs import EVENT as PROGRAMS_EVENT
+from devflow.orchestrator.programs import Programs
 from devflow.orchestrator.routing import RouteDecision, route
 from devflow.orchestrator.task_service import TaskService
 from devflow.orchestrator.team import CRITIC, CRITIC_NOTE, REVIEWER, REVIEWER_NOTE, team
@@ -189,6 +191,7 @@ AUTO = "auto"
 # keeps its own record of a session for 30 days unless the user changed that.
 BROKEN_OFF_DAYS = 7
 MAX_CHANGED_FILES = 200
+SERVER_TRIES = 3  # starts of a session whose Maya or Studio connection does not come up
 UNDONE_NOTE = (
     "Note from DevFlow: since your last answer the user undid changes you had made. Read a "
     "file again before you rely on what you remember of it."
@@ -281,6 +284,7 @@ class ExecutionRunner:
         self.learner = learner
         self.routing_rules = routing_rules or []
         self.capabilities = capabilities
+        self.programs = Programs(db, approvals, capabilities) if capabilities else None
         self.skills = skills
         self.styles = tuple(styles)  # how every run answers and writes code
         self.catalogue = Styles(db.path.parent)  # how what it makes can look
@@ -1397,7 +1401,10 @@ class ExecutionRunner:
         tell = _wait_notice(on_event)
         if not self.limits.finish_wait(task_id, cancel, tell):
             return _stopped(adapter, cancel)
-        result = self._run_adapter(adapter, run, task_id, session_id, on_event, cancel)
+        ready = self._with_programs(adapter, run, task_id, session_id, cancel, tell)
+        if ready is None:
+            return _stopped(adapter, cancel)
+        result = self._run_connected(adapter, ready, task_id, session_id, on_event, cancel)
         while (limit := self.limits.ended(result)) is not None:
             why = self.limits.go_on(task_id, limit, cancel, tell)
             if cancel.cancelled:
@@ -1415,11 +1422,85 @@ class ExecutionRunner:
                 )
                 again = run.model_copy(update={"request": request})
             self._skills_for(self.tasks.get(task_id), adapter)  # the last run took its copy away
-            result = self._run_adapter(adapter, again, task_id, session_id, on_event, cancel)
+            # Hours may have passed: Maya can be closed by now.
+            ready = self._with_programs(adapter, again, task_id, session_id, cancel, tell)
+            if ready is None:
+                return _stopped(adapter, cancel)
+            result = self._run_connected(adapter, ready, task_id, session_id, on_event, cancel)
             if result.error_type == "session_gone" and again is not run:
                 self._skills_for(self.tasks.get(task_id), adapter)
                 result = self._run_adapter(adapter, run, task_id, session_id, on_event, cancel)
         return result
+
+    def _run_connected(
+        self,
+        adapter: RuntimeAdapter,
+        run: ValidatedRun,
+        task_id: str,
+        session_id: str,
+        on_event: EventCallback | None,
+        cancel: CancelToken,
+    ) -> RunResult:
+        """Run one session; again when a server the work needs did not start with it. That
+        shows in the first second, before anything is spent."""
+        for left in range(SERVER_TRIES, 0, -1):
+            result = self._run_adapter(adapter, run, task_id, session_id, on_event, cancel)
+            if result.error_type != "server_missing" or left == 1:
+                break
+            log.warning("%s; starting again", result.error)
+            if cancel.wait(2):
+                break
+            self._skills_for(self.tasks.get(task_id), adapter)
+        return result
+
+    def _with_programs(
+        self,
+        adapter: RuntimeAdapter,
+        run: ValidatedRun,
+        task_id: str,
+        session_id: str,
+        cancel: CancelToken,
+        tell: Callable[[str], None] | None,
+    ) -> ValidatedRun | None:
+        """The run with what DevFlow knows about Maya and Studio right now, after waiting for
+        one that is missing. None when the work was stopped meanwhile."""
+        if self.programs is None or adapter.capabilities().mcp != "devflow":
+            return run
+        task = self.tasks.get(task_id)
+        began = time.monotonic()
+        found = self.programs.check(
+            task,
+            self._areas(task),
+            cancel,
+            session_id=session_id,
+            ask=self.inline_approvals,
+            tell=tell,
+            on_question=self.on_question,
+        )
+        cancel.paused_seconds += time.monotonic() - began
+        if found.stopped:
+            if cancel.closing:  # it asks again when DevFlow starts again
+                raise AbandonedError
+            return None
+        if not found.lines:
+            return run
+        self.tasks.add_event(task_id, PROGRAMS_EVENT, found.as_event(), session_id=session_id)
+        update: dict[str, Any] = {
+            "prompt": f"{run.request.prompt}\n\n{found.note}",
+            "required_servers": found.servers,
+        }
+        if found.connected:
+            launch = self._mcp_servers(task, adapter, auto=self.mode_of(task) == AUTO)
+            given = run.request
+            update |= {
+                "mcp_servers": {**given.mcp_servers, **launch.servers},
+                "mcp_allowed_tools": _unique([*given.mcp_allowed_tools, *launch.allowed]),
+                "mcp_denied_tools": _unique([*given.mcp_denied_tools, *launch.denied]),
+                "append_system_prompt": "\n\n".join(
+                    _unique([given.append_system_prompt or "", *launch.guidance])
+                ),
+            }
+        return run.model_copy(update={"request": run.request.model_copy(update=update)})
 
     def _run_adapter(
         self,

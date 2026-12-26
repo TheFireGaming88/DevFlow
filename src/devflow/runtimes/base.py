@@ -135,6 +135,8 @@ class RunRequest(_Model):
     # MCP servers the user approved in DevFlow, by name, as Claude Code's
     # ``mcpServers`` entries. Under the default policy nothing else is loaded.
     mcp_servers: dict[str, dict[str, Any]] = Field(default_factory=dict)
+    # Of these, the ones the work cannot do without: a run that starts without one ends.
+    required_servers: list[str] = Field(default_factory=list)
     # Permission rules from each server's tool policy.
     mcp_allowed_tools: list[str] = Field(default_factory=list)
     mcp_denied_tools: list[str] = Field(default_factory=list)

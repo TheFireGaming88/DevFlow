@@ -40,7 +40,12 @@ def close_command(port: int = DEFAULT_PORT) -> str:
 
 
 class MayaError(DevFlowError):
-    """Maya could not be reached or did not answer."""
+    """Maya could not be reached or did not answer. ``state``: silent when nothing listens,
+    busy when it took the job and did not answer, else wrong."""
+
+    def __init__(self, message: str, state: str = "wrong") -> None:
+        super().__init__(message)
+        self.state = state
 
 
 # Runs inside Maya. One undo step per script, so a single Ctrl+Z takes it back.
@@ -139,7 +144,8 @@ def _exchange(line: str, answer: Path, port: int, timeout: float) -> dict[str, A
         raise MayaError(
             f"nothing listens on {HOST}:{port}. Open Maya with 'Open the connection when Maya "
             "starts' on in DevFlow, or run this in Maya's Script Editor, on a Python tab: "
-            + open_command(port)
+            + open_command(port),
+            "silent",
         ) from exc
     reply = b""
     deadline = time.monotonic() + timeout
@@ -169,7 +175,8 @@ def _exchange(line: str, answer: Path, port: int, timeout: float) -> dict[str, A
         else:
             raise MayaError(
                 f"Maya did not finish within {timeout:.0f}s. It may be busy, showing a dialog, or "
-                "still running the script; look at Maya before trying again."
+                "still running the script; look at Maya before trying again.",
+                "busy",
             )
     said = reply.decode("utf-8", errors="replace").strip("\0\n ")
     raise MayaError(

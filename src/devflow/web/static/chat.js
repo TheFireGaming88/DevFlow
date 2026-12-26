@@ -184,11 +184,13 @@ function messageNode(m, context) {
   const areas = mine && !meta.live ? (context.intake?.areas || meta.areas || []) : [];
   const content = mine ? m.content : serverMessage(m.content);
   const text = el("div", { class: "content md" }, window.renderMarkdown ? window.renderMarkdown(content) : content);
+  if (!mine) linkDocuments(text, m.conversation_id);
   const shots = m.images || [];
   const asked = mine && !meta.live ? (context.intake?.asked || meta.asked || []) : [];
   const node = el("article", { class: `msg ${m.role}${meta.awaiting_input ? " question" : ""}${queued ? " queued" : ""}` },
     head, el("div", { class: "bubble" }, text, m.attachments?.length ? renderAttachments(m.attachments) : null),
     m.made?.length ? renderMade(m.made) : null,
+    m.documents?.length ? documentChips(m.conversation_id, m.documents) : null,
     shots.length ? el("div", { class: "shots-box" }, el("p", { class: "fine" }, tn("msg.shots", shots.length)), el("div", { class: "shots" }, pictureStrip(shots))) : null,
     areas.length && !meta.answer ? el("div", { class: "chips" }, areas.map((a) => chip(areaTitle(a), "area"))) : null,
     asked.length ? el("details", { class: "asked" }, el("summary", {}, tn("msg.asked", asked.length)), el("ol", {}, asked.map((a) => el("li", {}, a)))) : null,
@@ -354,6 +356,9 @@ function setActivity(task, interrupted = false, awaiting = false, limit = null) 
     state.shots = [];
     state.log.forEach(takeShots);
     renderShots();
+    state.writing.clear();
+    showWritten([]);
+    state.log.forEach(takeDocuments);
     redrawLog();
   }
   state.activeTask = task || null;
@@ -368,7 +373,7 @@ function setActivity(task, interrupted = false, awaiting = false, limit = null) 
   $("activity-label").textContent = running ? activityTitle() : "";
   $("activity-task").textContent = running ? task.id : "";
   $("activity-task").title = running ? t("activity.task_id") : "";
-  if (!running) { state.log = []; state.shots = []; renderShots(); redrawLog(); }
+  if (!running) { state.log = []; state.shots = []; renderShots(); showWritten([]); redrawLog(); }
   updateSend();
   renderIntake();
   renderChatApprovals().catch(() => {});
@@ -395,6 +400,30 @@ function renderShots() {
   box.hidden = !state.shots.length;
   box.replaceChildren(...pictureStrip(state.shots));
   box.scrollLeft = box.scrollWidth;
+}
+
+// The Markdown files the running task has written so far: asked for as soon as a call that
+// writes one is done.
+function takeDocuments(event) {
+  const p = event.payload || {};
+  if (event.kind === "runtime.tool_use" && DOC_NAME.test(p.input?.file_path || "")) state.writing.add(p.tool_use_id);
+  else if (event.kind === "runtime.tool_result" && state.writing.delete(p.tool_use_id)) askWritten(event.task_id);
+}
+
+let writtenTimer = null;
+function askWritten(taskId) {
+  clearTimeout(writtenTimer);
+  writtenTimer = setTimeout(async () => {
+    if (state.activeTask?.id !== taskId) return;
+    const found = await api(`/api/tasks/${taskId}/documents`).catch(() => null);
+    if (found && state.activeTask?.id === taskId) showWritten(found);
+  }, 200);
+}
+
+function showWritten(documents) {
+  const box = $("activity-docs");
+  box.hidden = !documents.length;
+  box.replaceChildren(...(documents.length ? [documentChips(state.conversation?.id, documents)] : []));
 }
 
 function toolLine(p) {
@@ -451,6 +480,7 @@ function describeEvent(event) {
       ? `${t("event.brief", { text: p.summary })} (${tn("event.questions", p.blocking_questions.length)})` : t("event.brief", { text: p.summary });
     case "interpretation.failed": return bad(t("event.no_brief", { why: list(p.reasons) }));
     case "task.awaiting_input": return t("event.awaiting");
+    case "programs.checked": return [p.answer?.length ? t("event.programs", { names: p.answer.join(", ") }) : null, p.without?.length ? t("event.programs_without", { names: p.without.join(", ") }) : null].filter(Boolean).join(". ");
     case "task.input_received": return t("event.answered");
     case "task.routed": return p.rule ? t("event.routed", { why: list(p.reasons) }) : null;
     case "research.started": return t("event.research", { what: (p.question || "").slice(0, 200) });
@@ -507,7 +537,10 @@ function takeEvent(event) {
   state.log.push(event);
   if (state.log.length > 1000) state.log.splice(0, 300);
   logEvent(event);
-  if (event.task_id === state.activeTask?.id && takeShots(event)) renderShots();
+  if (event.task_id === state.activeTask?.id) {
+    takeDocuments(event);
+    if (takeShots(event)) renderShots();
+  }
 }
 
 // A page opened while a task runs catches up with what it did so far.
@@ -1040,6 +1073,19 @@ async function updateApprovalCount() {
   return pending;
 }
 
+// Maya or Roblox Studio is missing: the work waits instead of doing without it.
+function programCard(a, { name, state: how, said }, decide) {
+  const connect = how === "not_connected";
+  return el("div", { class: "card approval" },
+    el("div", { class: "card-head" }, icon("shield"), el("h3", {}, t(connect ? "program.connect_title" : "program.title", { name }))),
+    el("p", {}, serverText(a.description.split("\n")[0])),
+    muted(t(connect ? "program.connect_note" : "program.note", { name })),
+    said ? el("details", {}, el("summary", {}, t("program.said")), el("pre", {}, said)) : null,
+    el("div", { class: "actions" },
+      button(t(connect ? "program.connect" : "program.again"), decide(true), { kind: "primary", icon: "check" }),
+      button(t("program.without", { name }), decide(false))));
+}
+
 function approvalCard(a, done) {
   const hint = a.resolution_hint || {};
   const note = el("input", { type: "text", placeholder: t("approval.note"), "aria-label": t("approval.note") });
@@ -1051,6 +1097,7 @@ function approvalCard(a, done) {
     } catch (err) { report(err); }
     await done(Boolean(answer?.resumed));
   };
+  if (hint.program) return programCard(a, hint.program, decide);
   if (hint.skill) return skillProposalCard(hint.skill, { onAccept: decide(true), onDecline: decide(false), projectId: currentProject() });
   return el("div", { class: "card approval" },
     el("div", { class: "card-head" }, icon("shield"),

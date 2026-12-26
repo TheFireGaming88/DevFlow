@@ -329,7 +329,9 @@ class CapabilityService:
             result,
         )
 
-    def test(self, capability_id: str, *, timeout: float | None = None) -> ProbeResult:
+    def test(
+        self, capability_id: str, *, timeout: float | None = None, record: bool = True
+    ) -> ProbeResult:
         """Really connect to an approved server and record what it offers.
 
         This starts the server's program, so it needs the same approval as a task does.
@@ -366,6 +368,8 @@ class CapabilityService:
         closed = nothing_open(app, result.call_text) if result.ready else None
         if closed:
             result.call_text, result.call_failed = closed, True
+        if not record:
+            return result
         with self.db.transaction() as conn:
             # A server that is off now keeps the tool list it had: the read policy needs it.
             stored = result.as_dict()

@@ -6,6 +6,18 @@
 
 const TEXTS = {
   "common.close": ["Close", "Chiudi"],
+  "docs.title": ["Markdown file", "File Markdown"],
+  "docs.files": ["Markdown files", "File Markdown"],
+  "docs.new": ["new", "nuovo"],
+  "docs.changed": ["changed", "modificato"],
+  "docs.open": ["Read {name}", "Leggi {name}"],
+  "docs.view": ["How to show the file", "Come mostrare il file"],
+  "docs.formatted": ["Formatted", "Formattato"],
+  "docs.original": ["Original", "Originale"],
+  "docs.back": ["Back to the previous file", "Torna al file precedente"],
+  "docs.truncated": ["This file is larger than 2 MB: only the first part is shown.", "Questo file supera i 2 MB: è mostrata solo la prima parte."],
+  "docs.gone": ["This file is no longer there, or is outside the folders of this conversation.", "Questo file non c'è più, oppure è fuori dalle cartelle di questa conversazione."],
+  "docs.picture_missing": ["Picture not available: {name}", "Immagine non disponibile: {name}"],
   "common.cancel": ["Cancel", "Annulla"],
   "common.copy": ["Copy", "Copia"],
   "common.copied": ["Copied", "Copiato"],
@@ -373,6 +385,16 @@ const TEXTS = {
   "approval.intro": ["Actions that wait for your yes or no. Nothing here runs until you allow it.", "Azioni che aspettano il tuo sì o il tuo no. Qui niente parte finché non lo consenti."],
   "approval.none": ["Nothing to approve", "Niente da approvare"],
   "approval.none_text": ["When a task needs your permission, it asks here and in its conversation.", "Quando un'attività ha bisogno del tuo permesso, lo chiede qui e nella sua conversazione."],
+  "event.programs": ["{names}: connected and answering", "{names}: collegato e risponde"],
+  "event.programs_without": ["Going on without {names}, as you chose", "Si continua senza {names}, come hai scelto"],
+  "program.title": ["{name} does not answer", "{name} non risponde"],
+  "program.note": ["Claude has stopped here instead of doing without it. As soon as {name} answers, the work goes on by itself.", "Claude si è fermato qui invece di arrangiarsi senza. Appena {name} risponde, il lavoro riparte da solo."],
+  "program.again": ["Try again", "Riprova"],
+  "program.without": ["Go on without {name}", "Vai avanti senza {name}"],
+  "program.connect_title": ["Connect {name} for this work?", "Collegare {name} per questo lavoro?"],
+  "program.connect_note": ["DevFlow adds the connection to this project and goes on.", "DevFlow aggiunge il collegamento a questo progetto e continua."],
+  "program.connect": ["Connect and go on", "Collega e continua"],
+  "program.said": ["Details", "Dettagli"],
   "approval.waiting": ["Claude is waiting: {what}", "Claude è in attesa: {what}"],
   "approval.note": ["Note for Claude (optional)", "Nota per Claude (facoltativa)"],
   "approval.allow": ["Allow", "Consenti"],
@@ -845,6 +867,12 @@ const TEXTS = {
 // Sentences the server always writes the same way. Their beginning is translated and the
 // rest (file names, tools) is kept; anything not listed stays as the server wrote it.
 const SERVER_TEXTS_IT = {
+  "Open Maya. If it is open, its connection to DevFlow is off": "Apri Maya. Se è già aperto, il suo collegamento con DevFlow è spento: nella pagina Progetti di DevFlow attiva «Apri la connessione quando Maya si avvia» e riavvia Maya.",
+  "Maya is open but busy": "Maya è aperto ma occupato: guarda se mostra una finestra che aspetta una risposta o se sta ancora lavorando.",
+  "Maya's own server only lets Claude look at the scene.": "Il server di Maya permette a Claude solo di guardare la scena. Per costruire modelli serve il collegamento di DevFlow per gli script Maya, che in questo progetto non c'è ancora.",
+  "Open Roblox Studio and your place": "Apri Roblox Studio e il tuo place, e controlla in Assistant > Manage MCP Servers che «Enable Studio as MCP server» sia attivo.",
+  "Roblox Studio answers, but no place is open.": "Roblox Studio risponde, ma non c'è nessun place aperto. Apri il tuo place.",
+  "Claude cannot build in your place, because Roblox Studio is not connected": "Claude non può costruire nel tuo place, perché Roblox Studio non è collegato a questo progetto.",
   "Claude Code is being updated; the work starts as soon as that is done.": "Claude Code si sta aggiornando: il lavoro parte appena ha finito.",
   "Auto mode is not available with this plan or model: DevFlow goes on in acceptEdits, so Claude edits files by itself and asks before other actions.": "La modalità automatica non è disponibile con questo piano o modello: DevFlow continua in acceptEdits, quindi Claude modifica i file da solo e chiede prima delle altre azioni.",
   "Claude has answered, and waits for a command it left running in the background; stop the task to end it: ": "Claude ha risposto e aspetta un comando lasciato attivo in background; ferma l'attività per chiuderlo: ",
@@ -989,7 +1017,7 @@ const SERVER_PATTERNS_IT = [
   [/^(?:(?:claude-cli|[\d.]+): )?Claude Code CLI is not signed in[\s\S]*$/, "Claude Code non ha ancora l'accesso al tuo account: accedi dalla pagina Sistema."],
   [/^(?:(?:claude-cli|no version): )?Claude Code CLI '.+?' not found[\s\S]*$/, "Claude Code non è installato: installalo dalla pagina Sistema."],
 ];
-const WHOLE_IT = ["Reply in this conversation", "Claude Code is not signed in", "The usage limit of", "Going on after the limit", "Claude refuses work", "Roblox Studio", "Maya did not", "paste the entry", "stopped: the CLI", "it gave itself permissions", "skills.sh was not searched", "the repository changed", "confirm the risk first"];
+const WHOLE_IT = ["Open Maya. If it is open", "Maya is open but busy", "Maya's own server", "Open Roblox Studio and your place", "Claude cannot build in your place", "Reply in this conversation", "Claude Code is not signed in", "The usage limit of", "Going on after the limit", "Claude refuses work", "Roblox Studio", "Maya did not", "paste the entry", "stopped: the CLI", "it gave itself permissions", "skills.sh was not searched", "the repository changed", "confirm the risk first"];
 
 function t(key, values = {}) {
   const pair = TEXTS[key];

@@ -129,7 +129,7 @@ MAYA = App(
     policy="all",
     guidance=(
         "Autodesk's Maya MCP server is connected for reading the scene. Its script tools do "
-        "not work from here; use the devflow_maya tools to change the scene, if you have them."
+        "not work from here: change the scene with the devflow_maya tools only."
     ),
     needs_entry=True,
     timeout=60.0,

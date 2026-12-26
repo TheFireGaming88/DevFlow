@@ -79,7 +79,7 @@ from devflow.storage.repositories import projects as projects_repo
 from devflow.storage.repositories import sessions as sessions_repo
 from devflow.storage.repositories import workflows as workflows_repo
 from devflow.vcs.folder import clean_up as clean_up_snapshots
-from devflow.web import extras, phone, repertoire
+from devflow.web import documents, extras, phone, repertoire
 from devflow.web.runs import RunManager
 from devflow.web.turns import Turns
 
@@ -576,6 +576,7 @@ def create_app(
     extras.register(app, ctx)
     phone.register(app, mobile)
     repertoire.register(app, ctx)
+    documents.register(app, ctx)
 
     # --- conversations ----------------------------------------------------------------
 
@@ -653,6 +654,9 @@ def create_app(
                     answered.add(task_id)
                     m["images"] = shown.get(task_id, [])
                     m["made"] = [_made_json(task_id, f) for f in made_by(task_id)]
+                    m["documents"] = (
+                        documents.of_task(ctx, ctx.tasks.get(task_id)) if task_id else []
+                    )
                     if task_id in built and m["metadata"].get("task_state") == "completed":
                         m["rating"] = rated.get(task_id, 0)
                         with ctx.db.read() as conn:
