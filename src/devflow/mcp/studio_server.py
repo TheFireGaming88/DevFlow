@@ -117,6 +117,24 @@ TOOLS: list[dict[str, Any]] = [
         "annotations": _WRITE,
     },
     {
+        "name": "studio_check",
+        "description": (
+            "Look through the open place for what gives unfinished work away: plain meshes, "
+            "round studs, leftovers in the air, loose parts, a bare map, empty pictures, emoji "
+            "as icons, text that does not fit, data in scripts. Before you call a game or a map "
+            "finished use it in Edit, and in play on the Server (after the actions of the game "
+            "were done once) and on the Client (the screen). It reads only."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "where": {"enum": ["Edit", "Server", "Client"], "description": "Edit unless said"},
+                "studio_id": _STUDIO,
+            },
+        },
+        "annotations": _READ,
+    },
+    {
         "name": "studio_wait",
         "description": (
             "Use this when Roblox Studio stopped answering or no place is open: it asks the user "
@@ -186,6 +204,8 @@ class StudioTools:
         if name not in {t["name"] for t in TOOLS}:
             return text(f"unknown tool {name}", error=True)
         self.studio.choose(args.get("studio_id") or None)
+        if name == "studio_check":
+            return self._check(str(args.get("where") or "Edit"))
         place = self.studio.job("look")
         if name == "studio_wait":
             return text(f"Roblox Studio answers; the open place is {place['place']}.")
@@ -203,6 +223,17 @@ class StudioTools:
         finally:
             with contextlib.suppress(StudioError):  # what is left is not saved with the place
                 self.studio.job("clean")
+
+    def _check(self, where: str) -> dict[str, Any]:
+        said = self.studio.job("check", timeout=300, model=where)
+        lines = list(said["measures"])
+        for one in said["found"] or []:
+            more = one["count"] - len(one["where"])
+            rest = f" and {more} more" if more > 0 else ""
+            lines.append(f"{one['count']} x {one['what']}: {'; '.join(one['where'])}{rest}")
+        if not said["found"]:
+            lines.append("nothing else stands out; look at screen_capture yourself all the same")
+        return text("\n".join(lines))
 
     # --- a model ------------------------------------------------------------------------
 

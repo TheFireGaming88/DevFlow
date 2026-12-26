@@ -212,7 +212,10 @@ STUDIO_NOTE = (
     "PNG pictures, studio_install_kit puts a library kit there. Use these for every model, picture "
     "and kit. Never write mesh data, picture data or base64 into scripts, and do not rebuild a "
     "model out of parts because the import is not at hand. When Studio stops answering call "
-    "studio_wait instead of going on without it."
+    "studio_wait instead of going on without it. A game or a map is finished when you have played "
+    "it: start the play mode, do every action of the game once as the player would, look at "
+    "screen_capture after each (also at what an action leaves behind) and run studio_check in "
+    "Edit, on the Server and on the Client. Repair what they show, then play once more."
 )
 LESSONS_EVENT = "task.lessons"  # the lessons the task's session has read, for later messages
 

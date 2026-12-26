@@ -539,6 +539,159 @@ function job.clean()
 	return {}
 end
 
+-- What usually gives an unfinished place away. It only reads. In play it runs on the server
+-- (the world) or the client (what the player sees on the screen).
+local MOST = 8000
+
+local function shown(part)
+	return part.Transparency < 0.95 and not part:FindFirstAncestorWhichIsA("Tool")
+end
+
+local function dressedMesh(mesh)
+	if mesh.TextureID ~= "" or mesh:FindFirstChildWhichIsA("SurfaceAppearance") then return true end
+	if mesh:FindFirstChildWhichIsA("Decal") or mesh.MaterialVariant ~= "" then return true end
+	local ok, content = pcall(function() return mesh.TextureContent end)
+	return ok and content ~= nil and content.SourceType ~= Enum.ContentSourceType.None
+end
+
+local function world(note)
+	local parts, colours, sizes = {}, {}, {}
+	local low, high = Vector3.one * math.huge, -Vector3.one * math.huge
+	local loose, all = 0, 0
+	for _, item in workspace:GetDescendants() do
+		breathe(true)
+		if item:IsA("BasePart") and not item:IsA("Terrain") and shown(item) then
+			all += 1
+			if all <= MOST then table.insert(parts, item) end
+			local model = item:FindFirstAncestorWhichIsA("Model")
+			local alive = model and (model:FindFirstChildWhichIsA("Humanoid", true) or model:FindFirstChildWhichIsA("AnimationController", true))
+			low, high = low:Min(item.Position - item.Size / 2), high:Max(item.Position + item.Size / 2)
+			colours[item.Color:ToHex()] = true
+			sizes[`{math.round(item.Size.X)} {math.round(item.Size.Y)} {math.round(item.Size.Z)}`] = true
+			if item:IsA("MeshPart") then
+				if not dressedMesh(item) then note("meshes of one plain colour, without texture, SurfaceAppearance or material variant", item) end
+				local ok, content = pcall(function() return item.MeshContent end)
+				if ok and content and content.SourceType == Enum.ContentSourceType.Object then
+					note("meshes that exist only in memory: they are gone when the place is opened again (import them with studio_import_model)", item)
+				end
+			elseif item:IsA("Part") then
+				local round = item.Shape == Enum.PartType.Cylinder or item.Shape == Enum.PartType.Ball
+				if round and math.max(item.Size.X, item.Size.Y, item.Size.Z) < 1.5 then note("small round parts; if they are studs, they are the wrong ones: Roblox studs are square (Studs.part)", item, 30) end
+				if item.Color:ToHex() == "a3a2a5" and math.max(item.Size.X, item.Size.Z) > 2 then note("parts still in the grey of a new part", item) end
+			end
+			if not item.Anchored and not alive and #item:GetJoints() == 0 then
+				loose += 1
+				note("loose parts: not anchored and joined to nothing, they fall when the game starts", item)
+			end
+		end
+	end
+	-- Groups of parts that touch each other; every group but the ones on the ground hangs free.
+	local group, inside = {}, {}
+	for _, part in parts do group[part] = part end
+	local function top(part)
+		while group[part] ~= part do
+			group[part] = group[group[part]]
+			part = group[part]
+		end
+		return part
+	end
+	local look = OverlapParams.new()
+	look.MaxParts = 60
+	for _, part in parts do
+		breathe()
+		for _, near in workspace:GetPartBoundsInBox(part.CFrame, part.Size + Vector3.one * 0.3, look) do
+			if near ~= part and group[near] then group[top(near)] = top(part) end
+			if near:IsA("Terrain") then inside[part] = true end
+		end
+	end
+	local groups = {}
+	for _, part in parts do
+		local head = top(part)
+		local g = groups[head] or { parts = 0, volume = 0, first = part, ground = false }
+		groups[head] = g
+		g.parts += 1
+		g.volume += part.Size.X * part.Size.Y * part.Size.Z
+		g.ground = g.ground or inside[part] == true
+	end
+	local largest
+	for _, g in groups do if not largest or g.volume > largest.volume then largest = g end end
+	for _, g in groups do
+		if g ~= largest and not g.ground and not g.first:FindFirstAncestorWhichIsA("Accessory") then
+			note("groups of parts that touch nothing: leftovers in the air, unless they are meant to float", g.first, 1, `{g.parts} part(s)`)
+		end
+	end
+	local count = function(list) local n = 0 for _ in list do n += 1 end return n end
+	local wide = if all > 0 then high - low else Vector3.zero
+	local area = math.max(wide.X, 50) * math.max(wide.Z, 50)
+	local dense = all / (area / 10000)
+	local measures = { `the map spans {math.round(wide.X)} x {math.round(wide.Z)} studs with {all} visible parts of {count(colours)} colours and {count(sizes)} sizes: {math.round(dense)} parts on 100 x 100 studs` }
+	if all > 0 and dense < 60 then table.insert(measures, "that is a bare map: finished ones have hundreds of parts there, small ones at the edges and beside the paths") end
+	local light = game:GetService("Lighting")
+	if not light:FindFirstChildWhichIsA("Atmosphere") and not light:FindFirstChildWhichIsA("Sky") then table.insert(measures, "Lighting has neither Atmosphere nor Sky") end
+	if all > MOST then table.insert(measures, `only the first {MOST} parts were looked at for contact`) end
+	return measures
+end
+
+local function screens(root, live, note)
+	local count = 0
+	for _, item in root:GetDescendants() do
+		if item:IsA("GuiObject") and item.Visible then
+			count += 1
+			if (item:IsA("ImageLabel") or item:IsA("ImageButton")) and item.Image == "" and item.BackgroundTransparency >= 1 then note("pictures without an image: nothing is seen there", item) end
+			if item:IsA("TextLabel") or item:IsA("TextButton") then
+				local words = item.Text
+				for _, code in utf8.codes(if utf8.len(words) then words else "") do
+					if code >= 0x2600 then note("emoji or symbols in place of a drawn icon", item, 1, words) break end
+				end
+				if live and words ~= "" and not item.TextFits then note("text that does not fit", item, 1, words) end
+				if live and words ~= "" and item.TextBounds.Y > 0 and item.TextBounds.Y < 11 then note("text too small to read", item, 1, words) end
+			end
+			local screen = item:FindFirstAncestorWhichIsA("ScreenGui")
+			if live and screen and screen.Enabled and item.AbsoluteSize.X > 0 and not item:FindFirstAncestorWhichIsA("ScrollingFrame") then
+				local at, size, all = item.AbsolutePosition, item.AbsoluteSize, workspace.CurrentCamera.ViewportSize
+				if at.X < -2 or at.X + size.X > all.X + 2 or at.Y + size.Y > all.Y + 2 then note("things that reach beyond the edge of the screen", item) end
+			end
+		end
+	end
+	return count
+end
+
+function job.check()
+	local found, order = {}, {}
+	local function note(what, item, least, more)
+		local one = found[what]
+		if not one then
+			one = { what = what, count = 0, least = least or 1, where = {} }
+			found[what] = one
+			table.insert(order, one)
+		end
+		one.count += 1
+		if #one.where < 6 then table.insert(one.where, item:GetFullName() .. (if more then ` ({string.sub(more, 1, 60)})` else "")) end
+	end
+	local Run = game:GetService("RunService")
+	local measures = {}
+	if Run:IsRunning() and Run:IsClient() and not Run:IsServer() then
+		local player = game:GetService("Players").LocalPlayer
+		table.insert(measures, `{screens(player:WaitForChild("PlayerGui", 5), true, note)} visible interface elements on the player's screen`)
+	else
+		measures = world(note)
+		if not Run:IsRunning() then
+			table.insert(measures, `{screens(game:GetService("StarterGui"), false, note)} interface elements in StarterGui (those made by scripts show up only in play, on the Client)`)
+			for _, item in game:GetDescendants() do
+				if item:IsA("LuaSourceContainer") then
+					local ok, source = pcall(function() return item.Source end)
+					if ok and source and #source > 20000 and string.find(source, string.rep("[%w+/=]", 120)) then
+						note("scripts that carry packed data, such as a mesh or a picture: import the asset instead", item, 1, `{#source} letters`)
+					end
+				end
+			end
+		end
+	end
+	local out = {}
+	for _, one in order do if one.count >= one.least then table.insert(out, one) end end
+	return { found = out, measures = measures }
+end
+
 -- The answer travels as base64 between marks: whatever Studio's server puts around it or
 -- escapes in it does not matter.
 local function answer(value)

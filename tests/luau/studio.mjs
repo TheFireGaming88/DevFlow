@@ -16,7 +16,7 @@ local roblox = (function() ${text("roblox.luau")} end)()
 local json = (function() ${text("json.luau")} end)()
 rawset(roblox.game:GetService("HttpService"), "JSONEncode", function(_, v) return json.encode(v) end)
 return { roblox = roblox, studio = (function() ${text("assets.luau")} end)()(roblox) }`, "studio", true)()].flat();
-const names = ["Vector3", "Vector2", "CFrame", "Color3", "Enum", "Instance", "game", "workspace", "task", "typeof"];
+const names = ["Vector3", "Vector2", "CFrame", "Color3", "Enum", "Instance", "game", "workspace", "task", "typeof", "OverlapParams"];
 const run = async (code) => {
   const chunk = `local kept = ...
 local ${names.join(", ")} = ${names.map((n) => `kept.roblox.${n}`).join(", ")}

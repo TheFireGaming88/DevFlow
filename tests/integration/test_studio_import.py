@@ -417,6 +417,53 @@ def test_pictures_and_kits_come_from_the_library(tools: StudioTools, studio: Stu
 
 
 @needs_luau
+def test_the_check_names_what_gives_unfinished_work_away(
+    tools: StudioTools, studio: Studio
+) -> None:
+    luau(
+        studio,
+        """
+        local function put(name, at, size, into)
+            local part = Instance.new("Part")
+            part.Name, part.Position, part.Size, part.Anchored = name, at, size, true
+            part.Transparency, part.Color = 0, Color3.fromRGB(80, 120, 60)
+            part.Parent = into or workspace
+            return part
+        end
+        put("Ground", Vector3.new(0, 0, 0), Vector3.new(100, 2, 100))
+        put("Rock", Vector3.new(5, 2, 5), Vector3.new(4, 2, 4))
+        put("Bone", Vector3.new(5, 40, 5), Vector3.new(4, 2, 4))
+        put("Skull", Vector3.new(5, 41.9, 5), Vector3.new(4, 2, 4))
+        put("Crate", Vector3.new(20, 2, 5), Vector3.new(2, 2, 2)).Anchored = false
+        local mesh = Instance.new("MeshPart")
+        mesh.Name, mesh.Position, mesh.Size = "Rex", Vector3.new(-20, 3, 0), Vector3.new(4, 4, 4)
+        mesh.Anchored, mesh.Transparency, mesh.TextureID = true, 0, ""
+        mesh.MaterialVariant, mesh.Color = "", Color3.fromRGB(10, 90, 40)
+        mesh.Parent = workspace
+        local gui = Instance.new("ScreenGui") gui.Parent = game:GetService("StarterGui")
+        local label = Instance.new("TextLabel") label.Name = "Icon" label.Text = utf8.char(0x1F4A3)
+        label.Visible = true label.Parent = gui
+        local data = Instance.new("ModuleScript") data.Name = "TRexData"
+        data.Source = 'return "' .. string.rep("TPtvE8YX", 3000) .. '"'
+        data.Parent = game:GetService("ReplicatedStorage")
+        return 1""",
+    )
+    said = use(tools, "studio_check")
+
+    def line(start: str) -> str:
+        found = [x for x in said.splitlines() if x.split(" x ", 1)[-1].startswith(start)]
+        assert len(found) == 1, said
+        return found[0]
+
+    assert "Workspace.Rex" in line("meshes of one plain colour")
+    assert line("groups of parts").startswith("1 x") and "2 part(s)" in line("groups of parts")
+    assert "Crate" in line("loose parts")
+    assert "StarterGui" in line("emoji")
+    assert "TRexData" in line("scripts that carry packed data")
+    assert "that is a bare map" in said and "neither Atmosphere nor Sky" in said
+
+
+@needs_luau
 def test_blocks_get_the_engines_own_studs(tools: StudioTools, studio: Studio) -> None:
     source = (tools.library.get("roblox-studs").folder / "Studs.luau").read_text(encoding="utf-8")
     seen = luau(

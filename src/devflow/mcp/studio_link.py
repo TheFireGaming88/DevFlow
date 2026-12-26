@@ -129,10 +129,17 @@ class Studio:
             raise StudioError(said.strip()[:1500] or f"{name} failed")
         return said
 
-    def job(self, name: str, given: dict[str, Any] | None = None, timeout: float = TIMEOUT) -> Any:
-        """Run one job of studio.luau and return its answer."""
+    def job(
+        self,
+        name: str,
+        given: dict[str, Any] | None = None,
+        timeout: float = TIMEOUT,
+        model: str = "Edit",
+    ) -> Any:
+        """Run one job of studio.luau and return its answer. ``model``: Edit, or Server or
+        Client while the game is played."""
         code = f"local run = (function()\n{_jobs()}\nend)()\nreturn run({lua(name)}, {lua(given)})"
-        args = {"code": code, "datamodel_type": "Edit", "studio_id": self._id}
+        args = {"code": code, "datamodel_type": model, "studio_id": self._id}
         try:
             said = self._tool("execute_luau", args, timeout)
         except StudioError as exc:

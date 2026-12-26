@@ -30,6 +30,8 @@ end
 function V.Dot(a, b) return a.X * b.X + a.Y * b.Y + a.Z * b.Z end
 function V.Cross(a, b) return vec(a.Y * b.Z - a.Z * b.Y, a.Z * b.X - a.X * b.Z, a.X * b.Y - a.Y * b.X) end
 function V.Lerp(a, b, t) return a + (b - a) * t end
+function V.Min(a, b) return vec(math.min(a.X, b.X), math.min(a.Y, b.Y), math.min(a.Z, b.Z)) end
+function V.Max(a, b) return vec(math.max(a.X, b.X), math.max(a.Y, b.Y), math.max(a.Z, b.Z)) end
 G.Vector3 = { new = vec, zero = vec(), one = vec(1, 1, 1), xAxis = vec(1), yAxis = vec(0, 1), zAxis = vec(0, 0, 1) }
 
 -- A frame holds a place and three columns: what x, y and z become.
@@ -98,6 +100,7 @@ local K = {}
 K.__index = function(self, key) return rawget(K, key) end
 local function rgb(r, g, b) return setmetatable({ R = r, G = g, B = b }, K) end
 function K.Lerp(a, b, t) return rgb(a.R + (b.R - a.R) * t, a.G + (b.G - a.G) * t, a.B + (b.B - a.B) * t) end
+function K.ToHex(c) return string.format("%02x%02x%02x", math.round(c.R * 255), math.round(c.G * 255), math.round(c.B * 255)) end
 function K.ToHSV(c)
 	local high, low = math.max(c.R, c.G, c.B), math.min(c.R, c.G, c.B)
 	local d = high - low
@@ -146,7 +149,7 @@ local function signal()
 	function s.Fire(self, ...) for _, f in table.clone(self.calls) do f(...) end end
 	return s
 end
-local parents = { Part = "BasePart", WedgePart = "BasePart", MeshPart = "BasePart", CornerWedgePart = "BasePart", Folder = "Instance" }
+local parents = { Part = "BasePart", WedgePart = "BasePart", MeshPart = "BasePart", CornerWedgePart = "BasePart", Folder = "Instance", TextLabel = "GuiObject", ImageLabel = "GuiObject", ModuleScript = "LuaSourceContainer" }
 local I = {}
 local made = { count = 0 }
 local function instance(class)
@@ -160,7 +163,9 @@ function M.GetDescendants(self) local out = {} for _, c in self._c do table.inse
 function M.FindFirstChild(self, name) for _, c in self._c do if c._p.Name == name then return c end end return nil end
 function M.FindFirstChildOfClass(self, class) for _, c in self._c do if c._p.ClassName == class then return c end end return nil end
 M.WaitForChild = M.FindFirstChild
-function M.FindFirstChildWhichIsA(self, class) for _, c in self._c do if c:IsA(class) then return c end end return nil end
+function M.FindFirstChildWhichIsA(self, class, deep) for _, c in if deep then self:GetDescendants() else self._c do if c:IsA(class) then return c end end return nil end
+function M.FindFirstAncestorWhichIsA(self, class) local up = self._p.Parent while up do if up:IsA(class) then return up end up = up._p.Parent end return nil end
+function M.GetJoints(self) return {} end
 function M.SetAttribute(self, k, v) self._a[k] = v end
 function M.GetAttribute(self, k) return self._a[k] end
 function M.AddTag(self, tag) self._a["#" .. tag] = true end
@@ -221,7 +226,22 @@ for _, name in { "PreSimulation", "Heartbeat", "RenderStepped", "PreRender" } do
 rawset(run, "steps", {})
 rawset(run, "BindToRenderStep", function(self, name, _, f) self.steps[name] = f end)
 rawset(run, "UnbindFromRenderStep", function(self, name) self.steps[name] = nil end)
+rawset(run, "IsRunning", function() return false end)
+rawset(run, "IsClient", function() return true end)
+rawset(run, "IsServer", function() return true end)
 G.workspace = G.game:GetService("Workspace")
+G.game.GetDescendants = function() local out = {} for _, s in services do table.insert(out, s) for _, d in s:GetDescendants() do table.insert(out, d) end end return out end
+G.OverlapParams = { new = function() return {} end }
+rawset(G.workspace, "GetPartBoundsInBox", function(self, at, size) -- upright boxes only
+	local out = {}
+	for _, part in self:GetDescendants() do
+		if part:IsA("BasePart") then
+			local far, reach = part.Position - at.Position, (part.Size + size) / 2
+			if math.abs(far.X) <= reach.X and math.abs(far.Y) <= reach.Y and math.abs(far.Z) <= reach.Z then table.insert(out, part) end
+		end
+	end
+	return out
+end)
 G.task = { spawn = function(f, ...) f(...) end, defer = function(f, ...) f(...) end, wait = function() end, delay = function(_, f, ...) f(...) end }
 G.typeof = function(v)
 	local m = getmetatable(v)
