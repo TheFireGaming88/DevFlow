@@ -3,7 +3,7 @@
 It talks to the program as its page does. ``python packaging/test_installed.py PART FOLDER
 PROGRAM...``, where PROGRAM is DevFlow.exe, and PART is one of:
 
-work    two applications, two requests in a row, a stop while Claude works
+work    two applications, two requests in a row (one asks for Maya), a stop while Claude works
 stuck   a request whose copy of the files never ends; then the program is ended
 after   the same folder, perhaps with a newer program: what was left can be stopped, and
         the conversation goes on
@@ -142,12 +142,21 @@ class Installed:
         return took
 
 
+def asked(task: str) -> list[str]:
+    return [a["id"] for a in call("/approvals") if a["task_id"] == task]
+
+
 def work(app: Installed) -> None:
     game, conversation = app.project("game")
     app.application(game, "game", "roblox-studio")
     app.application(game, "game", "maya")
     app.finish(app.send(conversation, "sistema la testa del capybara"), "completed", 90)
     second = app.send(conversation, "migliora tutte le creature")
+    # 3D models need Maya, and DevFlow's own way into it is not connected: it asks first.
+    wait("the question about Maya", lambda: asked(second), 60)
+    if app.has(second, "runtime.started"):
+        raise SystemExit("the work did not wait for the answer")
+    call(f"/approvals/{asked(second)[0]}/decision", {"approve": False})
     app.finish(second, "completed", 90)
     started = next(e["payload"] for e in app.events(second) if e["kind"] == "runtime.started")
     say("servers", started["mcp_servers"])
