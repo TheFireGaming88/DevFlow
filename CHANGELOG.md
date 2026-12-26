@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.3.0 (unreleased)
+
+- **Goes on after the usage limit for real.** Claude Code ends a turn politely when the limit cuts it off,
+  and DevFlow took that for finished work. It now recognises it, waits for the reset and continues.
+- **Real meshes in the Roblox place.** A model made in Maya arrives as textured MeshParts stored as assets of
+  the game, with joints or bones, in place of scripts full of mesh data. Pictures are stored as image assets
+  and the library's kits are installed in one step. The place must be published once.
+- **Maya and Roblox Studio are checked before the work starts.** When one does not answer, DevFlow stops,
+  says which and asks, instead of building something else.
+- **Finished games are checked.** Claude plays the game through and looks for leftovers in the air, plain
+  meshes, bare maps, empty pictures and cut off text before it calls the game finished.
+- **Real Roblox studs**, the small square ones: on blocks, on meshes and on interfaces.
+- **Your own icons.** DevFlow finds your folder of icons, or you choose it in the settings. Claude looks there
+  and uses one where it is at least as good as what it would draw.
+- **Markdown files open in the chat**, formatted or as written.
+
 ## 1.2.0 (2026-12-26)
 
 - **Goes on by itself after the usage limit.** At the five-hour limit DevFlow waits for the reset and
