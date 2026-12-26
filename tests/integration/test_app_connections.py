@@ -599,6 +599,30 @@ def test_a_script_makes_a_body_with_the_shapes(ctx: AppContext, maya: FakeMaya) 
     assert switched == [False, True, False, True]
 
 
+def test_a_script_of_the_project_runs_from_its_file(
+    ctx: AppContext, maya: FakeMaya, tmp_path: Path
+) -> None:
+    project = tmp_path / "game"
+    (project / "models").mkdir(parents=True)
+    (project / "models" / "rex.py").write_text("result = [FOLDER, bool(shapes.skin)]", "utf-8")
+    (tmp_path / "outside.py").write_text("result = 1", encoding="utf-8")
+    (project / "notes.txt").write_text("result = 1", encoding="utf-8")
+    asked: list[str] = []
+    tools = MayaTools(InlineApprovals(ctx.approvals), port=maya.port, project=project)
+    tools._wait_for_user = lambda code, *_: asked.append(code)  # type: ignore[method-assign]
+
+    def run(**args: str) -> dict[str, Any]:
+        given = {"purpose": "a rex", **args}
+        return tools.call("maya_run_script", given, threading.Event(), lambda _: None)
+
+    done = run(file="models/rex.py")
+    assert done["content"][0]["text"] == f'result: ["{project.as_posix()}", true]'
+    assert asked == ["result = [FOLDER, bool(shapes.skin)]"]  # the user sees what will run
+    for wrong in ({"file": "../outside.py"}, {"file": "notes.txt"}, {"file": "models"}, {}):
+        assert run(**wrong)["isError"]
+    assert len(asked) == 1
+
+
 def test_an_example_of_the_modelling_guide_runs(ctx: AppContext, maya: FakeMaya) -> None:
     tools = MayaTools(InlineApprovals(ctx.approvals), port=maya.port, ask=False)
     guide = (GUIDES / "devflow-3d-modeling" / "SKILL.md").read_text(encoding="utf-8")

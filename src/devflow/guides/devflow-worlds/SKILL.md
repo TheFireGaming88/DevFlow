@@ -12,7 +12,8 @@ work; you plan, place, measure and look.
 **A style is a way of building, a theme is a land.** Any style takes any theme: a dinosaur jungle in studs, a
 town in horror. If the user names neither, ask once or take `modern-studs`. Never mix two styles in one map.
 
-`library_get("world-kit")` gives the calls. `library_style("world-modern-studs")` gives the numbers, the forbidden
+`library_get("world-kit")` gives all calls and options: work from that table. **Do not read the kit's source** (300 KB)
+and do not copy it into the project; if one option is unclear, search for that one function. `library_style("world-modern-studs")` gives the numbers, the forbidden
 things and the picture of a style: look at that picture before you start.
 
 ## 1. Plan, six lines, before the first part

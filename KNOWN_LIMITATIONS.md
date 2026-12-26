@@ -40,7 +40,7 @@
   Painting takes 10 to 20 seconds here for a texture of 1024 to 2048, and Maya does not react meanwhile.
 - **Effects in Roblox are not tried in the real Studio.** The Roblox documentation does not say how a
   sliding `Texture` lies on a mesh, so Claude is told to try one in a playtest first. Effect meshes and
-  pictures reach Roblox through Studio's importer, which needs you or a connected tool for it.
+  their pictures are brought in with DevFlow's own tools for Studio, like models: the place must be published once.
 - **The preview of an effect is not the game.** It is drawn by DevFlow's own small 3D viewer; light and
   colours differ in Roblox. The same goes for the pictures of models and worlds in the repertoire.
 - **No image or video generation by an AI model.** Pictures and videos are drawn from code (HTML, SVG,

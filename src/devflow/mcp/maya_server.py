@@ -41,8 +41,9 @@ INSTRUCTIONS = (
     "very Maya. After each stage of a model look at it with maya_views, and before "
     "you call it finished pass maya_check. maya_run_script shows the script to the user in "
     "DevFlow and waits for their approval, so send complete scripts with a clear purpose, not "
-    "many small ones. Each script is one undo step in Maya. Set a variable named `result` to "
-    "return data. "
+    "many small ones. Keep a long script, such as a model, as a file in the project and run it "
+    "with `file`: a change is then an edit of the file, not the whole script again. Each script "
+    "is one undo step in Maya. Set a variable named `result` to return data. "
     "Never save, overwrite or close the scene unless the user asked for it."
 )
 
@@ -183,9 +184,14 @@ TOOLS: list[dict[str, Any]] = [
                     "description": "What the script changes, in one plain sentence for the user",
                 },
                 "code": {"type": "string"},
+                "file": {
+                    "type": "string",
+                    "description": "Instead of code: a .py file of the project, such as a model's "
+                    "script. Change the file and run it again; never send a long script twice",
+                },
                 "language": {"type": "string", "enum": ["python", "mel"], "default": "python"},
             },
-            "required": ["purpose", "code"],
+            "required": ["purpose"],
         },
         "annotations": _WRITE,
     },
@@ -415,8 +421,17 @@ class MayaTools:
         code = args.get("code")
         purpose = str(args.get("purpose") or "").strip()
         language = str(args.get("language") or "python")
+        if args.get("file"):
+            path = (Path(self.project) / str(args["file"])).resolve()
+            if (
+                not path.is_relative_to(Path(self.project).resolve())
+                or path.suffix != ".py"
+                or not path.is_file()
+            ):
+                return text(f"there is no Python file {args['file']} in the project", error=True)
+            code, language = path.read_text(encoding="utf-8"), "python"
         if not isinstance(code, str) or not code.strip():
-            return text("code is empty", error=True)
+            return text("give code, or file: a .py file of the project", error=True)
         if len(code) > MAX_CODE:
             return text(f"the script is longer than {MAX_CODE} characters; split it", error=True)
         if language not in ("python", "mel"):

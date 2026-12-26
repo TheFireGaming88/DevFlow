@@ -22,9 +22,12 @@
   (136 of our own, 56 from Microsoft's Fluent Emoji, MIT). A new studs style with sharp corners, dark outlines and tiled studs;
   glossy simulator, neon glass and anime redone.
 - **The pictures you attach are the measure.** The helpers and the reviewer see them and compare with them.
+- **Fewer tokens for models and maps.** A model's script stays a file of the project and Maya runs it from there:
+  a change is one edit, no longer the whole script again. Claude works from the kits' tables, not their source.
 - **Your own icons.** DevFlow finds your folder of icons, or you choose it in the settings. Claude looks there
   and uses one where it is at least as good as what it would draw.
 - **Markdown files open in the chat**, formatted or as written.
+- A `devflow` command that is ended from outside also ends Claude Code, which kept working on its own.
 
 ## 1.2.0 (2026-12-26)
 
