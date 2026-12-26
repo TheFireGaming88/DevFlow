@@ -160,7 +160,7 @@ def work(app: Installed) -> None:
     app.finish(second, "completed", 90)
     started = next(e["payload"] for e in app.events(second) if e["kind"] == "runtime.started")
     say("servers", started["mcp_servers"])
-    third = app.send(conversation, "ancora una cosa")
+    third = app.send(conversation, "correggi lo script del server")
     # After DevFlow's own small call, which has to be answered.
     wait("the work is prepared", lambda: app.has(third, "task.plan"), 60)
     Service.slow.set()

@@ -1491,10 +1491,14 @@ class ExecutionRunner:
         if self.programs is None or adapter.capabilities().mcp != "devflow":
             return run
         task = self.tasks.get(task_id)
+        with self.db.read() as conn:
+            intake = recorded_intake(conn, task.id)
+        # A script in a conversation about creatures does not need Maya.
+        own = [AREAS_BY_ID[i] for i in intake.areas if i in AREAS_BY_ID] if intake else []
         began = time.monotonic()
         found = self.programs.check(
             task,
-            self._areas(task),
+            own or self._areas(task),
             cancel,
             session_id=session_id,
             ask=self.inline_approvals,

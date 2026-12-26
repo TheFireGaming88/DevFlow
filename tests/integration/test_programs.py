@@ -193,6 +193,25 @@ def test_studio_without_a_place_is_asked_for(
     _done(ctx, task_id)
 
 
+def test_a_script_in_a_conversation_about_models_does_not_ask_for_maya(
+    ctx: AppContext, client: TestClient, fake_claude: FakeClaude, tmp_path: Path
+) -> None:
+    ctx.settings.intake.enabled = ctx.assistant.intake.enabled = True
+    ctx.capabilities.connect_app("game", "maya-scripts", port=_free_port(), test=False)
+    _plays(ctx, fake_claude, *[_run(tmp_path / "done.jsonl")] * 4)
+    conv = client.post("/api/conversations", json={"project": "game"}).json()["id"]
+
+    def send(text: str) -> str:
+        r = client.post(f"/api/conversations/{conv}/messages", json={"text": text})
+        return str(r.json()["task"]["id"])
+
+    first = send("migliora tutte le creature")
+    ctx.approvals.decide(_asked(ctx, first).id, approve=False)
+    _done(ctx, first)
+    _done(ctx, send("correggi lo script del server"))
+    assert ctx.approvals.list_approvals(state=ApprovalState.PENDING) == []
+
+
 def test_only_work_that_needs_it_waits(ctx: AppContext) -> None:
     ctx.capabilities.connect_app("game", "maya-scripts", port=_free_port(), test=False)
     look = ctx.runner.programs

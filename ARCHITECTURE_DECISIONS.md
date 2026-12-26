@@ -1279,3 +1279,51 @@ components are one module. A new style is a new table, and an interface can chan
 page shows a style complete with its drawings before anything goes into Roblox. Shapes Roblox does not have
 (leaning, torn, pixel) are pictures the user uploads; without them the kit draws plain rectangles in the same
 colours, so that a game never breaks for want of a picture.
+
+## ADR-078: The end of a turn at the limit is not the end of the work
+
+Status: accepted. At the usage limit Claude Code lets the model finish its sentence and ends the run as a success.
+DevFlow took that for finished work. The limit events of the run now decide, not its ending: a run whose window
+was used up waits for the reset and goes on in the same session, whatever its last words were.
+
+## ADR-079: The applications are tried before the work starts
+
+Status: accepted. An approved connection says nothing about today. What a request cannot do without (Maya for models,
+an open place for worlds, effects and interfaces) is called once before Claude starts. When it does not answer, the
+work waits and asks; it goes on by itself as soon as the application is back, or without it when the user says so,
+and then the model is told not to replace it with something else. A program that never answers holds the start for a
+minute at most. The same question comes when the application goes away in the middle.
+
+## ADR-080: Models enter the place as assets, never as text
+
+Status: accepted. A mesh written into a ModuleScript is unreadable, has no texture and is rebuilt in every
+game. `studio_import_model` reads the OBJ that Maya saved, builds an EditableMesh in the open place, stores it with
+`AssetService:CreatePlatformContentAsync` for the owner of the game and builds MeshParts from the stored assets, with
+SurfaceAppearance, joints or bones. Objects that cannot move by themselves become one part for each material. What
+was stored once is found again by its content; what has been deleted on Roblox since is stored again.
+Consequence: the place must be published once, because assets need an owner. Rejected: Open Cloud with an API key,
+which would ask the user for a secret, and files the user has to import by hand.
+
+## ADR-081: Studs are Roblox's own
+
+Status: accepted. Round studs with a rim are another company's bricks. On blocks the engine draws its own
+(`SurfaceType.Studs`); on meshes and interfaces one small picture of the same square studs is repeated at the same
+size in the world. The studs come from one library item, so that nothing draws its own.
+
+## ADR-082: A world has a style and a place, and they are chosen apart
+
+Status: accepted. The first worlds were presets: one scene each. A style is now a table (forms, proportions,
+materials, edges, colours, light, what lies on the ground) that any place can wear: a town, a mine, an arena, a lobby.
+A place is a plan of layers with a list of what makes it lived in. So the user names a style and gets their own map.
+
+## ADR-083: The user's picture is the measure
+
+Status: accepted. A picture attached to a request was shown to the lead only; helpers built from a sentence about it,
+and the critic judged without it. The paths of the user's pictures and the chosen style now go with every
+piece that is handed on, the lead builds the first piece of each kind itself, and the critic compares side by side.
+
+## ADR-084: A game is finished when it has been played
+
+Status: accepted. `studio_check` looks at the running game for what gives unfinished work away: parts left in the air,
+meshes without a texture, maps with bare ground, letters in place of icons, pictures that are not there, text that is
+cut off. It finds faults, not ugliness; pictures from the player's height remain Claude's own duty.

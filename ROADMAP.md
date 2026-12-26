@@ -136,6 +136,10 @@ Dependency-ordered. Each milestone ends with passing tests and updated status do
   close the gap to Blender, adapted Blender skills, and rules learned from feedback; the fewest triangles
   at the same look (ADR-073), cutscenes from one file (ADR-074), drawn effects (ADR-075), recordings and
   music instead of synthesis (ADR-076), and interfaces in nine styles (ADR-077).
+- **1.3.0**, after the first real game made with 1.2.0: goes on after the real limit (ADR-078), applications tried
+  before the work (ADR-079), real meshes and pictures in the place (ADR-080), Roblox's own studs (ADR-081), worlds as
+  styles (ADR-082), the user's picture as the measure (ADR-083), a check of the played game (ADR-084), the user's own
+  icons, and Markdown files in the chat.
 
 ## Next
 

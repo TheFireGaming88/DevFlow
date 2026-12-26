@@ -10,6 +10,14 @@
   DevFlow's Maya connection.
 - **Shapes and redo.** The shapes DevFlow builds in Maya can be undone with Ctrl+Z; Redo after that
   may not bring them back. Tried only against a stand-in for Maya.
+- **Importing models was tried on a stand-in for Roblox Studio** that follows the published interface of
+  `AssetService`. The place must be published once, and the signed-in account must be allowed to add assets for
+  the game's owner. Skeletons (`shapes.rig`) are the part most likely to need a correction. One mesh has at most
+  20,000 triangles, one picture at most 1024 x 1024; larger pictures are halved.
+- **Assets stay on Roblox.** What DevFlow stores for a game is not deleted when a model is replaced.
+- **The check before the work costs a moment** (one call to each application the request needs), and cannot
+  know what happens later: an application that goes away in the middle is asked about then.
+- **The check of a played game finds faults, not ugliness**, and only what is loaded while it looks.
 - **Undo does not cover files.** One Undo in Maya takes back a script's changes to the
   scene, not files the script wrote.
 
@@ -20,8 +28,9 @@
   description and set by measurement. No voices, no song made for you. Whether they fit is for you to
   judge; DevFlow can use sounds you put into the project. The program's own listening model recognised
   176 of the 251 recordings; footsteps, interface clicks and electricity are the least clear ones.
-- **In Roblox, sounds and pictures of an interface must be uploaded.** The kit names the files; without
-  their ids it is silent, icons are letters, and leaning, torn or pixel shapes are plain rectangles.
+- **In Roblox, sounds must be uploaded by you**, because Studio's interface for connected programs stores only
+  meshes and pictures; without their ids a kit is silent. The pictures of an interface DevFlow stores
+  itself in a published place; elsewhere leaning, torn or pixel shapes are plain rectangles.
   Fantasy pixel letters do not exist in Roblox: such a title needs a picture.
 - **The interface kit ran in a real Luau with a stand-in for Roblox's classes**, not in Roblox Studio.
 - **Sculpting means shaping geometry with scripts.** Stylised creatures, mounts, armour and props with
@@ -33,7 +42,7 @@
   sliding `Texture` lies on a mesh, so Claude is told to try one in a playtest first. Effect meshes and
   pictures reach Roblox through Studio's importer, which needs you or a connected tool for it.
 - **The preview of an effect is not the game.** It is drawn by DevFlow's own small 3D viewer; light and
-  colours differ in Roblox.
+  colours differ in Roblox. The same goes for the pictures of models and worlds in the repertoire.
 - **No image or video generation by an AI model.** Pictures and videos are drawn from code (HTML, SVG,
   canvas, WebGL) and from your material: designed graphics, not photorealistic scenes. Textures come
   from procedural nodes, code or your own files.
@@ -138,8 +147,8 @@
   blocked and becomes an approval request. The menu of each connected program counts in this mode.
 - **Going on after the usage limit needs DevFlow open** and the computer awake; a laptop with its lid
   closed may sleep all the same and goes on when it wakes. Only the five-hour limit is waited for, not
-  the weekly one. It was tried with a stand-in that reports the limit like Claude Code does, because a
-  real limit cannot be reached on purpose.
+  the weekly one. It was tried once with a real limit: the work waited and went on after the
+  reset. DevFlow had to be opened again there, because the test computer had been restarted meanwhile.
 - **No time limit means no end by itself.** A command that never finishes (a server Claude left
   running) keeps the task at work until you stop it; the activity says what it waits for.
 - **How much is handed to helpers is the model's decision.** On small tasks it works alone, which
