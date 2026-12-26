@@ -115,6 +115,8 @@ def test_an_area_brings_its_guide_its_tools_and_the_critic(bench: Bench) -> None
         and "`critic`" in note
     )
     critic = json.loads(option(call, "--agents"))["critic"]
+    assert "pictures of the user" in critic["prompt"]
+    assert "paths of the user's pictures" in note  # helpers get what the work is measured by
     assert "mcp__devflow_maya__maya_run_script" in critic["disallowedTools"]
 
     # A question in the same conversation keeps the tools: a session must not lose them.

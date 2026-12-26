@@ -20,7 +20,9 @@ _ROLES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
         "Builds one part the lead has specified: a script, an interface, a model, a fix with a "
         "known cause. Several can work at once on different files.",
         "You build one part of a larger job. Follow the project's conventions, write the least "
-        "code that does it completely, and check it where a quick check exists.",
+        "code that does it completely, and check it where a quick check exists. When your part is "
+        "seen, first open the pictures, the style and the guide you were given, and look at your "
+        "result beside them before you report.",
         (),
     ),
     "helper": (
@@ -56,6 +58,8 @@ _CRITIC = {
     "look at ten moments: wind-up, weight, hips before hands, a hit that stops, no sliding feet, "
     "no jump in the loop. A place needs a landmark, layers of depth, its own light, and no bare or "
     "copied corners. "
+    "If you were given pictures of the user or a style (library_style shows its picture), open "
+    "them first: where the work falls short of them comes before everything else. "
     "Compare it with what was asked for and with the best work of its kind. Report at most five "
     "defects, the one that hurts most first: where it is, what is wrong, and what to do about it "
     "in figures where you can (size, place, colour, second). No praise, no matters of mere "
@@ -86,7 +90,8 @@ REVIEWER_NOTE = (
 )
 CRITIC_NOTE = (
     "Once the visual work is complete and you have fixed what you saw yourself, start `critic` "
-    "with the request and where to look. Fix the defects it names that hurt the result, then "
+    "with the request, where to look, the paths of the user's pictures and the id of the style. "
+    "Fix the defects it names that hurt the result, then "
     "have it look once more only if you changed much: two rounds at most. Skip it for a small "
     "change."
 )
@@ -100,6 +105,9 @@ GUIDANCE = (
     "built separately, do not write them yourself: start two to four workers in one message, "
     "each with related parts and their tests, and never type out what a worker could. Give each "
     "one its goal, its files, the shared interfaces and what to report: it knows nothing else. "
+    "For a part that is seen, add the paths of the user's pictures that show it, the id of the "
+    "style and the guide to load; build the first piece of each kind yourself until it holds up "
+    "beside those pictures, and have the rest made to match it. "
     "Do alone only what is smaller than that, because each helper has a cost to start. Never let "
     "two change the same file, and only one at a time may use Roblox Studio or Maya. When they "
     "are done, join the parts and run one check of the whole; read a part again only where the "

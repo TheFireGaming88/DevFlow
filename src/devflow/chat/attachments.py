@@ -172,6 +172,14 @@ def check_count(attachment_ids: list[str]) -> None:
         raise ValidationError(f"at most {MAX_PER_MESSAGE} attachments per message")
 
 
+REFERENCES = (
+    "A picture that shows how something shall look is the measure for it, above your own taste and "
+    "above any style's recipe. Before you build, note what it dictates (shapes and proportions, "
+    "corners and outlines, colours as hex values, surface, light, how much detail) and afterwards "
+    "hold your result beside it, point by point. When you cannot come close, say so in the answer."
+)
+
+
 def prompt_section(attachments: list[Attachment], root: Path) -> str | None:
     """The prompt lines that tell the runtime where the attached files are."""
     if not attachments:
@@ -190,6 +198,8 @@ def prompt_section(attachments: list[Attachment], root: Path) -> str | None:
             continue
         path = (root / a.stored_path).resolve()
         lines.append(f"- {a.filename} ({a.media_type}, {human_size(a.size_bytes)}): {path}")
+    if any(a.media_type.startswith("image/") and not a.removed_at for a in attachments):
+        lines += ["", REFERENCES]
     return "\n".join(lines)
 
 

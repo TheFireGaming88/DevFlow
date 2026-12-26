@@ -42,6 +42,9 @@ def test_prompt_lists_each_file_with_its_absolute_path(tmp_path: Path) -> None:
     text = prompt_section([_att(1), _att(2)], tmp_path)
     assert text is not None and text.startswith("# Attached files")
     assert f"- f1.png (image/png, 2 KB): {(tmp_path / 'conv_1/att_1/f1.png').resolve()}" in text
+    assert "is the measure for it" in text  # a picture is a reference, a text is not
+    words = _att(3).model_copy(update={"media_type": "text/plain"})
+    assert "is the measure for it" not in (prompt_section([words], tmp_path) or "")
     assert folders([_att(1), _att(2)], tmp_path) == [
         (tmp_path / "conv_1/att_1").resolve(),
         (tmp_path / "conv_1/att_2").resolve(),
