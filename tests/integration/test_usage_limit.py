@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import time
 from collections.abc import Callable, Iterator
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -14,6 +15,7 @@ from fastapi.testclient import TestClient
 
 from devflow.app_context import AppContext, initialize
 from devflow.config.settings import ClaudeCliSettings
+from devflow.core.clock import utcnow
 from devflow.domain.enums import TaskState
 from devflow.errors import ValidationError
 from devflow.orchestrator import limits
@@ -80,6 +82,23 @@ def _plays(ctx: AppContext, fake: FakeClaude, *runs: str) -> None:
     ctx.runner.registry = ctx.assistant.registry = ctx.runtimes
 
 
+class Clock:
+    """The clock of the waits. ``ahead`` puts it forward, so that no test races a real reset."""
+
+    ahead = 0.0
+
+    def __call__(self) -> datetime:
+        return utcnow() + timedelta(seconds=self.ahead)
+
+
+@pytest.fixture
+def clock(monkeypatch: pytest.MonkeyPatch) -> Clock:
+    clock = Clock()
+    monkeypatch.setattr(limits, "utcnow", clock)
+    monkeypatch.setattr(limits, "LOOK_SECONDS", 0.05)
+    return clock
+
+
 @pytest.fixture
 def web(ctx: AppContext) -> Iterator[tuple[TestClient, RunManager, str]]:
     manager = RunManager()
@@ -103,9 +122,10 @@ def test_the_work_goes_on_in_the_same_session_after_the_reset(
     ctx: AppContext,
     fake_claude: FakeClaude,
     tmp_path: Path,
+    clock: Clock,
 ) -> None:
     client, _, conv = web
-    first = _run(tmp_path / "limit.jsonl", resets_in=4)
+    first = _run(tmp_path / "limit.jsonl", resets_in=HOUR)
     _plays(ctx, fake_claude, first, _run(tmp_path / "done.jsonl", said="all built"))
     shown = client.get(f"/api/conversations/{conv}").json()["conversation"]
     assert shown["limit_windows"] == 3  # on without asking
@@ -114,6 +134,8 @@ def test_the_work_goes_on_in_the_same_session_after_the_reset(
     page = client.get(f"/api/conversations/{conv}").json()
     assert page["active_task_limit"]["window"] == 2 and page["active_task_limit"]["windows"] == 3
     assert page["active_task"]["state"] == "executing"
+    assert len(fake_claude.calls()) == 1  # nothing before the reset
+    clock.ahead = HOUR
     _until(lambda: ctx.tasks.get(task_id).state == TaskState.COMPLETED, "the end")
     again = fake_claude.calls()[1]
     argv = [str(a) for a in again["argv"]]  # type: ignore[attr-defined]
@@ -189,9 +211,9 @@ def test_stop_ends_the_wait(
 
 
 def test_the_wait_survives_a_restart(
-    ctx: AppContext, home: Path, fake_claude: FakeClaude, tmp_path: Path
+    ctx: AppContext, home: Path, fake_claude: FakeClaude, tmp_path: Path, clock: Clock
 ) -> None:
-    first = _run(tmp_path / "limit.jsonl", resets_in=8)
+    first = _run(tmp_path / "limit.jsonl", resets_in=HOUR)
     done = _run(tmp_path / "done.jsonl", said="built after the restart")
     _plays(ctx, fake_claude, first, done)
     headers = {CLIENT_HEADER: "test"}
@@ -200,6 +222,7 @@ def test_the_wait_survives_a_restart(
         task_id = _send(client, conv)
         _until(lambda: _payloads(ctx, task_id, WAIT_EVENT), "the wait")
     assert ctx.tasks.get(task_id).state == TaskState.EXECUTING  # closed, not cancelled
+    clock.ahead = HOUR
     later, _, _ = initialize(home)
     later.runner.limits.margin = 0.0
     _plays(later, fake_claude, first, done)
