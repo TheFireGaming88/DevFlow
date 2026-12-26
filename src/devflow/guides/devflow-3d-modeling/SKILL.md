@@ -178,7 +178,7 @@ result = shapes.finish(names, group="Sword")
 
 ## Drawn, or built from blocks
 
-The two styles that need their own way; whole models are in the library (`anime-ink-warrior`, `block-koi`).
+The two styles that need their own way; whole models are in the library (`r15-figure`, `block-koi`).
 
 ```python
 # a fish of bricks: overlapping rows, a clear pattern, fins as fans

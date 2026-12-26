@@ -51,7 +51,7 @@
       "en": "in the anime ink style",
       "it": "in stile anime a inchiostro"
     },
-    "recipe": "Start from the library item anime-ink-warrior and read \"Anime ink\" in styles.md.\nSeven heads tall, broad shoulders, small waist, large hands; hair and cloak are pointed blades in three lengths.\nPaint two or three flat tones with a hard step (`shade` with `soft` 0, `step`), coloured shadow, no long gradient.\nDraw the inside lines with `strokes` (muscle, folds, seams) that taper at both ends; ink creases with `ink`.\nAdd the hull with `outline`: width 0.6 to 1 percent of the height, a dark tint of the colour below it, not pure black.\nBlack parts get one sharp highlight; a coloured rim line on the side away from the sun.",
+    "recipe": "Start from the library item r15-figure (a fighter with real muscles, face, hair and rig; anime-ink-warrior for a mask and a cloak) and read \"Anime ink\" in styles.md.\nPose it: weight on one leg or in a crouch, shoulders against hips, never straight with hanging arms.\nSeven heads tall, broad shoulders, small waist, large hands; hair and cloak are pointed blades in three lengths.\nPaint two or three flat tones with a hard step (`shade` with `soft` 0, `step`), coloured shadow, no long gradient.\nDraw the inside lines with `strokes` (muscle, folds, seams) that taper at both ends; ink creases with `ink`.\nAdd the hull with `outline`: width 0.6 to 1 percent of the height, a dark tint of the colour below it, not pure black.\nBlack parts get one sharp highlight; a coloured rim line on the side away from the sun.",
     "guide": "devflow-3d-modeling",
     "picture": "model-anime-ink.jpg"
   },

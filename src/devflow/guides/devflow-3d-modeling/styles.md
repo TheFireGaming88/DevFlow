@@ -33,7 +33,7 @@ style**: the table says which; a model without them is not finished.
 | Style | Library model | Shadow painted in | Lines | Outline |
 |---|---|---|---|---|
 | Modern Roblox | (`ram.md`) | soft, `shade` .3 to .4, violet or blue | light line on edges | none |
-| Anime ink | `anime-ink-warrior`, `ink-werewolf`, `r15-figure` | hard step, coloured | tapered strokes, ink in creases | hull, .6 to 1 % |
+| Anime ink | `r15-figure` (people), `ink-werewolf` (beasts), `anime-ink-warrior` (mask, cloak) | hard step, coloured | tapered strokes, ink in creases | hull, .6 to 1 % |
 | Studded creature | `studded-drake` | strong, under every overlap | light on edges, dark in creases | none |
 | Built from blocks | `block-koi` | in the ramp of each brick, `shade` .75 | gaps between bricks | none |
 | Cute pet | `round-pet` | soft and warm (pink, violet) | none, or thin coloured ones | none or thin, coloured |
