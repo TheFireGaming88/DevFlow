@@ -52,8 +52,9 @@ def test_a_markdown_file_of_the_project_is_read(chat) -> None:  # type: ignore[n
     assert doc["text"] == "plan\n" and not doc["truncated"]
     again = _read(client, conv, doc["path"], known=doc["version"]).json()
     assert again == {"unchanged": True}
-    (project / "docs" / "Plan.markdown").write_text("a longer plan\n", "utf-8")
-    assert _read(client, conv, doc["path"], known=doc["version"]).json()["text"].startswith("a l")
+    (project / "docs" / "Plan.markdown").write_bytes(b"a longer plan\r\n")
+    longer = _read(client, conv, doc["path"], known=doc["version"]).json()
+    assert longer["text"] == "a longer plan\n"  # the line ends of Windows do not count
 
 
 @pytest.mark.parametrize(

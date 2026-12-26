@@ -211,7 +211,9 @@ def register(app: FastAPI, ctx: AppContext) -> None:
                 "name": found.name,
                 "path": str(found),
                 "relative": _relative(found, folders_of(ctx, conversation_id)),
-                "text": data[:MAX_BYTES].decode("utf-8-sig", errors="replace"),
+                "text": data[:MAX_BYTES]
+                .decode("utf-8-sig", errors="replace")
+                .replace("\r\n", "\n"),
                 "truncated": len(data) > MAX_BYTES,
                 "version": version,
             }

@@ -113,7 +113,7 @@ CHILD_ENV = {
     "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS": "0",  # wait for its subagents, however long
     "CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT": "0",  # a build in Studio or a render in Maya
     "CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS": "0",  # nor go on without its result
-    "MCP_TIMEOUT": "120000",  # a virus scanner can hold a program's first start for long
+    "MCP_TIMEOUT": "60000",  # a virus scanner can hold a program's first start for long
     "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",  # DevFlow keeps the project's memory
 }
 AUTO, ACCEPT_EDITS = "auto", "acceptEdits"

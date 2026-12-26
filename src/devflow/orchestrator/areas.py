@@ -158,8 +158,8 @@ AREAS: tuple[Area, ...] = (
         "letters, emoji or a few plain shapes. Settle rank, spacing, type sizes and a small colour "
         "set first, and reuse the project's own components. Smallest screen first: targets that "
         "are large enough, safe areas, text that fits in every language. Cover empty, loading, "
-        "disabled and error states. Look at a real capture at more than one size, beside the style's picture, and "
-        "fix what overlaps, clips, lacks contrast or looks plainer than it.",
+        "disabled and error states. Look at a real capture at more than one size, beside "
+        "the style's picture, and fix what overlaps, clips, lacks contrast or looks plainer.",
         "ui ux hud menu button interface layout screen gui interfaccia schermata pulsante "
         "bottone negozio inventario grafica",
         ("Roblox_Studio",),
