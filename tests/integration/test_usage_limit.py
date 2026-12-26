@@ -147,6 +147,128 @@ def test_the_work_goes_on_in_the_same_session_after_the_reset(
     assert "limit" not in page["messages"][-1]["content"]
 
 
+def _polite(path: Path, said: str, *, status: str, used: float, resets_in: float = HOUR) -> str:
+    """A run in the allowance Claude Code gives at the limit: it says so and ends well."""
+    at = int(time.time() + resets_in)
+    windows = {
+        "five_hour": {"utilization": used, "resetsAt": at},
+        "seven_day": {"utilization": 0.4, "resetsAt": at + 80 * HOUR},
+    }
+    # The kind and the time beside the status are those of the weekly warning.
+    info = {"status": status, "rateLimitType": "seven_day", "resetsAt": at + 80 * HOUR}
+    info["unifiedWindows"] = windows
+    lines = [json.loads(line) for line in Path(_run(path, said=said)).read_text().splitlines()]
+    lines.insert(1, {"type": "rate_limit_event", "rate_limit_info": info})
+    path.write_text("".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8")
+    return str(path)
+
+
+UNFINISHED = (
+    "I built the map.\n```devflow\n"
+    '{"summary": "map", "unfinished": [{"point": "the shop", "why": "no time", "blocked": true}]}'
+    "\n```"
+)
+
+
+@pytest.mark.parametrize(
+    ("said", "used", "now"),
+    [
+        ("Ho raggiunto il limite di utilizzo: la mappa c'è, manca il negozio.", 1.0, None),
+        ("Your usage limit was reached. Done: the map. Left: the shop.", 1.01, None),
+        (UNFINISHED, 1.0, None),
+        # The run's last report was old: the numbers of now decide.
+        ("Mi fermo qui: limite di 5 ore raggiunto.", 0.75, 1.0),
+    ],
+)
+def test_a_run_the_limit_ended_politely_goes_on_too(
+    web: tuple[TestClient, RunManager, str],
+    ctx: AppContext,
+    fake_claude: FakeClaude,
+    tmp_path: Path,
+    clock: Clock,
+    said: str,
+    used: float,
+    now: float | None,
+) -> None:
+    client, _, conv = web
+    first = _polite(tmp_path / "polite.jsonl", said, status="allowed_warning", used=used)
+    runs = [first, _run(tmp_path / "done.jsonl", said="all built")]
+    if now is not None:
+        runs.insert(1, _polite(tmp_path / "look.jsonl", "ok", status="allowed", used=now))
+    _plays(ctx, fake_claude, *runs)
+    task_id = _send(client, conv)
+    _until(lambda: _payloads(ctx, task_id, WAIT_EVENT), "the wait")
+    assert ctx.tasks.get(task_id).state == TaskState.EXECUTING
+    clock.ahead = HOUR
+    _until(lambda: ctx.tasks.get(task_id).state == TaskState.COMPLETED, "the end")
+    assert LIMIT_PROMPT in json.dumps(fake_claude.calls()[-1])
+    assert "all built" in _answered(client, conv)["messages"][-1]["content"]
+
+
+@pytest.mark.parametrize(
+    ("said", "used", "now"),
+    [
+        ("Everything is built and checked.", 1.0, None),  # it finished within the allowance
+        ("The game now has a usage limit for bombs.", 0.4, 0.4),  # about something else
+    ],
+)
+def test_finished_work_does_not_wait_for_a_limit(
+    web: tuple[TestClient, RunManager, str],
+    ctx: AppContext,
+    fake_claude: FakeClaude,
+    tmp_path: Path,
+    said: str,
+    used: float,
+    now: float | None,
+) -> None:
+    client, _, conv = web
+    runs = [_polite(tmp_path / "polite.jsonl", said, status="allowed", used=used)]
+    if now is not None:
+        runs.append(_polite(tmp_path / "look.jsonl", "ok", status="allowed", used=now))
+    _plays(ctx, fake_claude, *runs)
+    task_id = _send(client, conv)
+    _until(lambda: ctx.tasks.get(task_id).state == TaskState.COMPLETED, "the end")
+    assert not _payloads(ctx, task_id, WAIT_EVENT)
+
+
+def test_work_the_limit_ended_politely_says_what_stopped_it(
+    web: tuple[TestClient, RunManager, str],
+    ctx: AppContext,
+    fake_claude: FakeClaude,
+    tmp_path: Path,
+) -> None:
+    client, _, conv = web
+    said = "Limite di utilizzo raggiunto: manca il negozio."
+    _plays(ctx, fake_claude, _polite(tmp_path / "p.jsonl", said, status="allowed", used=1.0))
+    task_id = _send(client, conv, limit_windows=1)
+    _until(lambda: ctx.tasks.get(task_id).state == TaskState.COMPLETED, "the end")
+    message = _answered(client, conv)["messages"][-1]
+    assert any("switched off" in w for w in message["metadata"]["warnings"])
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "You've hit your limit \u00b7 resets 3pm (Europe/Rome)",
+        "You\u2019ve hit your org's monthly usage limit",
+        "Claude AI usage limit reached|1798262400",
+        "You're out of extra usage \u00b7 resets 3pm",
+    ],
+)
+def test_every_wording_of_the_limit_is_known(
+    ctx: AppContext, fake_claude: FakeClaude, tmp_path: Path, said: str
+) -> None:
+    path = Path(_run(tmp_path / "limit.jsonl", resets_in=HOUR))
+    lines = [json.loads(line) for line in path.read_text().splitlines()]
+    lines[-1]["result"] = said
+    path.write_text("".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8")
+    _plays(ctx, fake_claude, str(path))
+    conv = ctx.chat.create_conversation()
+    turn = ctx.chat.submit(conv.id, "build it", runtime="claude-cli", limit_windows=1)
+    ctx.chat.execute(turn)
+    assert "switched off for this conversation" in ctx.chat.messages(conv.id)[-1].content
+
+
 def test_it_uses_only_the_windows_it_was_given(
     web: tuple[TestClient, RunManager, str],
     ctx: AppContext,

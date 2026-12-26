@@ -7,10 +7,15 @@ and a stop ends it at once.
 
 A limit that resets later than the next five-hour window (the weekly one) is not waited
 for: that could be days, and the user should hear about it.
+
+A limit does not always end a run with an error. Claude Code gives a run that meets it a
+short allowance and tells Claude to finish the piece in hand, to stop and to say that the
+limit was reached: that run ends well, with the work half done (``LimitWaits.ended``).
 """
 
 from __future__ import annotations
 
+import re
 import sqlite3
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -19,9 +24,10 @@ from typing import Any
 from devflow.core.clock import utcnow
 from devflow.domain.models import Task
 from devflow.errors import DevFlowError, ValidationError
+from devflow.orchestrator.outcome_schema import unfinished
 from devflow.orchestrator.task_service import TaskService
 from devflow.runtimes import usage
-from devflow.runtimes.base import AbandonedError, CancelToken
+from devflow.runtimes.base import AbandonedError, CancelToken, RunResult
 from devflow.storage.db import Database, loads
 from devflow.storage.repositories import conversations as conversations_repo
 
@@ -39,6 +45,14 @@ LIMIT_PROMPT = (
     "The usage limit of the plan interrupted you, and it has reset now. Look at what is "
     "already done, then go on with the request from there and finish it. Do not start over."
 )
+# How an answer says that the limit ended it, in the two languages DevFlow speaks.
+_SAYS_LIMIT = re.compile(
+    r"(?:usage|session|weekly|plan|(?:5|five)[- ]hour) limit|limit (?:was|is|has been) reached"
+    r"|limite (?:di|d.) ?(?:utilizzo|uso|sessione)|limite (?:di|delle) (?:5|cinque) ore"
+    r"|limite (?:del (?:tuo )?piano|settimanale)",
+    re.IGNORECASE,
+)
+LIMIT_REACHED = "The usage limit of your Claude plan ended this work before all of it was done."
 STOPPED = {
     "off": "Going on after the limit is switched off for this conversation.",
     "used": "This request used the {n} five-hour windows you allow it.",
@@ -76,6 +90,9 @@ class LimitWaits:
         self.tasks = tasks
         self.windows = windows  # for work that chose none
         self.margin = MARGIN_SECONDS
+        # Asks the runtime how full the plan's windows are now (a very small call). Set by the
+        # part of DevFlow that makes small calls.
+        self.look: Callable[[], dict[str, Any] | None] | None = None
 
     def windows_of(self, task: Task) -> int:
         if task.conversation_id is None:
@@ -94,6 +111,23 @@ class LimitWaits:
         """Finish a wait DevFlow was closed in. False when the work was stopped."""
         now = self.waits_now(task_id)
         return now is None or self._wait(task_id, float(now["until"]), cancel, tell)
+
+    def ended(self, result: RunResult) -> dict[str, Any] | None:
+        """What the runtime says about the usage limit that ended this run, None when no
+        limit did. A run that says so in its answer only is checked against the numbers:
+        those of its last report can be old."""
+        limit: dict[str, Any] | None = result.metrics.get("rate_limit")
+        if result.error_type == "usage_limit":
+            return limit or {}
+        if result.status != "succeeded":
+            return None
+        says = _SAYS_LIMIT.search((result.text or "")[-4000:]) is not None
+        if usage.is_reached(limit):
+            return limit if says or unfinished(result.structured_output) else None
+        if not says or self.look is None:
+            return None
+        now = self.look()
+        return now if usage.is_reached(now) else None
 
     def go_on(
         self,
@@ -166,20 +200,22 @@ class LimitWaits:
 
 
 def _resets_at(limit: dict[str, Any] | None) -> float | None:
-    """When the limit that stopped the run resets, as the runtime reported it."""
+    """When the limit that stopped the run resets, as the runtime reported it.
+
+    The time beside the status can belong to a warning about another limit (the weekly one),
+    so it counts only when the runtime refused, or when no window says more."""
     if not limit:
         return None
-    if _is_number(limit.get("resets_at")):
-        return float(limit["resets_at"])
     windows = [w for w in (limit.get("windows") or {}).values() if isinstance(w, dict)]
-    full = [
-        float(w["resets_at"])
-        for w in windows
-        if _is_number(w.get("resets_at"))
-        and _is_number(w.get("utilization"))
-        and w["utilization"] >= 1
-    ]
-    return max(full) if full else None
+    timed = [w for w in windows if _is_number(w.get("resets_at"))]
+    full = [w for w in timed if _is_number(w.get("utilization")) and w["utilization"] >= usage.FULL]
+    if limit.get("status") == "rejected" and _is_number(limit.get("resets_at")):
+        return float(limit["resets_at"])
+    if full:
+        return max(float(w["resets_at"]) for w in full)
+    five = (limit.get("windows") or {}).get("five_hour") or {}
+    at = five.get("resets_at") if _is_number(five.get("resets_at")) else limit.get("resets_at")
+    return float(at) if at is not None and _is_number(at) else None
 
 
 def _is_number(value: object) -> bool:

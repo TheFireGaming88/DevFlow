@@ -101,7 +101,7 @@ from devflow.orchestrator.interpreter import (
     parse_brief,
     revision_prompt,
 )
-from devflow.orchestrator.limits import LIMIT_PROMPT, LimitWaits
+from devflow.orchestrator.limits import LIMIT_PROMPT, LIMIT_REACHED, LimitWaits
 from devflow.orchestrator.outcome_schema import (
     MADE_NOTE,
     REPORT_NOTE,
@@ -1398,11 +1398,14 @@ class ExecutionRunner:
         if not self.limits.finish_wait(task_id, cancel, tell):
             return _stopped(adapter, cancel)
         result = self._run_adapter(adapter, run, task_id, session_id, on_event, cancel)
-        while result.error_type == "usage_limit":
-            why = self.limits.go_on(task_id, result.metrics.get("rate_limit"), cancel, tell)
+        while (limit := self.limits.ended(result)) is not None:
+            why = self.limits.go_on(task_id, limit, cancel, tell)
             if cancel.cancelled:
                 return _stopped(adapter, cancel)
             if why is not None:
+                if result.status == "succeeded":  # what is done counts; the rest is named
+                    said = [*result.warnings, f"{LIMIT_REACHED} {why}"]
+                    return result.model_copy(update={"warnings": said})
                 return result.model_copy(update={"error": f"{result.error}\n{why}"})
             again = run
             handle = result.external_session_id or run.request.resume_session_id

@@ -19,6 +19,20 @@ from devflow.core.clock import utcnow
 LABELS = {"five_hour": "5-hour window", "seven_day": "7-day window"}
 
 
+FULL = 0.995
+
+
+def is_reached(limit: dict[str, Any] | None) -> bool:
+    """Whether a report of the runtime says that a window of the plan is used up. The status
+    can still read "allowed" then (seen in Claude Code 2.1.358), so the numbers count too."""
+    if not limit:
+        return False
+    if limit.get("status") == "rejected":
+        return True
+    shares = [w.get("utilization") for w in (limit.get("windows") or {}).values() if w]
+    return any(isinstance(s, int | float) and s >= FULL for s in shares)
+
+
 def last_reading(conn: sqlite3.Connection, now: datetime | None = None) -> dict[str, Any] | None:
     row = conn.execute(
         "SELECT payload_json, created_at FROM events WHERE kind = 'runtime.rate_limit'"

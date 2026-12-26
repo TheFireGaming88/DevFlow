@@ -54,6 +54,7 @@ from devflow.runtimes.base import (
     ValidatedRun,
 )
 from devflow.runtimes.claude_stream import StreamState, parse_line, token_usage
+from devflow.runtimes.usage import is_reached
 
 log = get_logger("runtimes.claude_cli")
 
@@ -153,7 +154,13 @@ _SIGNED_OUT_RE = re.compile(
 _NO_SESSION_RE = re.compile(
     r"No conversation found with session ID|This session was started with", re.IGNORECASE
 )
-_LIMIT_RE = re.compile(r"You've hit your (?:session|weekly|\w+) limit", re.IGNORECASE)
+# "You've hit your limit", "... your session limit", "... your org's monthly spend limit",
+# "usage limit reached", "You're out of extra usage" (Claude Code 2.1.358).
+_LIMIT_RE = re.compile(
+    r"hit your (?:[\w'\u2019-]+ ){0,4}limit|usage limit (?:reached|exceeded)|reached your "
+    r"(?:[\w-]+ ){0,4}limit|out of (?:extra )?usage",
+    re.IGNORECASE,
+)
 SIGN_IN_AGAIN = (
     "Claude Code is not signed in any more. Sign in again (System page, or `claude auth login` "
     "in a terminal), then send the request again."
@@ -992,7 +999,11 @@ class ClaudeCliAdapter:
                 error=detail
                 or f"claude exited with code {exit_code} without a result"
                 + (f": {stderr_text}" if stderr_text else ""),
-                error_type="no_result",
+                error_type=(
+                    "usage_limit"
+                    if _LIMIT_RE.search(detail or "") or is_reached(state.rate_limit)
+                    else "no_result"
+                ),
                 **base,
             )
         if res.get("is_error"):
@@ -1011,7 +1022,7 @@ class ClaudeCliAdapter:
                     error_type="signed_out",
                     **base,
                 )
-            if _LIMIT_RE.search(said):
+            if _LIMIT_RE.search(said) or (status_code == 429 and is_reached(state.rate_limit)):
                 return RunResult(
                     status="failed",
                     error=f"{PLAN_LIMIT}\nClaude Code said: {said}",

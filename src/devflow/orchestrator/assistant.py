@@ -33,7 +33,7 @@ from devflow.orchestrator.task_service import TaskService
 from devflow.policy.approvals import ApprovalService
 from devflow.policy.inline import Closed, InlineApprovals
 from devflow.repertoire.styles import Styles
-from devflow.runtimes.base import CancelToken, RunRequest
+from devflow.runtimes.base import CancelToken, RunRequest, RunResult
 from devflow.runtimes.registry import RuntimeRegistry
 from devflow.skills import advisor
 from devflow.skills.inspect import folder_name
@@ -103,6 +103,7 @@ class Assistant:
         self.limits = limits or LimitWaits(db, tasks)
         self.work = work  # an empty folder: the small calls see no project
         self.styles = Styles(db.path.parent)
+        self.limits.look = self.usage_now
         self.skills.ask = lambda text, schema, note: self.ask_model(
             text,
             schema=schema,
@@ -125,6 +126,41 @@ class Assistant:
         timeout_seconds: int | None = None,
     ) -> tuple[Any, str]:
         """One short structured call without tools: (answer, which model gave it)."""
+        result = self._small_call(
+            text,
+            f"{note}\n\n{FORM}{json.dumps(schema, separators=(',', ':'))}",
+            cancel=cancel,
+            model=model,
+            timeout_seconds=timeout_seconds,
+        )
+        if result.error_type == "usage_limit":
+            raise UsageLimitError(result.error or "", result.metrics.get("rate_limit"))
+        answer = _json_in(result.text or "") if result.status == "succeeded" else None
+        if answer is None:
+            raise DevFlowError(result.error or f"no usable answer ({result.status})")
+        return answer, ", ".join(result.effective_models) or "default"
+
+    def usage_now(self) -> dict[str, Any] | None:
+        """How full the plan's windows are now, from the smallest call there is."""
+        try:
+            result = self._small_call("ok?", "Reply with the single word ok.", cancel=None)
+        except DevFlowError as exc:
+            log.warning("could not ask for the plan's usage: %s", exc)
+            return None
+        limit: dict[str, Any] | None = result.metrics.get("rate_limit")
+        if result.error_type == "usage_limit":
+            return {**(limit or {}), "status": "rejected"}
+        return limit
+
+    def _small_call(
+        self,
+        text: str,
+        system_prompt: str,
+        *,
+        cancel: CancelToken | None,
+        model: str | None = None,
+        timeout_seconds: int | None = None,
+    ) -> RunResult:
         adapter = self.registry.get(self.intake.runtime)
         caps = adapter.capabilities()
         if not caps.structured_output or caps.result_retrieval != "inline":
@@ -136,7 +172,7 @@ class Assistant:
                 cwd=self.work,
                 model=model or self.intake.model,
                 effort=self.intake.effort,
-                system_prompt=f"{note}\n\n{FORM}{json.dumps(schema, separators=(',', ':'))}",
+                system_prompt=system_prompt,
                 timeout_seconds=timeout_seconds or self.intake.timeout_seconds,
                 tools=[],
             )
@@ -154,16 +190,10 @@ class Assistant:
         watcher = threading.Thread(target=follow, name="devflow-helper", daemon=True)
         watcher.start()
         try:
-            result = adapter.execute(run, lambda _: None, own)
+            return adapter.execute(run, lambda _: None, own)
         finally:
             done.set()
             watcher.join(timeout=2)
-        if result.error_type == "usage_limit":
-            raise UsageLimitError(result.error or "", result.metrics.get("rate_limit"))
-        answer = _json_in(result.text or "") if result.status == "succeeded" else None
-        if answer is None:
-            raise DevFlowError(result.error or f"no usable answer ({result.status})")
-        return answer, ", ".join(result.effective_models) or "default"
 
     # --- reading -------------------------------------------------------------------------
 
