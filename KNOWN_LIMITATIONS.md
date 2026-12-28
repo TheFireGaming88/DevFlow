@@ -5,7 +5,12 @@
 - **Never tried with the real applications.** Both connections follow the official
   documentation and pass tests against stand-ins. The first real test is yours.
 - **Maya's command port has no sign-in.** While it is open, any program on your computer
-  can run code in Maya. DevFlow opens it at Maya's start only if you turn that on.
+  can run code in Maya. DevFlow has Maya open it at every start once you have connected Maya in a
+  project, until you switch that off on the Projects page.
+- **Studio's connection was rebuilt from what Roblox documents and its forum reports**, and tested
+  against stand-ins that behave the same way: late, stale and dying servers. It keeps one program of
+  Roblox running while Studio is open. When Studio refuses the connection itself (a 401 in its
+  output, or the MCP option switched off), DevFlow cannot repair that.
 - **Autodesk's own Maya server only reads** when Claude Code uses it; changes go through
   DevFlow's Maya connection.
 - **Shapes and redo.** The shapes DevFlow builds in Maya can be undone with Ctrl+Z; Redo after that
@@ -590,3 +595,6 @@
 - The test suite runs on Windows, macOS and Linux in CI. On Windows it uses a stand-in for
   Claude Code: the real program is installed and asked for its state there, but no request
   has run with a signed-in account on Windows.
+- **Documents have no drawn illustrations unless you ask.** A PDF is laid out with DevFlow's own
+  design and shows your captures or the repertoire's pictures, which stand for a style and not
+  for your game. Ask for "illustrazioni" to have them drawn; that costs about eight times as much.

@@ -29,6 +29,7 @@ from pydantic import BaseModel, Field
 from devflow import __version__
 from devflow.app_context import AppContext
 from devflow.capabilities.apps import APPS
+from devflow.capabilities.keeper import Keeper
 from devflow.capabilities.usage import capability_map
 from devflow.chat.attachments import MAX_PER_MESSAGE, limit_for
 from devflow.chat.service import LiveTurn, QueuedTurn
@@ -284,8 +285,10 @@ def create_app(
     *,
     allowed_hosts: set[str],
     runs: RunManager | None = None,
+    keep_connected: bool = True,
 ) -> FastAPI:
     runs = runs or RunManager()
+    keeper = Keeper(ctx.capabilities, ctx.settings.home)
     runs.on_error = ctx.chat.could_not_run
     runs.on_stuck = ctx.chat.give_up
 
@@ -317,11 +320,14 @@ def create_app(
             await asyncio.to_thread(turns.go_on_waiting, recovered)
         watch = asyncio.create_task(look_after())
         await asyncio.to_thread(mobile.start)
+        if keep_connected:
+            keeper.start()
         # Not asyncio.to_thread, which would hold up the end until the network answers.
         threading.Thread(target=update.watch, name="devflow-updates", daemon=True).start()
         yield
         watch.cancel()
         update.stop()
+        await asyncio.to_thread(keeper.stop)
         await asyncio.to_thread(runs.shutdown)
         await asyncio.to_thread(mobile.stop)
 
@@ -359,6 +365,10 @@ def create_app(
     def _usage() -> dict[str, Any] | None:
         with ctx.db.read() as conn:
             return last_reading(conn)
+
+    @app.get("/api/programs")
+    async def programs_now() -> dict[str, str]:
+        return keeper.state
 
     @app.get("/api/status")
     async def status(refresh: bool = False) -> dict[str, Any]:

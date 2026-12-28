@@ -19,11 +19,13 @@ import time
 from pathlib import Path
 from typing import Any
 
+from devflow.core.processes import programs
 from devflow.errors import DevFlowError
 
 DEFAULT_PORT = 7002
 HOST = "127.0.0.1"
 CONNECT_TIMEOUT = 3.0
+CONNECT_PATIENCE = 15.0  # while Maya runs
 SCRIPT_TIMEOUT = 600.0
 REPLY_GRACE = 3.0  # after Maya replied, how long its answer file may still take
 MAX_OUTPUT = 20_000
@@ -137,9 +139,26 @@ def run(
     return answer
 
 
+def is_maya(name: str) -> bool:
+    return name.removesuffix(".exe") in ("maya", "maya.bin")
+
+
+def _connect(port: int) -> socket.socket:
+    """While Maya runs, its port may be on its way: Maya opens it at the end of its start, and
+    DevFlow's lines in its start file open it again when it was closed."""
+    until = time.monotonic() + CONNECT_PATIENCE
+    while True:
+        try:
+            return socket.create_connection((HOST, port), timeout=CONNECT_TIMEOUT)
+        except OSError:
+            if time.monotonic() >= until or not any(is_maya(p.name) for p in programs()):
+                raise
+            time.sleep(1)
+
+
 def _exchange(line: str, answer: Path, port: int, timeout: float) -> dict[str, Any]:
     try:
-        conn = socket.create_connection((HOST, port), timeout=CONNECT_TIMEOUT)
+        conn = _connect(port)
     except OSError as exc:
         raise MayaError(
             f"nothing listens on {HOST}:{port}. Open Maya with 'Open the connection when Maya "

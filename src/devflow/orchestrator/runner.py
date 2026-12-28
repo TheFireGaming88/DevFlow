@@ -70,9 +70,10 @@ from devflow.errors import (
     ValidationError,
 )
 from devflow.media import SERVER as MEDIA_SERVER
+from devflow.media.files import PICTURES_OF_STYLES
 from devflow.media.results import FINISHED_EVENT, MAX_SHOWN
 from devflow.orchestrator.areas import BY_ID as AREAS_BY_ID
-from devflow.orchestrator.areas import Area
+from devflow.orchestrator.areas import Area, is_paper
 from devflow.orchestrator.areas import known as known_areas
 from devflow.orchestrator.areas import section as area_section
 from devflow.orchestrator.changes import REVERTED_EVENT, snapshot, task_changes
@@ -113,8 +114,8 @@ from devflow.orchestrator.outcome_schema import (
     str_list,
     unfinished,
 )
+from devflow.orchestrator.programs import APP_OF, Programs
 from devflow.orchestrator.programs import EVENT as PROGRAMS_EVENT
-from devflow.orchestrator.programs import Programs
 from devflow.orchestrator.routing import RouteDecision, route
 from devflow.orchestrator.task_service import TaskService
 from devflow.orchestrator.team import CRITIC, CRITIC_NOTE, REVIEWER, REVIEWER_NOTE, team
@@ -164,7 +165,11 @@ WORKER_NOTE = (
     "memory; work only on the request you were given. The user may write while you work: take "
     "such a message into account and answer it in your final answer. {approvals} {shell} "
     "Read only what the work needs: search first, then the part of a file that matters, and "
-    "never the same thing twice. Run independent tool calls together. Stop servers and "
+    "never the same thing twice. Run independent tool calls together. Every step is paid for "
+    "with everything before it, so make each one count: collect the changes and look once at "
+    "the finished piece, not after every change; test what could be wrong, not what you know; "
+    "make nothing extra that was not asked for; cut long output before it reaches you. What "
+    "you save goes into the quality of the work itself. Stop servers and "
     "watchers you started before you finish."
 )
 SHELL_ASKS = (
@@ -219,7 +224,21 @@ STUDIO_NOTE = (
 )
 LESSONS_EVENT = "task.lessons"  # the lessons the task's session has read, for later messages
 
+READY_PICTURES = (
+    "DevFlow has pictures ready that cost nothing and make a game document worth looking at: use "
+    'three to six where they fit the game, such as a big one on the cover (<img class="back" '
+    'src="devflow/pictures/FILE">, dimmed behind the title), a creature on its card, the world '
+    "and the interface beside the art direction. They show a style, not this game: say so once in "
+    "a caption. The user's own captures in the project come first. No need to look at them "
+    "before: the overview shows them. model-modern-studs.jpg is a T-Rex. FILE is one of: "
+)
 FINISH_ROUNDS = 2
+
+
+def _is_paper(intake: dict[str, Any]) -> bool:
+    return is_paper([str(i) for i in intake.get("areas") or []])
+
+
 FINISH_EVENT = "run.finishes_points"
 FINISH_PROMPT = (
     "You reported these points of the request as unfinished:\n\n{points}\n\n"
@@ -1282,6 +1301,16 @@ class ExecutionRunner:
         auto = mode == AUTO
         launch = self._mcp_servers(task, adapter, auto=auto)
         areas = self._areas(task)
+        built = self._built(task)
+        paper = bool(built) and _is_paper(built[-1])
+        if paper:  # nothing is made in Maya or Studio, unless the request speaks of them
+            named = {n for p in built for n in p.get("programs") or []}
+            for name, app in APP_OF.items():
+                if name not in named and app.server in launch.servers:
+                    del launch.servers[app.server]
+                    launch.allowed = [
+                        a for a in launch.allowed if not a.startswith(f"mcp__{app.server}__")
+                    ]
         env = {"DEVFLOW_HOME": str(self.db.path.parent), "DEVFLOW_TASK_ID": task.id}
         folder = self.work_folder(task)
         watched = self._sent_media(task)
@@ -1295,21 +1324,13 @@ class ExecutionRunner:
                 "env": {**env, "DEVFLOW_MEDIA_ASK": "0" if auto else "1"},
             }
             launch.allowed.append(f"mcp__{MEDIA_SERVER}__*")
-        if folder is not None and caps.mcp == "devflow" and self._built(task):
+        if folder is not None and caps.mcp == "devflow" and built and not paper:
             launch.servers[LIBRARY_SERVER] = {
                 **own_command("mcp-server", "library", "--folder", str(folder)),
                 "env": env,
             }
             launch.allowed.append(f"mcp__{LIBRARY_SERVER}__*")
-        studio = launch.servers.get(ROBLOX.server)
-        if studio is not None and folder is not None:
-            launch.servers[STUDIO_SERVER] = {
-                **own_command("mcp-server", "studio", "--folder", str(folder)),
-                "env": {**env, "DEVFLOW_STUDIO_SERVER": json.dumps(studio)},
-            }
-            # It runs fixed code of DevFlow's own that adds to the place and can be undone.
-            free = auto or f"mcp__{ROBLOX.server}__*" in launch.allowed
-            launch.allowed.append(f"mcp__{STUDIO_SERVER}__{'*' if free else 'studio_wait'}")
+        self._with_studio(launch, task, folder, auto)
         skills = self._skills_for(task, adapter)
         inline = self.inline_approvals and caps.inline_approvals
         note = WORKER_NOTE.format(
@@ -1319,7 +1340,11 @@ class ExecutionRunner:
         seen = any(a.seen for a in areas)
         code = any(a.id == "programming" for a in self._areas(task))
         helpers = team(model, critic=seen, reviewer=code) if self.workers and caps.workers else {}
+        if paper:
+            helpers = {}  # one voice, and a page of text costs less than explaining it
         guidance = [note, *([TEAM_GUIDANCE] if helpers else [])]
+        if paper and "game_design" in {a.id for a in areas} and MEDIA_SERVER in launch.servers:
+            guidance.append(self._ready_pictures())
         if CRITIC in helpers:
             guidance.append(CRITIC_NOTE)
         if REVIEWER in helpers:
@@ -1354,13 +1379,47 @@ class ExecutionRunner:
             else None,
         }
 
+    def _ready_pictures(self) -> str:
+        """A game document shows how the game is to look, without anything being drawn."""
+        shown = [
+            s.picture
+            for s in self.catalogue.all()
+            if s.kind in ("model", "world", "ui", "vfx")
+            and (PICTURES_OF_STYLES / s.picture).is_file()
+        ]
+        return READY_PICTURES + ", ".join(shown)
+
+    def _with_studio(
+        self, launch: LaunchServers, task: Task, folder: Path | None, auto: bool
+    ) -> None:
+        """DevFlow's own tools for Studio, and Studio's behind a connection that heals."""
+        studio = launch.servers.get(ROBLOX.server)
+        if studio is None:
+            return
+        env = {
+            "DEVFLOW_HOME": str(self.db.path.parent),
+            "DEVFLOW_TASK_ID": task.id,
+            "DEVFLOW_STUDIO_SERVER": json.dumps(studio),
+        }
+        if folder is not None:
+            launch.servers[STUDIO_SERVER] = {
+                **own_command("mcp-server", "studio", "--folder", str(folder)),
+                "env": env,
+            }
+            # It runs fixed code of DevFlow's own that adds to the place and can be undone.
+            free = auto or f"mcp__{ROBLOX.server}__*" in launch.allowed
+            launch.allowed.append(f"mcp__{STUDIO_SERVER}__{'*' if free else 'studio_wait'}")
+        launch.servers[ROBLOX.server] = {**own_command("mcp-server", "studio-link"), "env": env}
+
     def _built(self, task: Task) -> list[dict[str, Any]]:
         """The requests of the conversation up to now that build something. What a session is
         given follows them, and it must not come and go with every message: that ends the
-        session."""
+        session. Only a document stands apart: it needs nothing of what a game needs."""
         with self.db.read() as conn:
             found = events_repo.payloads_of_conversation(conn, task, INTAKE_EVENT)
-        return [p for p in found if p.get("kind") in BUILDING]
+        built = [p for p in found if p.get("kind") in BUILDING]
+        now = _is_paper(built[-1]) if built else False
+        return [p for p in built if _is_paper(p) == now]
 
     def _areas(self, task: Task) -> list[Area]:
         """The areas of the whole conversation up to now."""
@@ -1518,7 +1577,9 @@ class ExecutionRunner:
             "required_servers": found.servers,
         }
         if found.connected:
-            launch = self._mcp_servers(task, adapter, auto=self.mode_of(task) == AUTO)
+            auto = self.mode_of(task) == AUTO
+            launch = self._mcp_servers(task, adapter, auto=auto)
+            self._with_studio(launch, task, self.work_folder(task), auto)
             given = run.request
             update |= {
                 "mcp_servers": {**given.mcp_servers, **launch.servers},

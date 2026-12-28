@@ -269,7 +269,8 @@ AREAS: tuple[Area, ...] = (
         "images",
         "Images and thumbnails",
         "Immagini e miniature",
-        "Pictures to be looked at: thumbnails, covers, banners, posters, logos, game icons.",
+        "Pictures that are themselves the result: thumbnails, banners, posters, logos, game icons. "
+        "Not a document or a PDF, however well it is laid out.",
         "Decide what a stranger must understand in one second, and build the picture around that "
         "one subject. Use the real thing in it, such as a capture of the game or a render of the "
         "model, cut out, large and well lit. Few words, huge, with strong contrast. Make two or "
@@ -300,11 +301,28 @@ AREAS: tuple[Area, ...] = (
         "writing",
         "Writing and documents",
         "Testi e documenti",
-        "Documentation, descriptions, dialogue, translations, reports.",
+        "Documentation, descriptions, dialogue, translations, reports; documents and PDFs with "
+        "their layout, tables and cover.",
         "Write for the reader who will use it, lead with what they need, and keep names and "
-        "commands exact. Check every statement about the project against the project.",
+        "commands exact. Check every statement about the project against the project.\n"
+        "A PDF is one HTML file and one call: write all of the text at once into a page and let "
+        "devflow_media's media_render make `out` = name.pdf. It returns the overview of the "
+        "sheets and says which are too long or half empty; correct those in one edit, render "
+        "once more, and you are done. No other PDF tools, no pictures of single sheets, no "
+        "scripts that build the page. The layout is there already: "
+        '<body class="doc">, one <section class="page" data-foot="title"> per A4 sheet '
+        '(about 420 words, or 250 with a table), the first as "page cover" with h1, p.lead and '
+        "small. Inside: h1 opens a chapter, h2, h3, p.lead; table (td.n for numbers); div.cols2 "
+        "or cols3 of div.card; div.note; div.kpis > div > b + text; ol.flow > li for steps; "
+        'div.bar style="--v:60%"; span.tag; figure. Set the colours to the subject: '
+        ":root { --accent; --accent2; --dark } and your own rules after that. Use a picture that "
+        "exists in the project or a small inline SVG where it explains something, such as a "
+        "chart; draw no illustrations, clip art or mock-ups unless they were asked for: a cover "
+        "of type and colour looks better than a drawn one. Compute the numbers of a "
+        "table once, in your head or with one short script.",
         "document readme documentation text translate description documento documentazione testo "
         "traduci descrizione",
+        media=True,
     ),
 )
 BY_ID = {a.id: a for a in AREAS}
@@ -315,6 +333,30 @@ MAX_AREAS = 3
 def known(ids: list[str]) -> list[Area]:
     """The areas of these ids, in order, without unknown ones and repetitions."""
     return [BY_ID[i] for i in dict.fromkeys(ids) if i in BY_ID][:MAX_AREAS]
+
+
+_DOCUMENT = re.compile(
+    r"\b(pdf|gdd|document[oi]?|documents|report|relazione|manuale|manual)\b", re.IGNORECASE
+)
+_PICTURE = re.compile(
+    r"\b(thumbnails?|miniatur[ae]|banner|poster|locandina|logo|icon[ae]?s?|illustra\w+|"
+    r"immagin[ei]|images?|pictures?|disegn\w+|draw\w*)\b",
+    re.IGNORECASE,
+)
+PAPER = frozenset({"writing", "game_design"})
+
+
+def without_pictures(ids: list[str], request: str) -> list[str]:
+    """A document needs no picture maker, its guide and its critic, unless pictures were asked
+    for: they cost several times what the document does."""
+    if "writing" in ids and _DOCUMENT.search(request) and not _PICTURE.search(request):
+        return [i for i in ids if i != "images"]
+    return ids
+
+
+def is_paper(ids: list[str]) -> bool:
+    """Whether the work is a text and nothing is built."""
+    return "writing" in ids and set(ids) <= PAPER
 
 
 def guess(text: str) -> list[str]:

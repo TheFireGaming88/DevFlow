@@ -139,6 +139,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
     @app.post("/api/setup/maya")
     async def maya_startup_set(body: MayaStartupIn) -> dict[str, Any]:
         found = await call(maya_startup.set_startup, body.version, body.enabled)
+        await call(maya_startup.remember, ctx.settings.home, body.version, body.enabled)
         return {"versions": [v.as_dict() for v in found]}
 
     @app.post("/api/pick-folder")

@@ -18,6 +18,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
 from devflow.capabilities.apps import MAYA_SCRIPTS, PROGRAMS, ROBLOX, installed_programs
+from devflow.capabilities.keeper import port_of
 from devflow.capabilities.service import MCP, CapabilityService
 from devflow.core.logging_setup import get_logger
 from devflow.domain.models import Approval, Capability, Task
@@ -111,6 +112,7 @@ class Programs:
         names = self.needed(task, areas)
         if not names:
             return out
+        self._as_elsewhere(task, names)
         with ThreadPoolExecutor(len(names)) as pool:
             found = list(pool.map(lambda n: self._look(task, n), names))
         asker = InlineApprovals(
@@ -175,6 +177,28 @@ class Programs:
             return None
         finally:
             done.set()
+
+    def _as_elsewhere(self, task: Task, names: list[str]) -> None:
+        """An application the user connected in one project is connected in the next one too,
+        unless this project had it and the user switched it off."""
+        assert task.project_id is not None
+        with self.db.read() as conn:
+            here = {c.name for c in capabilities_repo.list_all(conn, project_id=task.project_id)}
+        for name in names:
+            app = APP_OF[name]
+            found = None if app.server in here else self.capabilities.in_use(app.server)
+            if found is None:
+                continue
+            try:
+                self.capabilities.connect_app(
+                    task.project_id,
+                    app.id,
+                    policy=found[0].tool_policy,
+                    port=port_of(found[1]) if name == MAYA else None,
+                    test=False,
+                )
+            except DevFlowError as exc:
+                log.warning("%s could not be connected as elsewhere: %s", name, exc)
 
     def _servers(self, project_id: str) -> dict[str, Capability]:
         with self.db.read() as conn:

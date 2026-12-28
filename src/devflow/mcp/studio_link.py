@@ -12,14 +12,21 @@ import binascii
 import hashlib
 import json
 import re
+import time
+from collections.abc import Callable
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+from devflow.core.processes import programs
 from devflow.errors import DevFlowError
 from devflow.mcp.client import Connection, McpError, McpTimeoutError
 
 TIMEOUT = 30.0
+# Studio looks for the server's program every few seconds, so one that has just started knows
+# of no Studio yet. After RESTART seconds it is started afresh: one that runs since before the
+# place was opened may never notice it (https://devforum.roblox.com/t/4729586).
+PATIENCE, RESTART, AGAIN = 24.0, 12.0, 1.5
 WORK = 240.0  # a large picture is unpacked in Luau
 # How many letters go in one call. Studio does not say what it takes, so a call that fails is
 # tried again with less.
@@ -88,6 +95,55 @@ def studios(said: str) -> list[dict[str, str]]:
     return out
 
 
+_NOBODY = re.compile(r"\b(no|not)\b[^.\n]{0,40}\b(studio|instance|connect)", re.IGNORECASE)
+
+
+def anyone(said: str) -> bool:
+    """Whether the answer of ``list_roblox_studios`` names an open Studio. An answer in a form
+    that is not known counts as one, unless it says no."""
+    if studios(said):
+        return True
+    try:
+        json.loads(said or "[]")
+    except ValueError:
+        return _NOBODY.search(said) is None
+    return False
+
+
+def studio_open() -> bool:
+    """Whether Roblox Studio runs here; True as well when that cannot be told."""
+    found = programs()
+    return not found or any(is_studio(p.name) for p in found)
+
+
+def is_studio(name: str) -> bool:
+    return name.removesuffix(".exe") in ("robloxstudiobeta", "robloxstudio")
+
+
+def wait_for_studio(
+    ask: Callable[[], list[dict[str, str]]],
+    restart: Callable[[], None],
+    *,
+    stopped: Callable[[], bool] = lambda: False,
+) -> list[dict[str, str]]:
+    """The open Studios, once there are any: Studio gets the time it needs to come back.
+    ``ask`` raises StudioError when the server's program does not answer."""
+    began, fresh = time.monotonic(), False
+    while True:
+        found = []
+        try:
+            found = ask()
+        except StudioError:
+            restart()
+        waited = time.monotonic() - began
+        if found or stopped() or waited >= PATIENCE or not studio_open():
+            return found
+        if waited >= RESTART and not fresh:
+            fresh = True
+            restart()
+        time.sleep(AGAIN)
+
+
 class Studio:
     def __init__(self, definition: dict[str, Any]) -> None:
         self.definition = definition
@@ -104,7 +160,7 @@ class Studio:
         """Take this Studio, or the only one that is open."""
         if wanted is None and self._id is not None:
             return
-        found = studios(self._tool("list_roblox_studios", {}, TIMEOUT))
+        found = wait_for_studio(self._open_studios, self.close)
         if not found:
             raise StudioError("Roblox Studio has no place open", "nothing_open")
         ids = [s["id"] for s in found]
@@ -113,6 +169,21 @@ class Studio:
         if wanted is None and len(ids) > 1:
             raise StudioError(f"several places are open, pass studio_id: {json.dumps(found)}")
         self._id = wanted or ids[0]
+
+    def _open_studios(self) -> list[dict[str, str]]:
+        return studios(self._tool("list_roblox_studios", {}, TIMEOUT))
+
+    def look(self, wanted: str | None = None) -> Any:
+        """The open place. A connection that was lost since the last call is made again."""
+        try:
+            self.choose(wanted)
+            return self.job("look")
+        except StudioError as exc:
+            if exc.state not in ("silent", "nothing_open"):
+                raise
+        self.close()
+        self.choose(wanted)
+        return self.job("look")
 
     def _tool(self, name: str, args: dict[str, Any], timeout: float) -> str:
         try:

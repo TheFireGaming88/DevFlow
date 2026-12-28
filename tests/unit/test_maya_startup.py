@@ -68,7 +68,28 @@ def test_what_the_block_does_in_maya(
     later: list[object] = []
     cmds = types.ModuleType("maya.cmds")
     cmds.about = lambda **_: batch  # type: ignore[attr-defined]
-    cmds.commandPort = lambda **kw: opened.append(kw)  # type: ignore[attr-defined]
+
+    def port(asked: str | None = None, **kw: str) -> bool:
+        if asked is None:
+            opened.append(kw)
+        return bool(opened)
+
+    cmds.commandPort = port  # type: ignore[attr-defined]
+    ticks: list[object] = []
+
+    class Timer:
+        def __init__(self, parent: object) -> None:
+            self.timeout = types.SimpleNamespace(connect=ticks.append)
+
+        def start(self, every: int) -> None:
+            assert every == 5000
+
+    qt = types.ModuleType("PySide6")
+    core = types.SimpleNamespace(instance=lambda: None)
+    qt.QtCore = types.SimpleNamespace(  # type: ignore[attr-defined]
+        QTimer=Timer, QCoreApplication=core
+    )
+    monkeypatch.setitem(sys.modules, "PySide6", qt)
     utils = types.ModuleType("maya.utils")
     utils.executeDeferred = later.append  # type: ignore[attr-defined]
     package = types.ModuleType("maya")
@@ -79,6 +100,13 @@ def test_what_the_block_does_in_maya(
     assert opened == [] and len(later) == 1
     later[0]()  # type: ignore[operator]
     assert opened == ([] if batch else [{"name": "127.0.0.1:7123", "sourceType": "python"}])
+    assert len(ticks) == (0 if batch else 1)
+    for tick in ticks:
+        tick()  # type: ignore[operator]
+        assert len(opened) == 1  # it is open: left alone
+        opened.clear()
+        tick()  # type: ignore[operator]
+        assert len(opened) == 1  # it was closed: open again
 
 
 def test_the_folder_follows_mayas_own_setting(tmp_path: Path) -> None:

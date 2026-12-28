@@ -639,6 +639,9 @@ const TEXTS = {
   "system.results": ["Results", "Risultati"],
   "system.models": ["Model list from {source}, {day}.", "Elenco dei modelli da {source}, {day}."],
 
+  "programs.connected": ["{name} is connected", "{name} è collegato"],
+  "programs.waiting": ["{name} is open and not connected yet; DevFlow keeps trying", "{name} è aperto ma non ancora collegato; DevFlow continua a provare"],
+  "programs.closed": ["{name} is closed; DevFlow connects as soon as you open it", "{name} è chiuso; DevFlow si collega appena lo apri"],
   "claude_update.button": ["Update Claude Code", "Aggiorna Claude Code"],
   "claude_update.waiting": ["The update waits", "L'aggiornamento aspetta"],
   "claude_update.waiting_text": ["It starts by itself when the running task is done.", "Parte da solo quando finisce l'attività in corso."],

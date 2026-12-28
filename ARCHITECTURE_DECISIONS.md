@@ -1327,3 +1327,21 @@ piece that is handed on, the lead builds the first piece of each kind itself, an
 Status: accepted. `studio_check` looks at the running game for what gives unfinished work away: parts left in the air,
 meshes without a texture, maps with bare ground, letters in place of icons, pictures that are not there, text that is
 cut off. It finds faults, not ugliness; pictures from the player's height remain Claude's own duty.
+
+## ADR-085: DevFlow keeps the programs within reach, a task only uses them
+
+Status: accepted. Studio connects itself to the one StudioMCP that holds a port of the computer, by looking every few
+seconds. A copy that starts with a task is met by nobody in its first seconds, and one that outlives a Studio may never
+notice the next. So a keeper in the DevFlow server holds one copy while Studio runs, restarts it with growing pauses
+when Studio does not come, and ends only copies whose starter is gone, never another program's. The task itself talks to
+Studio through a small server of DevFlow's that reconnects, repeats reads and never repeats a change. DevFlow reads no
+access token and changes no security setting of Studio. Maya is the reverse: it opens its own port, so DevFlow's
+lines in `userSetup.py` hold it open. That is switched on once the user has connected Maya; a "no" is remembered.
+
+## ADR-086: A document is one page and one step
+
+Status: accepted. A game design document was built with 106 tool calls: pictures drawn one by one, sheets turned into
+pictures to look at, two helpers and a critic. What could be checked by a program was checked by looking. `media_render`
+now prints a PDF with a layout DevFlow brings, measures every sheet and returns one small overview. A request that only
+writes gets no helpers, critic, picture guide, Studio or Maya, and the repertoire's pictures stand in for drawn ones.
+Asking for illustrations brings the old way back.

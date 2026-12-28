@@ -5,7 +5,8 @@ Maya runs ``<MAYA_APP_DIR>/<version>/scripts/userSetup.py`` at startup (Autodesk
 folders). DevFlow adds one marked block to that file and takes only that block out
 again. Everything else in the file belongs to the user and stays.
 
-The command port has no sign-in, so the switch is off until the user turns it on.
+The command port has no sign-in. So DevFlow switches this on once the user has connected
+Maya in a project, and never again for a version they switched it off for.
 """
 
 from __future__ import annotations
@@ -33,7 +34,8 @@ _VERSION = re.compile(r"20\d\d")
 
 def _block(port: int) -> str:
     # Deferred, because Maya's commands are not ready while userSetup.py runs. A failure
-    # here must never get in the way of Maya's own start.
+    # here must never get in the way of Maya's own start. The timer opens the port again when
+    # it was closed, or as soon as another Maya that held it is gone.
     return f'''{START}
 try:
     import maya.utils
@@ -41,14 +43,27 @@ try:
     def _devflow_open_port():
         import maya.cmds as cmds
 
+        try:
+            if not cmds.commandPort("{HOST}:{port}", query=True):
+                cmds.commandPort(name="{HOST}:{port}", sourceType="python")
+        except RuntimeError:  # taken by another Maya; tried again
+            pass
+
+    def _devflow_keep_port():
+        import maya.cmds as cmds
+
         if cmds.about(batch=True):
             return
+        _devflow_open_port()
         try:
-            cmds.commandPort(name="{HOST}:{port}", sourceType="python")
-        except RuntimeError as exc:  # open already, or taken by another Maya
-            print("DevFlow: port {port} not opened: %s" % exc)
+            from PySide6 import QtCore
+        except ImportError:  # Maya 2024 and older
+            from PySide2 import QtCore
+        timer = QtCore.QTimer(QtCore.QCoreApplication.instance())
+        timer.timeout.connect(_devflow_open_port)
+        timer.start(5000)
 
-    maya.utils.executeDeferred(_devflow_open_port)
+    maya.utils.executeDeferred(_devflow_keep_port)
 except Exception as exc:
     print("DevFlow: %s" % exc)
 {END}
@@ -143,6 +158,36 @@ def set_startup(
             part.unlink(missing_ok=True)
         raise ValidationError(f"{found.file} could not be changed: {exc}") from exc
     return versions(folder)
+
+
+def off_list(home: Path) -> Path:
+    """The versions the user switched this off for: DevFlow leaves those alone."""
+    return home / "maya-startup-off.txt"
+
+
+def remember(home: Path, version: str, enabled: bool) -> None:
+    file = off_list(home)
+    off = set(file.read_text(encoding="utf-8").split()) if file.is_file() else set()
+    off = off - {version} if enabled else off | {version}
+    file.write_text("\n".join(sorted(off)), encoding="utf-8")
+
+
+def keep_on(home: Path, *, folder: Path | None = None, port: int = DEFAULT_PORT) -> list[str]:
+    """Switch it on for every Maya of this computer, and bring older lines of DevFlow up to
+    date. The versions that changed."""
+    file = off_list(home)
+    off = set(file.read_text(encoding="utf-8").split()) if file.is_file() else set()
+    changed = []
+    for found in versions(folder):
+        if found.version in off:
+            continue
+        try:
+            if _block(port) not in _read(found.file).replace("\r\n", "\n"):
+                set_startup(found.version, True, folder=folder, port=port)
+                changed.append(found.version)
+        except (OSError, ValidationError):
+            continue  # the user's own file is odd: the Connections page says why
+    return changed
 
 
 def _read(file: Path) -> str:

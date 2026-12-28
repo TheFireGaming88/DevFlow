@@ -21,7 +21,7 @@ from devflow.mcp import sounds
 from devflow.mcp.server import text
 from devflow.media import edit as edit_mod
 from devflow.media import hear, icons, look, record, tools, watch
-from devflow.media.files import MADE, PICTURES, SOUNDS, VIDEOS, WATCHED, Places
+from devflow.media.files import MADE, PAPER, PICTURES, SOUNDS, VIDEOS, WATCHED, Places
 from devflow.media.render import Shot, render
 from devflow.policy.inline import InlineApprovals, Notify
 
@@ -52,8 +52,9 @@ TOOLS: list[dict[str, Any]] = [
         "description": (
             "Draw a page of the project in a browser and write it as a picture (.png .jpg "
             ".webp), a video (.mp4 .webm .mov .gif) or a sound (.wav .mp3 .ogg .m4a), chosen "
-            "by the ending of `out`. Time runs frame by frame: CSS animations, Web "
-            "Animations, requestAnimationFrame, timers and <video data-at data-from> all show "
+            "by the ending of `out`; a .pdf prints it as a document. Time runs frame by frame: "
+            "CSS animations, Web Animations, requestAnimationFrame, timers and "
+            "<video data-at data-from> all show "
             "exactly the moment of the frame, so nothing stutters. A page may define "
             "`window.ready` (a promise to wait for) and `window.soundtrack = async (ctx, "
             "seconds) => {...}`, which builds the sound with Web Audio nodes on an "
@@ -424,7 +425,7 @@ class MediaTools:
         self, args: dict[str, Any], stop: threading.Event, notify: Notify
     ) -> dict[str, Any]:
         page = self.places.source(args.get("page"))
-        out = self.places.target(args.get("out"))
+        out = self.places.target(args.get("out"), (*MADE, PAPER))
         shot = Shot(
             width=int(edit_mod.number(args, "width", 1920, 16, 3840)),
             height=int(edit_mod.number(args, "height", 1080, 16, 3840)),

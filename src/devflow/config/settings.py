@@ -62,7 +62,7 @@ class ClaudeCliSettings(_Strict):
     workers: bool = True
     # A conversation this long is summarized by Claude Code before it goes on (0: only when
     # Claude Code itself thinks so). Every request carries the whole conversation.
-    compact_at_tokens: int = Field(default=150_000, ge=0)
+    compact_at_tokens: int = Field(default=100_000, ge=0)
     # "inline": where someone can answer (the web chat, a terminal) a run waits for the
     # answer and goes on. "deferred": blocked calls become approvals after the run.
     approvals: Literal["inline", "deferred"] = "inline"
@@ -171,7 +171,7 @@ class ContextSettings(_Strict):
     # hour: going on costs a tenth of reading everything again, and nothing is forgotten.
     continue_minutes: int = Field(default=55, ge=0)
     # Longer sessions are not continued: a fresh one with DevFlow's summary is cheaper.
-    continue_max_tokens: int = Field(default=100_000, ge=0)
+    continue_max_tokens: int = Field(default=80_000, ge=0)
 
 
 class InterpretationSettings(_Strict):
@@ -368,6 +368,7 @@ def load_settings(home: str | Path | None = None, env: Mapping[str, str] | None 
             raise ConfigError(f"{config_file}: invalid TOML: {exc}") from exc
     if "home" in data:
         raise ConfigError(f"{config_file}: 'home' cannot be set in the config file")
+    _drop_old_defaults(data)
     _apply_env(data, env)
     data["home"] = home_path
     try:
@@ -381,6 +382,21 @@ def load_settings(home: str | Path | None = None, env: Mapping[str, str] | None 
     if len(names) != len(set(names)):
         raise ConfigError(f"{config_file}: routine profile names must be unique")
     return settings
+
+
+# What earlier versions wrote into every config file. Left there untouched it is no choice of
+# the user, and the present default applies.
+_OLD_DEFAULTS = {
+    ("claude_cli", "compact_at_tokens"): 150_000,
+    ("context", "continue_max_tokens"): 100_000,
+}
+
+
+def _drop_old_defaults(data: dict[str, object]) -> None:
+    for (part, key), old in _OLD_DEFAULTS.items():
+        section = data.get(part)
+        if isinstance(section, dict) and section.get(key) == old:
+            del section[key]
 
 
 DEFAULT_CONFIG_TOML = """\
@@ -404,7 +420,7 @@ check_updates = true           # offer a button when there is a newer Claude Cod
 permission_mode = "auto"
 limit_windows = 3              # five-hour windows a request may use (1: stop at the limit)
 workers = true                 # Sonnet and Haiku helpers take the well-defined parts
-compact_at_tokens = 150000     # summarize a conversation this long (0: Claude Code decides)
+compact_at_tokens = 100000     # summarize a conversation this long (0: Claude Code decides)
 allowed_tools = []
 disallowed_tools = []
 # "inline": a run waits (up to 20 minutes) while you approve a blocked action and then
@@ -456,7 +472,7 @@ research_stale_days = 30       # older earlier research is marked stale in the c
 max_file_items = 8             # project files matching the request, named in the context (0: off)
 max_index_files = 20000        # files indexed per project
 continue_minutes = 55          # go on in the last Claude session of the chat (0: never)
-continue_max_tokens = 100000   # but not in one longer than this
+continue_max_tokens = 80000    # but not in one longer than this
 
 [interpretation]
 # "Plan first" runs one read-only call that turns a request into a checked brief

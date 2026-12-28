@@ -66,6 +66,7 @@ NEEDED = (
     "devflow/repertoire/library/ui-kit/textures/shapes.png",
     "devflow/repertoire/library/world-kit/WorldKit.luau",
     "devflow/web/static/styles/model-anime-ink.jpg",
+    "devflow/media/document.css",
     *(
         f"devflow/guides/devflow-{name}/SKILL.md"
         for name in (

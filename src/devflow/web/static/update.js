@@ -53,7 +53,23 @@ function renderClaudeUpdate() {
   box.hidden = !content;
 }
 
+// Whether Roblox Studio and Maya are within reach right now, for those that are in use.
+async function followPrograms() {
+  try {
+    const now = await api("/api/programs");
+    const used = [["studio", "Roblox Studio"], ["maya", "Maya"]].filter(([key]) => now[key] !== "off");
+    const box = $("programs");
+    box.replaceChildren(...used.map(([key, name]) => {
+      const said = t(`programs.${now[key]}`, { name });
+      return el("span", { class: now[key], title: said, "aria-label": said }, name);
+    }));
+    box.hidden = !used.length;
+  } catch { /* asked again below */ }
+  setTimeout(followPrograms, 10_000);
+}
+
 function watchClaudeUpdate() {
+  followPrograms();
   followClaudeUpdate().then(() => {
     if (claudeUpdate.now.state !== "none") return;
     clearTimeout(claudeUpdate.timer);

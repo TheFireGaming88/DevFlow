@@ -20,7 +20,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 from urllib.parse import urlsplit
@@ -33,6 +33,7 @@ from devflow.errors import DevFlowError
 PROTOCOL_VERSION = "2025-06-18"
 DEFAULT_TIMEOUT = 20.0
 MAX_TOOLS = 500
+ASK_AGAIN = 1.5
 MAX_TEXT = 4000
 _VAR = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}")
 
@@ -116,8 +117,14 @@ def probe(
     timeout: float = DEFAULT_TIMEOUT,
     health_tool: str | None = None,
     cwd: str | None = None,
+    good: Callable[[str], bool] | None = None,
+    patience: float = 0,
 ) -> ProbeResult:
-    """Connect to a server from its ``.mcp.json`` definition and list its tools."""
+    """Connect to a server from its ``.mcp.json`` definition and list its tools.
+
+    ``good``: whether the health tool's answer is the one hoped for; until then it is asked
+    again for up to ``patience`` seconds, because the program behind a server that has just
+    started needs a moment to find it."""
     started = time.monotonic()
     deadline = started + timeout
     base = dict(os.environ if env is None else env)
@@ -132,7 +139,13 @@ def probe(
         result.protocol = _short(info.get("protocolVersion"))
         result.tools = _list_tools(transport, deadline)
         if health_tool and any(t.name == health_tool for t in result.tools):
-            result.call_text, result.call_failed = _call(transport, health_tool, {}, deadline)
+            until = min(deadline - 5, time.monotonic() + patience)  # the last one needs time too
+            while True:
+                said, failed = _call(transport, health_tool, {}, deadline)
+                result.call_text, result.call_failed = said, failed
+                if good is None or (not failed and good(said)) or time.monotonic() >= until:
+                    break
+                time.sleep(ASK_AGAIN)
         result.ok = True
     except McpError as exc:
         result.error = redact_text(str(exc))
@@ -207,11 +220,29 @@ class Connection:
             self._transport.close()
             raise
 
-    def call(self, name: str, arguments: dict[str, Any], timeout: float) -> tuple[str, bool]:
-        """What a tool said, whole and as it is, and whether it failed."""
-        answer = self._transport.request(
+    def tools(self, timeout: float = DEFAULT_TIMEOUT) -> list[dict[str, Any]]:
+        """The tools as the server describes them."""
+        found: list[dict[str, Any]] = []
+        cursor: str | None = None
+        while len(found) < MAX_TOOLS:
+            page = self._transport.request(
+                "tools/list", {"cursor": cursor} if cursor else {}, timeout
+            )
+            found += [t for t in page.get("tools") or [] if isinstance(t, dict)]
+            cursor = page.get("nextCursor")
+            if not isinstance(cursor, str) or not cursor:
+                break
+        return found
+
+    def answer(self, name: str, arguments: dict[str, Any], timeout: float) -> dict[str, Any]:
+        """A tool's whole answer, pictures included."""
+        return self._transport.request(
             "tools/call", {"name": name, "arguments": arguments}, timeout
         )
+
+    def call(self, name: str, arguments: dict[str, Any], timeout: float) -> tuple[str, bool]:
+        """What a tool said, whole and as it is, and whether it failed."""
+        answer = self.answer(name, arguments, timeout)
         return _texts(answer), bool(answer.get("isError"))
 
     def close(self) -> None:
@@ -291,7 +322,10 @@ class _Stdio:
         except OSError as exc:
             raise McpError(f"could not start {command}: {exc}") from exc
         self.next_id = 0
-        self.inbox: queue.Queue[dict[str, Any] | None] = queue.Queue()
+        # Several calls may wait at the same time; each has its own place for the answer.
+        self.waiting: dict[int, queue.Queue[dict[str, Any] | None]] = {}
+        self.over = False
+        self._lock, self._out = threading.Lock(), threading.Lock()
         self.stderr = b""
         threading.Thread(target=self._read, daemon=True).start()
         self._errors = threading.Thread(target=self._read_errors, daemon=True)
@@ -304,9 +338,20 @@ class _Stdio:
                 message = json.loads(line)
             except ValueError:
                 continue  # a server that logs to stdout; the protocol lines still count
-            if isinstance(message, dict):
-                self.inbox.put(message)
-        self.inbox.put(None)
+            if not isinstance(message, dict):
+                continue
+            if "method" in message:
+                with contextlib.suppress(McpError):
+                    self._answer(message)
+                continue
+            with self._lock:
+                box = self.waiting.get(message.get("id"))  # type: ignore[arg-type]
+            if box is not None:
+                box.put(message)
+        with self._lock:
+            self.over = True
+            for box in self.waiting.values():
+                box.put(None)
 
     def _read_errors(self) -> None:
         assert self.proc.stderr is not None
@@ -316,9 +361,10 @@ class _Stdio:
     def _send(self, message: dict[str, Any]) -> None:
         assert self.proc.stdin is not None
         try:
-            self.proc.stdin.write(json.dumps(message).encode("utf-8") + b"\n")
-            self.proc.stdin.flush()
-        except OSError as exc:
+            with self._out:
+                self.proc.stdin.write(json.dumps(message).encode("utf-8") + b"\n")
+                self.proc.stdin.flush()
+        except (OSError, ValueError) as exc:  # ValueError: closed on this side
             raise McpError(self._ended()) from exc
 
     def _ended(self) -> str:
@@ -331,21 +377,24 @@ class _Stdio:
         return f"{text}: {detail[-600:]}" if detail else text
 
     def request(self, method: str, params: dict[str, Any], timeout: float) -> dict[str, Any]:
-        self.next_id += 1
-        wanted = self.next_id
-        self._send({"jsonrpc": "2.0", "id": wanted, "method": method, "params": params})
-        deadline = time.monotonic() + timeout
-        while True:
-            try:
-                message = self.inbox.get(timeout=max(0.05, deadline - time.monotonic()))
-            except queue.Empty:
-                raise McpTimeoutError(f"no answer to {method} within {timeout:.0f}s") from None
-            if message is None:
-                self.inbox.put(None)
-                raise McpError(self._ended())
-            if message.get("id") == wanted and "method" not in message:
-                return _result(message, method)
-            self._answer(message)
+        box: queue.Queue[dict[str, Any] | None] = queue.Queue()
+        with self._lock:
+            self.next_id += 1
+            wanted = self.next_id
+            self.waiting[wanted] = box
+            if self.over:
+                box.put(None)
+        try:
+            self._send({"jsonrpc": "2.0", "id": wanted, "method": method, "params": params})
+            message = box.get(timeout=max(0.05, timeout))
+        except queue.Empty:
+            raise McpTimeoutError(f"no answer to {method} within {timeout:.0f}s") from None
+        finally:
+            with self._lock:
+                self.waiting.pop(wanted, None)
+        if message is None:
+            raise McpError(self._ended())
+        return _result(message, method)
 
     def _answer(self, message: dict[str, Any]) -> None:
         """Requests from the server: a ping is answered, anything else is declined."""

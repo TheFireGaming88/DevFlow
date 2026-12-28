@@ -253,6 +253,7 @@ def parse(data: Any, request: str, *, source: str, styles: Iterable[Style] = ())
             part = str(item.get("part") or "").strip()[:120]
             searches.append(SkillSearch(query=query[:80], part=part))
     areas = [a.id for a in areas_mod.known([str(a) for a in data.get("areas") or []])]
+    areas = areas_mod.without_pictures(areas, request)
     return Intake(
         language=language if re.fullmatch(r"[a-z]{2}", language) else "en",
         kind=kind if kind in ("make", "change", "question", "talk") else "change",
@@ -310,7 +311,7 @@ def feedback_in(request: str, given: Any) -> list[Feedback]:
 
 
 def fallback(request: str, styles: Iterable[Style] = ()) -> Intake:
-    areas = areas_mod.guess(request)
+    areas = areas_mod.without_pictures(areas_mod.guess(request), request)
     return Intake(areas=areas, styles=_styles(request, areas, list(styles)), source="words")
 
 

@@ -273,13 +273,19 @@ Per toglierle in una chat scrivi "stop caveman" o "stop ponytail". Per toglierle
 In **Accetta modifiche** le letture partono da sole, mentre modifiche agli script, codice Luau e
 prove in gioco chiedono il tuo permesso; il menu accanto al collegamento cambia questa regola.
 
+**Basta farlo una volta.** Finché DevFlow è aperto tiene pronto il collegamento: puoi aprire Studio prima
+o dopo, chiudere un place e aprirne un altro. Negli altri progetti DevFlow collega Studio e Maya da solo quando
+servono. Sotto le conversazioni, il pallino accanto a **Roblox Studio** e **Maya** è verde quando sono collegati,
+giallo mentre DevFlow riprova. Se resta giallo per più di un minuto con Studio aperto, controlla che l'opzione
+MCP di Studio sia attiva.
+
 *Prima prova consigliata:* "Elenca gli script del place aperto e dimmi cosa fa ciascuno".
 
 ## Collegare Maya 2027
 
-1. In DevFlow apri **Progetti**, scegli il progetto, premi **Collega Maya scripting** e attiva
-   **Apri la connessione quando Maya si avvia**.
-2. Riavvia Maya.
+1. In DevFlow apri **Progetti**, scegli il progetto e premi **Collega Maya scripting**.
+2. Riavvia Maya. Da qui in poi apre la connessione a ogni avvio e la riapre se si chiude; per non volerlo,
+   spegni **Apri la connessione quando Maya si avvia**.
 
 In **Accetta modifiche** ogni script ti viene mostrato e parte solo dopo il tuo sì; in
 **Automatico** lo valuta il controllo di sicurezza di Claude Code. Un solo Annulla in Maya toglie

@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.3.1 (2026-12-28)
+
+- **Roblox Studio stays connected.** Studio looks every few seconds for the program that connects it, and
+  DevFlow only ran that program during a task and asked at once who was there. DevFlow now keeps it running for
+  as long as Studio is open, starts it afresh when it has lost Studio, and ends copies that nobody owns any more.
+- **A lost connection heals during the work.** Reading is done again by itself; after a change that was cut off,
+  Claude is told to look before it repeats it.
+- **Maya connects by itself.** Once Maya is connected in a project, its port opens at every start of Maya and is
+  opened again when it was closed. Switched off on the Connections page, it stays off. Autodesk's own server is
+  no longer started beside DevFlow's: it asked for permission at every start.
+- **Connected once, connected in every project**, unless you switched it off there.
+- **You see it.** Below the conversations, a dot shows whether Studio and Maya are within reach.
+- **Far fewer tokens for documents.** A PDF is one page and one step: DevFlow brings the layout and the pictures,
+  prints it, and says which sheet is too long or half empty. The same six-page game design document took
+  92 % fewer cache reads, 87 % fewer cache writes and 83 % less output than with 1.3.0 (one run each).
+- **Fewer tokens everywhere.** Long answers of Studio are cut and repeated console lines told once; a helper is
+  started only when it saves more than it costs; the critic looks once; a long conversation is summarised earlier.
+
 ## 1.3.0 (2026-12-26)
 
 - **Goes on after the usage limit for real.** Claude Code ends a turn politely when the limit cuts it off,

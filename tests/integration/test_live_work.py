@@ -367,7 +367,7 @@ def test_requests_leave_out_what_is_never_used(ctx: AppContext, fake_claude: Fak
     denied = argv[argv.index("--disallowedTools") :]
     assert set(UNUSED_TOOLS) <= set(denied)
     assert not {"Agent", "Task", "Skill", "SendMessage"} & set(denied)
-    assert argv[argv.index("--autocompact") + 1] == "150000"
+    assert argv[argv.index("--autocompact") + 1] == "100000"
     helpers = json.loads(argv[argv.index("--agents") + 1])
     assert {n: h["model"] for n, h in helpers.items()} == {
         "worker": "sonnet",

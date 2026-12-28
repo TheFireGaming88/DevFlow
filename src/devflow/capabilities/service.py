@@ -41,6 +41,7 @@ from devflow.domain.enums import CapabilityKind, CapabilityStatus
 from devflow.domain.models import Capability, Project, TaskBrief
 from devflow.errors import InvalidTransitionError, NotFoundError, ValidationError
 from devflow.mcp.client import DEFAULT_TIMEOUT, ProbeResult, probe
+from devflow.mcp.studio_link import PATIENCE, anyone, studio_open
 from devflow.storage.db import Database
 from devflow.storage.repositories import capabilities as capabilities_repo
 from devflow.storage.repositories import events as events_repo
@@ -329,6 +330,23 @@ class CapabilityService:
             result,
         )
 
+    def in_use(self, server: str) -> tuple[Capability, dict[str, Any]] | None:
+        """An approved connection to this application in any project, ready to start."""
+        with self.db.read() as conn:
+            caps = [c for c in capabilities_repo.list_all(conn) if c.name == server and c.enabled]
+            roots = {c.id: projects_repo.get(conn, c.project_id).root_path for c in caps}
+        for cap in caps:
+            try:
+                servers = read_servers(Path(roots[cap.id] or ""))[0]
+            except (ValidationError, OSError):
+                continue
+            found = next((s for s in servers if s.name == server), None)
+            if found is not None and found.fingerprint == cap.approved_fingerprint:
+                ready, missing = self._launchable(found.definition, cap, task_id=None)
+                if not missing:
+                    return cap, ready
+        return None
+
     def test(
         self, capability_id: str, *, timeout: float | None = None, record: bool = True
     ) -> ProbeResult:
@@ -362,6 +380,8 @@ class CapabilityService:
                 timeout=timeout or (app.timeout if app else DEFAULT_TIMEOUT),
                 health_tool=app.health_tool if app else None,
                 cwd=str(root),
+                good=anyone if app is ROBLOX else None,
+                patience=PATIENCE if app is ROBLOX and studio_open() else 0,
             )
         if result.timed_out and app and app.silent:
             result.error = app.silent
@@ -548,6 +568,11 @@ class CapabilityService:
             }
             notes = list(enabled.notes)
             why = "not among the task's needs (mcp_activation = needed)"
+        elif {MAYA.server, MAYA_SCRIPTS.server} <= set(enabled.servers):
+            # DevFlow's own tools read the scene as well. Autodesk's would ask "Connect MCP
+            # server?" in Maya at every start, and its tools take room in every request.
+            keep = {n: d for n, d in enabled.servers.items() if n != MAYA.server}
+            notes, why = list(enabled.notes), "devflow_maya does the same"
         else:
             return enabled
         left = sorted(n for n in enabled.servers if n not in keep)

@@ -17,6 +17,7 @@ from devflow.errors import DevFlowError
 PICTURES = (".png", ".jpg", ".jpeg", ".webp", ".gif")
 VIDEOS = (".mp4", ".webm", ".mov")
 SOUNDS = (".wav", ".mp3", ".ogg", ".m4a")
+PAPER = ".pdf"
 MADE = (*PICTURES, *VIDEOS, *SOUNDS)
 WATCHED = (*VIDEOS, ".mkv", ".avi", ".m4v", ".gif", *SOUNDS, ".flac", ".aac", ".opus")
 _TYPES = {
@@ -91,6 +92,8 @@ FIGURE_FILES = (
 # The library that came with DevFlow, for every page under devflow/library/<item>/<file>, also
 # from the folder the page is in: <script src="devflow/library/effect-kit/pages/show.js">.
 LIBRARY = Path(__file__).parent.parent / "repertoire" / "library"
+# The pictures of the repertoire, as devflow/pictures/<file>: a document can show them.
+PICTURES_OF_STYLES = Path(__file__).parent.parent / "web" / "static" / "styles"
 
 
 def _shipped(name: str) -> Path | None:
@@ -98,9 +101,15 @@ def _shipped(name: str) -> Path | None:
     own = name.removeprefix("devflow/figure/")
     if own != name:
         return FIGURE / own if own in FIGURE_FILES else None
-    _, ours, own = f"/{name}".partition("/devflow/library/")
-    path = (LIBRARY / own).resolve()
-    return path if ours and path.is_relative_to(LIBRARY.resolve()) else None
+    for ours, folder in (
+        ("/devflow/library/", LIBRARY),
+        ("/devflow/pictures/", PICTURES_OF_STYLES),
+    ):
+        _, found, own = f"/{name}".partition(ours)
+        path = (folder / own).resolve()
+        if found and path.is_relative_to(folder.resolve()):
+            return path
+    return None
 
 
 @contextlib.contextmanager

@@ -29,7 +29,8 @@ in with `claude auth login`. Extract the ZIP, run `sh install.sh` in its folder,
 
 In Studio: **Assistant > ... > Manage MCP Servers > Enable Studio as MCP server**, and
 open your place. In DevFlow: **Projects > Connect Roblox Studio**, or
-`devflow connect roblox-studio --project NAME`. Tools that only read run by themselves;
+`devflow connect roblox-studio --project NAME`. Once is enough: DevFlow keeps the connection ready
+while it is open and connects your other projects when they need it. Tools that only read run by themselves;
 the others ask you first.
 
 ## Maya

@@ -205,10 +205,9 @@ class StudioTools:
     ) -> dict[str, Any]:
         if name not in {t["name"] for t in TOOLS}:
             return text(f"unknown tool {name}", error=True)
-        self.studio.choose(args.get("studio_id") or None)
+        place = self.studio.look(args.get("studio_id") or None)
         if name == "studio_check":
             return self._check(str(args.get("where") or "Edit"))
-        place = self.studio.job("look")
         if name == "studio_wait":
             return text(f"Roblox Studio answers; the open place is {place['place']}.")
         try:

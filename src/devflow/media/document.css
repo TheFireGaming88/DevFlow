@@ -1,0 +1,57 @@
+/* A printed document for media_render with an `out` that ends in .pdf. Each sheet is one
+   <section class="page">, so what is seen on the overview is what is printed. The colours and
+   fonts are set in one place: :root { --accent: ...; --accent2: ...; --dark: ... } */
+@page { size: A4; margin: 0; }
+:root { --accent: #e4572e; --accent2: #f3a712; --dark: #16202c; --ink: #1f2933; --soft: #5b6876;
+  --line: #dde3ea; --tint: #f4f6f9; --head: "Segoe UI Semibold", "Inter", "Helvetica Neue", Arial, sans-serif;
+  --body: "Segoe UI", "Inter", "Helvetica Neue", Arial, sans-serif; }
+.doc, .doc * { box-sizing: border-box; }
+.doc { margin: 0; font: 10.2pt/1.5 var(--body); color: var(--ink); counter-reset: sheet;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.doc .page { position: relative; width: 210mm; height: 297mm; padding: 19mm 18mm 20mm; overflow: hidden;
+  background: #fff; break-after: page; counter-increment: sheet; }
+.doc .page:last-of-type { break-after: auto; }
+.doc .page::after { content: counter(sheet); position: absolute; right: 18mm; bottom: 9mm; font: 8.5pt var(--head); color: var(--soft); }
+.doc .page::before { content: attr(data-foot); position: absolute; left: 18mm; bottom: 9mm; font-size: 8.5pt; color: var(--soft); }
+.doc h1 { font: 600 25pt/1.12 var(--head); letter-spacing: -.01em; margin: 0 0 4mm; color: var(--dark); }
+.doc h1::after { content: ""; display: block; width: 16mm; height: 1.3mm; margin-top: 3.5mm; background: var(--accent); }
+.doc h1:not(:first-child) { margin-top: 8mm; } .doc .cover h1 { margin-top: 0; }
+.doc h2 { font: 600 14pt/1.25 var(--head); margin: 7mm 0 2.2mm; color: var(--dark); }
+.doc h3 { font: 600 10.8pt/1.3 var(--head); margin: 4mm 0 1mm; color: var(--accent); }
+.doc p { margin: 0 0 2.6mm; } .doc ul, .doc ol { margin: 0 0 3mm; padding-left: 5mm; } .doc li { margin-bottom: 1mm; }
+.doc li::marker { color: var(--accent); font-weight: 600; }
+.doc .lead { font-size: 12.2pt; line-height: 1.45; color: var(--soft); margin-bottom: 5mm; }
+.doc small { color: var(--soft); font-size: 8.6pt; }
+.doc table { width: 100%; border-collapse: collapse; margin: 2mm 0 4mm; font-size: 9.2pt; line-height: 1.35; }
+.doc th { text-align: left; font: 600 8.6pt var(--head); color: #fff; background: var(--dark); padding: 2mm 2.6mm; }
+.doc th.n { text-align: right; }
+.doc td { padding: 1.8mm 2.6mm; border-bottom: .25mm solid var(--line); vertical-align: top; }
+.doc tbody tr:nth-child(even) td { background: var(--tint); }
+.doc .n { text-align: right; font-variant-numeric: tabular-nums; }
+.doc .cols2, .doc .cols3 { display: grid; gap: 4.5mm; margin: 2mm 0 4mm; grid-template-columns: 1fr 1fr; }
+.doc .cols3 { grid-template-columns: repeat(3, 1fr); }
+.doc .card { background: var(--tint); border-radius: 2mm; padding: 4mm; border-top: 1mm solid var(--accent); }
+.doc .card h3 { margin-top: 0; color: var(--dark); } .doc .card > :last-child { margin-bottom: 0; }
+.doc .note { border-left: 1.2mm solid var(--accent2); background: color-mix(in srgb, var(--accent2) 12%, #fff);
+  padding: 3mm 4mm; margin: 3mm 0 4mm; border-radius: 0 1.5mm 1.5mm 0; }
+.doc .kpis { display: flex; gap: 4.5mm; margin: 2mm 0 5mm; }
+.doc .kpis > * { flex: 1; background: var(--dark); color: #fff; border-radius: 2mm; padding: 3.5mm 4mm; font-size: 8.8pt; line-height: 1.3; }
+.doc .kpis b { display: block; font: 600 19pt/1.15 var(--head); color: var(--accent2); }
+.doc .flow { display: flex; gap: 7mm; list-style: none; padding: 0; margin: 3mm 0 5mm; counter-reset: step; }
+.doc .flow > * { position: relative; flex: 1; margin: 0; background: var(--tint); border-radius: 2mm; padding: 3mm; font-size: 9pt; line-height: 1.35; counter-increment: step; }
+.doc .flow > *::before { content: counter(step); display: block; font: 600 14pt/1.2 var(--head); color: var(--accent); }
+.doc .flow > *:not(:last-child)::after { content: "\2192"; position: absolute; right: -5.6mm; top: 50%; margin-top: -3.5mm; font-size: 13pt; color: var(--accent); }
+.doc .bar { height: 3.4mm; border-radius: 2mm; background: var(--line); overflow: hidden; }
+.doc .bar::before { content: ""; display: block; height: 100%; width: var(--v, 50%); background: linear-gradient(90deg, var(--accent), var(--accent2)); }
+.doc .tag { display: inline-block; padding: .4mm 2mm; border-radius: 3mm; background: var(--accent); color: #fff; font: 600 8pt var(--head); align-self: flex-start; margin-bottom: 1.5mm; }
+.doc figure { margin: 3mm 0 4mm; } .doc figure img, .doc figure svg { display: block; width: 100%; border-radius: 2mm; }
+.doc figcaption { font-size: 8.6pt; color: var(--soft); margin-top: 1.5mm; }
+.doc .cover { display: flex; flex-direction: column; justify-content: flex-end; padding: 26mm 20mm; color: #fff;
+  background: radial-gradient(120% 70% at 85% 8%, color-mix(in srgb, var(--accent) 85%, transparent), transparent 60%),
+    radial-gradient(90% 55% at 5% 30%, color-mix(in srgb, var(--accent2) 45%, transparent), transparent 65%), var(--dark); }
+.doc .cover::before, .doc .cover::after { content: none; }
+.doc .cover h1 { font-size: 42pt; line-height: 1.02; color: #fff; } .doc .cover h1::after { width: 26mm; height: 2mm; background: var(--accent2); }
+.doc .cover .lead { color: #ffffffd9; font-size: 14pt; max-width: 135mm; } .doc .cover small { color: #ffffffb0; font-size: 9.5pt; }
+.doc .cover > img.back { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: left; z-index: 0;
+  -webkit-mask-image: linear-gradient(#000 45%, transparent 82%); mask-image: linear-gradient(#000 45%, transparent 82%); }
+.doc .cover > :not(img) { position: relative; z-index: 1; } .doc .card img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 1.2mm; margin-bottom: 2mm; }

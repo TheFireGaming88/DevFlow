@@ -688,7 +688,10 @@ def test_a_task_with_studio_gets_the_server(
     server = options["mcp_servers"]["devflow_studio"]
     assert "studio" in server["args"] and str(root) in server["args"]
     studio = json.loads(server["env"]["DEVFLOW_STUDIO_SERVER"])
-    assert studio == options["mcp_servers"]["Roblox_Studio"]
+    assert studio == {"command": "studio", "args": ["mcp"]}
+    link = options["mcp_servers"]["Roblox_Studio"]  # Studio's own, behind the healing link
+    assert "studio-link" in link["args"]
+    assert json.loads(link["env"]["DEVFLOW_STUDIO_SERVER"]) == studio
     allowed = [a for a in options["mcp_allowed_tools"] if "devflow_studio" in a]
     assert allowed == [f"mcp__devflow_studio__{'*' if auto else 'studio_wait'}"]
     assert "Never write mesh data" in options["append_system_prompt"]

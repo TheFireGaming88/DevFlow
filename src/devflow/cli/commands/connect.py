@@ -56,7 +56,9 @@ def register(sub: Any) -> None:
     s.set_defaults(handler=cmd_secret)
 
     m = sub.add_parser("mcp-server", help="run a DevFlow MCP server on stdio (started by tasks)")
-    m.add_argument("server", choices=["approvals", "library", "maya", "media", "studio"])
+    m.add_argument(
+        "server", choices=["approvals", "library", "maya", "media", "studio", "studio-link"]
+    )
     m.add_argument("--port", type=int, default=DEFAULT_PORT)
     m.add_argument(
         "--folder", help="media, library, studio: the project folder (default: this one)"
@@ -190,6 +192,7 @@ def cmd_mcp_server(args: argparse.Namespace) -> int:
     from devflow.mcp.media_server import MediaTools
     from devflow.mcp.server import serve
     from devflow.mcp.studio_link import Studio
+    from devflow.mcp.studio_proxy import StudioProxy
     from devflow.mcp.studio_server import StudioTools
     from devflow.media.results import EVENT as MADE_EVENT
     from devflow.orchestrator.images import root as images_root
@@ -197,6 +200,13 @@ def cmd_mcp_server(args: argparse.Namespace) -> int:
     from devflow.repertoire.library import Library
     from devflow.storage.repositories import attachments as attachments_repo
 
+    if args.server == "studio-link":
+        proxy = StudioProxy(json.loads(os.environ["DEVFLOW_STUDIO_SERVER"]))
+        try:
+            serve(proxy)
+        finally:
+            proxy.close()
+        return 0
     ctx = open_app(args.home)
     asker = InlineApprovals(
         ctx.approvals,

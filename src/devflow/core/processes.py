@@ -17,7 +17,7 @@ import threading
 import time
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 # The last line of an npm command shim: "%dp0%\\node_modules\\pkg\\cli.js" %*
 _SHIM_TARGET = re.compile(r'"%(?:~dp0|dp0%)[\\/]?([^"%]+)"\s+%\*')
@@ -55,6 +55,73 @@ def launch_command(exe: str, *, platform: str = sys.platform) -> list[str]:
         if node:
             return [node, str(target)]
     return [exe]
+
+
+class Program(NamedTuple):
+    pid: int
+    parent: int
+    name: str  # the file name of the program, in small letters
+
+
+def programs() -> list[Program]:
+    """What runs on this computer right now; empty when that cannot be told."""
+    if sys.platform == "win32":
+        return _windows_programs()
+    try:
+        done = subprocess.run(
+            ["ps", "-axo", "pid=,ppid=,comm="], capture_output=True, text=True, timeout=10
+        )
+    except (OSError, subprocess.SubprocessError):
+        return []
+    out = []
+    for line in done.stdout.splitlines():
+        pid, parent, name = (*line.split(None, 2), "", "", "")[:3]
+        if pid.isdigit() and parent.isdigit():
+            out.append(Program(int(pid), int(parent), name.strip().rsplit("/", 1)[-1].lower()))
+    return out
+
+
+def _windows_programs() -> list[Program]:
+    if sys.platform != "win32":  # pragma: no cover - keeps the type checker on one branch
+        return []
+    import ctypes
+    from ctypes import wintypes
+
+    class Entry(ctypes.Structure):  # PROCESSENTRY32W
+        _fields_ = [
+            ("dwSize", wintypes.DWORD),
+            ("cntUsage", wintypes.DWORD),
+            ("th32ProcessID", wintypes.DWORD),
+            ("th32DefaultHeapID", ctypes.c_size_t),
+            ("th32ModuleID", wintypes.DWORD),
+            ("cntThreads", wintypes.DWORD),
+            ("th32ParentProcessID", wintypes.DWORD),
+            ("pcPriClassBase", wintypes.LONG),
+            ("dwFlags", wintypes.DWORD),
+            ("szExeFile", wintypes.WCHAR * 260),
+        ]
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+    kernel32.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
+    kernel32.Process32FirstW.argtypes = [wintypes.HANDLE, ctypes.POINTER(Entry)]
+    kernel32.Process32NextW.argtypes = [wintypes.HANDLE, ctypes.POINTER(Entry)]
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    snapshot = kernel32.CreateToolhelp32Snapshot(0x2, 0)  # TH32CS_SNAPPROCESS
+    if snapshot in (None, ctypes.c_void_p(-1).value):
+        return []
+    out = []
+    try:
+        entry = Entry(dwSize=ctypes.sizeof(Entry))
+        more = kernel32.Process32FirstW(snapshot, ctypes.byref(entry))
+        while more:
+            out.append(
+                Program(entry.th32ProcessID, entry.th32ParentProcessID, entry.szExeFile.lower())
+            )
+            more = kernel32.Process32NextW(snapshot, ctypes.byref(entry))
+    finally:
+        kernel32.CloseHandle(snapshot)
+    return out
 
 
 def process_running(pid: int, *, name_hint: str | None = None) -> bool | None:
