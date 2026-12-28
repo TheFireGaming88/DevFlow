@@ -206,6 +206,7 @@ DevFlow riconosce l'area da solo; puoi anche sceglierla tu nelle opzioni del mes
 | Regia video | Trailer, clip brevi e titoli animati con suono, dalle riprese o disegnati | niente altro |
 | Immagini e miniature | Miniature, icone e copertine, controllate anche in piccolo | niente altro |
 | Effetti visivi | Fendenti, esplosioni, fulmini, aure e portali a molti strati: mesh animate fatte apposta, fiamme e lame disegnate fotogramma per fotogramma come in un anime, scintille, detriti, fumo, terreno che si crepa, con un'anteprima filmata | Roblox Studio; Maya per le mesh |
+| Luci e atmosfera | L'atmosfera giusta per il gioco e per gli stili già scelti: sole, ombre, aria, lampade, meteo e giorno che passa, controllata nelle catture | Roblox Studio collegato |
 | Mappe e mondi | Ambienti a strati di profondità da un piano con dati: terreno, edifici, piante, luce e aria, prova in gioco | Roblox Studio collegato |
 | Rig e animazione | Animazioni fluide in più stili (realistico, anime, cartoon, esagerato, pesante), con piedi fermi a terra, capelli e vestiti che seguono e volti che cambiano; cutscene con più inquadrature e attori; tutto visto come filmato prima di entrare nel gioco; scheletri | Maya o Studio collegati |
 | Texture e materiali | Texture dipinte con sfumature di colore, motivi e materiali procedurali; nessuna fotografia | Maya o Studio collegati |
@@ -226,6 +227,7 @@ effetto dominio anime*".
 | Effetti | dominio anime, aura di potere, cosmico, ingranaggi e tempo, lama elementale, colpo di tuono, scoppio cartoon |
 | Animazioni | realistica, anime, cartoon, esagerata, pesante, cutscene, posa da combattimento, corsa, colpo pesante, combo di spada, rimbalzo elastico, volo, assemblaggio |
 | Interfacce | studs, simulator lucida, vetro al neon, negozio 3D con studs, menu editoriale inclinato, HUD a inchiostro strappato, fantasy in pixel, negozio anime, indice di personaggi anime, profilo cosmico |
+| Luci e atmosfera | ora d'oro, giorno limpido, nuvoloso, alba nella nebbia, crepuscolo viola, chiaro di luna, notte al neon, tempesta, terrore, luce di torce, brace e cenere, acque profonde, tossico, sogno, cielo da anime. Ognuna vale per qualsiasi mappa e stile |
 | Ambienti | Roblox moderno studs, studs, Roblox moderno, simulator, cartoon, dark fantasy, futuristico, anime, a blocchi, low poly, horror. Ognuno vale per qualsiasi luogo: lobby, villaggio, giungla, deserto, miniera, arena |
 
 ![Nove stili di modelli](docs/images/stili-modelli.jpg)
@@ -233,6 +235,11 @@ effetto dominio anime*".
 ![Nove dei dieci stili di interfaccia](docs/images/stili-interfacce.jpg)
 
 ![Nove degli undici stili di ambiente, ognuno in tre luoghi](docs/images/ambienti.jpg)
+
+![Nove atmosfere: la stessa strada e altri due luoghi, cambia solo la luce](docs/images/luci.jpg)
+
+- **Luci e atmosfera**: se non dici quale vuoi, Claude sceglie la luce adatta al gioco e agli stili già usati.
+  Può anche cambiarla mentre si gioca: zone con un'atmosfera propria, temporali, un giorno che passa, torce vive.
 
 - **Ogni stile ha un lavoro finito alle spalle**: Claude parte da lì, non da zero. Ombre dipinte, tratti,
   studs o contorni fanno parte dello stile fin dall'inizio.

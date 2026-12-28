@@ -129,11 +129,14 @@ or Italian ("a wolf *in the studded creature style*").
 | Effects | anime domain, power aura, cosmic, clockwork, elemental blade, thunder strike, cartoon pop |
 | Animations | realistic, anime, cartoon, exaggerated, heavy, cutscene, fighting stance, run, heavy hit, blade combo, squash and stretch, wing flight, assembly |
 | Interfaces | studs, glossy simulator, neon glass, 3D studded shop, editorial slanted menu, torn ink HUD, pixel dark fantasy, anime store, anime index, cosmic profile |
+| Light and mood | golden hour, clear day, overcast, misty dawn, violet dusk, moonlight, neon night, storm, dread, torchlight, ember, deep water, toxic, dream, anime sky. Each works for any map and style |
 | Worlds | modern Roblox studs, studs, modern Roblox, simulator, cartoon, dark fantasy, futuristic, anime, block-built, low poly, horror. Each works for any place: lobby, town, jungle, desert, mine, arena |
 
 ![Nine styles of models](docs/images/stili-modelli.jpg)
 
 ![Nine of the ten styles of interfaces](docs/images/stili-interfacce.jpg)
+
+![Nine moods: the same street and two other places, only the light changes](docs/images/luci.jpg)
 
 ![Nine of the eleven styles of worlds, each in three places](docs/images/ambienti.jpg)
 

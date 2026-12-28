@@ -1,0 +1,48 @@
+{
+  "id": "light-kit",
+  "kind": "light",
+  "title": "LightKit: fifteen moods of light",
+  "about": "A Luau module for light and atmosphere in Roblox: fifteen moods (golden hour, clear day, overcast, misty dawn, violet dusk, moonlight, neon night, storm, dread, torchlight, ember, deep water, toxic, dream, anime sky), soft changes, zones, a day that passes, lamps that flicker, flashes and a check.",
+  "tags": [
+    "light",
+    "lighting",
+    "atmosphere",
+    "mood",
+    "fog",
+    "sky",
+    "night",
+    "sunset",
+    "day cycle",
+    "lamp",
+    "torch",
+    "neon",
+    "weather",
+    "luci",
+    "illuminazione",
+    "atmosfera",
+    "nebbia",
+    "notte",
+    "tramonto"
+  ],
+  "use": "`studio_install_kit(\"light-kit\")` puts it into ServerStorage.LightKit. In Studio (Edit), saved with the place:\n```lua\nlocal Light = require(game.ServerStorage.LightKit.Light)\nLight.set(\"golden-hour\", { latitude = 50 }) -- turn the sun until it stands beside the hero\nprint(table.concat(Light.check(), \"\\n\")) -- empty: nothing found\nLight.lamp(torchPart, \"torch\") -- torch campfire lantern neon broken street stage window screen\n```\nFor changes in play copy the module to ReplicatedStorage and call it from a LocalScript, never from the server:\n```lua\nLight.blend(\"storm\", 6) -- this player's light changes in 6 seconds\nlocal stop = Light.zones({ { box = workspace.Zones.Cave, mood = \"torchlight\" } }, \"clear-day\", 2)\nlocal stop = Light.day(12) -- a day in 12 minutes, equal for all; own stops: { { 6, \"misty-dawn\" }, { 12, \"clear-day\" } }\nLight.live(workspace.Lamps) -- flicker of torches, far ones rest\nLight.flash(\"#fff0d0\", 0.4, 0.4) -- an explosion\n```\nUse one of zones, day or blend at a time. Changes: any value of the mood, tables are merged: `{ exposure = 0.3, air = { haze = 1 } }`. With WorldKit: `kit.light(Light.moods[\"dread\"])`, but then not Light.set too, or two blooms add up.",
+  "files": [
+    "Light.luau"
+  ],
+  "styles": [
+    "light-golden-hour",
+    "light-clear-day",
+    "light-overcast",
+    "light-misty-dawn",
+    "light-violet-dusk",
+    "light-moonlight",
+    "light-neon-night",
+    "light-storm",
+    "light-dread",
+    "light-torchlight",
+    "light-ember",
+    "light-deep-water",
+    "light-toxic",
+    "light-dream",
+    "light-anime-sky"
+  ]
+}

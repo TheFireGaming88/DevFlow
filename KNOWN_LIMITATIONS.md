@@ -78,6 +78,10 @@
   must be open and uncovered, and the game's sound is not recorded. Checked on Windows with a
   stand-in window, not with the real programs.
 - **Fonts are those of your computer**, unless the project has its own.
+- **The live view on the phone comes in batches** of 5 to 30 seconds and has about 190 messages a day, some 50 minutes
+  of watching without a pause; after that the steps come when Refresh is pressed.
+- **The moods of light were drawn by DevFlow's own viewer, not by Studio.** The numbers are starting points that
+  Claude has to judge in the place; Studio's sky, bloom and lamps look somewhat different.
 - **Videos and sounds are not sent to the phone**, pictures only up to 1 MB.
 - **Claude has no ear and sees no motion.** It gets frames from chosen moments and what DevFlow
   measures and recognises: movement, cuts, loudness, beat, 527 kinds of sound, spoken words. A jerk

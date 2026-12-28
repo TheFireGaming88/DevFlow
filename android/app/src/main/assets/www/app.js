@@ -8,6 +8,7 @@ const IMAGES_KEPT = 30;
 let phone = {}; // what the app knows about itself, see MainActivity.sendState
 let news = null; // the snapshot of docs/mobile-protocol.md, null before the first answer
 let stack = [{ name: "home" }]; // the open screens, the last one is shown
+const works = new Map(); // task id -> what this app holds of its details
 const talks = new Map(); // conversation id (or "new") -> what this app holds of it
 const answers = new Map(); // approval id -> { sending } or { problem }
 const unfolded = new Set(); // approvals whose long text is shown whole
@@ -58,6 +59,12 @@ const EVENTS = {
     }
     drawMessages(event.conversation_id);
   },
+  work(event) {
+    const work = works.get(event.task_id);
+    if (!work?.task) return;
+    addSteps(work, event);
+    if (stack.at(-1).name === "work" && stack.at(-1).id === event.task_id) drawWork(stack.at(-1));
+  },
   notify(event) {
     if (event.kind !== "approval") return;
     setTimeout(() => {
@@ -73,6 +80,7 @@ const EVENTS = {
   shown() {
     const top = stack.at(-1);
     if (top.name === "talk" && top.id !== "new") load(top.id);
+    if (top.name === "work") follow(top.id);
   },
   go(event) { openTalk(event.conversation_id); },
   back,
@@ -183,7 +191,10 @@ function open(screen) {
 function back() {
   if ($("dialog").open) $("dialog").close();
   else if (!$("viewer").hidden) closeViewer();
-  else if (stack.length > 1) { stack.pop(); draw(); }
+  else if (stack.length > 1) {
+    if (stack.pop().name === "work") ask("work", { task_id: null });
+    draw();
+  }
 }
 
 /** Tells the native side what the back button does and which colours the bars need. */
@@ -192,13 +203,13 @@ function tellScreen() {
   const top = stack.at(-1);
   post("screen", {
     back: viewing || $("dialog").open || stack.length > 1,
-    conversation: top.name === "talk" && top.id !== "new" ? top.id : "",
+    conversation: top.name === "talk" && top.id !== "new" ? top.id : top.name === "work" ? works.get(top.id)?.task?.conversation_id || "" : "",
     colour: viewing ? "#000000" : getComputedStyle(document.body).getPropertyValue("--bg").trim(),
     dark: viewing || document.documentElement.dataset.theme === "dark",
   });
 }
 
-const SCREENS = { home: drawHome, talk: drawTalk, settings: drawSettings, connected: drawConnected, pairing: drawPairing };
+const SCREENS = { home: drawHome, talk: drawTalk, work: drawWork, settings: drawSettings, connected: drawConnected, pairing: drawPairing };
 
 // The PC sends news every few seconds: nothing is built again under a finger that is
 // pressing, or when it would look the same (a selected text would be lost).
@@ -326,17 +337,48 @@ function drawHome() {
     phone.battery ? null : healthRow("battery"),
     part(t("home.approvals"), approvals.map((a) => approvalCard(a, true))),
     part(t("home.questions"), questions.map(questionCard)),
-    part(t("home.running"), running.map((r) => el("button", { type: "button", class: "row card", onclick: () => openTalk(r.conversation_id) },
-      el("span", { class: r.state === "awaiting_approval" ? "pulse still" : "pulse" }),
-      el("span", { class: "row-text" }, el("strong", {}, r.title), el("small", {}, activity(r))), icon("chevron")))),
+    part(t("home.running"), running.map((r) => el("article", { class: "card running" },
+      el("div", { class: "card-head" }, el("span", { class: r.state === "awaiting_approval" ? "pulse still" : "pulse" }),
+        el("h3", {}, r.title), r.since ? el("small", { "data-since": r.since }, spent(r.since)) : null),
+      el("p", { class: "now" }, activity(r)),
+      el("div", { class: "pair" },
+        button(t("work.open"), () => openTalk(r.conversation_id), { symbol: "thread" }),
+        button(t("home.running_steps"), () => openWork(r.task_id), { kind: "primary", symbol: "eye" }))))),
+    pcCard(limit, percent),
     news === null && ["yes", "asking"].includes(reach()) ? loading(t("common.loading")) : null,
     news && !conversations.length ? el("div", { class: "empty" }, icon("thread"), el("strong", {}, t("home.none")), muted(t("home.none_text"))) : null,
-    part(t("home.conversations"), conversations.length ? [el("div", { class: "card list" }, conversations.map((c) =>
-      el("button", { type: "button", class: "row", onclick: () => openTalk(c.id) },
-        el("span", { class: "row-text" }, el("strong", {}, c.title), el("small", {}, [c.project, when(c.at)].filter(Boolean).join(" · "))),
-        c.busy ? el("span", { class: "pulse", role: "img", "aria-label": t("home.busy") }) : null)))] : []),
-    limit ? el("p", { class: "fine centre" }, t("home.usage", { five: percent(limit.five_hour), seven: percent(limit.seven_day) })) : null,
+    part(t("home.conversations"), conversations.length ? conversationList(conversations) : []),
   ], news?.permissions?.submit === false ? null : button(t("home.new"), () => openTalk("new"), { kind: "primary wide", symbol: "plus" }));
+}
+
+function conversationList(conversations) {
+  const rows = el("div", { class: "card list" });
+  const fill = () => {
+    const words = plain(searched).split(/\s+/);
+    const found = conversations.filter((c) => words.every((w) => plain(`${c.title} ${c.project || ""}`).includes(w)));
+    rows.replaceChildren(...(found.length ? found.map((c) => el("button", { type: "button", class: "row", onclick: () => openTalk(c.id) },
+      el("span", { class: "row-text" }, el("strong", {}, c.title), el("small", {}, [c.project, when(c.at)].filter(Boolean).join(" · "))),
+      c.busy ? el("span", { class: "pulse", role: "img", "aria-label": t("home.busy") }) : null)) : [el("p", { class: "muted row" }, t("home.found_none"))]));
+  };
+  fill();
+  return [conversations.length > 6 ? el("input", { type: "text", id: "search", value: searched, placeholder: t("home.search"), "aria-label": t("home.search"),
+    oninput: (e) => { searched = e.target.value; fill(); } }) : null, rows].filter(Boolean);
+}
+let searched = "";
+const plain = (text) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
+
+/** The programs on the PC and how much of the plan is used. */
+function pcCard(limit, percent) {
+  const programs = Object.entries(news?.programs || {});
+  const share = (name, value) => (typeof value === "number" ? el("div", { class: "share" },
+    el("span", {}, t(`home.${name}`)), el("span", { class: "bar", role: "img", "aria-label": percent(value) },
+      el("i", { class: value > 0.9 ? "full" : "", style: `width:${Math.min(100, Math.round(value * 100))}%` })), el("b", {}, percent(value))) : null);
+  const shares = limit ? [share("five", limit.five_hour), share("seven", limit.seven_day)].filter(Boolean) : [];
+  if (!programs.length && !shares.length) return null;
+  return el("section", {}, el("h2", {}, t("home.pc")), el("div", { class: "card pc" },
+    programs.length ? el("div", { class: "programs" }, programs.map(([name, state]) => el("span", { class: `program ${state}` },
+      t(`program.${name}`), el("small", {}, t(`program.${state}`))))) : null,
+    shares.length ? el("div", { class: "shares" }, el("strong", {}, t("home.plan")), shares) : null));
 }
 
 const activity = (r) => (r.state === "awaiting_approval" ? t("home.waiting") : pcText(r.activity) || label("task", r.state));
@@ -353,9 +395,26 @@ function decide(a, approve, forTask = false) {
   });
 }
 
+const named = (model, effort) => [model ? model[0].toUpperCase() + model.slice(1) : t("write.as_pc"),
+  effort ? t(`write.effort_${effort}`).toLowerCase() : null].filter(Boolean).join(" · ");
+
+/** A question that is no permission: which model, or a program that does not answer. */
+function askCard(a, state, may) {
+  const better = a.advice && named(a.advice.model, a.advice.effort);
+  const mine = a.advice && named(...(a.advice.chosen || []));
+  return el("article", { class: "card approval" },
+    el("div", { class: "card-head" }, icon(a.advice ? "info" : "warn"), el("h3", {}, a.advice ? t("advice.title", { name: better }) : t("ask.program", { name: a.program.name })), el("small", {}, when(a.at))),
+    el("p", {}, a.advice ? `${t("advice.instead", { name: mine })} ${a.advice.why || ""}` : pcText(a.description.split("\n")[0])),
+    state.problem ? remark("bad", "warn", state.problem) : null,
+    !may ? muted(t("approval.not_allowed")) : state.sending ? loading(t("approval.sending")) : el("div", { class: "pair" },
+      button(a.advice ? t("advice.keep", { name: mine }) : t("ask.without"), () => decide(a, false), { kind: "wrap" }),
+      button(a.advice ? t("advice.use", { name: better }) : t("ask.again"), () => decide(a, true), { kind: "primary wrap" })));
+}
+
 function approvalCard(a, withLink = false) {
   const state = answers.get(a.id) || {};
   const may = news?.permissions?.approve !== false;
+  if (a.advice || a.program) return askCard(a, state, may);
   return el("article", { class: "card approval" },
     el("div", { class: "card-head" }, icon("shield"), el("h3", {}, label("category", a.category)), el("small", {}, when(a.at))),
     a.target ? el("p", { class: "target" }, a.target) : null,
@@ -392,7 +451,7 @@ const questionCard = (q) => el("article", { class: "card question" },
 
 function talkOf(id) {
   if (!talks.has(id)) {
-    talks.set(id, { messages: null, queued: 0, sent: [], problem: "", loading: false, stopping: "", draft: "", project: "", model: "", mode: "", delivery: "queue" });
+    talks.set(id, { messages: null, queued: 0, sent: [], problem: "", loading: false, stopping: "", draft: "", project: "", model: "", effort: "", windows: "", mode: "", delivery: "queue" });
   }
   return talks.get(id);
 }
@@ -490,7 +549,8 @@ function messageView(m) {
   const chip = m.state && (m.role === "assistant" || m.state === "queued") && has(`enum.task.${m.state}`);
   return el("article", { class: `msg ${own ? "user" : m.role === "system" ? "system" : "assistant"}` },
     el("div", { class: "meta" }, own ? null : el("strong", {}, m.role === "system" ? t("chat.note") : "DevFlow"),
-      when(m.at), chip ? el("span", { class: `chip ${CHIPS[m.state] || ""}` }, label("task", m.state)) : null),
+      when(m.at), chip ? el("span", { class: `chip ${CHIPS[m.state] || ""}` }, label("task", m.state)) : null,
+      m.role === "assistant" && m.task_id ? button(t("work.details"), () => openWork(m.task_id), { kind: "link details" }) : null),
     el("div", { class: "bubble md" }, renderMarkdown(own ? m.text : pcText(m.text)),
       m.images?.length ? el("div", { class: "thumbs" }, m.images.map(thumb)) : null));
 }
@@ -503,6 +563,7 @@ function send(id, text, talk) {
   own.fields = {
     text, conversation_id: id === "new" ? null : id, project_id: (id === "new" && talk.project) || null,
     delivery: talk.delivery, model: talk.model || null, permission_mode: talk.mode || null,
+    effort: talk.effort || null, limit_windows: Number(talk.windows) || null,
   };
   transmit(id, own, talk);
 }
@@ -521,7 +582,7 @@ function transmit(id, own, talk) {
       // The conversation exists now: go on in it.
       const real = answer.data.conversation_id;
       talks.delete("new");
-      talks.set(real, Object.assign(talkOf(real), { sent: [own], model: talk.model, mode: talk.mode }));
+      talks.set(real, Object.assign(talkOf(real), { sent: [own], model: talk.model, effort: talk.effort, windows: talk.windows, mode: talk.mode }));
       if (stack.at(-1).name === "talk" && stack.at(-1).id === "new") openTalk(real);
     } else {
       drawMessages(id);
@@ -565,6 +626,7 @@ function drawDock(id) {
   const line = running ? el("div", { class: "activity" },
     el("span", { class: running.state === "awaiting_approval" ? "pulse still" : "pulse" }),
     el("span", { class: "row-text" }, talk.stopping ? t("chat.stopping") : activity(running)),
+    iconButton("eye", t("home.running_steps"), () => openWork(running.task_id)),
     may && !talk.stopping ? button(t("chat.stop"), () => stop(running, talk), { kind: "danger small", symbol: "stop" }) : null) : null;
   const queued = talk.queued ? el("p", { class: "fine queued" }, icon("clock", "tiny"), t(`chat.queued.${talk.queued === 1 ? "one" : "other"}`, { n: talk.queued })) : null;
   if (!may) return dock.replaceChildren(...[line, queued, muted(t("chat.no_submit"))].filter(Boolean));
@@ -603,13 +665,16 @@ function drawDock(id) {
   const modes = ["auto", "acceptEdits"].map((m) => [m, t(`write.mode_${m}`)]);
   if ($("choices").contains(document.activeElement)) return; // a list is open
   $("choices").replaceChildren(
-    choice("model", t("write.model"), models, talk.model, (value) => { talk.model = value; }),
+    choice("model", t("write.model"), models, talk.model, (value) => { talk.model = value; }, news?.chosen?.model),
+    choice("effort", t("write.effort"), (news?.efforts || []).map((e) => [e, t(`write.effort_${e}`)]), talk.effort, (value) => { talk.effort = value; }, news?.chosen?.effort),
+    choice("windows", t("write.limit"), [["1", t("write.limit_stop")], ...[2, 3, 5, 8].map((n) => [String(n), t("write.limit_go", { n })])], talk.windows, (value) => { talk.windows = value; }),
     choice("mode", t("write.mode"), modes, talk.mode, (value) => { talk.mode = value; }));
 }
 
 /** A list that shows its name until something else than "as on the PC" is chosen. */
-function choice(id, title, choices, value, onchoice) {
-  const all = [["", t("write.as_pc")], ...choices];
+function choice(id, title, choices, value, onchoice, usual = "") {
+  const usually = choices.find(([key]) => key === usual)?.[1];
+  const all = [["", usually ? `${t("write.as_pc")} (${usually})` : t("write.as_pc")], ...choices];
   const shown = el("span", {}, "");
   const tell = (key) => { shown.textContent = key ? all.find(([k]) => k === key)?.[1] || title : title; };
   const list = select(id, all, value, (key) => { onchoice(key); tell(key); list.blur(); });
@@ -627,6 +692,143 @@ async function stop(running, talk) {
     talk.stopping = "";
     toast(why(answer));
     draw();
+  });
+}
+
+// --- the details of a piece of work, live ---------------------------------------------------
+
+const STEPS_KEPT = 200;
+const STEP_ICONS = { say: "thread", helper: "helper", shots: "image", tool: "bolt" };
+const BAD_STEPS = ["runtime.error", "runtime.permission_denied", "task.interrupted"];
+const HAND_STEPS = ["approval.requested", "limit.waiting"];
+
+/** How long since `from`, short: "4 min". */
+function spent(from, to = null) {
+  const minutes = Math.max(0, Math.floor(((to ? Date.parse(to) : Date.now()) - Date.parse(from)) / 60000));
+  return minutes < 1 ? "< 1 min" : minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+}
+setInterval(() => { for (const node of document.querySelectorAll("[data-since]")) node.textContent = spent(node.dataset.since); }, 15000);
+
+function openWork(id) {
+  if (!id) return;
+  if (stack.at(-1).name === "work") stack.pop();
+  open({ name: "work", id });
+  follow(id);
+}
+
+function addSteps(work, told) {
+  const last = work.steps.at(-1)?.id || 0;
+  work.steps = [...work.steps, ...told.steps.filter((s) => s.id > last)].slice(-STEPS_KEPT);
+  work.task = told.task;
+  work.last = told.last;
+}
+
+/** Opens the details: the PC sends the next steps by itself until they are closed. */
+function follow(id) {
+  if (!works.has(id)) works.set(id, { task: null, steps: [], last: 0, live: false, loading: false, problem: "", stopping: false });
+  const work = works.get(id);
+  work.loading = true;
+  drawWork({ id });
+  ask("work", { task_id: id, after: work.last }, (answer) => {
+    work.loading = false;
+    work.problem = answer.ok ? "" : why(answer);
+    if (answer.ok) {
+      work.live = answer.data.live;
+      addSteps(work, answer.data);
+    }
+    drawWork({ id });
+  });
+}
+
+function stepText(s) {
+  if (s.k === "tool") {
+    const own = has(`tool.${s.name}`) ? t(`tool.${s.name}`) : null;
+    const [, server, tool] = /^mcp__(.+?)__(.+)$/.exec(s.name) || [];
+    return [own || (server ? `${server.replaceAll("_", " ")}: ${tool.replaceAll("_", " ")}` : t("work.tool", { name: s.name })), s.detail];
+  }
+  if (s.k === "helper") return [`${t("work.helper")}${s.name ? ` ${s.name}` : ""}`, s.detail];
+  if (s.k === "shots") return [t("step.shots", { n: s.n }), ""];
+  if (s.k === "model.advice") return [t(s.used ? "step.advice_used" : "step.advice_kept", { name: named(s.model, s.effort) }), ""];
+  if (!has(`step.${s.k}`)) return null; // a newer DevFlow tells more than this app knows
+  const values = { servers: "", message: "", error: "", answer: "" };
+  for (const [key, value] of Object.entries(s)) values[key] = Array.isArray(value) ? value.join(", ") : value;
+  if (s.until) values.until = new Date(s.until * 1000).toLocaleTimeString(italian ? "it" : "en", { hour: "2-digit", minute: "2-digit" });
+  return [t(`step.${s.k}`, values), ""];
+}
+
+function stepView(s) {
+  if (s.k === "say") return el("li", { class: "step say" }, icon("thread"), el("div", { class: "md" }, renderMarkdown(s.text)), el("time", {}, clock(s.at)));
+  const said = stepText(s);
+  if (!said) return null;
+  const kind = BAD_STEPS.includes(s.k) ? "bad" : HAND_STEPS.includes(s.k) ? "hand" : s.by ? "by" : "";
+  return el("li", { class: `step ${kind}` }, icon(kind === "bad" ? "warn" : kind === "hand" ? "shield" : STEP_ICONS[s.k] || "check"),
+    el("div", {}, el("strong", {}, said[0]), said[1] ? el("span", {}, said[1]) : null), el("time", {}, clock(s.at)));
+}
+const clock = (iso) => new Date(iso).toLocaleTimeString(italian ? "it" : "en", { hour: "2-digit", minute: "2-digit" });
+
+function drawWork({ id }) {
+  if (stack.at(-1).name !== "work" || stack.at(-1).id !== id) return;
+  const screen = $("screen"), work = works.get(id);
+  if (!work) return;
+  const { task } = work;
+  const fresh = screen.dataset.name !== "work" || screen.dataset.id !== id;
+  if (fresh) {
+    show("work", [], [], null);
+    screen.dataset.id = id;
+    screen.append(el("div", { id: "work-dock" }));
+    screen.querySelector(".body").addEventListener("scroll", () => {
+      const body = screen.querySelector(".body");
+      work.away = body.scrollHeight - body.scrollTop - body.clientHeight > 120;
+      $("to-end")?.toggleAttribute("hidden", !work.away);
+    }, { passive: true });
+  }
+  const approvals = (news?.approvals || []).filter((a) => a.task_id === id);
+  if (!fresh && same(["work", id, work.task, work.last, work.live, work.loading, work.problem, work.stopping, reach(), approvals, [...answers], [...images.keys()], italian])) return;
+  const body = screen.querySelector(".body");
+  const live = work.live && !task?.done && reach() === "yes";
+  screen.querySelector("header").replaceChildren(backButton(),
+    el("div", { class: "head-text" }, el("h1", {}, task?.title || t("work.title")),
+      el("p", { class: `reach ${live ? "yes live" : "plain"}` }, live ? t("work.live") : task?.done ? label("task", task.state) : work.loading ? t("common.loading") : t("work.not_live"))),
+    iconButton("refresh", t("home.refresh"), () => follow(id)));
+  const open = body.querySelector("details")?.open;
+  const steps = work.steps.map(stepView).filter(Boolean);
+  if (steps.length && !task?.done) steps.at(-1).classList.add("newest");
+  body.replaceChildren(...[
+    task ? el("div", { class: "card facts" },
+      el("div", { class: "chips" },
+        el("span", { class: `chip ${CHIPS[task.state] || ""}` }, label("task", task.state)),
+        el("span", { class: "chip plain", "data-since": task.done ? null : task.since }, spent(task.since, task.until)),
+        task.actions ? el("span", { class: "chip plain" }, t("work.actions", { n: task.actions })) : null,
+        task.model ? el("span", { class: "chip plain" }, named(task.model, task.effort)) : null,
+        task.areas.map((a) => el("span", { class: "chip" }, italian ? a.it : a.en))),
+      task.asked.length ? el("details", { open }, el("summary", {}, t("work.asked", { n: task.asked.length })), el("ul", {}, task.asked.map((point) => el("li", {}, point)))) : null) : null,
+    task && !task.done && !work.live && !work.loading ? remark("warn", "info", t("work.many")) : null,
+    task?.images.length ? el("section", {}, el("h2", {}, t("work.images")), el("div", { class: "strip" }, task.images.map(thumb))) : null,
+    work.problem ? remark("bad", "warn", work.problem, el("div", { class: "actions" }, button(t("common.retry"), () => follow(id), { kind: "small", symbol: "refresh" }))) : null,
+    task ? el("section", {}, el("h2", {}, t("work.steps")),
+      work.steps.length >= 60 ? el("p", { class: "fine" }, t("work.earlier")) : null,
+      steps.length ? el("ol", { class: "timeline" }, steps) : muted(t("work.none"))) : work.loading ? loading(t("common.loading")) : null,
+    approvals.map((a) => approvalCard(a)),
+  ].flat().filter(Boolean));
+  if (!work.away) body.scrollTop = body.scrollHeight;
+  tellScreen(); // the conversation is known only now
+  const may = news?.permissions?.submit !== false;
+  $("work-dock").replaceChildren(...[
+    el("button", { type: "button", id: "to-end", class: "small", hidden: !work.away, onclick: () => { work.away = false; body.scrollTo({ top: body.scrollHeight, behavior: "smooth" }); } }, icon("down"), t("work.to_end")),
+    task ? el("div", { class: "pair" },
+      button(t("work.open"), () => openTalk(task.conversation_id), { symbol: "thread" }),
+      !task.done && may ? work.stopping ? loading(t("chat.stopping")) : button(t("chat.stop"), () => stopWork(id, work), { kind: "danger", symbol: "stop" }) : null) : null,
+  ].filter(Boolean));
+}
+
+async function stopWork(id, work) {
+  if (!await confirm(t("chat.stop_title"), t("chat.stop_text"), t("chat.stop"), "danger solid")) return;
+  work.stopping = true;
+  drawWork({ id });
+  ask("cancel", { task_id: id }, (answer) => {
+    work.stopping = false;
+    if (!answer.ok) toast(why(answer));
+    follow(id);
   });
 }
 

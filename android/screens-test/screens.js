@@ -24,7 +24,7 @@ function standIn(options) {
   const snapshot = {
     host: "PC-DI-MARCO", version: "1.1.0", permissions: { submit: true, approve: true },
     running: [
-      { task_id: "t1", conversation_id: "c1", title: "Salvataggio delle monete con DataStore", state: "executing", activity: "Modifica src/server/CoinsSaver.server.luau" },
+      { task_id: "t1", conversation_id: "c1", title: "Salvataggio delle monete con DataStore", state: "executing", activity: "Modifica src/server/CoinsSaver.server.luau", since: at(7) },
     ],
     approvals: [
       { id: "a1", task_id: "t2", conversation_id: "c2", title: "Modella una cassa di legno low poly", category: "runtime_tool_permission", target: "Bash: git push origin main", description: "git push origin main\n\nPubblica 3 commit su github.com/marco/isola-delle-monete", consequences: "Claude is waiting and goes on as soon as you answer.", remember: "Allow this exact command for the rest of this task", at: at(2) },
@@ -38,7 +38,8 @@ function standIn(options) {
       { id: "c5", title: "Idee per il livello 3", project_id: null, project: null, at: at(60 * 50), busy: false },
     ],
     projects: [{ id: "p1", name: "isola-delle-monete" }, { id: "p2", name: "maya-props" }], models: ["opus", "sonnet", "haiku"],
-    limit: { five_hour: 0.42, seven_day: 0.31 }, ...options.snapshot,
+    limit: { five_hour: 0.42, seven_day: 0.31 }, efforts: ["low", "medium", "high", "xhigh", "max"],
+    chosen: { model: "opus", effort: "high", windows: 3 }, programs: { studio: "connected", maya: "waiting" }, ...options.snapshot,
   };
   const messages = [
     { id: "m1", role: "user", text: "Crea in `src/server` uno script Luau che salvi e carichi le monete dei giocatori", at: at(9), images: [] },
@@ -47,6 +48,22 @@ function standIn(options) {
       text: "Ho creato `src/server/CoinsSaver.server.luau`, che salva e carica le monete con un DataStore.\n\n### Come funziona\n\n- **Store e chiave:** `\"PlayerCoins\"`, una chiave per giocatore.\n- **Caricamento:** prende un *session lock* con `UpdateAsync`.\n- **Dati corrotti:** i valori negativi o non numerici vengono scartati.\n\n```lua\nlocal store = DataStoreService:GetDataStore(\"PlayerCoins\")\n```\n\nGuarda le schermate del test. Documentazione: [DataStore](https://create.roblox.com/docs)." },
     { id: "m4", role: "user", text: "Bene. Adesso fai lo stesso per l'inventario", at: at(3), images: [] },
   ];
+  const work = {
+    live: true, last: 9,
+    task: { id: "t1", conversation_id: "c1", title: "Salvataggio delle monete con DataStore", state: "executing", done: false, since: at(7), until: null, model: "opus", effort: "high", actions: 14,
+      areas: [{ en: "Programming", it: "Programmazione" }], asked: ["Salva le monete quando il giocatore esce", "Caricale quando entra", "Stesso sistema per l'inventario"], images: ["i1", "i2"] },
+    steps: [
+      { id: 1, at: at(7), k: "workspace.copying", phase: "before" },
+      { id: 2, at: at(7), k: "runtime.started", model: "opus" },
+      { id: 3, at: at(6), k: "say", text: "Leggo prima come sono salvate le monete, poi faccio lo stesso per l'**inventario**." },
+      { id: 4, at: at(6), k: "tool", name: "Read", detail: "src/server/CoinsSaver.server.luau" },
+      { id: 5, at: at(5), k: "helper", name: "sonnet", detail: "Scrive i test del salvataggio" },
+      { id: 6, at: at(4), k: "tool", name: "Write", detail: "tests/inventory.spec.luau", by: "helper" },
+      { id: 7, at: at(3), k: "tool", name: "mcp__roblox_studio__run_code", detail: "" },
+      { id: 8, at: at(2), k: "shots", n: 2 },
+      { id: 9, at: at(1), k: "from.the.future" },
+    ],
+  };
   const picture = (text, colour) => {
     const canvas = Object.assign(document.createElement("canvas"), { width: 960, height: 540 });
     const pen = canvas.getContext("2d");
@@ -66,6 +83,7 @@ function standIn(options) {
       tell({ event: "snapshot", snapshot });
     },
     cancel: (call) => reply(call, {}),
+    work: (call) => reply(call, call.fields.task_id ? work : {}),
     image: (call) => reply(call, { media_type: "image/jpeg", data: picture(`Schermata ${call.fields.image_id}`, { i1: "#23415f", i2: "#3f2f63", i3: "#1f4d3a" }[call.fields.image_id]) }),
   };
   window.Phone = {
@@ -108,7 +126,7 @@ async function main() {
   async function look(page, name) {
     await page.waitForTimeout(80);
     const wide = await page.evaluate(() => [...document.querySelectorAll("#screen *, #dialog *")]
-      .filter((n) => n.getBoundingClientRect().right > innerWidth + 1 && !n.closest("pre, .md-table-wrap, .segments input")).map((n) => n.outerHTML.slice(0, 120)));
+      .filter((n) => n.getBoundingClientRect().right > innerWidth + 1 && !n.closest("pre, #choices, .strip, .md-table-wrap, .segments input")).map((n) => n.outerHTML.slice(0, 120)));
     assert.deepEqual(wide, [], `${name}: wider than the screen`);
     if (OUT) await page.screenshot({ path: path.join(OUT, `${name}.png`) });
   }
@@ -132,6 +150,37 @@ async function main() {
   await page.getByText("Aspettano la tua approvazione").waitFor({ state: "detached" });
   asked = (await calls(page, "decide")).at(-1);
   assert.deepEqual(asked.fields, { approval_id: "a1", approve: true, for_task: true });
+
+  // --- the details of the work, live
+  await page.getByRole("button", { name: "Segui in diretta" }).tap();
+  await page.getByText("Scrive i test del salvataggio").waitFor();
+  await page.locator(".strip .thumb").first().waitFor();
+  await look(page, "work");
+  assert.equal(await page.locator(".step").count(), 8, "a step this app does not know was shown");
+  assert.equal((await calls(page, "screen")).at(-1).conversation, "c1");
+  await tell(page, { event: "work", task_id: "t1", last: 15, steps: [10, 11, 12, 13, 14, 15].map((id) => ({ id, at: new Date().toISOString(), k: "tool", name: "Bash", detail: id === 15 ? "lune run tests" : `lune run step ${id}` })),
+    task: await page.evaluate(() => ({ ...works.get("t1").task, actions: 15 })) });
+  await page.getByText("lune run tests").waitFor();
+  await page.getByText("15 azioni").waitFor();
+  assert.ok(await page.evaluate(() => { const b = document.querySelector(".body"); return b.scrollHeight - b.scrollTop - b.clientHeight < 2; }), "the newest step is not in sight");
+  await page.evaluate(() => document.querySelector(".body").scrollTo(0, 0));
+  await page.getByRole("button", { name: "Ultime novità" }).waitFor();
+  await look(page, "work-top");
+  await tell(page, { event: "back" });
+  assert.equal((await calls(page, "work")).at(-1).fields.task_id, null, "the PC goes on telling");
+
+  // --- a question that is no permission has its own buttons
+  await page.evaluate(() => {
+    const { snapshot } = window.fake;
+    snapshot.approvals = [{ id: "a5", task_id: "t1", conversation_id: "c1", title: "Cambia un colore", category: "choice", target: "haiku", description: "", consequences: "", remember: null, at: new Date().toISOString(),
+      advice: { model: "haiku", effort: "low", why: "Basta cambiare un valore.", chosen: ["opus", "high"] } }];
+    window.receive({ event: "snapshot", snapshot });
+  });
+  await look(page, "home-advice");
+  await page.getByRole("button", { name: "Usa Haiku · basso" }).tap();
+  asked = (await calls(page, "decide")).at(-1);
+  assert.deepEqual(asked.fields, { approval_id: "a5", approve: true, for_task: false });
+  await page.getByText("Aspettano la tua approvazione").waitFor({ state: "detached" });
 
   // --- a conversation: read, look at the images, write, stop
   await page.getByRole("button", { name: /Salvataggio delle monete.*isola/ }).tap();
@@ -158,12 +207,14 @@ async function main() {
   await page.getByText("In diretta").tap();
   await page.getByText("Claude lo legge appena possibile").waitFor();
   await page.locator("#model").selectOption("sonnet");
+  await page.locator("#effort").selectOption("low");
+  await page.locator("#windows").selectOption("2");
   await page.locator("#mode").selectOption("acceptEdits");
   await page.locator("#prompt").fill("Usa anche tu <b>UpdateAsync</b>\nper l'inventario");
   await look(page, "talk-writing");
   await page.getByRole("button", { name: "Invia", exact: true }).tap();
   [asked] = await calls(page, "send");
-  assert.deepEqual(asked.fields, { text: "Usa anche tu <b>UpdateAsync</b>\nper l'inventario", conversation_id: "c1", project_id: null, delivery: "live", model: "sonnet", permission_mode: "acceptEdits" });
+  assert.deepEqual(asked.fields, { text: "Usa anche tu <b>UpdateAsync</b>\nper l'inventario", conversation_id: "c1", project_id: null, delivery: "live", model: "sonnet", permission_mode: "acceptEdits", effort: "low", limit_windows: 2 });
   await page.getByText("Consegnato: Claude lo legge mentre lavora").waitFor();
   assert.equal(await page.locator(".bubble b").count(), 0, "text of a message became markup");
   assert.equal(await page.locator("#prompt").inputValue(), "");
@@ -306,6 +357,11 @@ async function main() {
     await page.getByRole("button", { name: /Salvataggio delle monete.*isola/ }).tap();
     await page.getByText("Come funziona").waitFor();
     await picture(page, "chat");
+    page = await start({}, 2);
+    await page.getByRole("button", { name: "Segui in diretta" }).tap();
+    await page.getByText("Scrive i test del salvataggio").waitFor();
+    await page.waitForTimeout(300);
+    await picture(page, "lavoro");
     page = await start({ state: { paired: false } }, 2);
     await picture(page, "collega");
     page = await start({ state: { dark: true } }, 2);

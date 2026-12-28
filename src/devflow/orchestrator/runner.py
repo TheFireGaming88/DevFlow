@@ -1413,7 +1413,7 @@ class ExecutionRunner:
         shown = [
             s.picture
             for s in self.catalogue.all()
-            if s.kind in ("model", "world", "ui", "vfx")
+            if s.kind in ("model", "world", "light", "ui", "vfx")
             and (PICTURES_OF_STYLES / s.picture).is_file()
         ]
         return READY_PICTURES + ", ".join(shown)

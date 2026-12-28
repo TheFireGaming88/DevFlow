@@ -97,7 +97,6 @@ These are values by judgement, not measured limits. Measure on a real phone.
 ## 6. Light
 
 `kit.light(name)` sets Lighting, Atmosphere, Bloom, ColorCorrection, SunRays and Clouds; also `sunset night cave
-deep`. In Studio choose LightingStyle Realistic by hand, a script cannot. If you change it: sun from the side, 15 to
-50 degrees high; shadows coloured, never black; air lighter than what stands in it, so that shapes read; bloom
-only on what glows; every glow has a thing that glows. In dark styles the stone must still be readable away from
-the torches: raise Ambient, not the number of lamps.
+deep`. If the request names a mood (night, storm, dusk...) or light is the point, load `devflow-lighting` and use the
+library's light-kit in its place, not both. In dark styles the stone must still be readable away from the torches:
+raise Ambient, not the number of lamps.

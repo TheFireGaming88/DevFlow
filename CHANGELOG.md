@@ -13,6 +13,16 @@
   code, unread foreign code, data services on the client, clients that name a damage or a price, servers that use a
   client's value unchecked. Claude closes what it finds before it answers; what is left is told to you.
   `studio_check` does the same in the open place.
+- **Light and mood**, a new part of the repertoire: fifteen styles of light (golden hour, clear day, overcast, misty
+  dawn, violet dusk, moonlight, neon night, storm, dread, torchlight, ember, deep water, toxic, dream, anime sky), each shown
+  on the same street and in two other places. Behind them a guide that chooses by game, moment and the other
+  styles, an area of its own for such requests, and LightKit: soft changes, zones, a day that passes, living lamps,
+  flashes and a check.
+- **The work live on the phone.** The app shows each step while it happens: what Claude says, reads, changes and
+  runs, its helpers, captures, time, model and what was asked. Finished work can be opened the same way.
+- **An easier app**: running work, Studio, Maya and plan usage at a glance, search in the conversations, effort and
+  what to do at the usage limit beside the model, and the advice on the model with its own buttons. The app has
+  to be updated once: install the new file over the old one, the connection stays.
 - **Tidier code**: one folder's worth per feature, one task per module, nothing that runs without need.
 - **Roblox Studio stays connected.** Studio looks every few seconds for the program that connects it, and
   DevFlow only ran that program during a task and asked at once who was there. DevFlow now keeps it running for

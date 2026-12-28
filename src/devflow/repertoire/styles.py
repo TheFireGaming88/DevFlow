@@ -1,5 +1,5 @@
-"""The styles a request can name: how a model, an effect, an animation, a place or an
-interface looks, and how a game sounds.
+"""The styles a request can name: how a model, an effect, an animation, a place, its
+light or an interface looks, and how a game sounds.
 
 The built-in ones are in ``catalogue``, one file for each kind, with their pictures, clips
 and sounds in the web interface's own files. The user's are in the DevFlow home, one folder
@@ -26,7 +26,7 @@ from devflow.domain.models import Record
 from devflow.errors import NotFoundError, ValidationError
 from devflow.repertoire import FOLDER, to_trash
 
-Kind = Literal["model", "vfx", "animation", "world", "ui", "sound"]
+Kind = Literal["model", "vfx", "animation", "world", "light", "ui", "sound"]
 KINDS: tuple[Kind, ...] = get_args(Kind)
 PER_KIND = 2  # styles of one kind that one request can name
 FILE = "style.json"

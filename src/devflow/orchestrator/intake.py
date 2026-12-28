@@ -32,6 +32,7 @@ KIND_AREAS = {
     "vfx": {"vfx"},
     "animation": {"animation"},
     "world": {"level_design"},
+    "light": {"lighting", "level_design"},
     "ui": {"ui"},
     "sound": {"audio"},
 }

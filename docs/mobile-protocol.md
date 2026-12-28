@@ -98,7 +98,8 @@ says that the PC cannot be reached and that nothing was started.
 | `hello` | none | the snapshot. The phone is now watching for 5 minutes; it repeats `hello` every 4 minutes while its app is on screen |
 | `bye` | none | `{}`; the app left the screen, the PC stops sending `update` and `message` |
 | `open` | `conversation_id` | `{"conversation": C, "messages": [M], "queued": 0}`: the last 20 messages, oldest first; the phone now watches this conversation |
-| `send` | `text`, `conversation_id` or null for a new one, `project_id` or null (new ones only), `delivery`: `queue` or `live`, `model` or null, `permission_mode`: `auto`, `acceptEdits` or null | `{"conversation_id": "...", "task_id": "...", "delivery": "started", "queued" or "live"}` |
+| `work` | `task_id` or null (the details were closed), `after`: the last step the phone has, or 0 | `{"task": T, "steps": [S], "last": n, "live": bool}`: at most the last 60 steps. Until the details are closed the PC sends `work` messages; not when `live` is false |
+| `send` | `text`, `conversation_id` or null for a new one, `project_id` or null (new ones only), `delivery`: `queue` or `live`, `model` or null, `permission_mode`: `auto`, `acceptEdits` or null, `effort` or null, `limit_windows` 1 to 20 or null | `{"conversation_id": "...", "task_id": "...", "delivery": "started", "queued" or "live"}` |
 | `decide` | `approval_id`, `approve`, `for_task` (true: the same for the rest of the task) | `{}` |
 | `cancel` | `task_id` | `{}` |
 | `image` | `image_id` | `{"media_type": "image/jpeg", "data": b64}`, made smaller to fit 1 MB |
@@ -113,12 +114,18 @@ The snapshot:
     {"host": "PC name", "version": "1.1.0", "permissions": {"submit": true, "approve": true},
      "running": [R], "approvals": [A], "questions": [Q], "conversations": [C],
      "projects": [{"id": "...", "name": "..."}], "models": ["opus", "sonnet", "haiku"],
-     "limit": {"five_hour": 0.42, "seven_day": 0.31}}
+     "limit": {"five_hour": 0.42, "seven_day": 0.31}, "efforts": ["low", ...],
+     "chosen": {"model", "effort", "windows"}, "programs": {"studio": "connected", "waiting" or "closed"}}
 
-- `R`: `{"task_id", "conversation_id", "title", "state", "activity"}`; `activity` is one short line or "".
+- `R`: `{"task_id", "conversation_id", "title", "state", "since", "activity"}`; `activity` is one short line or "".
 - `A`: `{"id", "task_id", "conversation_id", "title", "category", "target", "description", "consequences", "remember": label or null, "at"}`;
   `description` up to 4,000 characters, with `"cut": true` when it was longer. A cut one can be
   refused from the phone but allowed only on the PC, because the user cannot see all of it.
+  With `advice` (`{"model", "effort", "why", "chosen"}`) or `program` (`{"name"}`) it is no permission but a
+  question with buttons of its own: true takes the advice or tries again, false keeps the choice or goes on without.
+- `T`: `{"id", "conversation_id", "title", "state", "done", "since", "until", "model", "effort", "actions", "areas": [{"en", "it"}], "asked": [text], "images": [image_id]}`.
+- `S`: `{"id", "at", "k", ...}`: `say` (`text`), `tool` (`name`, `detail`, `by`), `helper` (`name`, `detail`), `shots`
+  (`n`), or the kind of an event with a few values, see `src/devflow/mobile/work.py`. An unknown `k` is left out.
 - `Q`: `{"task_id", "conversation_id", "title", "text"}`.
 - `C`: `{"id", "title", "project_id", "project", "at", "busy"}`, the 30 most recent.
 - `M`: `{"id", "role": "user", "assistant" or "system", "text", "at", "task_id", "state", "images": [image_id]}`;
@@ -135,6 +142,7 @@ Times are ISO 8601 in UTC. A receiver ignores fields and types it does not know.
 | `resolved` | an approval was answered or ended | `approval_id`; the phone removes its notification |
 | `update` | something changed while the phone watches, at most every 5 seconds | the snapshot fields that changed |
 | `message` | a message was added to the watched conversation | `conversation_id`, `message`: M |
+| `work` | the phone shows the details of a task and it went on; every 5 seconds, 10 and 30 when the day's messages run low | `task_id`, `task`: T, `steps`: the new ones, `last` |
 | `revoked` | the device was removed on the PC | none |
 
 `notify` kinds: `all_done` (the last running task ended and none waits in a queue), `approval`,
@@ -144,4 +152,4 @@ Allow is left out when the description was cut. On the lock screen the notificat
 its kind, not the text.
 
 To stay inside the relay's daily limit the PC counts what it publishes and keeps the last 60
-messages of the day for `notify`, `resolved` and answers: from there on it sends no `update`.
+messages of the day for `notify`, `resolved` and answers: from there on it sends no `update`, `message` or `work`.

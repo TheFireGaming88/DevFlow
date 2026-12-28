@@ -228,7 +228,7 @@ AREAS: tuple[Area, ...] = (
         "level_design",
         "Level and world building",
         "Mappe e mondi",
-        "Maps, terrain, lighting of a place, set dressing, player flow.",
+        "Maps, terrain, set dressing, player flow.",
         "Choose the style and one idea a visitor would tell a friend. Plan player flow, landmarks "
         "and scale against the character before placing anything: a silhouette for each place, one "
         "large landmark, layers near, middle and far. Build with the library's world-kit, from a "
@@ -237,12 +237,31 @@ AREAS: tuple[Area, ...] = (
         "alike. Walk it in a playtest. Keep parts anchored, grouped and named, and watch part "
         "count and streaming. Check the view a player really has with captures at eye height, and "
         "name and fix the three weakest places twice; studio_check counts what is bare or floats.",
-        "map level world terrain lighting lobby arena mappa livello mondo terreno illuminazione "
-        "ambiente",
+        "map level world terrain lobby arena mappa livello mondo terreno ambiente",
         ("Roblox_Studio", "devflow_maya"),
         "Roblox Studio is not connected to this project. Connect it to let Claude build and see "
         "the place.",
         guides=("devflow-worlds",),
+        seen=True,
+    ),
+    Area(
+        "lighting",
+        "Light and atmosphere",
+        "Luci e atmosfera",
+        "Lighting, mood, fog, sky, weather, time of day, lamps and post effects of a place.",
+        "Say first what the player should feel here and must see first, then choose one main mood "
+        "that fits the game and the styles its world, models and interface already have. Set the "
+        "sun beside or behind the hero, coloured shade, air in three depths, then exposure, then "
+        "lamps that come from visible things and lead the way; post effects last and least. "
+        "Judge it with captures at eye height, in the first view and in the darkest corner: "
+        "path, player, goal and interface must stay readable on a phone. Changes in play run on "
+        "the client.",
+        "light lights lighting mood atmosphere fog sky sunset night weather day cycle luce luci "
+        "illuminazione atmosfera nebbia cielo tramonto notte meteo mood",
+        ("Roblox_Studio",),
+        "Roblox Studio is not connected to this project. Connect it to let Claude set and see "
+        "the light.",
+        guides=("devflow-lighting",),
         seen=True,
     ),
     Area(
@@ -434,6 +453,8 @@ _IT = {
     "realistici o di voci.",
     BY_ID["images"].limit: "Claude compone immagini con le tue catture, i tuoi modelli e forme "
     "disegnate. Non ha un generatore di immagini: non dipinge persone o scene realistiche.",
+    BY_ID["lighting"].app_hint: "Roblox Studio non è collegato a questo progetto. Collegalo per "
+    "far impostare e vedere a Claude le luci.",
     BY_ID["level_design"].app_hint: "Roblox Studio non è collegato a questo progetto. "
     "Collegalo per far costruire e vedere la mappa a Claude.",
 }

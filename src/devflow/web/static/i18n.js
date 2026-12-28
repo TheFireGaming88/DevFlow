@@ -492,6 +492,7 @@ const TEXTS = {
   "enum.style.vfx": ["Effects", "Effetti"],
   "enum.style.animation": ["Animations", "Animazioni"],
   "enum.style.world": ["Worlds", "Ambienti"],
+  "enum.style.light": ["Light and mood", "Luci e atmosfera"],
   "enum.style.ui": ["Interfaces", "Interfacce"],
   "enum.style.sound": ["Sound", "Suoni"],
 
@@ -518,6 +519,7 @@ const TEXTS = {
   "enum.library.vfx": ["Effect", "Effetto"],
   "enum.library.animation": ["Animation", "Animazione"],
   "enum.library.world": ["Environment", "Ambientazione"],
+  "enum.library.light": ["Light and mood", "Luci e atmosfera"],
   "enum.library.sound": ["Sound", "Suono"],
   "enum.library.ui": ["Interface", "Interfaccia"],
   "enum.library.video": ["Video", "Video"],

@@ -382,7 +382,7 @@ def test_a_new_conversation_is_taken_back_when_its_request_cannot_start(
     assert phone.data("hello")["conversations"] == []
 
 
-def test_only_four_things_of_a_request_reach_devflow(
+def test_only_known_things_of_a_request_reach_devflow(
     start: Start, ntfy: FakeNtfy, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     devflow = start()
@@ -402,6 +402,8 @@ def test_only_four_things_of_a_request_reach_devflow(
         model="opus",
         runtime="other",
         effort="max",
+        limit_windows=2,
+        skills=False,
     )
     assert sent["delivery"] == "live"
     assert seen == {
@@ -409,6 +411,8 @@ def test_only_four_things_of_a_request_reach_devflow(
         "model": "opus",
         "permission_mode": "acceptEdits",
         "live": True,
+        "effort": "max",
+        "limit_windows": 2,
     }
 
 
@@ -674,6 +678,39 @@ def test_updates_come_while_the_phone_watches(
 
     ntfy.until(lambda: devflow.state()["used_today"] == down())
     assert devflow.state()["daily_limit"] == 250
+
+
+def test_the_details_of_the_work_come_while_it_happens(
+    start: Start, ntfy: FakeNtfy, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(service, "WORK_SECONDS", ((0, 0.1),))
+    gate = tmp_path / "gate"
+    devflow = start(FAKE_CLAUDE_GATE=str(gate), FAKE_CLAUDE_GATE_AT="result")
+    phone = _paired(devflow, ntfy)
+    sent = phone.data("send", text="build a door", effort="low")
+    _wait_state(ntfy, devflow.ctx, sent["task_id"], TaskState.EXECUTING)
+    first = phone.data("work", task_id=sent["task_id"])
+    assert first["live"] and first["task"]["title"] and not first["task"]["done"]
+    assert first["task"]["effort"] == "low"
+    say = devflow.ctx.tasks.add_event
+    say(sent["task_id"], "runtime.tool_use", {"name": "Bash", "input": {"command": "ls " * 99}})
+    say(sent["task_id"], "context.built", {"chars": 5})  # nobody needs it on a phone
+    told = phone.wait("work")
+    (step,) = [s for s in told["steps"] if s.get("detail", "").startswith("ls ls")]
+    assert "context.built" not in [s["k"] for s in told["steps"]]
+    assert step["k"] == "tool" and len(step["detail"]) <= 160
+    assert told["last"] > first["last"]
+    assert told["task"]["actions"] > first["task"]["actions"]
+    phone.data("work")  # closed: nothing more
+    phone.inbox.clear()
+    say(sent["task_id"], "runtime.text", {"text": "Half of it stands."})
+    gate.write_text("")
+    phone.wait("notify")
+    assert phone.got("work") == []
+    # Later the same details can be read again, from where the phone stopped.
+    after = phone.data("work", task_id=sent["task_id"], after=told["last"])
+    assert after["steps"][0]["text"] == "Half of it stands." and after["task"]["done"]
+    assert phone.ask("work", task_id="task_x")["code"] == "not_found"
 
 
 def test_the_link_comes_back_with_the_relay(start: Start, ntfy: FakeNtfy) -> None:

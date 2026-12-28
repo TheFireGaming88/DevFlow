@@ -1359,3 +1359,17 @@ Status: accepted. Instructions alone do not show whether they were followed, and
 tokens each time. `orchestrator/luau_guard.py` reads only scripts written during the task and reports only patterns that are
 almost always wrong, so that a report is worth a round of work. Findings join the unfinished points, at most two rounds;
 what stays open is a warning in the answer. The judgement of a check's strength stays with the writer and the critic.
+
+## ADR-089: Light is a kind of style of its own
+
+Status: accepted. A mood fits many looks and a look many moods, so light is not part of a world's style: `light` is a kind
+beside `world`, one request can name both, and WorldKit keeps a neutral light for each look. The moods are data in one Luau
+module of the library (LightKit), and a test holds the numbers in the catalogue to it. Changes in play belong to the client:
+the server names the mood, it never sends values. Every picture shows the same street, so that the light is what differs.
+
+## ADR-090: The phone gets steps in batches, only while it looks
+
+Status: accepted. The relay allows about 250 messages a day, so events are not streamed one by one. The phone opens the details
+of a task (`work`), the PC sends the steps since the last one together, slower the less is left of the day, and stops when the
+page is closed. Steps carry kinds and values, the words are the phone's, so its language holds and an old app ignores
+new kinds. Rejected: polling by the phone (each question and answer costs messages too) and a server of our own.

@@ -2,8 +2,8 @@
 // things Claude made that go from project to project.
 "use strict";
 
-const STYLE_KINDS = { model: "cube", vfx: "spark", animation: "motion", world: "world", ui: "layout", sound: "sound" };
-const ITEM_ICONS = { code: "code", model: "cube", material: "palette", vfx: "spark", animation: "motion", world: "world", sound: "sound", ui: "layout", video: "play", other: "file" };
+const STYLE_KINDS = { model: "cube", vfx: "spark", animation: "motion", world: "world", light: "sun", ui: "layout", sound: "sound" };
+const ITEM_ICONS = { code: "code", model: "cube", material: "palette", vfx: "spark", animation: "motion", world: "world", light: "sun", sound: "sound", ui: "layout", video: "play", other: "file" };
 const repertoire = { tab: local.get("repertoire", "model"), query: "", kind: "", styles: [], notes: [], items: [] };
 const inLanguage = (words) => words[Prefs.language()] || words.en;
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;

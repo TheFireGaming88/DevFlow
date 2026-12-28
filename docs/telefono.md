@@ -60,6 +60,21 @@ leggerla e consentirla sul PC. Nelle impostazioni dell'app scegli quali notifich
 Se il telefono nasconde i contenuti sulla schermata di blocco, lì si legge solo il tipo di
 notifica.
 
+## Seguire il lavoro in diretta
+
+Nella pagina iniziale, sotto **Al lavoro**, premi **Segui in diretta**. Vedi:
+
+- che cosa sta facendo Claude in questo momento, passo per passo, con l'ora: file letti e modificati, comandi,
+  programmi usati, aiutanti, quello che scrive mentre lavora;
+- da quanto tempo lavora, con quale modello e impegno, e che cosa hai chiesto;
+- le catture e le immagini create: toccale per aprirle;
+- le approvazioni che aspettano, il pulsante **Ferma** e quello per aprire la conversazione.
+
+<img src="images/phone-lavoro.png" width="200" alt="Il lavoro in diretta">
+
+I passi arrivano a gruppi, ogni 5-30 secondi, finché la pagina è aperta. Per un lavoro finito premi **Dettagli**
+sopra la risposta. Sulla pagina iniziale vedi anche se Roblox Studio e Maya sono collegati e quanto piano hai usato.
+
 ## Scrivere dal telefono
 
 Mentre Claude lavora puoi scegliere come inviare:
@@ -67,7 +82,9 @@ Mentre Claude lavora puoi scegliere come inviare:
 - **In coda**: la richiesta parte quando il lavoro in corso è finito.
 - **In diretta**: Claude la legge appena possibile, mentre lavora.
 
-Sotto il testo scegli anche il modello e i permessi. Se non li tocchi, valgono quelli del PC.
+Sotto il testo scegli anche il modello, l'impegno, che cosa fare al limite di utilizzo e i permessi: scorri la riga
+per vederli tutti. Se non li tocchi, valgono quelli del PC. Se per la richiesta è più adatto un altro modello,
+il consiglio arriva anche qui, con i suoi pulsanti.
 
 ## Se il PC non risponde
 
@@ -91,5 +108,6 @@ Controlla la conversazione prima di inviarla di nuovo.
   che hanno solo il tuo PC e il tuo telefono, quindi il servizio non può leggerli. Vede però
   che ci sono messaggi, quando passano, quanto sono grandi e gli indirizzi internet.
 - `ntfy.sh` accetta circa 250 messaggi al giorno. Se il limite finisce, le notifiche si fermano
-  fino al giorno dopo. Sul PC tutto continua a funzionare.
+  fino al giorno dopo. Sul PC tutto continua a funzionare. La diretta ne usa al massimo 190, cioè circa 50
+  minuti di lavoro seguito senza pause: poi i passi arrivano quando premi **Aggiorna**.
 - Le immagini oltre 1 MB si guardano solo sul PC.

@@ -113,7 +113,7 @@ object Hub {
             }
             "resolved" -> resolved(message.optString("approval_id"))
             "update" -> learn(message)
-            "message" -> page?.invoke(message.put("event", "message"))
+            "message", "work" -> page?.invoke(message.put("event", message.getString("type")))
             "revoked" -> {
                 forget()
                 Notices.revoked(app)
@@ -330,5 +330,6 @@ object Hub {
     private const val HELLO_EVERY = 4 * 60 * 1000L
     private val SNAPSHOT = listOf(
         "host", "version", "permissions", "running", "approvals", "questions", "conversations", "projects", "models", "limit",
+        "efforts", "chosen", "programs",
     )
 }

@@ -1,0 +1,442 @@
+[
+  {
+    "id": "light-golden-hour",
+    "kind": "light",
+    "title": {
+      "en": "Golden hour",
+      "it": "Ora d'oro"
+    },
+    "about": {
+      "en": "Low warm sun from the side, long shadows, golden air: everything looks precious and a little like a film.",
+      "it": "Sole basso e caldo di lato, ombre lunghe, aria dorata: tutto sembra prezioso e un po' da film."
+    },
+    "keywords": [
+      "golden hour",
+      "sunset",
+      "warm light",
+      "sunbeams",
+      "ora d'oro",
+      "tramonto",
+      "luce calda",
+      "luce dorata",
+      "raggi di sole"
+    ],
+    "say": {
+      "en": "with golden hour light, warm and cinematic",
+      "it": "con luce da ora d'oro, calda e cinematografica"
+    },
+    "recipe": "Library item light-kit: Light.set(\"golden-hour\"). Start values: ClockTime 17.2, Brightness 3.6, exposure -0.05, OutdoorAmbient #7c6484, Atmosphere 0.32 #ffc27c haze 1.7, bloom 0.5 above 1.2, contrast 0.16, saturation 0.16, lamps #ffc27a.\nTurn the map or GeographicLatitude until the sun stands beside or behind the hero, never behind the camera. Shadows violet, not grey. One beam of light through trees or a gate towards the goal. Warm windows may be lit already. Avoid orange over everything: greens and blues must stay green and blue in the shade.\nFits: modern studs, modern Roblox, low poly, adventure, tycoon thumbnails, endings and rewards. Not: horror, snow that should feel cold, interiors without windows.",
+    "guide": "devflow-lighting",
+    "picture": "light-golden-hour.jpg"
+  },
+  {
+    "id": "light-clear-day",
+    "kind": "light",
+    "title": {
+      "en": "Clear bright day",
+      "it": "Giorno limpido"
+    },
+    "about": {
+      "en": "High sun, blue sky, clean colours and short soft shadows: friendly and readable at a glance.",
+      "it": "Sole alto, cielo blu, colori puliti e ombre corte: allegro e leggibile al primo sguardo."
+    },
+    "keywords": [
+      "sunny",
+      "bright day",
+      "midday",
+      "noon",
+      "soleggiato",
+      "giornata di sole",
+      "mezzogiorno",
+      "luce del giorno"
+    ],
+    "say": {
+      "en": "with the light of a clear bright day",
+      "it": "con la luce di un giorno limpido e soleggiato"
+    },
+    "recipe": "Library item light-kit: Light.set(\"clear-day\"). Start values: ClockTime 14.9, Brightness 3, exposure 0, OutdoorAmbient #8094bc, Atmosphere 0.2 #c4e4ff haze 0.5, bloom 0.25 above 1.7, contrast 0.1, saturation 0.18, lamps #fff2d8.\nAmbient in sky blue so that shadows are coloured. Saturation lives in the materials, not in ColorCorrection above .2. Bloom only on coins, portals and neon. Give depth by a pale blue far away. Avoid white burnt out paths: lower exposure before you darken the material.\nFits: simulator, studs, cartoon, obby, tycoon, games for young children, anything played for long. Not: suspense, night life, sad scenes.",
+    "guide": "devflow-lighting",
+    "picture": "light-clear-day.jpg"
+  },
+  {
+    "id": "light-overcast",
+    "kind": "light",
+    "title": {
+      "en": "Soft overcast",
+      "it": "Nuvoloso morbido"
+    },
+    "about": {
+      "en": "A white sky as one huge lamp: almost no shadows, true quiet colours, wet and real.",
+      "it": "Un cielo bianco come un'unica grande lampada: quasi niente ombre, colori veri e calmi, realistico."
+    },
+    "keywords": [
+      "overcast",
+      "cloudy",
+      "soft light",
+      "grey sky",
+      "nuvoloso",
+      "luce morbida",
+      "cielo grigio"
+    ],
+    "say": {
+      "en": "with soft overcast light, calm and realistic",
+      "it": "con luce morbida da cielo nuvoloso, realistica"
+    },
+    "recipe": "Library item light-kit: Light.set(\"overcast\"). Start values: ClockTime 12.4, Brightness 0.9, exposure 0.05, OutdoorAmbient #909ca8, Atmosphere 0.36 #c8d0d6 haze 2, bloom 0.2 above 1.7, contrast 0.1, saturation -0.1, lamps #ffe2b8.\nWith no shadows the form must come from the models: darker feet, dirt at edges, contact shade under everything. Reflectance on wet ground, puddles. One warm window or sign as the only colour. Avoid flat grey: ground, wall and sky need three clearly different values.\nFits: realistic towns, war and survival, roleplay, places where the players' colours should stand out. Not: simulator, anime, rewards.",
+    "guide": "devflow-lighting",
+    "picture": "light-overcast.jpg"
+  },
+  {
+    "id": "light-misty-dawn",
+    "kind": "light",
+    "title": {
+      "en": "Misty dawn",
+      "it": "Alba nella nebbia"
+    },
+    "about": {
+      "en": "Cool shade, first warm rays and mist in layers: quiet, full of promise.",
+      "it": "Ombra fresca, primi raggi caldi e nebbia a strati: silenzio e attesa."
+    },
+    "keywords": [
+      "dawn",
+      "sunrise",
+      "mist",
+      "misty",
+      "morning light",
+      "alba",
+      "bruma",
+      "nebbia leggera",
+      "luce del mattino"
+    ],
+    "say": {
+      "en": "with misty dawn light and first rays",
+      "it": "con luce d'alba nella nebbia e primi raggi"
+    },
+    "recipe": "Library item light-kit: Light.set(\"misty-dawn\"). Start values: ClockTime 6.9, Brightness 2.8, exposure 0, OutdoorAmbient #6c84ac, Atmosphere 0.46 #c4d2e4 haze 2.4, bloom 0.5 above 1.2, contrast 0.08, saturation 0, lamps #ffcf94.\nThree depths, each paler: dark near frame, middle, silhouettes. Mist sheets low over water and ground (thin particles, few and large), rays through gaps. Warm only where the sun hits. Avoid fog that hides the way: the goal stays the brightest shape.\nFits: openings of a story, forest, lake, mountains, dinosaur valleys, exploration, lobbies that should calm. Not: fights that need far sight, neon.",
+    "guide": "devflow-lighting",
+    "picture": "light-misty-dawn.jpg"
+  },
+  {
+    "id": "light-violet-dusk",
+    "kind": "light",
+    "title": {
+      "en": "Violet dusk",
+      "it": "Crepuscolo viola"
+    },
+    "about": {
+      "en": "Pink sky, violet shade and the first lamps: romantic, stylish, made for screenshots.",
+      "it": "Cielo rosa, ombre viola e i primi lampioni accesi: romantico, elegante, perfetto per gli screenshot."
+    },
+    "keywords": [
+      "dusk",
+      "twilight",
+      "purple sky",
+      "pink sky",
+      "crepuscolo",
+      "imbrunire",
+      "cielo viola",
+      "cielo rosa"
+    ],
+    "say": {
+      "en": "with violet dusk light and warm lamps",
+      "it": "con luce da crepuscolo viola e lampioni caldi"
+    },
+    "recipe": "Library item light-kit: Light.set(\"violet-dusk\"). Start values: ClockTime 17.6, Brightness 2.8, exposure 0.1, OutdoorAmbient #66549c, Atmosphere 0.32 #c490cc haze 1.9, bloom 0.8 above 1.05, contrast 0.14, saturation 0.12, lamps #ffb35c.\nTwo families only: violet to pink for sky and shade, amber for lamps. Lamps along the way every 20 to 30 studs, windows lit, string lights. Skin and pets need one warm lamp near spawn. Avoid pink on everything: whites in lamp light turn amber.\nFits: lobbies, social places, pet and simulator evening zones, modern studs, anime, concerts. Not: work with small colour differences, realism in daylight.",
+    "guide": "devflow-lighting",
+    "picture": "light-violet-dusk.jpg"
+  },
+  {
+    "id": "light-moonlight",
+    "kind": "light",
+    "title": {
+      "en": "Moonlight",
+      "it": "Chiaro di luna"
+    },
+    "about": {
+      "en": "A cold blue night with a clear moon side, stars and warm islands of light: night you can play in.",
+      "it": "Notte blu e fredda con un lato illuminato dalla luna, stelle e isole di luce calda: una notte in cui si gioca bene."
+    },
+    "keywords": [
+      "moonlight",
+      "moonlit",
+      "night",
+      "starry",
+      "chiaro di luna",
+      "notte",
+      "notturno",
+      "notturna",
+      "stellato",
+      "stellata"
+    ],
+    "say": {
+      "en": "at night in moonlight with warm lamps",
+      "it": "di notte al chiaro di luna con lampade calde"
+    },
+    "recipe": "Library item light-kit: Light.set(\"moonlight\"). Start values: ClockTime 23.2, Brightness 2, exposure 0.15, OutdoorAmbient #465c90, Atmosphere 0.32 #5c78a8 haze 1.5, bloom 0.8 above 1.05, contrast 0.14, saturation 0.02, lamps #ffb964.\nBlue shade, moon from the side for a thin bright edge on every silhouette. Warm lamps mark the path, doors and goals; the eye follows them. Stand 30 studs from any lamp: the ground must still be readable. Avoid black, and avoid blue on lamp-lit things.\nFits: the night of any style, dark fantasy, camps, stealth, snow, romance. Not: colour puzzles, shops where item colours count.",
+    "guide": "devflow-lighting",
+    "picture": "light-moonlight.jpg"
+  },
+  {
+    "id": "light-neon-night",
+    "kind": "light",
+    "title": {
+      "en": "Neon night",
+      "it": "Notte al neon"
+    },
+    "about": {
+      "en": "Dark violet night cut by cyan and magenta: signs, wet ground, glowing edges.",
+      "it": "Notte viola scuro tagliata da ciano e magenta: insegne, asfalto bagnato, bordi luminosi."
+    },
+    "keywords": [
+      "neon lights",
+      "neon city",
+      "cyberpunk",
+      "luci al neon",
+      "città al neon",
+      "insegne al neon"
+    ],
+    "say": {
+      "en": "with neon night light in cyan and magenta",
+      "it": "con luci al neon di notte, ciano e magenta"
+    },
+    "recipe": "Library item light-kit: Light.set(\"neon-night\"). Start values: ClockTime 0, Brightness 1.2, exposure 0.4, OutdoorAmbient #443c84, Atmosphere 0.38 #54409c haze 2, bloom 1 above 0.95, contrast 0.18, saturation 0.2, lamps #3ce0ff.\nTwo light colours that oppose each other, one for each side of the way, a third at most for danger. Every light comes from a visible sign, tube or screen. Dark walls, Reflectance .1 to .25 on the ground. Neon parts thin; only the core is white. Avoid Neon on large faces: it becomes a flat colour.\nFits: futuristic, city, racing, dance, neon glass interfaces, anime effects. Not: nature, history, horror that needs quiet.",
+    "guide": "devflow-lighting",
+    "picture": "light-neon-night.jpg"
+  },
+  {
+    "id": "light-storm",
+    "kind": "light",
+    "title": {
+      "en": "Storm",
+      "it": "Tempesta"
+    },
+    "about": {
+      "en": "Steel grey air, a heavy ceiling of clouds, rain and lightning: danger is close.",
+      "it": "Aria grigio acciaio, nuvole basse e pesanti, pioggia e lampi: il pericolo è vicino."
+    },
+    "keywords": [
+      "storm",
+      "stormy",
+      "rain",
+      "lightning",
+      "thunder",
+      "thunderstorm",
+      "tempesta",
+      "pioggia",
+      "fulmini",
+      "temporale"
+    ],
+    "say": {
+      "en": "in a storm with rain and lightning",
+      "it": "in una tempesta con pioggia e lampi"
+    },
+    "recipe": "Library item light-kit: Light.set(\"storm\"). Start values: ClockTime 15.4, Brightness 0.7, exposure 0.1, OutdoorAmbient #5c6c7c, Atmosphere 0.46 #70808e haze 2.6, bloom 0.5 above 1.2, contrast 0.2, saturation -0.16, lamps #ffd69a.\nCome from another mood with blend in 4 to 8 s, wind and dark first, rain after. Rain near the camera only. Lightning: Light.flash(\"#dcecff\", .35, .25), thunder .5 to 2 s later, irregular pauses of 6 to 20 s. Warm windows as shelter. Avoid strobing: never more than two flashes in a second.\nFits: boss arrivals, disasters, sea, war, a change of weather in any style. Not: whole sessions, small children's games, shops.",
+    "guide": "devflow-lighting",
+    "picture": "light-storm.jpg"
+  },
+  {
+    "id": "light-dread",
+    "kind": "light",
+    "title": {
+      "en": "Dread",
+      "it": "Terrore"
+    },
+    "about": {
+      "en": "Sick green grey, thick air, one lamp that fails: you see enough to know you do not see enough.",
+      "it": "Verde malato, aria densa, una lampada che cede: vedi quanto basta per capire che non vedi abbastanza."
+    },
+    "keywords": [
+      "horror",
+      "scary",
+      "creepy",
+      "dense fog",
+      "paura",
+      "spaventoso",
+      "inquietante",
+      "nebbia fitta"
+    ],
+    "say": {
+      "en": "with dread light, fog and failing lamps",
+      "it": "con luce da terrore, nebbia e lampade che cedono"
+    },
+    "recipe": "Library item light-kit: Light.set(\"dread\"). Start values: ClockTime 22.6, Brightness 1.8, exposure 0.25, OutdoorAmbient #485c58, Atmosphere 0.56 #64786c haze 3, bloom 0.6 above 1.05, contrast 0.2, saturation -0.3, lamps #ffab4c.\nLight shows where NOT to go: a warm window far off, a broken lamp over the only door. Lamp kind \"broken\" at most twice in view. Shadows cross the way; the flashlight (SpotLight, Range 40, Angle 45, shadows) belongs to the player. Avoid pure black: silhouettes against the fog frighten more than darkness.\nFits: horror, abandoned places, backrooms, swamp, chase games. Not: anything cheerful, long building games.",
+    "guide": "devflow-lighting",
+    "picture": "light-dread.jpg"
+  },
+  {
+    "id": "light-torchlight",
+    "kind": "light",
+    "title": {
+      "en": "Torchlight",
+      "it": "Luce di torce"
+    },
+    "about": {
+      "en": "No sky at all: pools of fire light in violet dark, one after the other.",
+      "it": "Nessun cielo: chiazze di luce di fuoco nel buio viola, una dopo l'altra."
+    },
+    "keywords": [
+      "dungeon",
+      "cave",
+      "torches",
+      "crypt",
+      "sotterraneo",
+      "caverna",
+      "grotta",
+      "torce",
+      "cripta"
+    ],
+    "say": {
+      "en": "lit by torches in the dark",
+      "it": "illuminato da torce nel buio"
+    },
+    "recipe": "Library item light-kit: Light.set(\"torchlight\"). Start values: ClockTime 0, Brightness 0, exposure 0.6, OutdoorAmbient #50466c, Atmosphere 0.3 #3c3450 haze 1.2, bloom 1 above 0.95, contrast 0.18, saturation 0.1, lamps #ff9440.\nPools that touch: a torch every 16 to 24 studs, darker between, brighter at doors, a cooler light (crystal, moon shaft) at the goal. Shadows only on torches beside the way; Light.live for the flicker, embers over campfires. Paint walls lighter than you think. Avoid one even brightness from wall to wall.\nFits: dungeons, caves, mines, crypts, castles inside, treasure rooms. Not: open land, daylight styles.",
+    "guide": "devflow-lighting",
+    "picture": "light-torchlight.jpg"
+  },
+  {
+    "id": "light-ember",
+    "kind": "light",
+    "title": {
+      "en": "Ember and ash",
+      "it": "Brace e cenere"
+    },
+    "about": {
+      "en": "Red low sun through smoke, glowing cracks, falling ash: heat, war, the last fight.",
+      "it": "Sole rosso basso nel fumo, crepe incandescenti, cenere che cade: calore, guerra, l'ultimo scontro."
+    },
+    "keywords": [
+      "volcano",
+      "lava",
+      "hell",
+      "inferno",
+      "ash",
+      "vulcano",
+      "brace",
+      "cenere",
+      "infernale"
+    ],
+    "say": {
+      "en": "with ember light, smoke and falling ash",
+      "it": "con luce di brace, fumo e cenere che cade"
+    },
+    "recipe": "Library item light-kit: Light.set(\"ember\"). Start values: ClockTime 17.3, Brightness 2.6, exposure 0.15, OutdoorAmbient #685464, Atmosphere 0.36 #b4644c haze 2.4, bloom 0.9 above 1, contrast 0.2, saturation 0.1, lamps #ff7a2c.\nLight from below: lava and cracks as Neon with orange lamps under eye height. Shade stays violet or blue so that red has something to burn against. Black silhouettes in front of the glow, ash and embers near the camera. Avoid red over everything: players and pickups need their own colours.\nFits: volcano, boss arena, ruins on fire, demon and dragon creatures, dark fantasy. Not: calm zones, food, pets.",
+    "guide": "devflow-lighting",
+    "picture": "light-ember.jpg"
+  },
+  {
+    "id": "light-deep-water",
+    "kind": "light",
+    "title": {
+      "en": "Deep water",
+      "it": "Acque profonde"
+    },
+    "about": {
+      "en": "Blue green depth that swallows the distance, light only from above, small living glows.",
+      "it": "Profondità verde blu che inghiotte la distanza, luce solo dall'alto, piccoli bagliori vivi."
+    },
+    "keywords": [
+      "underwater",
+      "seabed",
+      "abyss",
+      "sunken",
+      "sott'acqua",
+      "subacqueo",
+      "subacquea",
+      "fondale",
+      "abisso",
+      "sommerso"
+    ],
+    "say": {
+      "en": "with underwater light from above",
+      "it": "con luce subacquea dall'alto"
+    },
+    "recipe": "Library item light-kit: Light.set(\"deep-water\"). Start values: ClockTime 12.8, Brightness 1.7, exposure 0, OutdoorAmbient #34709c, Atmosphere 0.5 #2c86ac haze 2.8, bloom 0.8 above 1.05, contrast 0.14, saturation 0.1, lamps #7cf4e0.\nBright above, dark below: colour changes with depth, 3 zones by height with Light.zones. Rays from the surface (beams, slow sway), motes that rise, coral and jellyfish as the only warm or bright spots. Reds turn brown after 40 studs. Avoid the same blue everywhere and hard shadows.\nFits: sea floors, sunken cities, aquariums, ice caves, calm alien places. Not: deserts, places with a visible horizon.",
+    "guide": "devflow-lighting",
+    "picture": "light-deep-water.jpg"
+  },
+  {
+    "id": "light-toxic",
+    "kind": "light",
+    "title": {
+      "en": "Toxic",
+      "it": "Tossico"
+    },
+    "about": {
+      "en": "Yellow green haze over violet shade, bubbling glows: wrong, poisoned, mutant.",
+      "it": "Foschia giallo verde su ombre viola, bagliori che ribollono: sbagliato, avvelenato, mutante."
+    },
+    "keywords": [
+      "toxic",
+      "poison",
+      "radioactive",
+      "mutant",
+      "tossico",
+      "tossica",
+      "veleno",
+      "radioattivo",
+      "mutante"
+    ],
+    "say": {
+      "en": "with toxic green light and haze",
+      "it": "con luce verde tossica e foschia"
+    },
+    "recipe": "Library item light-kit: Light.set(\"toxic\"). Start values: ClockTime 17.7, Brightness 2.2, exposure 0.15, OutdoorAmbient #54686c, Atmosphere 0.48 #7c9c54 haze 2.6, bloom 0.9 above 1, contrast 0.16, saturation 0.04, lamps #b4ff3c.\nThe glow sits low, in pools, barrels and cracks; steam rises from it. Shade violet or slate, the opposite of the green. Warning signs and lamps in amber. As an event: blend in 2 s, mutated things glow in the same green. Avoid green skin and green gold: mark rewards with white or amber.\nFits: swamps, laboratories, mutation events in simulators, zombie and wasteland games. Not: nature that should look healthy, food.",
+    "guide": "devflow-lighting",
+    "picture": "light-toxic.jpg"
+  },
+  {
+    "id": "light-dream",
+    "kind": "light",
+    "title": {
+      "en": "Dream",
+      "it": "Sogno"
+    },
+    "about": {
+      "en": "Pink and lilac haze, large soft glow, hardly any contrast: gentle, magic, unreal.",
+      "it": "Foschia rosa e lilla, bagliore ampio e morbido, poco contrasto: dolce, magico, irreale."
+    },
+    "keywords": [
+      "dream",
+      "dreamy",
+      "pastel light",
+      "fairy tale",
+      "sogno",
+      "luce pastello",
+      "fiabesco",
+      "fatato"
+    ],
+    "say": {
+      "en": "with dreamy pastel light and soft glow",
+      "it": "con luce pastello da sogno e bagliore morbido"
+    },
+    "recipe": "Library item light-kit: Light.set(\"dream\"). Start values: ClockTime 7.4, Brightness 2.6, exposure -0.05, OutdoorAmbient #a094d0, Atmosphere 0.32 #fcd4ec haze 1.6, bloom 0.8 above 1.15, contrast 0.02, saturation 0.1, lamps #ffd8f4.\nShade lilac and light, never dark. Sparkles and petals slow and few. One deeper colour (plum, blue) as an anchor in the front, or everything floats away. Interface texts need a dark outline here. Avoid bloom so strong that edges of the way vanish.\nFits: cute pets, fairy, candy, wedding, dress-up, secret zones, the inside of a portal. Not: realism, competition, small text.",
+    "guide": "devflow-lighting",
+    "picture": "light-dream.jpg"
+  },
+  {
+    "id": "light-anime-sky",
+    "kind": "light",
+    "title": {
+      "en": "Anime sky",
+      "it": "Cielo da anime"
+    },
+    "about": {
+      "en": "Deep blue, towering white clouds, hard clean shadows: the first scene of a summer series.",
+      "it": "Blu profondo, nuvole bianche altissime, ombre nette e pulite: la prima scena di una serie estiva."
+    },
+    "keywords": [
+      "anime",
+      "summer sky",
+      "anime sky",
+      "cielo estivo",
+      "cielo anime"
+    ],
+    "say": {
+      "en": "with the light of an anime summer sky",
+      "it": "con la luce di un cielo estivo da anime"
+    },
+    "recipe": "Library item light-kit: Light.set(\"anime-sky\"). Start values: ClockTime 15.6, Brightness 3.3, exposure -0.05, OutdoorAmbient #7488c8, Atmosphere 0.22 #b0d8ff haze 0.7, bloom 0.45 above 1.35, contrast 0.16, saturation 0.24, lamps #fff0c8.\nTwo values for every thing: lit and shade, with blue shade and a hard edge (softness near 0). Big clouds stand low over the horizon and lead to the goal. Rim of light on hair and roofs. Strong moments: flash white, then one second with less saturation. Avoid soft grey shadows and brown.\nFits: anime worlds and fighters, schools, dojos, coasts, cartoon. Not: gritty realism, horror.",
+    "guide": "devflow-lighting",
+    "picture": "light-anime-sky.jpg"
+  }
+]

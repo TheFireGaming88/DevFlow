@@ -10,8 +10,8 @@ android {
         applicationId = "io.github.thefiregaming88.devflow"
         minSdk = 26
         targetSdk = 37
-        versionCode = 10100
-        versionName = "1.1.0"
+        versionCode = 10301
+        versionName = "1.3.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildFeatures { buildConfig = true }

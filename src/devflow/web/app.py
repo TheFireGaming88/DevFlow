@@ -350,7 +350,7 @@ def create_app(
     app.state.claude_update = update
     turns = Turns(ctx, runs)
     app.state.turns = turns
-    mobile = MobileService(ctx, turns)
+    mobile = MobileService(ctx, turns, lambda: keeper.state)
     app.state.mobile = mobile
 
     @app.exception_handler(DevFlowError)

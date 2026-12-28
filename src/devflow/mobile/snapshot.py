@@ -10,6 +10,7 @@ from typing import Any
 
 from devflow import __version__
 from devflow.app_context import AppContext
+from devflow.capabilities.keeper import OFF
 from devflow.chat.service import BUSY_STATES
 from devflow.core.clock import utcnow_iso
 from devflow.domain.enums import ApprovalState, MessageRole, TaskState
@@ -24,6 +25,7 @@ from devflow.storage.repositories import conversations as conversations_repo
 from devflow.storage.repositories import projects as projects_repo
 from devflow.storage.repositories import tasks as tasks_repo
 
+ASKS = ("advice", "program")
 MAX_DESCRIPTION = 4_000
 MAX_MESSAGE = 8_000
 MAX_LINE = 160
@@ -43,7 +45,9 @@ def running_tasks(conn: sqlite3.Connection, here: Collection[str]) -> list[str]:
     return list(dict.fromkeys([*leased, *here]))
 
 
-def snapshot(ctx: AppContext, device: Device, here: Collection[str]) -> dict[str, Any]:
+def snapshot(
+    ctx: AppContext, device: Device, here: Collection[str], programs: dict[str, str]
+) -> dict[str, Any]:
     with ctx.db.read() as conn:
         projects = {p.id: p.name for p in projects_repo.list_all(conn)}
         pending = approvals_repo.list_approvals(conn, state=ApprovalState.PENDING)
@@ -58,6 +62,13 @@ def snapshot(ctx: AppContext, device: Device, here: Collection[str]) -> dict[str
             "conversations": _conversations(conn, projects),
             "projects": [{"id": key, "name": name} for key, name in projects.items()],
             "models": list(model_catalog.ALIASES),
+            "efforts": list(model_catalog.EFFORT_LEVELS),
+            "chosen": {
+                "model": ctx.settings.claude_cli.default_model or ctx.settings.advice.model,
+                "effort": ctx.settings.claude_cli.default_effort or ctx.settings.advice.effort,
+                "windows": ctx.settings.claude_cli.limit_windows,
+            },
+            "programs": {name: state for name, state in programs.items() if state != OFF},
             "limit": {
                 name: window["utilization"]
                 for name, window in usage["windows"].items()
@@ -74,6 +85,7 @@ def _running(conn: sqlite3.Connection, here: Collection[str]) -> list[dict[str, 
             "conversation_id": task.conversation_id,
             "title": task.title,
             "state": task.state.value,
+            "since": task.created_at,
             "activity": _activity(conn, task.id),
         }
         for task in tasks
@@ -113,6 +125,8 @@ def _approval(conn: sqlite3.Connection, approval: Approval) -> dict[str, Any]:
         "consequences": approval.consequences,
         "remember": approval.resolution_hint.get("remember_label"),
         "at": approval.requested_at,
+        # Questions that are no permission have buttons of their own.
+        **{key: approval.resolution_hint[key] for key in ASKS if key in approval.resolution_hint},
         **({"cut": True} if is_cut(approval) else {}),
     }
 

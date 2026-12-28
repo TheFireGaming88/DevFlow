@@ -38,6 +38,7 @@ Kind = Literal[
     "vfx",
     "animation",
     "world",
+    "light",
     "sound",
     "ui",
     "video",

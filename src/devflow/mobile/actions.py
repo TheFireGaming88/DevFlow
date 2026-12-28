@@ -22,6 +22,8 @@ def send(
     model: str | None,
     permission_mode: str | None,
     live: bool,
+    effort: str | None = None,
+    limit_windows: int | None = None,
 ) -> tuple[str, str]:
     """The task that got the message, and "started", "queued" or "live"."""
     turn = turns.send(
@@ -31,6 +33,8 @@ def send(
         runtime=CLAUDE_CLI,
         model=model,
         permission_mode=permission_mode,
+        effort=effort,
+        limit_windows=limit_windows,
     )
     if isinstance(turn, LiveTurn):
         return turn.task.id, "live"

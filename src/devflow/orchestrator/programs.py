@@ -39,7 +39,7 @@ APP_OF = {MAYA: MAYA_SCRIPTS, STUDIO: ROBLOX}
 # The areas whose result cannot be had without the application. In others it is only told.
 NEEDS = {
     MAYA: frozenset({"modeling_3d", "sculpting"}),
-    STUDIO: frozenset({"level_design", "vfx", "ui"}),
+    STUDIO: frozenset({"level_design", "lighting", "vfx", "ui"}),
 }
 NAMED = {
     MAYA: re.compile(r"\bmaya\b", re.IGNORECASE),

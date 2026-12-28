@@ -33,9 +33,10 @@ from devflow.errors import (
     UnsupportedOptionError,
     ValidationError,
 )
-from devflow.mobile import actions, crypto, snapshot
+from devflow.mobile import actions, crypto, snapshot, work
 from devflow.mobile.devices import Device, DeviceStore
 from devflow.mobile.relay import Relay
+from devflow.orchestrator.limits import MAX_WINDOWS
 from devflow.orchestrator.notices import latest_event_id, notices_after
 from devflow.storage.deletion import delete_conversation
 from devflow.storage.repositories import approvals as approvals_repo
@@ -54,6 +55,8 @@ MAX_AGE_MS = 10 * 60 * 1000
 SEND_AGE_MS = 2 * 60 * 1000
 WATCH_SECONDS = 5 * 60.0
 UPDATE_SECONDS = 5.0
+# How often the details of a task at work are told, by what is left of the relay's day.
+WORK_SECONDS = ((130, 5.0), (80, 10.0), (0, 30.0))
 ACTIVITY_SECONDS = 20.0  # when only the activity line changed: the relay's day is short
 QUIET_SECONDS = 3.0  # nothing must run this long before "all done"
 DAILY_MESSAGES = 250  # what ntfy.sh allows a day
@@ -101,12 +104,19 @@ class Send(BaseModel):
     delivery: Literal["queue", "live"] = "queue"
     model: str | None = None
     permission_mode: Literal["auto", "acceptEdits"] | None = None
+    effort: str | None = None
+    limit_windows: int | None = Field(default=None, ge=1, le=MAX_WINDOWS)
 
 
 class Decide(BaseModel):
     approval_id: str
     approve: bool
     for_task: bool = False
+
+
+class Work(BaseModel):
+    task_id: str | None = None  # None: the details are closed
+    after: int = Field(default=0, ge=0)
 
 
 class Cancel(BaseModel):
@@ -147,12 +157,23 @@ class Watch:
     looked_at: float = 0.0
     conversation_id: str | None = None
     message_id: str | None = None
+    task_id: str | None = None  # whose details are open
+    step: int = 0
+    work: dict[str, Any] = field(default_factory=dict)
+    work_at: float = 0.0
+    work_due: bool = False
 
 
 class MobileService:
-    def __init__(self, ctx: AppContext, turns: Turns) -> None:
+    def __init__(
+        self,
+        ctx: AppContext,
+        turns: Turns,
+        programs: Callable[[], dict[str, str]] = dict,
+    ) -> None:
         self.ctx = ctx
         self.turns = turns
+        self.programs = programs  # whether Roblox Studio and Maya are within reach
         self.enabled = ctx.settings.mobile.enabled
         self.folder = ctx.settings.home / "mobile"
         self.store = DeviceStore(self.folder / "devices.json")
@@ -178,6 +199,7 @@ class MobileService:
             "hello": self._hello,
             "bye": self._bye,
             "open": self._open,
+            "work": self._work,
             "send": self._send_text,
             "decide": self._decide,
             "cancel": self._cancel,
@@ -477,6 +499,35 @@ class MobileService:
             watch.message_id = data["messages"][-1]["id"] if data["messages"] else None
             return data
 
+    def _work(self, device: Device, message: dict[str, Any]) -> dict[str, Any]:
+        """The details of a task; the phone gets its next steps while it shows them."""
+        wanted = Work.model_validate(message)
+        with self._watching:
+            watch = self._watches.setdefault(device.id, Watch(0))
+            watch.until = time.monotonic() + WATCH_SECONDS
+            watch.task_id, watch.work_due = wanted.task_id, False
+            if wanted.task_id is None:
+                return {}
+            data = work.opened(self.ctx, wanted.task_id, wanted.after)
+            watch.step, watch.work, watch.work_at = data["last"], data["task"], time.monotonic()
+            return {**data, "live": self._live_left() > 0}
+
+    def _live_left(self) -> int:
+        """How many live messages the relay's day still has."""
+        return DAILY_MESSAGES - KEPT_MESSAGES - self.store.used_today()
+
+    def _tell_work(self, device: Device, watch: Watch, changed: bool) -> None:
+        watch.work_due = watch.task_id is not None and (watch.work_due or changed)
+        now, left = time.monotonic(), self._live_left()
+        pace = next((seconds for least, seconds in WORK_SECONDS if left > least), 20.0)
+        if not watch.work_due or not watch.task_id or now - watch.work_at < pace:
+            return
+        watch.work_due, watch.work_at = False, now
+        data = work.opened(self.ctx, watch.task_id, watch.step)
+        if data["steps"] or data["task"] != watch.work:
+            watch.step, watch.work = data["last"], data["task"]
+            self._tell(device, {"type": "work", "task_id": watch.task_id, **data}, live=True)
+
     def _send_text(self, device: Device, message: dict[str, Any]) -> dict[str, Any]:
         _need(device.submit, "send requests")
         wanted = Send.model_validate(message)
@@ -491,6 +542,8 @@ class MobileService:
                 model=wanted.model or None,
                 permission_mode=wanted.permission_mode,
                 live=wanted.delivery == "live",
+                effort=wanted.effort or None,
+                limit_windows=wanted.limit_windows,
             )
         except Exception:
             if new:
@@ -552,7 +605,8 @@ class MobileService:
             watch.known = {}  # the next update tells everything
 
     def _snapshot(self, device: Device) -> dict[str, Any]:
-        return snapshot.snapshot(self.ctx, device, self.turns.runs.active())
+        here = self.turns.runs.active()
+        return snapshot.snapshot(self.ctx, device, here, self.programs())
 
     def _start_from_now(self) -> None:
         with self.ctx.db.read() as conn:
@@ -631,7 +685,7 @@ class MobileService:
             if now > watch.until:
                 self._watches.pop(device.id, None)
                 return
-            if self.store.used_today() >= DAILY_MESSAGES - KEPT_MESSAGES:
+            if self._live_left() <= 0:
                 return
             if changed and watch.conversation_id:
                 for message in snapshot.messages(
@@ -647,6 +701,7 @@ class MobileService:
                         },
                         live=True,
                     )
+            self._tell_work(device, watch, changed)
             if now - watch.told_at < UPDATE_SECONDS or now - watch.looked_at < UPDATE_SECONDS:
                 return
             watch.looked_at = now
@@ -654,7 +709,8 @@ class MobileService:
             new = {key: value for key, value in seen.items() if watch.known.get(key) != value}
             if not new or (
                 _without_activity(new) == _without_activity({k: watch.known.get(k) for k in new})
-                and now - watch.told_at < ACTIVITY_SECONDS
+                # Open details tell the activity themselves.
+                and (watch.task_id or now - watch.told_at < ACTIVITY_SECONDS)
             ):
                 return
             watch.known, watch.told_at = seen, now
