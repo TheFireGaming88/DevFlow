@@ -48,7 +48,9 @@ which may live in ReplicatedStorage):
 files on disk. Do not turn a project from one way to the other unless the user asks.
 
 Clients can read everything in ReplicatedStorage: prices are fine there, secrets are not. Templates
-only the server uses go to ServerStorage.
+only the server uses go to ServerStorage. A feature is one folder's worth: its service, its
+controller, its config, named alike (`ShopService`, `ShopController`, `Config/Shop`); a module past
+300 lines usually does two things.
 
 ## A module
 
@@ -123,20 +125,59 @@ Ask of every `Connect`, `task.spawn` loop, `Instance.new` and table entry: what 
 it is `PlayerRemoving`, for characters `CharacterRemoving`, for instances `Destroying`. After every
 wait check that what you use still exists: the player may be gone.
 
-## Remotes
+## Security: the server owns it, the client asks
 
-A client can send anything, as often as it likes
-([security](https://create.roblox.com/docs/scripting/security/security-tactics)). So:
+Somebody who cheats controls their whole client
+([security](https://create.roblox.com/docs/scripting/security/security-tactics)). They read every
+LocalScript, ModuleScript, value and attribute that is replicated, call any remote with anything as
+often as they like, set off `Touched` and ProximityPrompts from any distance, move their own
+character and every loose part they own. So draw the line before the first line of code:
 
-- The client sends what the player **wants** (`Buy("Sword")`), never what results
-  (`SetCoins(500)`, `Hit(enemy, 90)`, a price, a time).
-- The server checks form (type, range, length, NaN), rate, and right: owns it, near enough, alive,
-  not on cooldown, by its own clock and its own positions.
-- One list of remotes with their checks (`net`). No question from the server to a client
-  (`InvokeClient`): it may never answer.
-- Send little and on change: the item that was bought, not the whole inventory; never every frame.
-  About 500 messages a second and client are the limit for all remotes of a kind. What is replaced a
-  moment later goes by UnreliableRemoteEvent, under 1,000 bytes.
+| Only on the server (ServerScriptService, ServerStorage) | May go to the client |
+|---|---|
+| money, items, health, cooldowns, chances and their rolls | the result, for showing it |
+| loot tables and what is not revealed yet, other players' data | their own data, only what the screen needs |
+| keys, webhooks, admin lists, checks against cheating | prices, names, pictures |
+| templates of what must be earned | effects, sounds, screens |
+
+Then ask for each remote, prompt, click and touch: *what does somebody gain who sends anything, a
+thousand times a second, from anywhere?* If the answer is not "nothing", it is not finished.
+
+```lua
+-- Bad: the client says what happened
+Hit.OnServerEvent:Connect(function(player, enemy, damage) enemy.Humanoid:TakeDamage(damage) end)
+-- Good: the client says what it wants, the server knows the rest
+Swing.OnServerEvent:Connect(function(player, enemy)
+	if not limiter:Allow(player) then return end -- by the server's clock
+	if typeof(enemy) ~= "Instance" or not enemy:IsDescendantOf(Enemies) then return end
+	local weapon = Loadout.equipped(player) -- what the server gave them
+	if weapon and Combat.canReach(player, enemy, weapon.range) then Combat.hit(player, enemy, weapon) end
+end)
+```
+
+- **Intent, not result:** `Buy("Sword")`, never `SetCoins(500)`, a price, a damage, a time, a chance.
+- **Check in this order:** rate, type (`typeof`), range (`x == x` against NaN, whole numbers, length
+  of text, size of tables), then right: owns it, near enough, alive, not on cooldown.
+- **Take first, then give,** without a wait between check and change, or two calls at once are paid
+  twice. Trades change both sides in one step, on the server.
+- **A prompt or a touch is a remote too:** check distance and cooldown again on the server.
+- **Loose parts:** `SetNetworkOwner(nil)` for what decides something (a ball, a crate with loot).
+- **Movement:** compare the distance walked with what is possible, with room for lag; put back before
+  you kick. For shooters and races look at Roblox's server authority first.
+- One list of remotes with their checks (`net`). No question to a client (`InvokeClient`): it may
+  never answer. Admin commands check `player.UserId` against a list on the server.
+- **From outside:** no `loadstring`, no `require` of a number, no free model whose scripts you have not
+  read. An answer from HTTP is checked like one from a client. Keys come from
+  `HttpService:GetSecret` ([secrets](https://create.roblox.com/docs/cloud-services/secrets)), never
+  from the code, a value or a DataStore. Text of players shown to others goes through TextService.
+- Do not hide the rules in the client and hope: obfuscation and a client that kicks itself stop nobody.
+
+DevFlow looks for the plainest holes by itself after your work (and `studio_check` does in the
+place), but it cannot judge whether a check is enough. That is your work.
+
+**Send little and on change:** the item that was bought, not the whole inventory; never every frame.
+About 500 messages a second and client are the limit for all remotes of a kind. What is replaced a
+moment later goes by UnreliableRemoteEvent, under 1,000 bytes.
 
 ## Player data
 
@@ -208,7 +249,8 @@ answer what you ran and what you could not.
 - Does each changed line serve the request? Remove what was tried and left, prints, dead code.
 - What if it is nil, zero, negative, NaN, empty, called twice, called at the same moment by two?
 - What if the player leaves here, the call fails here, the instance is destroyed here?
-- Does every connection, thread and table entry end? Does the server decide?
+- Does every connection, thread and table entry end?
+- What does a cheater gain at each remote, prompt and touch? What can players read that they should not?
 - Is a number, a name or a rule written twice? Is there a function in the project for this already?
 
 ## A system of your own

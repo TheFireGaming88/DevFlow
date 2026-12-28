@@ -1345,3 +1345,17 @@ pictures to look at, two helpers and a critic. What could be checked by a progra
 now prints a PDF with a layout DevFlow brings, measures every sheet and returns one small overview. A request that only
 writes gets no helpers, critic, picture guide, Studio or Maya, and the repertoire's pictures stand in for drawn ones.
 Asking for illustrations brings the old way back.
+
+## ADR-087: The model is advised by code from a judged difficulty
+
+Status: accepted. The call that sorts a request also judges how hard it is, in five steps with a reason. A table in code
+(`orchestrator/advice.py`) turns that into model and effort, so the rule can be read and tested. The user is asked in the
+conversation, at the same time as about skills, and no answer means their own choice. Hard work never gets a weaker model
+than Opus. Rejected: a call of its own for the advice (costs what it saves), and switching without asking by default.
+
+## ADR-088: Holes in Luau are looked for by a program
+
+Status: accepted. Instructions alone do not show whether they were followed, and a second model reading everything costs
+tokens each time. `orchestrator/luau_guard.py` reads only scripts written during the task and reports only patterns that are
+almost always wrong, so that a report is worth a round of work. Findings join the unfinished points, at most two rounds;
+what stays open is a warning in the answer. The judgement of a check's strength stays with the writer and the critic.

@@ -692,6 +692,23 @@ local function screens(root, live, note)
 	return count
 end
 
+-- The lines DevFlow judges for holes a cheater can use (luau_guard.py): the rest stays here.
+local TELLTALE = { "webhooks", "sk%-", "gh[pousr]_", "AKIA", "Bearer", "[Kk][Ee][Yy]", "[Ss][Ee][Cc][Rr][Ee][Tt]", "[Pp]assword", "[Tt]oken", "loadstring", "[gs]etfenv", "require%s*%(%s*%d", "DataStoreService", "MemoryStoreService", "ServerStorage", "ServerScriptService", "GetSecret", "ProcessReceipt", "RequestAsync", "PostAsync", "InvokeClient", "FireServer", "InvokeServer", "leaderstats" }
+local function suspicious(item, source)
+	local lines, kept, body = string.split(source, "\n"), {}, 0
+	for number, line in lines do
+		if string.find(line, "OnServerEvent") or string.find(line, "OnServerInvoke") then body = 60 end
+		local keep = body > 0
+		body -= 1
+		for _, word in TELLTALE do keep = keep or string.find(line, word) ~= nil end
+		if keep and #line < 2000 and #kept < 400 then table.insert(kept, { number, line }) end
+	end
+	if #kept == 0 then return nil end
+	local place = item:GetFullName()
+	if item:IsA("LocalScript") then place ..= ".client" end
+	return { place = place, lines = kept }
+end
+
 function job.check()
 	local found, order = {}, {}
 	local function note(what, item, least, more)
@@ -705,7 +722,7 @@ function job.check()
 		if #one.where < 6 then table.insert(one.where, item:GetFullName() .. (if more then ` ({string.sub(more, 1, 60)})` else "")) end
 	end
 	local Run = game:GetService("RunService")
-	local measures = {}
+	local measures, scripts = {}, {}
 	if Run:IsRunning() and Run:IsClient() and not Run:IsServer() then
 		local player = game:GetService("Players").LocalPlayer
 		table.insert(measures, `{screens(player:WaitForChild("PlayerGui", 5), true, note)} visible interface elements on the player's screen`)
@@ -716,6 +733,7 @@ function job.check()
 			for _, item in game:GetDescendants() do
 				if item:IsA("LuaSourceContainer") then
 					local ok, source = pcall(function() return item.Source end)
+					if ok and source then table.insert(scripts, suspicious(item, source)) end
 					if ok and source and #source > 20000 and string.find(source, string.rep("[%w+/=]", 120)) then
 						note("scripts that carry packed data, such as a mesh or a picture: import the asset instead", item, 1, `{#source} letters`)
 					end
@@ -725,7 +743,7 @@ function job.check()
 	end
 	local out = {}
 	for _, one in order do if one.count >= one.least then table.insert(out, one) end end
-	return { found = out, measures = measures }
+	return { found = out, measures = measures, scripts = scripts }
 end
 
 -- The answer travels as base64 between marks: whatever Studio's server puts around it or

@@ -2,6 +2,18 @@
 
 ## 1.3.1 (2026-12-28)
 
+- **The right model for each request.** Opus with high effort stays the default. When a request needs less (or
+  more), DevFlow says so before it starts: "For this request: Sonnet, medium", with the reason. One click takes it,
+  another keeps your choice, a third follows the advice from now on. The judgement comes with the reading of the
+  request that happens anyway, so it costs next to nothing. The effort now stands beside the model.
+- **Code that holds against cheaters.** Claude plans who may see and do what before it writes, keeps money, items,
+  chances, keys and other players' data on the server, and checks every remote, prompt and touch there. The
+  reviewer plays the cheater first.
+- **DevFlow looks itself, without tokens.** After the work it reads the Luau scripts that were written: keys in the
+  code, unread foreign code, data services on the client, clients that name a damage or a price, servers that use a
+  client's value unchecked. Claude closes what it finds before it answers; what is left is told to you.
+  `studio_check` does the same in the open place.
+- **Tidier code**: one folder's worth per feature, one task per module, nothing that runs without need.
 - **Roblox Studio stays connected.** Studio looks every few seconds for the program that connects it, and
   DevFlow only ran that program during a task and asked at once who was there. DevFlow now keeps it running for
   as long as Studio is open, starts it afresh when it has lost Studio, and ends copies that nobody owns any more.

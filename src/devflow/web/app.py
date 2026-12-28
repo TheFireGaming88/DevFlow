@@ -19,7 +19,7 @@ import threading
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any, ParamSpec, TypeVar, cast
+from typing import Any, Literal, ParamSpec, TypeVar, cast
 
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
@@ -235,6 +235,7 @@ class MessageIn(BaseModel):
     after: list[str] | None = Field(default=None, max_length=20)  # task ids (ORC-007)
     areas: list[str] | None = Field(default=None, max_length=3)  # None: DevFlow decides
     skills: bool | None = None  # look for skills that fit; None: the [skills] setting
+    advice: Literal["ask", "always", "never"] | None = None  # None: the [advice] setting
     answer_to: str | None = Field(default=None, max_length=128)  # the task this answers
 
 
@@ -387,6 +388,10 @@ def create_app(
                 "effort_levels": list(model_catalog.EFFORT_LEVELS),
                 "source": model_catalog.CATALOG_SOURCE,
                 "date": model_catalog.CATALOG_DATE,
+                "default_model": ctx.chat.default_model,
+                "default_effort": ctx.chat.default_effort,
+                "advice": ctx.settings.advice.mode,
+                "advice_minutes": ctx.settings.advice.wait_minutes,
             },
             "permission_mode": ctx.settings.claude_cli.permission_mode,
             "limit_windows": ctx.settings.claude_cli.limit_windows,
@@ -712,6 +717,7 @@ def create_app(
             after=body.after,
             areas=body.areas,
             skills=body.skills,
+            advice=body.advice,
             answer_to=body.answer_to,
             permission_mode=body.permission_mode,
             limit_windows=body.limit_windows,

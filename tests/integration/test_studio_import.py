@@ -500,6 +500,10 @@ def test_the_check_names_what_gives_unfinished_work_away(
         local data = Instance.new("ModuleScript") data.Name = "TRexData"
         data.Source = 'return "' .. string.rep("TPtvE8YX", 3000) .. '"'
         data.Parent = game:GetService("ReplicatedStorage")
+        local shop = Instance.new("Script") shop.Name = "Shop"
+        shop.Source = "local a = 1\\nlocal b = 2\\nPay.OnServerEvent:Connect("
+            .. "function(player, sum)\\n\\tplayer.leaderstats.Coins.Value += sum\\nend)"
+        shop.Parent = game:GetService("ServerScriptService")
         return 1""",
     )
     said = use(tools, "studio_check")
@@ -514,6 +518,7 @@ def test_the_check_names_what_gives_unfinished_work_away(
     assert "Crate" in line("loose parts")
     assert "StarterGui" in line("emoji")
     assert "TRexData" in line("scripts that carry packed data")
+    assert "ServerScriptService.Shop:3: the server takes `sum` from the client as it is" in said
     assert "that is a bare map" in said and "neither Atmosphere nor Sky" in said
 
 

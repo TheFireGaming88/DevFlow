@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -26,6 +27,7 @@ from devflow.chat.attachments import check_count
 from devflow.chat.attachments import prompt_section as attachment_section
 from devflow.config.settings import (
     PERMISSION_CHOICES,
+    AdviceSettings,
     InterpretationSettings,
     PlanningSettings,
 )
@@ -38,6 +40,7 @@ from devflow.domain.workflow import StepType
 from devflow.errors import BusyError, DevFlowError, InvalidTransitionError, ValidationError
 from devflow.experience.extraction import MAX_STATEMENT_CHARS
 from devflow.experience.service import ExperienceService
+from devflow.orchestrator import advice as advice_mod
 from devflow.orchestrator import intake as intake_mod
 from devflow.orchestrator.areas import BY_ID as AREAS_BY_ID
 from devflow.orchestrator.assistant import Assistant, offer_message
@@ -160,9 +163,15 @@ class ChatService:
         research: ResearchService | None = None,
         planning: PlanningSettings | None = None,
         assistant: Assistant | None = None,
+        advice: AdviceSettings | None = None,
+        defaults: tuple[str | None, str | None] = (None, None),
     ) -> None:
         self.db = db
         self.assistant = assistant
+        self.advice = advice or AdviceSettings(mode="never")
+        # For a message without a choice; without the settings the runtime decides.
+        self.default_model = defaults[0] or (advice.model if advice else None)
+        self.default_effort = defaults[1] or (advice.effort if advice else None)
         self.planning = planning or PlanningSettings()
         self.tasks = tasks
         self.runner = runner
@@ -257,6 +266,7 @@ class ChatService:
         after: list[str] | None = None,
         areas: list[str] | None = None,
         skills: bool | None = None,
+        advice: str | None = None,
         answer_to: str | None = None,
         permission_mode: str | None = None,
         limit_windows: int | None = None,
@@ -393,9 +403,12 @@ class ChatService:
                 self._bind(conn, attachment_ids, conversation.id, user_message.id, task.id)
                 if scope is not None:
                     events_repo.append(conn, SCOPE_EVENT, {"servers": scope}, task_id=task.id)
-                if areas or skills is not None:
+                if areas or skills is not None or advice is not None:
                     events_repo.append(
-                        conn, ASSIST_EVENT, {"areas": areas, "skills": skills}, task_id=task.id
+                        conn,
+                        ASSIST_EVENT,
+                        {"areas": areas, "skills": skills, "advice": advice},
+                        task_id=task.id,
                     )
                 if options is not None:
                     events_repo.append(
@@ -574,6 +587,7 @@ class ChatService:
         after: list[str] | None = None,
         areas: list[str] | None = None,
         skills: bool | None = None,
+        advice: str | None = None,
     ) -> PreparedTurn:
         """``submit`` that refuses instead of queueing when the conversation is busy."""
         turn = self.submit(
@@ -595,6 +609,7 @@ class ChatService:
             after=after,
             areas=areas,
             skills=skills,
+            advice=advice,
         )
         assert isinstance(turn, PreparedTurn)
         return turn
@@ -771,6 +786,10 @@ class ChatService:
             stopped, _ = self._review_answer(prepared, on_event, cancel)
             if stopped is not None:
                 return stopped
+        caps = self.runner.registry.get(prepared.runtime).capabilities()
+        if prepared.model is None and caps.model_selection == "per_run":
+            prepared.model = self.default_model
+            prepared.effort = prepared.effort or self.default_effort
         stopped = self._equip(prepared, on_event, cancel)
         if stopped is not None:
             return stopped
@@ -852,8 +871,17 @@ class ChatService:
                 wanted = self.assistant.settings.suggest
             capable = self.runner.registry.get(prepared.runtime).capabilities().skills
             note = ""
-            if first and wanted and capable and not (cancel and cancel.cancelled):
-                note = self._offer_skills(task_id, intake, on_event, cancel)
+            # Both questions at once: the user answers them in one go.
+            with ThreadPoolExecutor(1) as pool:
+                advised = pool.submit(
+                    self._advise, prepared, intake, chosen.get("advice"), first, on_event, cancel
+                )
+                if first and wanted and capable and not (cancel and cancel.cancelled):
+                    note = self._offer_skills(task_id, intake, on_event, cancel)
+                try:
+                    prepared.model, prepared.effort = advised.result()
+                except Exception:  # advice is an extra: the work runs as the user chose
+                    log.warning("no advice on the model for %s", task_id, exc_info=True)
             if cancel is not None:
                 cancel.check()
             stopped = cancel is not None and cancel.cancelled
@@ -888,6 +916,58 @@ class ChatService:
             )
             self.tasks.add_event(task_id, "context.built", prepared.context.stats())
         return None
+
+    def _advise(
+        self,
+        prepared: PreparedTurn,
+        intake: Intake,
+        mode: str | None,
+        first: bool,
+        on_event: EventCallback | None,
+        cancel: CancelToken | None,
+    ) -> tuple[str | None, str | None]:
+        """The model and effort to run with: the user's, or the ones that fit the request
+        better when the user agrees."""
+        assert self.assistant is not None
+        task, model, effort = prepared.task, prepared.model, prepared.effort
+        mine = (model, effort)
+        mode = mode or self.advice.mode
+        caps = self.runner.registry.get(prepared.runtime).capabilities()
+        if mode == "never" or caps.model_selection != "per_run":
+            return mine
+        with self.db.read() as conn:
+            done = events_repo.latest_payload(conn, task.id, advice_mod.EVENT)
+            if done is None and intake.source == "before":
+                # "Go on" goes on with what the work before it ran with.
+                earlier = events_repo.payloads_of_conversation(conn, task, advice_mod.EVENT)
+                done = next((p for p in reversed(earlier) if p.get("chosen") == list(mine)), None)
+        if done is not None:
+            return (done["model"], done["effort"]) if done.get("used") else mine
+        advice = advice_mod.advise(intake, model, effort)
+        if advice is None or not first:
+            return mine
+        used = mode == "always"
+        answer = "always" if used else "nobody to ask"
+        if not used and self.runner.inline_approvals:
+            italian = intake.language == "it"
+            _notice(on_event, "waiting for your answer about the model")
+            said = self.assistant.ask_choice(
+                task,
+                target=advice_mod.named(advice.model, advice.effort, italian=italian),
+                description=advice_mod.question(advice, model, effort, italian=italian),
+                hint={"advice": {**advice.payload(), "chosen": list(mine)}},
+                wait=self.advice.wait_minutes * 60.0,
+                cancel=cancel,
+                on_question=self.runner.on_question,
+            )
+            used = said is True
+            answer = {True: "accepted", False: "declined", None: "no answer"}[said]
+        self.tasks.add_event(
+            task.id,
+            advice_mod.EVENT,
+            {**advice.payload(), "chosen": list(mine), "used": used, "answer": answer},
+        )
+        return (advice.model, advice.effort) if used else mine
 
     # --- learning from the user -----------------------------------------------------------
 
@@ -1274,6 +1354,7 @@ class ChatService:
         after: list[str] | None = None,
         areas: list[str] | None = None,
         skills: bool | None = None,
+        advice: str | None = None,
     ) -> ChatTurn:
         prepared = self.prepare(
             conversation_id,
@@ -1292,6 +1373,7 @@ class ChatService:
             after=after,
             areas=areas,
             skills=skills,
+            advice=advice,
         )
         return self.execute(
             prepared, on_event=on_event, cancel=cancel, timeout_seconds=timeout_seconds

@@ -160,6 +160,8 @@ def _context(settings: Settings, db: Database) -> AppContext:
             research,
             settings.planning,
             assistant,
+            settings.advice,
+            (settings.claude_cli.default_model, settings.claude_cli.default_effort),
         ),
         capabilities=capabilities,
         workflows=workflows,

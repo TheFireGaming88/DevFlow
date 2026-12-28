@@ -213,6 +213,7 @@ function wireOptions() {
   $("plan-first").addEventListener("change", updatePlanOptions);
   $("model").addEventListener("change", () => { local.set("model", $("model").value); updateOptionNote(); });
   $("effort").addEventListener("change", () => { local.set("effort", $("effort").value); updateOptionNote(); });
+  $("advice").addEventListener("change", () => local.set("advice", $("advice").value));
   $("suggest-skills").checked = local.get("skills", "1") !== "0";
   $("suggest-skills").addEventListener("change", (e) => local.set("skills", e.target.checked ? "1" : "0"));
   $("options").addEventListener("input", updateOptionCount);

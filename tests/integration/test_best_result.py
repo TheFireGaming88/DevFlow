@@ -4,6 +4,7 @@ bring, and going on with what was left unfinished."""
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -45,6 +46,7 @@ class Bench:
             self.project = projects_repo.create(conn, "game", root_path=str(root)).id
         self.conversation = ctx.chat.create_conversation(project=self.project).id
         self.intake: dict[str, Any] = INTAKE
+        self.more: dict[str, str] = {}  # for the fake claude
 
     def send(self, request: str, *answers: str | dict[str, Any]) -> Any:
         """One message; every run of Claude for it gives the next answer."""
@@ -66,6 +68,7 @@ class Bench:
         env = {**self.claude.env("outcome_schema_success.jsonl")}
         env["FAKE_CLAUDE_SEQUENCE"] = ",".join(files)
         env["FAKE_CLAUDE_INTAKE"] = json.dumps(self.intake)
+        env |= self.more
         adapter = ClaudeCliAdapter(
             ClaudeCliSettings(executable=str(self.claude.path)), base_env=env
         )
@@ -162,6 +165,22 @@ def test_unfinished_points_are_finished_in_the_same_session(bench: Bench) -> Non
     with bench.ctx.db.read() as conn:
         states = [s.state for s in sessions_repo.list_for_task(conn, task.id)]
     assert states == [SessionState.COMPLETED, SessionState.COMPLETED]
+
+
+def test_a_hole_in_the_written_code_is_closed_before_the_answer(bench: Bench) -> None:
+    server = bench.tmp / "game" / "src" / "server"
+    server.mkdir(parents=True)
+    hole = "Pay.OnServerEvent:Connect(function(player, sum)\n\tdata.coins += sum\nend)\n"
+    (server / "Old.luau").write_text(hole)
+    os.utime(server / "Old.luau", (1, 1))  # not written by this task
+    fine = "Pay.OnServerEvent:Connect(function(player, id)\n\tShop.buy(player, id)\nend)\n"
+    bench.more["FAKE_CLAUDE_WRITES"] = json.dumps(
+        {"1": {"src/server/Pay.luau": hole}, "2": {"src/server/Pay.luau": fine}}
+    )
+    bench.send(REQUEST, answer("Fatto.", summary="done"), answer("Chiuso.", summary="closed"))
+    first, second = bench.claude.calls()
+    assert "src/server/Pay.luau:1: the server takes `sum`" in second["stdin"]
+    assert "Old.luau" not in second["stdin"] and "OnServerEvent" not in first["stdin"]
 
 
 def test_what_was_made_is_shown_and_nothing_else(bench: Bench) -> None:

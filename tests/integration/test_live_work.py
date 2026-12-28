@@ -352,7 +352,9 @@ def test_the_report_block_is_for_devflow_only(
     report = {"summary": "Built a door.", "checks": [{"name": "opens", "status": "failed"}]}
     text = f"The door is there.\n\n```devflow\n{json.dumps(report)}\n```"
     _use(ctx, fake_claude, fake_claude.env(_stream(tmp_path, "r.jsonl", _lines(text))))
-    turn = ctx.chat.send(ctx.chat.create_conversation().id, "a door", runtime="claude-cli")
+    turn = ctx.chat.send(
+        ctx.chat.create_conversation().id, "a door", runtime="claude-cli", model="haiku"
+    )
     assert turn.assistant_message.content == "The door is there."
     outcome = ctx.tasks.outcome(turn.task.id)
     assert outcome is not None and outcome.summary == "Built a door."

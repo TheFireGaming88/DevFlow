@@ -465,6 +465,7 @@ function describeEvent(event) {
     case "result.collected": return t("event.collected", { branch: p.branch, n: p.commit_count });
     case "session.detached": return bad(p.note);
     case "task.intake": return p.areas?.length ? t("event.intake", { areas: p.areas.map(areaTitle).join(", ") }) : null;
+    case "model.advice": return t(p.used ? "event.advice_used" : "event.advice_kept", { name: modelName(p.model, p.effort) });
     case "skills.search": return t("event.skills_search", { what: (p.queries || []).join(", ") });
     case "skills.found": return p.proposed?.length ? t("event.skills_proposed", { n: p.found, names: p.proposed.join(", ") })
       : t("event.skills_none", { n: p.found || 0 });
@@ -785,7 +786,7 @@ async function sendRequest(text, { answerTo = null, live = false } = {}) {
         review: $("plan-first").checked ? $("review-plan").checked : null,
         attachments, mcp_servers: mcpChoice(), after: parseAfter($("after").value),
         areas: $("area").value ? [$("area").value] : null,
-        skills: $("suggest-skills").checked ? null : false,
+        skills: $("suggest-skills").checked ? null : false, advice: $("advice").value || null,
         answer_to: answerTo, live, permission_mode: state.mode, limit_windows: state.windows,
       },
     });
@@ -909,7 +910,7 @@ function updateOptionCount() {
   const planning = state.status?.planning || {};
   const chosen = [
     $("area").value, !$("suggest-skills").checked, mcpChoice() !== null, $("plan-first").checked, $("workflow").value,
-    $("effort").value, $("after").value.trim(), $("runtime").selectedIndex > 0,
+    $("after").value.trim(), $("runtime").selectedIndex > 0,
     $("plan-first").checked && $("review-plan").checked !== Boolean(planning.review),
     $("plan-first").checked && $("stepwise").checked !== Boolean(planning.stepwise),
   ].filter(Boolean).length;
@@ -927,10 +928,13 @@ function fillOptions() {
   if (!status) return;
   keepOptions($("runtime"), status.runtimes.map((r) => el("option", { value: r.name, disabled: !r.available },
     r.available ? label("runtime", r.name) : t("options.unavailable", { name: label("runtime", r.name) }))), $("runtime").value);
-  keepOptions($("model"), [el("option", { value: "" }, t("composer.default_model")),
-    ...status.models.aliases.map((a) => el("option", { value: a }, a))], $("model").value || local.get("model"));
+  keepOptions($("model"), status.models.aliases.map((a) => el("option", { value: a }, a)),
+    $("model").value || local.get("model") || status.models.default_model);
   keepOptions($("effort"), [el("option", { value: "" }, t("options.default_effort")),
-    ...status.models.effort_levels.map((e) => el("option", { value: e }, label("effort", e)))], $("effort").value || local.get("effort"));
+    ...status.models.effort_levels.map((e) => el("option", { value: e }, label("effort", e)))],
+    $("effort").value || local.get("effort", status.models.default_effort));
+  keepOptions($("advice"), ["ask", "always", "never"].map((m) => el("option", { value: m }, t(`advice.${m}`))),
+    $("advice").value || local.get("advice") || status.models.advice);
   keepOptions($("area"), [el("option", { value: "" }, t("options.area_auto")),
     ...state.areas.map((a) => el("option", { value: a.id }, areaTitle(a.id)))], $("area").value);
   $("area").closest(".field").hidden = !state.areas.length;
@@ -1074,6 +1078,24 @@ async function updateApprovalCount() {
 }
 
 // Maya or Roblox Studio is missing: the work waits instead of doing without it.
+const modelName = (model, effort) => [model ? model[0].toUpperCase() + model.slice(1) : t("composer.default_model"),
+  effort ? label("effort", effort).toLowerCase() : null].filter(Boolean).join(" · ");
+
+// Another model or effort suits the request better: the user's answer counts for this one.
+function adviceCard(a, advice, decide) {
+  const better = modelName(advice.model, advice.effort);
+  const mine = modelName(...(advice.chosen || []));
+  const always = () => { local.set("advice", "always"); $("advice").value = "always"; return decide(true)(); };
+  return el("div", { class: "card approval" },
+    el("div", { class: "card-head" }, icon("options"), el("h3", {}, t("advice.title", { name: better }))),
+    el("p", {}, `${t("advice.instead", { name: mine })}. ${advice.why || ""}`),
+    muted(t("advice.note", { n: state.status?.models.advice_minutes ?? 3 })),
+    el("div", { class: "actions" },
+      button(t("advice.use", { name: better }), decide(true), { kind: "primary", icon: "check" }),
+      button(t("advice.keep", { name: mine }), decide(false)),
+      button(t("advice.always_use"), always)));
+}
+
 function programCard(a, { name, state: how, said }, decide) {
   const connect = how === "not_connected";
   const [title, note] = connect ? [t("program.connect_title", { name }), t("program.connect_note")]
@@ -1100,6 +1122,7 @@ function approvalCard(a, done) {
     } catch (err) { report(err); }
     await done(Boolean(answer?.resumed));
   };
+  if (hint.advice) return adviceCard(a, hint.advice, decide);
   if (hint.program) return programCard(a, hint.program, decide);
   if (hint.skill) return skillProposalCard(hint.skill, { onAccept: decide(true), onDecline: decide(false), projectId: currentProject() });
   return el("div", { class: "card approval" },

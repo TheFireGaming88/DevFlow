@@ -26,6 +26,13 @@
 - **Undo does not cover files.** One Undo in Maya takes back a script's changes to the
   scene, not files the script wrote.
 
+## Advice and security checks
+
+- **The advice on a model is a small model's judgement** of the request, turned into model and effort by a fixed
+  table. It can be wrong in both directions; what it saves depends on the work and was not measured.
+- **The search for holes finds the plain ones**: patterns that are almost always wrong, in Luau only. A check that
+  is there but too weak, a race between two calls or a wrong rule passes. Nothing found does not mean safe.
+
 ## Areas of work
 
 - **Sounds are chosen, not heard.** Recordings and music come from the program's collection (102 sounds,

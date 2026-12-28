@@ -75,6 +75,8 @@ class ActionCategory(StrEnum):
     RUNTIME_TOOL_PERMISSION = "runtime_tool_permission"
     # A human_approval step of a workflow: the run waits for the user's go-ahead.
     WORKFLOW_GATE = "workflow_gate"
+    # Nothing risky: a question about how the work should run, such as the model.
+    CHOICE = "choice"
 
 
 class Scope(StrEnum):

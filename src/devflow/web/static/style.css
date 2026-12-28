@@ -353,9 +353,9 @@ button.doc-link:hover:not(:disabled) { background: var(--accent-soft); }
 .limit-choice[hidden] { display: none; }
 .limit-choice .check { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; margin: 0; cursor: pointer; }
 .limit-choice input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
-#model, #mode, #windows { width: auto; max-width: 210px; min-height: 34px; padding-right: 26px; border-color: transparent; background-color: transparent; color: var(--muted); font-weight: 550; }
+#model, #effort, #mode, #windows { width: auto; max-width: 210px; min-height: 34px; padding-right: 26px; border-color: transparent; background-color: transparent; color: var(--muted); font-weight: 550; }
 #mode.careful { color: var(--warn); }
-#model:hover:not(:disabled), #mode:hover:not(:disabled), #windows:hover { background-color: var(--hover); color: var(--text); }
+#model:hover:not(:disabled), #effort:hover:not(:disabled), #mode:hover:not(:disabled), #windows:hover { background-color: var(--hover); color: var(--text); }
 .hint { padding-right: 8px; font-size: 12px; color: var(--muted); white-space: nowrap; }
 .foot { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 16px; min-height: 18px; }
 .usage { font-size: 12px; color: var(--muted); text-align: center; } .usage.warn { color: var(--warn); }
@@ -563,7 +563,7 @@ dialog.docview[open] { display: flex; flex-direction: column; }
   .msg.user { max-width: 92%; }
   .examples, .options-body { grid-template-columns: 1fr; }
   .options-body { gap: 18px; }
-  .hint { display: none; } #model { max-width: 120px; } #mode { max-width: 120px; }
+  .hint { display: none; } #model, #effort, #mode { max-width: 120px; }
   .composer-bar #send { margin-left: auto; } .composer-bar #send-queue:not([hidden]) { margin-left: auto; } .composer-bar #send-queue:not([hidden]) + #send { margin-left: 0; } .viewer-previous { left: 6px; } .viewer-next { right: 6px; }
   .setting { flex-direction: column; align-items: flex-start; gap: 10px; }
   .setting:has(> .switch) { flex-direction: row; align-items: center; }

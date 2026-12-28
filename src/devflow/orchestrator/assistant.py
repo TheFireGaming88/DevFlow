@@ -329,6 +329,40 @@ class Assistant:
 
     # --- skills --------------------------------------------------------------------------
 
+    def ask_choice(
+        self,
+        task: Task,
+        *,
+        target: str,
+        description: str,
+        hint: dict[str, Any],
+        wait: float,
+        cancel: CancelToken | None = None,
+        on_question: Callable[[Approval], None] | None = None,
+    ) -> bool | None:
+        """Yes or no from the user; None when nobody answered in time."""
+        asker = InlineApprovals(self.approvals, task_id=task.id, wait=wait)
+
+        def cancelled() -> bool:
+            return cancel is not None and cancel.cancelled
+
+        answer = asker.ask(
+            ActionCategory.CHOICE,
+            key="choice",
+            target=target,
+            description=description,
+            consequences="",  # the category's own words
+            remember_label=None,
+            stop=threading.Event(),
+            notify=lambda _: None,
+            hint=hint,
+            on_asked=on_question,
+            until=cancelled,
+        )
+        if cancelled():
+            return None
+        return True if answer.allowed else False if answer.refused else None
+
     def suggest(
         self, task: Task, intake: Intake, *, cancel: CancelToken | None = None
     ) -> list[SkillProposal]:

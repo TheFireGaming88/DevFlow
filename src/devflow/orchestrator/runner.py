@@ -72,6 +72,7 @@ from devflow.errors import (
 from devflow.media import SERVER as MEDIA_SERVER
 from devflow.media.files import PICTURES_OF_STYLES
 from devflow.media.results import FINISHED_EVENT, MAX_SHOWN
+from devflow.orchestrator import luau_guard
 from devflow.orchestrator.areas import BY_ID as AREAS_BY_ID
 from devflow.orchestrator.areas import Area, is_paper
 from devflow.orchestrator.areas import known as known_areas
@@ -236,6 +237,7 @@ READY_PICTURES = (
     "before: the overview shows them. model-modern-studs.jpg is a T-Rex. FILE is one of: "
 )
 FINISH_ROUNDS = 2
+MAX_HOLES = 8  # security findings handed back at once
 
 
 def _is_paper(intake: dict[str, Any]) -> bool:
@@ -244,11 +246,12 @@ def _is_paper(intake: dict[str, Any]) -> bool:
 
 FINISH_EVENT = "run.finishes_points"
 FINISH_PROMPT = (
-    "You reported these points of the request as unfinished:\n\n{points}\n\n"
+    "These points are still open: you reported them, or DevFlow found them in the scripts you "
+    "wrote:\n\n{points}\n\n"
     "Finish them now, completely, and look at the result of each. If one cannot be done, find "
     "another way to what the user wants before you give it up. Then write the whole answer for "
     "the user once more, in their language and as if for the first time: it replaces the one "
-    "before. Do not mention this message."
+    "before. Do not mention this message, but tell the user about a key they have to replace."
 )
 WATCHING_GUIDE = "devflow-watching"
 INTERRUPTED_RESUME_PROMPT = (
@@ -1144,8 +1147,11 @@ class ExecutionRunner:
         At most FINISH_ROUNDS times, only while their number shrinks, and never for what
         only the user can clear. A round that breaks off does not undo the work before it."""
         before = None
+        started = time.time() - self._age_of(session_id)
         for number in range(1, FINISH_ROUNDS + 1):
             points = [p for p in unfinished(result.structured_output) if not p["blocked"]]
+            holes = self._holes(run.request.cwd, started)
+            points += [{"point": h, "why": "", "blocked": False} for h in holes]
             if (
                 result.status != "succeeded"
                 or not points
@@ -1187,7 +1193,27 @@ class ExecutionRunner:
             with self.db.transaction() as conn:
                 sessions_repo.set_learning_state(conn, session_id, LearningState.SKIPPED)
             session_id, run, result = next_id, again, _joined(result, more)
+        if result.status == "succeeded" and (holes := self._holes(run.request.cwd, started)):
+            left = "Security, still open in the code: " + " | ".join(holes)
+            result = result.model_copy(update={"warnings": [*result.warnings, left]})
         return session_id, run, result
+
+    @staticmethod
+    def _holes(cwd: Path | None, since: float) -> list[str]:
+        """What a cheater could use in the Luau scripts written since then."""
+        if cwd is None:
+            return []
+        try:
+            return [h.text for h in luau_guard.check_folder(cwd, since=since)[:MAX_HOLES]]
+        except Exception:  # a check must not cost the work it looks at
+            log.warning("could not check the scripts in %s", cwd, exc_info=True)
+            return []
+
+    def _age_of(self, session_id: str) -> float:
+        """Seconds since a session was opened."""
+        with self.db.read() as conn:
+            opened = sessions_repo.get(conn, session_id).started_at
+        return max(0.0, (utcnow() - datetime.fromisoformat(opened)).total_seconds()) + 2
 
     # --- primitives for multi-step runs (workflows) -----------------------------
 

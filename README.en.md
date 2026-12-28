@@ -161,7 +161,7 @@ become short rules for the project, which you can change or remove under **Exper
 
 ## Also
 
-Conversations per project with search and attachments; model and effort choice; plan first, step
+Conversations per project with search and attachments; model and effort choice, with advice before the work when another one fits a request better; plan first, step
 by step, plan review; web research with sources; files changed per task with diff and undo;
 lessons and workflows you approve; notifications; light and dark theme; Italian and English.
 Skills made for Blender are found too and rewritten for Maya when you accept one. Skills can be searched, read, installed per project or everywhere, updated with the difference in

@@ -24,6 +24,7 @@ SCRIPTS = sorted(p.name for p in STATIC_DIR.glob("*.js"))
 BUILT = (
     "programs.",
     "mode.",
+    "advice.",
     *("enum.", "tool.", "check.", "app.", "example.", "usage.", "nav.", "view.", "connection."),
     *("setup.", "theme.to_", "system."),
 )

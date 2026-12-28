@@ -185,7 +185,7 @@
                 <fieldset class="full">
                   <legend data-i18n="options.engine">Engine</legend>
                   <div class="field-row">
-                    <label class="field"><span data-i18n="options.effort">Effort</span><select id="effort"></select></label>
+                    <label class="field" data-i18n-title="options.advice_hint"><span data-i18n="options.advice">Advice on the model</span><select id="advice"></select></label>
                     <label class="field"><span data-i18n="options.runtime">Where it runs</span><select id="runtime"></select></label>
                     <label class="field"><span data-i18n="options.after">Start after</span>
                       <input id="after" type="text" list="after-tasks" autocomplete="off" data-i18n-placeholder="options.after_placeholder" data-i18n-title="options.after_hint">
@@ -204,6 +204,7 @@
                 <input type="file" id="attach-input" multiple hidden>
                 <button type="button" id="options-toggle" class="quiet" aria-expanded="false" aria-controls="options"><svg class="icon" aria-hidden="true"><use href="#i-options"></use></svg><span data-i18n="composer.options">Options</span><span id="options-count" class="count" hidden></span></button>
                 <select id="model" class="quiet" data-i18n-label="composer.model" data-i18n-title="composer.model"></select>
+                <select id="effort" class="quiet" data-i18n-label="options.effort" data-i18n-title="options.effort"></select>
                 <select id="mode" class="quiet" data-i18n-label="composer.mode"></select>
                 <span class="line-end"></span>
                 <span id="limit-choice" class="limit-choice" data-i18n-title="limit.hint">

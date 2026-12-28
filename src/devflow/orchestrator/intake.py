@@ -112,6 +112,23 @@ SCHEMA: dict[str, Any] = {
                 "required": ["query", "part"],
             },
         },
+        "difficulty": {
+            "type": "string",
+            "enum": ["light", "simple", "normal", "hard", "extreme"],
+            "description": "How hard it is to do this well. light: a remark, a short question, one "
+            "value, a rename. simple: one clear thing in one or two places, a plain text, an "
+            "ordinary question about the project. normal: a feature, a screen, a model or a "
+            "document of ordinary size with a known way to do it. hard: several systems that must "
+            "fit together, a whole game or map, a detailed creature, a fault whose cause is "
+            "unknown, money, purchases, trading or saved data. extreme: hard, large and new, where "
+            "an error costs days. Judge the work, not the length of the text; in doubt the "
+            "higher one.",
+        },
+        "difficulty_why": {
+            "type": "string",
+            "description": "Why, for the user: one sentence of at most 15 words about this work, "
+            "in the language of 'language', so in Italian for an Italian request.",
+        },
         "feedback": {
             "type": "array",
             "description": "What the user says here about results they got before, when it should "
@@ -138,8 +155,9 @@ SCHEMA: dict[str, Any] = {
             },
         },
     },
-    "required": ["language", "kind", "english", "asked", "areas", "searches", "feedback"],
-}
+    "required": ["language", "kind", "english", "asked", "areas", "searches", "difficulty",
+                 "difficulty_why", "feedback"],
+}  # fmt: skip
 
 NOTE = (
     "You sort requests for DevFlow, a tool for making software and games. You do not carry "
@@ -193,6 +211,8 @@ class Intake(Record):
     searches: list[SkillSearch] = Field(default_factory=list)
     styles: list[str] = Field(default_factory=list)  # named here; keywords first
     feedback: list[Feedback] = Field(default_factory=list)
+    difficulty: str = ""  # how hard the work is; "" when nobody judged it
+    difficulty_why: str = ""  # in the request's language
     programs: list[str] = Field(default_factory=list)  # what this user works with
     source: str = ""  # who read it: the model, or "words" for the fallback
 
@@ -266,6 +286,8 @@ def parse(data: Any, request: str, *, source: str, styles: Iterable[Style] = ())
         searches=searches[:MAX_SEARCHES],
         styles=_styles(request, areas, list(styles), data.get("styles")),
         feedback=feedback_in(request, data.get("feedback")),
+        difficulty=str(data.get("difficulty") or ""),
+        difficulty_why=str(data.get("difficulty_why") or "").strip()[:200],
         source=source,
     )
 

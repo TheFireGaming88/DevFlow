@@ -140,7 +140,7 @@ Dependency-ordered. Each milestone ends with passing tests and updated status do
   before the work (ADR-079), real meshes and pictures in the place (ADR-080), Roblox's own studs (ADR-081), worlds as
   styles (ADR-082), the user's picture as the measure (ADR-083), a check of the played game (ADR-084), the user's own
   icons, and Markdown files in the chat.
-- **1.3.1**: Studio and Maya stay connected by themselves (ADR-085); documents in one step and leaner work (ADR-086).
+- **1.3.1**: Studio and Maya stay connected by themselves (ADR-085); documents in one step and leaner work (ADR-086); advice on model and effort (ADR-087) and a search for holes in Luau (ADR-088).
 
 ## Next
 

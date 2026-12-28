@@ -15,6 +15,7 @@ import os
 import struct
 import threading
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +23,7 @@ from devflow.errors import ValidationError
 from devflow.mcp import model_file
 from devflow.mcp.server import text
 from devflow.mcp.studio_link import WORK, Studio, StudioError
+from devflow.orchestrator import luau_guard
 from devflow.policy.inline import InlineApprovals, Notify
 from devflow.policy.programs import STUDIO, Missing, ask_for
 from devflow.repertoire.library import Library
@@ -123,9 +125,9 @@ TOOLS: list[dict[str, Any]] = [
         "description": (
             "Look through the open place for what gives unfinished work away: plain meshes, "
             "round studs, leftovers in the air, loose parts, a bare map, empty pictures, emoji "
-            "as icons, text that does not fit, data in scripts. Before you call a game or a map "
-            "finished use it in Edit, and in play on the Server (after the actions of the game "
-            "were done once) and on the Client (the screen). It reads only."
+            "as icons, text that does not fit, data in scripts, code a cheater can use. Before "
+            "you call a game or a map finished use it in Edit, and in play on the Server (after "
+            "the actions of the game were done once) and on the Client (the screen). It reads only."
         ),
         "inputSchema": {
             "type": "object",
@@ -239,6 +241,10 @@ class StudioTools:
             more = one["count"] - len(one["where"])
             rest = f" and {more} more" if more > 0 else ""
             lines.append(f"{one['count']} x {one['what']}: {'; '.join(one['where'])}{rest}")
+        holes = _holes(said.get("scripts") or [])
+        if holes:
+            lines.append("Holes a cheater can use, or secrets players can read. Close each one:")
+            lines += [f"- {hole.text}" for hole in holes[:20]]
         if not said["found"]:
             lines.append("nothing else stands out; look at screen_capture yourself all the same")
         return text("\n".join(lines))
@@ -519,6 +525,15 @@ class _Store:
         except (OSError, ValueError):
             return {}
         return found if isinstance(found, dict) else {}
+
+
+def _holes(scripts: list[dict[str, Any]]) -> list[luau_guard.Finding]:
+    found = []
+    for script in scripts:
+        numbers = [int(n) for n, _ in script["lines"]]
+        for hole in luau_guard.check(script["place"], "\n".join(t for _, t in script["lines"])):
+            found.append(replace(hole, line=numbers[hole.line - 1]))
+    return found
 
 
 def check_picture(path: Path) -> None:

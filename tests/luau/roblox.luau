@@ -149,7 +149,7 @@ local function signal()
 	function s.Fire(self, ...) for _, f in table.clone(self.calls) do f(...) end end
 	return s
 end
-local parents = { Part = "BasePart", WedgePart = "BasePart", MeshPart = "BasePart", CornerWedgePart = "BasePart", Folder = "Instance", TextLabel = "GuiObject", ImageLabel = "GuiObject", ModuleScript = "LuaSourceContainer" }
+local parents = { Part = "BasePart", WedgePart = "BasePart", MeshPart = "BasePart", CornerWedgePart = "BasePart", Folder = "Instance", TextLabel = "GuiObject", ImageLabel = "GuiObject", ModuleScript = "LuaSourceContainer", Script = "LuaSourceContainer", LocalScript = "LuaSourceContainer" }
 local I = {}
 local made = { count = 0 }
 local function instance(class)

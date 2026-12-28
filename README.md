@@ -86,6 +86,29 @@ Durante un'attività i pulsanti di invio sono due:
 Se il lavoro finisce prima che un messaggio in diretta sia letto, il messaggio passa in coda:
 non si perde.
 
+## Quale modello usa
+
+Accanto alla casella scegli modello e impegno. In partenza sono **Opus** e **alto**.
+
+Quando invii una richiesta, DevFlow valuta quanto è difficile. Se un'altra scelta è più adatta te lo
+dice prima di iniziare, con il motivo: per esempio Haiku per cambiare un colore, Sonnet per uno script
+semplice, Opus per un gioco intero. Tu scegli:
+
+- **Usa Sonnet · medio**: vale solo per questa richiesta;
+- **Tieni Opus · alto**: parte con la tua scelta;
+- **Segui sempre il consiglio**: da ora in poi DevFlow non chiede più e usa il consiglio.
+
+Senza risposta, dopo 3 minuti parte con la tua scelta. In **Opzioni** puoi cambiare idea o spegnere i
+consigli.
+
+## Codice sicuro
+
+Nei giochi Roblox Claude tiene sul server tutto ciò che conta: monete, oggetti, danni, probabilità,
+chiavi e dati dei giocatori. Il client chiede, il server controlla e decide. Alla fine DevFlow rilegge da
+solo gli script scritti e, se trova un punto che un cheater potrebbe usare, lo fa correggere prima della
+risposta. Trova i buchi più evidenti, non tutti: prima di pubblicare un gioco con acquisti o scambi chiedi
+anche una revisione ("cerca exploit in questo sistema").
+
 ## Quanto può fare da solo
 
 Il menu accanto al modello vale per la conversazione:

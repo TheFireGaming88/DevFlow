@@ -198,6 +198,15 @@ class IntakeSettings(_Strict):
     timeout_seconds: int = Field(default=90, ge=10, le=600)
 
 
+class AdviceSettings(_Strict):
+    """The model and effort for a message, and what DevFlow says when others fit it better."""
+
+    model: str = "opus"  # what a message runs with when nothing was chosen
+    effort: Effort = "high"
+    mode: Literal["ask", "always", "never"] = "ask"
+    wait_minutes: int = Field(default=3, ge=1, le=240)  # then it runs as the user chose
+
+
 class SkillSettings(_Strict):
     """Published skills: searching for them and proposing them (spec 5.7)."""
 
@@ -313,6 +322,7 @@ class Settings(_Strict):
     context: ContextSettings = Field(default_factory=ContextSettings)
     interpretation: InterpretationSettings = Field(default_factory=InterpretationSettings)
     intake: IntakeSettings = Field(default_factory=IntakeSettings)
+    advice: AdviceSettings = Field(default_factory=AdviceSettings)
     skills: SkillSettings = Field(default_factory=SkillSettings)
     research: ResearchSettings = Field(default_factory=ResearchSettings)
     planning: PlanningSettings = Field(default_factory=PlanningSettings)
@@ -490,6 +500,12 @@ runtime = "claude-cli"
 model = "haiku"
 effort = "low"
 timeout_seconds = 90
+
+[advice]
+model = "opus"                 # what a message runs with when you chose nothing
+effort = "high"
+mode = "ask"                   # another model fits better: ask | always (use it) | never
+wait_minutes = 3               # without an answer it runs as you chose
 
 [skills]
 suggest = true                 # propose published skills that fit a new task
