@@ -13,7 +13,9 @@ import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.Direction
+import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import java.io.File
@@ -69,6 +71,20 @@ class PhoneTest {
         device.pressHome()
     }
 
+    /** The page may be drawn again between finding a thing and touching it: then it is looked for again. */
+    private fun tap(what: BySelector) {
+        repeat(3) {
+            val found = device.wait(Until.findObject(what), SLOW)
+            assertNotNull("not on the screen: $what", found)
+            try {
+                return found.click()
+            } catch (_: StaleObjectException) {
+                // drawn again
+            }
+        }
+        throw AssertionError("drawn again and again: $what")
+    }
+
     private fun pair() {
         onMain { Hub.pair(code) }
         pc.pair(code)
@@ -102,8 +118,8 @@ class PhoneTest {
                 .put("permissions", JSONObject().put("submit", true).put("approve", true))
                 .put("conversations", JSONArray().put(conversation)).put("models", JSONArray().put("opus")),
         )
-        device.wait(Until.findObject(By.text("Continue")), SLOW).click()
-        device.wait(Until.findObject(By.text(Pattern.compile("Swords and shields.*", Pattern.DOTALL))), SLOW).click()
+        tap(By.text("Continue"))
+        tap(By.text(Pattern.compile("Swords and shields.*", Pattern.DOTALL)))
         val open = pc.next("open")
         assertEquals("c1", open.getString("conversation_id"))
         val message = JSONObject().put("id", "m1").put("role", "assistant").put("text", "The swords are **ready**.")
@@ -112,7 +128,7 @@ class PhoneTest {
         assertNotNull("no message", device.wait(Until.findObject(By.textContains("The swords are")), SLOW))
 
         device.findObject(By.clazz("android.widget.EditText")).text = "Now the shields"
-        device.wait(Until.findObject(By.text("Send").enabled(true)), SLOW).click()
+        tap(By.text("Send").enabled(true))
         val sent = pc.next("send")
         assertEquals("Now the shields", sent.getString("text"))
         assertEquals("c1", sent.getString("conversation_id"))

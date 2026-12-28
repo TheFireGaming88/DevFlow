@@ -57,13 +57,13 @@ const EVENTS = {
       const own = talk.sent.findIndex((s) => s.text === event.message.text && s.state !== "failed");
       if (own >= 0) talk.sent.splice(own, 1);
     }
-    drawMessages(event.conversation_id);
+    if (stack.at(-1).name === "talk") draw(); // through draw(), which waits for a pressing finger
   },
   work(event) {
     const work = works.get(event.task_id);
     if (!work?.task) return;
     addSteps(work, event);
-    if (stack.at(-1).name === "work" && stack.at(-1).id === event.task_id) drawWork(stack.at(-1));
+    if (stack.at(-1).name === "work") draw();
   },
   notify(event) {
     if (event.kind !== "approval") return;

@@ -166,6 +166,17 @@ async function main() {
   await page.evaluate(() => document.querySelector(".body").scrollTo(0, 0));
   await page.getByRole("button", { name: "Ultime novità" }).waitFor();
   await look(page, "work-top");
+  // A step that arrives while a finger presses Stop does not take the tap away.
+  const stop = await page.getByRole("button", { name: "Ferma" }).boundingBox();
+  await page.mouse.move(stop.x + stop.width / 2, stop.y + stop.height / 2);
+  await page.mouse.down();
+  await tell(page, { event: "work", task_id: "t1", last: 16, steps: [{ id: 16, at: new Date().toISOString(), k: "tool", name: "Bash", detail: "while pressing" }],
+    task: await page.evaluate(() => ({ ...works.get("t1").task, actions: 16 })) });
+  await page.waitForTimeout(100);
+  await page.mouse.up();
+  await page.getByText("Fermare questo lavoro?").waitFor({ timeout: 3000 });
+  await page.locator("#dialog").getByRole("button", { name: "Annulla" }).click();
+  await page.getByText("while pressing").waitFor();
   await tell(page, { event: "back" });
   assert.equal((await calls(page, "work")).at(-1).fields.task_id, null, "the PC goes on telling");
 

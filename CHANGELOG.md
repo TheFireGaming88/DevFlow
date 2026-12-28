@@ -23,6 +23,7 @@
 - **An easier app**: running work, Studio, Maya and plan usage at a glance, search in the conversations, effort and
   what to do at the usage limit beside the model, and the advice on the model with its own buttons. The app has
   to be updated once: install the new file over the old one, the connection stays.
+- **No tap is lost in the app** when a message arrives while the finger is on a button.
 - **Tidier code**: one folder's worth per feature, one task per module, nothing that runs without need.
 - **Roblox Studio stays connected.** Studio looks every few seconds for the program that connects it, and
   DevFlow only ran that program during a task and asked at once who was there. DevFlow now keeps it running for
