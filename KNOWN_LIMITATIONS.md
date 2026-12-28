@@ -7,6 +7,8 @@
 - **Maya's command port has no sign-in.** While it is open, any program on your computer
   can run code in Maya. DevFlow has Maya open it at every start once you have connected Maya in a
   project, until you switch that off on the Projects page.
+- **Maya has to be restarted once** after DevFlow added or changed its lines in Maya's start file, which it does
+  when it starts. With two Mayas open DevFlow works in the one started last.
 - **Studio's connection was rebuilt from what Roblox documents and its forum reports**, and tested
   against stand-ins that behave the same way: late, stale and dying servers. It keeps one program of
   Roblox running while Studio is open. When Studio refuses the connection itself (a 401 in its

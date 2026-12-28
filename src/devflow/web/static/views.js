@@ -248,12 +248,11 @@ async function removeProject(p) {
 
 // The steps of the known applications in the page's language; anything else is the server's text.
 function appTexts(app) {
-  const command = /: (import maya[\s\S]+)$/.exec(app.steps[app.steps.length - 1] || "")?.[1];
-  const steps = app.steps.map((s, i) => (has(`app.${app.id}.${i + 1}`) ? t(`app.${app.id}.${i + 1}`, { command: command || "" }) : s));
+  const steps = app.steps.map((s, i) => (has(`app.${app.id}.${i + 1}`) ? t(`app.${app.id}.${i + 1}`) : s));
   const complete = !has(`app.${app.id}.${app.steps.length + 1}`);
   return {
     summary: has(`app.${app.id}`) ? t(`app.${app.id}`) : app.summary,
-    steps: complete ? steps : app.steps, command,
+    steps: complete ? steps : app.steps,
   };
 }
 
@@ -281,7 +280,6 @@ function renderConnect(project, apps, ondone = renderProjects) {
     const texts = appTexts(app);
     body.hidden = false;
     const entry = el("textarea", { rows: 6, placeholder: t("connect.entry"), "aria-label": t("connect.entry"), spellcheck: "false", class: "mono" });
-    const port = el("input", { type: "number", placeholder: "7002", min: "1024", max: "65535" });
     const replace = el("input", { type: "checkbox" });
     const result = el("div", { class: "connect-result", role: "status" });
     // The outcome stays here: on the first screen there is no other place that shows it.
@@ -304,7 +302,7 @@ function renderConnect(project, apps, ondone = renderProjects) {
       result.replaceChildren(waiting());
       try {
         const done = await post(`/api/projects/${project.id}/connect`, {
-          app: app.id, entry: app.needs_entry ? entry.value : null, port: Number(port.value) || null, replace: replace.checked,
+          app: app.id, entry: app.needs_entry ? entry.value : null, replace: replace.checked,
         });
         tell(done.capability.id, done.test);
         if (done.test?.ready) toast(t("connect.done", { name: app.title }));
@@ -317,10 +315,7 @@ function renderConnect(project, apps, ondone = renderProjects) {
       muted(texts.summary),
       el("ol", { class: "steps" }, texts.steps.map((s) => el("li", {}, s))),
       app.id === "maya-scripts" ? mayaStartup() : null,
-      texts.command ? el("div", { class: "command" }, el("code", {}, texts.command),
-        button(t("common.copy"), () => copyText(texts.command), { icon: "copy" })) : null,
       app.needs_entry ? entry : null,
-      app.id === "maya-scripts" ? el("label", { class: "field narrow" }, el("span", {}, t("connect.port")), port) : null,
       el("label", { class: "check" }, replace, t("connect.replace", { name: app.server })),
       el("div", { class: "actions" }, go, link(t("connect.docs"), app.docs)),
       result].filter(Boolean));

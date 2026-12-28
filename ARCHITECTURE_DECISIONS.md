@@ -1373,3 +1373,11 @@ Status: accepted. The relay allows about 250 messages a day, so events are not s
 of a task (`work`), the PC sends the steps since the last one together, slower the less is left of the day, and stops when the
 page is closed. Steps carry kinds and values, the words are the phone's, so its language holds and an old app ignores
 new kinds. Rejected: polling by the phone (each question and answer costs messages too) and a server of our own.
+
+## ADR-091: Maya says which port it opened
+
+Status: accepted. A port that the user types can be wrong, and a fixed one can be taken: 1.3.1 failed for both reasons on a
+real computer. The lines in `userSetup.py` try ten ports, never those of Maya's own MCP server, and write the one they got to
+`devflow-ports/<process id>` in Maya's folder. DevFlow believes only files whose process is a running Maya, the last started
+first, and falls back to the configured port for a Maya that still has older lines. Being connected means that a script
+ran, not that a port is open. Rejected: scanning ports (it sends code to programs that are not Maya).

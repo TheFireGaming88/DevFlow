@@ -456,7 +456,7 @@ class MayaTools:
         answer = self.asker.ask(
             ActionCategory.EXECUTE_UNTRUSTED_CODE,
             key="maya_run_script",
-            target=f"Maya on {maya_port.HOST}:{self.port}",
+            target="Maya",
             description=f"{purpose or 'no purpose given'}\n\n{code}",
             consequences=(
                 "The script runs in your open Maya session with your permissions. It is one "

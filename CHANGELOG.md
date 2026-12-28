@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.3.2 (2026-12-28)
+
+- **Maya connects without a port number.** The page asked for a port, and Maya shows one: that of its own MCP server
+  (27211), where DevFlow's scripts cannot run. DevFlow took it, and Maya then refused to open it a second time. The field is
+  gone. Maya now takes the first free port when it starts and writes it down, and DevFlow reads it there. A wrong number
+  saved by an earlier version is ignored.
+- **The green dot means that Maya answers.** It was green as soon as any program accepted a connection. DevFlow now runs a
+  tiny script in Maya and looks again every minute.
+- **Clearer advice**: when Maya does not answer, restarting it once is all there is to do.
+
 ## 1.3.1 (2026-12-28)
 
 - **The right model for each request.** Opus with high effort stays the default. When a request needs less (or

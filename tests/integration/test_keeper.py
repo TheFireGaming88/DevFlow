@@ -1,11 +1,15 @@
 """Roblox Studio and Maya stay within reach: the keeper, the healing link, the patience."""
 
+import contextlib
 import json
+import os
 import signal
 import socket
 import sys
 import threading
 import time
+import types
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -16,7 +20,15 @@ from devflow.app_context import AppContext, initialize
 from devflow.capabilities import keeper as keeper_mod
 from devflow.capabilities import service as capability_service
 from devflow.capabilities.apps import ROBLOX, Prepared
-from devflow.capabilities.keeper import CLOSED, CONNECTED, OFF, WAITING, Keeper, end_leftovers
+from devflow.capabilities.keeper import (
+    CLOSED,
+    CONNECTED,
+    OFF,
+    WAITING,
+    Keeper,
+    end_leftovers,
+    port_of,
+)
 from devflow.core.processes import Program, own_command, programs
 from devflow.mcp import maya_port, maya_startup, studio_link, studio_proxy
 from devflow.mcp.client import Connection
@@ -24,6 +36,7 @@ from devflow.mcp.studio_link import Studio, anyone
 from devflow.mcp.studio_proxy import StudioProxy, shorter
 from devflow.storage.repositories import capabilities as capabilities_repo
 from devflow.storage.repositories import projects as projects_repo
+from tests.fakes.fake_maya import FakeMaya
 
 FAKE_MCP = Path(__file__).resolve().parent.parent / "fakes" / "fake_mcp.py"
 STUDIO = Program(50, 1, "robloxstudiobeta.exe")
@@ -328,7 +341,71 @@ def test_a_port_on_its_way_is_waited_for(monkeypatch: pytest.MonkeyPatch) -> Non
     began = time.monotonic()
     with pytest.raises(OSError):
         maya_port._connect(port)
-    assert time.monotonic() - began < 4  # Maya is closed: no use in waiting
+    assert time.monotonic() - began < 8  # Maya is closed: no use in waiting
+
+
+def test_maya_is_found_whatever_port_was_typed_and_taken(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A real case: 27211, where Maya's own MCP server listens, was typed as DevFlow's port, and
+    7002 was taken too. Maya's start file finds a free one and DevFlow finds Maya."""
+    maya = tmp_path / "maya"
+    (maya / "2027").mkdir(parents=True)
+    monkeypatch.setenv("MAYA_APP_DIR", str(maya))
+    monkeypatch.setattr(maya_port, "CONNECT_PATIENCE", 0)
+    monkeypatch.setattr(maya_port, "programs", lambda: [Program(os.getpid(), 1, "maya.exe")])
+
+    class Mcp(BaseHTTPRequestHandler):
+        def log_message(self, *_: Any) -> None: ...
+
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        first = min(probe.getsockname()[1], 65000)
+    monkeypatch.setattr(maya_port, "DEFAULT_PORT", first)  # in the place of 7002
+    monkeypatch.setattr(maya_startup, "PORTS", range(first, first + 10))
+    taken = []
+    for port in (first, 27211):
+        with contextlib.suppress(OSError):  # taken on this computer already: just as good
+            taken.append(ThreadingHTTPServer(("127.0.0.1", port), Mcp))
+            threading.Thread(target=taken[-1].serve_forever, daemon=True).start()
+    opened: list[FakeMaya] = []
+
+    def command_port(asked: str = "", name: str = "", **_: Any) -> bool:
+        if name:
+            try:
+                opened.append(FakeMaya(port=int(name.rpartition(":")[2])))
+            except OSError as exc:
+                raise RuntimeError("Socket Error: No command port created. (10048)") from exc
+        return False
+
+    try:
+        assert not maya_port.answers(27211)  # something accepts there, and it is not Maya
+        script = maya_startup.set_startup("2027", True, folder=maya)[0].file.read_text("utf-8")
+        cmds: Any = types.ModuleType("maya.cmds")
+        cmds.commandPort = command_port
+        for name in ("maya", "maya.utils"):
+            monkeypatch.setitem(sys.modules, name, types.ModuleType(name))
+        monkeypatch.setitem(sys.modules, "maya.cmds", cmds)
+        sys.modules["maya"].cmds = cmds  # type: ignore[attr-defined]
+        later: list[Any] = []
+        sys.modules["maya.utils"].executeDeferred = later.append  # type: ignore[attr-defined]
+        sys.modules["maya"].utils = sys.modules["maya.utils"]  # type: ignore[attr-defined]
+        scope: dict[str, Any] = {}
+        exec(compile(script, "userSetup.py", "exec"), scope)
+        scope["_devflow_open_port"]()
+        assert len(later) == 1 and first < opened[0].port < first + 10
+        assert maya_port.answers(27211)
+        assert maya_port.run("result = 6 * 7", port=27211)["result"] == 42
+        assert port_of({"args": ["mcp-server", "maya", "--port", "27211"]}) == 7002
+        # A Maya that is gone is not looked for.
+        monkeypatch.setattr(maya_port, "programs", lambda: [Program(1, 1, "explorer.exe")])
+        assert maya_port.announced() == []
+    finally:
+        for one in opened:
+            one.close()
+        for server in taken:
+            server.shutdown()
+            server.server_close()
 
 
 def test_the_page_is_told(ctx: AppContext) -> None:

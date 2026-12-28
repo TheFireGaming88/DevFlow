@@ -561,7 +561,6 @@ const TEXTS = {
   "connect.recommended": ["Recommended", "Consigliato"],
   "connect.unsupported": ["Not available on this operating system", "Non disponibile su questo sistema operativo"],
   "connect.entry": ["Paste here the mcp.json entry you copied in Maya", "Incolla qui la voce mcp.json copiata da Maya"],
-  "connect.port": ["Port (7002 unless you changed it)", "Porta (7002 se non l'hai cambiata)"],
   "connect.replace": ["Replace an entry named {name} that I wrote myself", "Sostituisci una voce chiamata {name} che ho scritto io"],
   "connect.go": ["Connect", "Collega"],
   "connect.connecting": ["Connecting...", "Collegamento in corso..."],
@@ -586,7 +585,7 @@ const TEXTS = {
   "app.maya.5": ["Press Connect here. When Maya asks 'Connect MCP server?', click OK in Maya.", "Premi Collega qui. Quando Maya chiede 'Connect MCP server?', premi OK in Maya."],
   "app.maya-scripts": ["Change the open Maya scene with scripts you approve one by one in DevFlow.", "Modifica la scena aperta in Maya con script che approvi uno per uno in DevFlow."],
   "app.maya-scripts.1": ["Open Maya in a normal (interactive) session.", "Apri Maya in una sessione normale (interattiva)."],
-  "app.maya-scripts.2": ["Turn on the switch below and restart Maya, or run the command below in the Script Editor, on a Python tab.", "Attiva l'interruttore qui sotto e riavvia Maya, oppure esegui il comando qui sotto nello Script Editor, in una scheda Python."],
+  "app.maya-scripts.2": ["Turn on the switch below and restart Maya. DevFlow finds the connection by itself: there is no port to type. The one Maya shows under MCP belongs to something else.", "Attiva l'interruttore qui sotto e riavvia Maya. DevFlow trova il collegamento da solo: non c'è nessuna porta da scrivere. Quella che Maya mostra sotto MCP serve ad altro."],
 
   "probe.never": ["Never tested.", "Mai provato."],
   "probe.failed": ["Not connected ({when}): {why}", "Non collegato ({when}): {why}"],
@@ -657,6 +656,7 @@ const TEXTS = {
 
   "programs.connected": ["{name} is connected", "{name} è collegato"],
   "programs.waiting": ["{name} is open and not connected yet; DevFlow keeps trying", "{name} è aperto ma non ancora collegato; DevFlow continua a provare"],
+  "programs.waiting_maya": ["Maya is open and not connected. DevFlow keeps trying; if this stays, restart Maya once", "Maya è aperto ma non collegato. DevFlow continua a provare; se resta così, riavvia Maya una volta"],
   "programs.closed": ["{name} is closed; DevFlow connects as soon as you open it", "{name} è chiuso; DevFlow si collega appena lo apri"],
   "claude_update.button": ["Update Claude Code", "Aggiorna Claude Code"],
   "claude_update.waiting": ["The update waits", "L'aggiornamento aspetta"],
@@ -895,7 +895,7 @@ const TEXTS = {
 // Sentences the server always writes the same way. Their beginning is translated and the
 // rest (file names, tools) is kept; anything not listed stays as the server wrote it.
 const SERVER_TEXTS_IT = {
-  "Open Maya. If it is open, its connection to DevFlow is off": "Apri Maya. Se è già aperto, il suo collegamento con DevFlow è spento: nella pagina Progetti di DevFlow attiva «Apri la connessione quando Maya si avvia» e riavvia Maya.",
+  "Open Maya. If it is open, restart it once": "Apri Maya. Se è già aperto, riavvialo una volta: il collegamento con DevFlow si apre da solo mentre Maya parte, se nella pagina Progetti è attivo «Apri la connessione quando Maya si avvia». Non c'è nessuna porta da scrivere.",
   "Maya is open but busy": "Maya è aperto ma occupato: guarda se mostra una finestra che aspetta una risposta o se sta ancora lavorando.",
   "Maya's own server only lets Claude look at the scene.": "Il server di Maya permette a Claude solo di guardare la scena. Per costruire modelli serve il collegamento di DevFlow per gli script Maya, che in questo progetto non c'è ancora.",
   "Roblox only stores meshes": "Roblox conserva mesh e immagini solo per un gioco pubblicato. In Studio scegli File > Publish to Roblox una volta; il gioco può restare privato.",
@@ -1002,8 +1002,8 @@ const SERVER_PATTERNS_IT = [
   [/^the task was stopped before they were copied$/, "l'attività è stata fermata prima di copiarli"],
   [/^git [\w-]+ timed out after (\d+)s$/, "git non ha finito entro $1 secondi"],
   [/^the folder holds more than (\d+) files$/, "la cartella contiene più di $1 file"],
-  [/^nothing listens on (\S+)\. [\s\S]*?: (import maya[\s\S]*)$/, "Maya non risponde su $1. Apri Maya con l'opzione \"Apri la connessione quando Maya si avvia\" attiva, oppure esegui questo comando nello Script Editor, in una scheda Python: $2"],
-  [/^Maya answered without running the script[\s\S]*?: (import maya[\s\S]*)$/, "Maya ha risposto senza eseguire lo script: la porta deve essere aperta per Python. Esegui questo comando nello Script Editor, in una scheda Python: $1"],
+  [/^Maya's connection to DevFlow is not open\.[\s\S]*$/, "Il collegamento di Maya con DevFlow non è aperto. Apri Maya; se è già aperto, riavvialo una volta: lo apre da solo mentre parte."],
+  [/^Maya answered without running the script\.[\s\S]*$/, "Maya ha risposto senza eseguire lo script. Riavvia Maya una volta: aprirà un collegamento tutto suo per DevFlow."],
   [/^the server refused the token \(HTTP (\d+)\)[\s\S]*$/, "Il programma ha rifiutato il token (HTTP $1): copia la voce aggiornata e collega di nuovo."],
   [/^nothing answers at (\S+) \([\s\S]*\)$/, "Nessuno risponde su $1: apri il programma e controlla che la connessione sia attiva."],
   [/^no answer from (\S+) within (\d+)s$/, "$1 non ha risposto entro $2 secondi: guarda se il programma mostra una finestra, poi riprova."],

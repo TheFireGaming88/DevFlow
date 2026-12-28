@@ -281,7 +281,7 @@ def test_maya_closed_in_the_middle_is_asked_for_and_the_call_goes_on(ctx: AppCon
     assert answers[0]["isError"] and "go on without it" in said and "use the old one" in said
 
     # The connection test has nobody to ask and gets the reason at once.
-    with pytest.raises(MayaError, match="nothing listens"):
+    with pytest.raises(MayaError, match="is not open"):
         MayaTools(InlineApprovals(ctx.approvals), port=port).call(
             "maya_status", {}, threading.Event(), lambda _: None
         )

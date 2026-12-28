@@ -14,13 +14,11 @@ from __future__ import annotations
 import contextlib
 import os
 import re
-import sys
-from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
 from devflow.errors import NotFoundError, ValidationError
-from devflow.mcp.maya_port import DEFAULT_PORT, HOST
+from devflow.mcp.maya_port import ANNOUNCED, HOST, PORTS, maya_folder
 
 START = "# >>> DevFlow: lets DevFlow work in this Maya (switch it off in DevFlow, Connections)"
 END = "# <<< DevFlow"
@@ -32,29 +30,45 @@ _BLOCK = re.compile(
 _VERSION = re.compile(r"20\d\d")
 
 
-def _block(port: int) -> str:
+def _block(root: Path) -> str:
     # Deferred, because Maya's commands are not ready while userSetup.py runs. A failure
-    # here must never get in the way of Maya's own start. The timer opens the port again when
-    # it was closed, or as soon as another Maya that held it is gone.
+    # here must never get in the way of Maya's own start. Maya takes the first free port and
+    # writes down which one, so nobody has to type a number; the timer opens it again when it
+    # was closed.
     return f'''{START}
 try:
     import maya.utils
 
+    _devflow_port = [None]
+
     def _devflow_open_port():
+        import os
         import maya.cmds as cmds
 
-        try:
-            if not cmds.commandPort("{HOST}:{port}", query=True):
-                cmds.commandPort(name="{HOST}:{port}", sourceType="python")
-        except RuntimeError:  # taken by another Maya; tried again
-            pass
+        mine = _devflow_port[0]
+        if mine and cmds.commandPort("{HOST}:%d" % mine, query=True):
+            return
+        for port in range({PORTS.start}, {PORTS.stop}):
+            name = "{HOST}:%d" % port
+            try:
+                if cmds.commandPort(name, query=True):  # opened by other lines, maybe for MEL
+                    continue
+                cmds.commandPort(name=name, sourceType="python")
+            except RuntimeError:  # taken by another program or another Maya
+                continue
+            _devflow_port[0] = port
+            folder = {(root / ANNOUNCED).as_posix()!a}
+            if not os.path.isdir(folder):
+                os.makedirs(folder)
+            with open(os.path.join(folder, str(os.getpid())), "w") as out:
+                out.write(str(port))
+            return
 
     def _devflow_keep_port():
         import maya.cmds as cmds
 
         if cmds.about(batch=True):
             return
-        _devflow_open_port()
         try:
             from PySide6 import QtCore
         except ImportError:  # Maya 2024 and older
@@ -62,6 +76,7 @@ try:
         timer = QtCore.QTimer(QtCore.QCoreApplication.instance())
         timer.timeout.connect(_devflow_open_port)
         timer.start(5000)
+        _devflow_open_port()
 
     maya.utils.executeDeferred(_devflow_keep_port)
 except Exception as exc:
@@ -78,32 +93,6 @@ class MayaVersion:
 
     def as_dict(self) -> dict[str, object]:
         return {"version": self.version, "file": str(self.file), "enabled": self.enabled}
-
-
-def documents_folder() -> Path:
-    """The user's Documents, which OneDrive or a policy may have moved (Windows)."""
-    if sys.platform == "win32":
-        import winreg
-
-        shell = r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders"
-        try:
-            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, shell) as key:
-                value, _ = winreg.QueryValueEx(key, "Personal")
-            return Path(os.path.expandvars(str(value)))
-        except OSError:
-            pass
-    return Path.home() / "Documents"
-
-
-def maya_folder(env: Mapping[str, str] | None = None, platform: str = sys.platform) -> Path:
-    given = (env if env is not None else os.environ).get("MAYA_APP_DIR")
-    if given:
-        return Path(given)
-    if platform == "win32":
-        return documents_folder() / "maya"
-    if platform == "darwin":
-        return Path.home() / "Library" / "Preferences" / "Autodesk" / "maya"
-    return Path.home() / "maya"
 
 
 def versions(folder: Path | None = None) -> list[MayaVersion]:
@@ -125,9 +114,7 @@ def versions(folder: Path | None = None) -> list[MayaVersion]:
     return out
 
 
-def set_startup(
-    version: str, enabled: bool, *, folder: Path | None = None, port: int = DEFAULT_PORT
-) -> list[MayaVersion]:
+def set_startup(version: str, enabled: bool, *, folder: Path | None = None) -> list[MayaVersion]:
     found = next((v for v in versions(folder) if v.version == version), None)
     if found is None:
         raise NotFoundError(f"Maya {version} was never started here; open it once, then try again")
@@ -141,7 +128,8 @@ def set_startup(
         )
     if enabled:
         separator = "" if not text or text.endswith("\n") else "\n"
-        text = f"{text}{separator}\n{_block(port)}" if text else _block(port)
+        block = _block(folder or maya_folder())
+        text = f"{text}{separator}\n{block}" if text else block
     part = found.file.with_name("userSetup.py.devflow-part")
     try:
         saved = found.file.with_name("userSetup.py.before-devflow")
@@ -172,7 +160,7 @@ def remember(home: Path, version: str, enabled: bool) -> None:
     file.write_text("\n".join(sorted(off)), encoding="utf-8")
 
 
-def keep_on(home: Path, *, folder: Path | None = None, port: int = DEFAULT_PORT) -> list[str]:
+def keep_on(home: Path, *, folder: Path | None = None) -> list[str]:
     """Switch it on for every Maya of this computer, and bring older lines of DevFlow up to
     date. The versions that changed."""
     file = off_list(home)
@@ -182,8 +170,8 @@ def keep_on(home: Path, *, folder: Path | None = None, port: int = DEFAULT_PORT)
         if found.version in off:
             continue
         try:
-            if _block(port) not in _read(found.file).replace("\r\n", "\n"):
-                set_startup(found.version, True, folder=folder, port=port)
+            if _block(folder or maya_folder()) not in _read(found.file).replace("\r\n", "\n"):
+                set_startup(found.version, True, folder=folder)
                 changed.append(found.version)
         except (OSError, ValidationError):
             continue  # the user's own file is odd: the Connections page says why

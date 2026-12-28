@@ -40,12 +40,10 @@ Two separate connections; use either or both.
 - **Changing the scene, `maya-scripts`.** **Projects > Maya scripting > Connect**, turn on
   **Open the connection when Maya starts** and restart Maya, or
   `devflow connect maya-scripts --project NAME --at-startup`. Each script waits for your
-  approval and is one undo step in Maya. The port has no password: while it is open, any
-  program on the computer can run code in Maya. To open it only when needed, leave the option
-  off and run this on a Python tab of the Script Editor:
-  `import maya.cmds as cmds; cmds.commandPort(name="127.0.0.1:7002", sourceType="python")`.
-  Close it with
-  `import maya.cmds as cmds; cmds.commandPort(name="127.0.0.1:7002", close=True)`.
+  approval and is one undo step in Maya. Maya takes the first
+  free port by itself and DevFlow finds it: there is no number to type. The port that Maya shows
+  under **Preferences > MCP** (27210 to 27219) belongs to the other connection. DevFlow's port has
+  no password: while it is open, any program on the computer can run code in Maya.
 - **Reading the scene, `maya`.** Autodesk's own server in Maya 2027.3 and later: enable it
   in **Preferences > MCP**, copy the **mcp.json entry**, then
   **Projects > Connect Maya 2027** or `devflow connect maya --project NAME`. Autodesk

@@ -11,11 +11,15 @@ can run code in Maya. DevFlow only connects to this computer.
 
 from __future__ import annotations
 
+import contextlib
 import json
+import os
 import re
 import socket
+import sys
 import tempfile
 import time
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -23,6 +27,9 @@ from devflow.core.processes import programs
 from devflow.errors import DevFlowError
 
 DEFAULT_PORT = 7002
+PORTS = range(DEFAULT_PORT, DEFAULT_PORT + 10)  # Maya takes the first that is free
+MCP_PORTS = range(27210, 27220)  # of Maya's own MCP server: it answers, and runs no script
+ANNOUNCED = "devflow-ports"  # in Maya's folder: one file per open Maya, named by its process
 HOST = "127.0.0.1"
 CONNECT_TIMEOUT = 3.0
 CONNECT_PATIENCE = 15.0  # while Maya runs
@@ -32,13 +39,79 @@ MAX_OUTPUT = 20_000
 SHAPES = Path(__file__).with_name("maya_shapes.py")
 
 
-def open_command(port: int = DEFAULT_PORT) -> str:
-    """What the user runs once in Maya's Script Editor (Python tab)."""
-    return f'import maya.cmds as cmds; cmds.commandPort(name="{HOST}:{port}", sourceType="python")'
+def documents_folder() -> Path:
+    """The user's Documents, which OneDrive or a policy may have moved (Windows)."""
+    if sys.platform == "win32":
+        import winreg
+
+        shell = r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders"
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, shell) as key:
+                value, _ = winreg.QueryValueEx(key, "Personal")
+            return Path(os.path.expandvars(str(value)))
+        except OSError:
+            pass
+    return Path.home() / "Documents"
 
 
-def close_command(port: int = DEFAULT_PORT) -> str:
-    return f'import maya.cmds as cmds; cmds.commandPort(name="{HOST}:{port}", close=True)'
+def maya_folder(env: Mapping[str, str] | None = None, platform: str = sys.platform) -> Path:
+    given = (env if env is not None else os.environ).get("MAYA_APP_DIR")
+    if given:
+        return Path(given)
+    if platform == "win32":
+        return documents_folder() / "maya"
+    if platform == "darwin":
+        return Path.home() / "Library" / "Preferences" / "Autodesk" / "maya"
+    return Path.home() / "maya"
+
+
+def announced() -> list[int]:
+    """The ports that the Mayas open now wrote down, the Maya started last first: an older one
+    may be a leftover that hangs."""
+    try:
+        files = list((maya_folder() / ANNOUNCED).iterdir())
+    except OSError:
+        return []
+    running = programs()
+    mayas = {str(p.pid) for p in running if is_maya(p.name)}
+    out: list[tuple[float, int]] = []
+    for file in files:
+        with contextlib.suppress(OSError, ValueError):
+            if file.name in mayas or not running:
+                out.append((file.stat().st_mtime, int(file.read_text(encoding="ascii"))))
+            elif time.time() - file.stat().st_mtime > 86400:  # its Maya is long gone
+                file.unlink()
+    return [port for _, port in sorted(out, reverse=True)]
+
+
+def candidates(given: int = DEFAULT_PORT) -> list[int]:
+    """Where to look for Maya. What Maya wrote down counts more than what somebody typed."""
+    typed = DEFAULT_PORT if given in MCP_PORTS else given
+    return list(dict.fromkeys([*announced(), typed]))
+
+
+def reach(given: int = DEFAULT_PORT) -> socket.socket:
+    """The first of them that accepts; OSError when none does."""
+    problem: OSError = ConnectionRefusedError()
+    for port in candidates(given):
+        try:
+            return socket.create_connection((HOST, port), timeout=CONNECT_TIMEOUT)
+        except OSError as exc:
+            problem = exc
+    raise problem
+
+
+def answers(given: int = DEFAULT_PORT) -> bool:
+    """Whether Maya really runs a script there: an open port alone may be another program's."""
+    try:
+        reach(given).close()
+        run("result = 1", undo=False, port=given, timeout=5)
+    except OSError:
+        return False
+    except MayaError as exc:
+        # Silence is a busy Maya only where Maya itself said that it listens.
+        return exc.state == "busy" and bool(announced())
+    return True
 
 
 class MayaError(DevFlowError):
@@ -149,7 +222,7 @@ def _connect(port: int) -> socket.socket:
     until = time.monotonic() + CONNECT_PATIENCE
     while True:
         try:
-            return socket.create_connection((HOST, port), timeout=CONNECT_TIMEOUT)
+            return reach(port)
         except OSError:
             if time.monotonic() >= until or not any(is_maya(p.name) for p in programs()):
                 raise
@@ -161,9 +234,9 @@ def _exchange(line: str, answer: Path, port: int, timeout: float) -> dict[str, A
         conn = _connect(port)
     except OSError as exc:
         raise MayaError(
-            f"nothing listens on {HOST}:{port}. Open Maya with 'Open the connection when Maya "
-            "starts' on in DevFlow, or run this in Maya's Script Editor, on a Python tab: "
-            + open_command(port),
+            "Maya's connection to DevFlow is not open. Open Maya; if it is open, restart it once: "
+            "it opens the connection by itself when 'Open the connection when Maya starts' is on "
+            "in DevFlow.",
             "silent",
         ) from exc
     reply = b""
@@ -199,8 +272,8 @@ def _exchange(line: str, answer: Path, port: int, timeout: float) -> dict[str, A
             )
     said = reply.decode("utf-8", errors="replace").strip("\0\n ")
     raise MayaError(
-        f"Maya answered without running the script{': ' + said[:500] if said else ''}. The port "
-        'must be opened for Python (sourceType="python"): ' + open_command(port)
+        "Maya answered without running the script. Restart Maya once: it then opens a connection "
+        f"of its own for DevFlow.{' It said: ' + said[:500] if said else ''}"
     )
 
 

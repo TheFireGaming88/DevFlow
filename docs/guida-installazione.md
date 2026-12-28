@@ -76,23 +76,13 @@ Claude Code. Un solo Annulla in Maya toglie tutto quello che uno script ha fatto
 2. Attiva **Apri la connessione quando Maya si avvia** e riavvia Maya. DevFlow aggiunge poche
    righe segnate al file `userSetup.py` di Maya e toglie solo quelle se spegni l'opzione.
 
-Finché la connessione è aperta, qualunque programma sul tuo computer può eseguire codice in
-Maya: la porta non ha password. Se preferisci aprirla solo quando serve, lascia l'opzione spenta
-ed esegui questo nello **Script Editor**, scheda **Python**:
+Non c'è nessuna porta da scrivere e niente da incollare: Maya prende da solo la prima porta libera
+e DevFlow la trova. La porta che Maya mostra in **Preferences > MCP** (da 27210 a 27219) è di un
+altro collegamento, quello del punto B.
 
-```python
-import maya.cmds as cmds
-
-cmds.commandPort(name="127.0.0.1:7002", sourceType="python")
-```
-
-Per chiuderla:
-
-```python
-import maya.cmds as cmds
-
-cmds.commandPort(name="127.0.0.1:7002", close=True)
-```
+Finché la connessione è aperta, qualunque programma sul tuo computer può eseguire codice in Maya,
+perché quella porta non ha password. Se non vuoi, lascia l'opzione spenta: senza, DevFlow non può
+modificare la scena.
 
 **B. Leggere la scena (server ufficiale Autodesk, Maya 2027.3 o più recente).**
 
@@ -120,7 +110,7 @@ Prima prova consigliata: *"Dimmi cosa c'è nella scena, poi crea una sfera chiam
 | Claude Code "Da aggiornare" | **Sistema > Aggiorna Claude Code**, poi **Controlla di nuovo** |
 | "Claude Code non ha più l'accesso" | **Sistema > Accedi di nuovo**, poi rimanda la richiesta |
 | Studio non è collegato | Studio aperto con il tuo place, opzione MCP attiva, poi **Prova** |
-| Maya non risponde | riavvia Maya con l'opzione attiva, o esegui il comando della porta |
+| Maya non risponde | riavvia Maya una volta, con **Apri la connessione quando Maya si avvia** attivo nella pagina **Progetti** |
 | Maya ha rifiutato il token | copia l'entry aggiornata e collega di nuovo |
 | Nessuna skill da skills.sh | installa Node.js e riavvia DevFlow |
 | Chiede il permesso anche in **Automatico** | dopo più azioni fermate di seguito Claude Code torna a chiedere; se all'inizio compare l'avviso che la modalità automatica non è disponibile, il tuo piano o il modello non la prevedono |

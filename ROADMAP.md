@@ -141,6 +141,7 @@ Dependency-ordered. Each milestone ends with passing tests and updated status do
   styles (ADR-082), the user's picture as the measure (ADR-083), a check of the played game (ADR-084), the user's own
   icons, and Markdown files in the chat.
 - **1.3.1**: light and mood as styles (ADR-089) and the work live on the phone (ADR-090); Studio and Maya stay connected by themselves (ADR-085); documents in one step and leaner work (ADR-086); advice on model and effort (ADR-087) and a search for holes in Luau (ADR-088).
+- **1.3.2**: Maya picks its port and DevFlow finds it (ADR-091).
 
 ## Next
 

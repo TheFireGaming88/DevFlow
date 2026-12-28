@@ -19,7 +19,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 from devflow.core.processes import launch_command, no_window, own_command
 from devflow.errors import RuntimeUnavailableError
-from devflow.mcp.maya_startup import documents_folder
+from devflow.mcp.maya_port import documents_folder
 from devflow.media.icons import collections
 
 # https://code.claude.com/docs/en/setup (read 2026-12-22)

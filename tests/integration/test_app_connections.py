@@ -375,7 +375,7 @@ def test_connect_from_the_command_line(
     code, out, _ = run(
         capsys, *base, "connect", "maya-scripts", "--project", "game", "--port", "9999"
     )
-    assert code == 1 and "maya_status" not in out and "nothing listens on 127.0.0.1:9999" in out
+    assert code == 1 and "maya_status" not in out and "connection to DevFlow is not open" in out
 
 
 # --- Maya's command port ----------------------------------------------------------------
@@ -395,7 +395,7 @@ def test_a_script_runs_in_maya_as_one_undo_step(maya: FakeMaya) -> None:
 
 
 def test_a_port_that_cannot_run_python_is_explained() -> None:
-    with pytest.raises(MayaError, match="commandPort"):
+    with pytest.raises(MayaError, match="is not open"):
         run_in_maya("pass", port=9)
     mel = FakeMaya(mel_port=True)
     try:

@@ -22,8 +22,9 @@ MAYA, STUDIO = "Maya", "Roblox Studio"
 # What to do about it, in the words the page translates (i18n.js, SERVER_TEXTS_IT).
 HELP = {
     (MAYA, "silent"): (
-        "Open Maya. If it is open, its connection to DevFlow is off: in DevFlow's Projects page "
-        "turn on 'Open the connection when Maya starts' and restart Maya."
+        "Open Maya. If it is open, restart it once: it opens its connection to DevFlow while it "
+        "starts, as long as 'Open the connection when Maya starts' is on in DevFlow's Projects "
+        "page. There is no port to type."
     ),
     (MAYA, "busy"): (
         "Maya is open but busy: look whether it shows a window that waits for an answer, or is "

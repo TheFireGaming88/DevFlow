@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import os
 import signal
-import socket
 import threading
 import time
 from collections.abc import Callable
@@ -26,15 +25,16 @@ from devflow.capabilities.service import CapabilityService
 from devflow.core.logging_setup import get_logger
 from devflow.core.processes import Program, programs
 from devflow.errors import DevFlowError
-from devflow.mcp import maya_startup
+from devflow.mcp import maya_port, maya_startup
 from devflow.mcp.client import Connection
-from devflow.mcp.maya_port import DEFAULT_PORT, HOST, is_maya
+from devflow.mcp.maya_port import DEFAULT_PORT, MCP_PORTS, is_maya
 from devflow.mcp.studio_link import anyone, is_studio
 
 log = get_logger("keeper")
 
 OFTEN, SELDOM = 3.0, 15.0  # seconds between two looks: until it is connected, and then
 FIRST_RESTART, LONGEST = 25.0, 300.0
+MAYA_AGAIN = 60.0  # how old a look at Maya may be
 HELPER = "studiomcp"  # Roblox's program
 SHELLS = ("cmd.exe", "conhost.exe")
 
@@ -60,6 +60,7 @@ class Keeper:
         self._patience = FIRST_RESTART
         self._startup_done = False
         self._mayas: set[int] = set()
+        self._maya_seen = 0.0
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
 
@@ -135,27 +136,26 @@ class Keeper:
         port = port_of(found[1])
         if not self._startup_done:
             self._startup_done = True
-            changed = maya_startup.keep_on(self.home, port=port)
+            changed = maya_startup.keep_on(self.home)
             if changed:
                 log.info("Maya %s connects by itself from its next start", ", ".join(changed))
         open_now = {p.pid for p in running if is_maya(p.name)}
         if not open_now:
             self.state["maya"], self._mayas = CLOSED, open_now
             return
-        if self.state["maya"] == CONNECTED and open_now == self._mayas:
-            return  # a look means a connection to Maya: not one every few seconds
-        self._mayas = open_now
-        try:
-            socket.create_connection((HOST, port), timeout=2).close()
-            self.state["maya"] = CONNECTED
-        except OSError:
-            self.state["maya"] = WAITING
+        now = self._clock()
+        fresh = now - self._maya_seen < MAYA_AGAIN
+        if self.state["maya"] == CONNECTED and open_now == self._mayas and fresh:
+            return  # a look means a script in Maya: not one every few seconds
+        self._mayas, self._maya_seen = open_now, now
+        self.state["maya"] = CONNECTED if maya_port.answers(port) else WAITING
 
 
 def port_of(definition: dict[str, Any]) -> int:
     args = [str(a) for a in definition.get("args") or []]
     if "--port" in args[:-1] and args[args.index("--port") + 1].isdigit():
-        return int(args[args.index("--port") + 1])
+        port = int(args[args.index("--port") + 1])
+        return DEFAULT_PORT if port in MCP_PORTS else port  # typed in by mistake until 1.3.1
     return DEFAULT_PORT
 
 

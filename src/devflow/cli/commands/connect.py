@@ -35,7 +35,7 @@ def register(sub: Any) -> None:
         "--entry-file",
         help="file with the mcp.json entry copied in Maya ('-' reads standard input)",
     )
-    p.add_argument("--port", type=int, help="maya-scripts: the command port opened in Maya")
+    p.add_argument("--port", type=int, help="maya-scripts: only for a port you open yourself")
     p.add_argument(
         "--allow",
         choices=sorted(POLICY_TEXT),
@@ -84,9 +84,8 @@ def cmd_connect(args: argparse.Namespace) -> int:
         known = maya_startup.versions()
         if not known:
             raise ValidationError("no Maya was started on this computer yet; open it once")
-        port = args.port or DEFAULT_PORT
         for version in known:
-            maya_startup.set_startup(version.version, True, port=port)
+            maya_startup.set_startup(version.version, True)
             print(f"Maya {version.version} opens the connection from its next start on")
     done = ctx.capabilities.connect_app(
         args.project,

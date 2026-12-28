@@ -60,7 +60,7 @@ async function followPrograms() {
     const used = [["studio", "Roblox Studio"], ["maya", "Maya"]].filter(([key]) => now[key] !== "off");
     const box = $("programs");
     box.replaceChildren(...used.map(([key, name]) => {
-      const said = t(`programs.${now[key]}`, { name });
+      const said = t(`programs.${key === "maya" && now[key] === "waiting" ? "waiting_maya" : now[key]}`, { name });
       return el("span", { class: now[key], title: said, "aria-label": said }, name);
     }));
     box.hidden = !used.length;

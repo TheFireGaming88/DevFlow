@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import sys
 import types
 from pathlib import Path
@@ -9,7 +10,8 @@ from pathlib import Path
 import pytest
 
 from devflow.errors import NotFoundError, ValidationError
-from devflow.mcp.maya_startup import maya_folder, set_startup, versions
+from devflow.mcp.maya_port import maya_folder
+from devflow.mcp.maya_startup import set_startup, versions
 
 
 @pytest.fixture
@@ -63,16 +65,19 @@ def test_a_file_in_another_encoding_is_left_alone(maya: Path) -> None:
 def test_what_the_block_does_in_maya(
     maya: Path, monkeypatch: pytest.MonkeyPatch, batch: bool
 ) -> None:
-    file = set_startup("2027", True, folder=maya, port=7123)[0].file
+    file = set_startup("2027", True, folder=maya)[0].file
     opened: list[dict[str, str]] = []
+    taken = {"127.0.0.1:7002"}  # by another program
     later: list[object] = []
     cmds = types.ModuleType("maya.cmds")
     cmds.about = lambda **_: batch  # type: ignore[attr-defined]
 
     def port(asked: str | None = None, **kw: str) -> bool:
         if asked is None:
+            if kw["name"] in taken:
+                raise RuntimeError("Socket Error: No command port created. (10048)")
             opened.append(kw)
-        return bool(opened)
+        return any(o["name"] == asked for o in opened) or asked == "127.0.0.1:7003"  # a MEL port
 
     cmds.commandPort = port  # type: ignore[attr-defined]
     ticks: list[object] = []
@@ -99,8 +104,10 @@ def test_what_the_block_does_in_maya(
     exec(compile(file.read_text(), str(file), "exec"), {})
     assert opened == [] and len(later) == 1
     later[0]()  # type: ignore[operator]
-    assert opened == ([] if batch else [{"name": "127.0.0.1:7123", "sourceType": "python"}])
+    assert opened == ([] if batch else [{"name": "127.0.0.1:7004", "sourceType": "python"}])
     assert len(ticks) == (0 if batch else 1)
+    said = maya / "devflow-ports" / str(os.getpid())
+    assert said.exists() is not batch and (batch or said.read_text() == "7004")
     for tick in ticks:
         tick()  # type: ignore[operator]
         assert len(opened) == 1  # it is open: left alone

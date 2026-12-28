@@ -27,11 +27,10 @@ from devflow.config.secrets import SecretStore
 from devflow.errors import ValidationError
 from devflow.mcp import maya_startup
 from devflow.mcp.client import DEFAULT_TIMEOUT
-from devflow.mcp.maya_port import DEFAULT_PORT, open_command
+from devflow.mcp.maya_port import DEFAULT_PORT, MCP_PORTS, maya_folder
 
 LOOPBACK = ("127.0.0.1", "localhost", "::1")
 MAYA_SECRET = "MAYA"
-MAYA_FIRST_PORT = 27210
 SELF_COMMAND = "devflow"  # replaced by this installation's own interpreter at run time
 
 
@@ -146,8 +145,8 @@ MAYA_SCRIPTS = App(
     summary="Change the open Maya scene with scripts you approve one by one in DevFlow.",
     steps=(
         "Open Maya in a normal (interactive) session.",
-        "Turn on 'Open the connection when Maya starts' in DevFlow and restart Maya, or run "
-        f"this in the Script Editor, on a Python tab: {open_command()}",
+        "Turn on 'Open the connection when Maya starts' in DevFlow and restart Maya. DevFlow "
+        "finds the connection by itself: there is no port to type.",
     ),
     docs="https://help.autodesk.com/cloudhelp/2027/ENU/Maya-Tech-Docs/CommandsPython/commandPort.html",
     policy="ask",
@@ -219,7 +218,7 @@ def installed_programs(env: Mapping[str, str], platform: str = sys.platform) -> 
             if studio or (roblox / "mcp.bat").is_file():
                 found.add(PROGRAMS[ROBLOX.server])
         maya = programs and any((Path(programs) / "Autodesk").glob("Maya20*/bin/maya.exe"))
-        if maya or maya_startup.versions(maya_startup.maya_folder(env, platform)):
+        if maya or maya_startup.versions(maya_folder(env, platform)):
             found.add(PROGRAMS[MAYA.server])
     except OSError:  # a folder this user may not read
         pass
@@ -291,6 +290,11 @@ def prepare(
 
 
 def _port(port: int) -> int:
+    if port in MCP_PORTS:
+        raise ValidationError(
+            f"{port} is the port of Maya's own MCP server, which runs no scripts for DevFlow; "
+            "leave the port out and DevFlow finds the right one"
+        )
     if not 1024 <= port <= 65535:
         raise ValidationError("the port must be between 1024 and 65535")
     return port

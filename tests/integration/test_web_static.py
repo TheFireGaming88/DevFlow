@@ -221,7 +221,7 @@ def test_devflows_own_lines_are_translated_and_claudes_are_not() -> None:
     ended = str(probe({"command": sys.executable, "args": ["-c", "raise SystemExit(3)"]}).error)
     nobody = str(probe({"type": "http", "url": "http://127.0.0.1:9/mcp"}).error)
     for source, italian in [
-        (str(closed.value), "Maya non risponde su 127.0.0.1:9. Apri Maya"),
+        (str(closed.value), "Il collegamento di Maya con DevFlow non è aperto. Apri Maya"),
         (missing, "no-such-program-here non si trova"),
         (ended, "Il programma si è chiuso (codice 3)."),
         (nobody, "Nessuno risponde su http://127.0.0.1:9/mcp"),
@@ -233,7 +233,6 @@ def test_devflows_own_lines_are_translated_and_claudes_are_not() -> None:
         ),
     ]:
         assert shown(source).startswith(italian), source
-    assert "import maya.cmds as cmds" in shown(str(closed.value))
     assert shown("Cancelled.") == "Annullata."
     assert shown("The task failed: run exceeded its timeout") == (
         "L'attività non è riuscita: ha superato il tempo massimo"
