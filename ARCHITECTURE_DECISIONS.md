@@ -1381,3 +1381,12 @@ real computer. The lines in `userSetup.py` try ten ports, never those of Maya's 
 `devflow-ports/<process id>` in Maya's folder. DevFlow believes only files whose process is a running Maya, the last started
 first, and falls back to the configured port for a Maya that still has older lines. Being connected means that a script
 ran, not that a port is open. Rejected: scanning ports (it sends code to programs that are not Maya).
+
+## ADR-092: The context grows only for the task that needs it
+
+Status: accepted. DevFlow has long sessions summarized at 100,000 tokens, because every request carries the whole conversation. With
+real Claude Code that summary comes near 72,000 tokens, so two large answers after it can fill the context again, and after three
+such rounds Claude Code ends the run (`terminal_reason: rapid_refill_breaker`). The runner then resumes the session with 100,000
+tokens more, at most five times. The number is an event of the task (`context.more_room`): it holds for every later run of the
+task, also after a restart of DevFlow, and ends with it. Rejected: a larger size for all work (each request costs more) and a new
+session (it loses what was done).

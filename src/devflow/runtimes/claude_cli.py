@@ -163,6 +163,13 @@ _LIMIT_RE = re.compile(
     r"(?:[\w-]+ ){0,4}limit|out of (?:extra )?usage",
     re.IGNORECASE,
 )
+# Claude Code gives up when the context is full again right after each of three summaries.
+_REFILLED = "rapid_refill_breaker"
+_REFILLED_RE = re.compile(r"autocompact is thrashing", re.IGNORECASE)
+CONTEXT_FULL = (
+    "Claude's working memory was full again right after each summary, also with more room. "
+    "Ask for the work in smaller parts."
+)
 SIGN_IN_AGAIN = (
     "Claude Code is not signed in any more. Sign in again (System page, or `claude auth login` "
     "in a terminal), then send the request again."
@@ -563,7 +570,7 @@ class ClaudeCliAdapter:
                 cmd.append(SHARED_PROMPT_FLAG)
             compact = self.settings.compact_at_tokens
             if compact and self._has(COMPACT_FLAG) and "[1m]" not in (run.model or ""):
-                cmd += [COMPACT_FLAG, str(compact)]
+                cmd += [COMPACT_FLAG, str(compact + req.more_context)]
             if req.workers and self._has(WORKERS_FLAG):
                 cmd += [WORKERS_FLAG, json.dumps(req.workers, separators=(",", ":"))]
         if self.settings.mcp == "approved":
@@ -1029,6 +1036,13 @@ class ClaudeCliAdapter:
             )
             if run.request.resume_session_id and _NO_SESSION_RE.search(said):
                 return RunResult(status="failed", error=said, error_type="session_gone", **base)
+            if res.get("terminal_reason") == _REFILLED or _REFILLED_RE.search(said):
+                return RunResult(
+                    status="failed",
+                    error=f"{CONTEXT_FULL}\nClaude Code said: {said}",
+                    error_type="context_full",
+                    **base,
+                )
             if _SIGNED_OUT_RE.search(said):
                 self._status = None  # look again before the next run
                 return RunResult(

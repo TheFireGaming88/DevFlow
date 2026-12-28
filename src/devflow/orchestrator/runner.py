@@ -201,6 +201,17 @@ AUTO = "auto"
 BROKEN_OFF_DAYS = 7
 MAX_CHANGED_FILES = 200
 SERVER_TRIES = 3  # starts of a session whose Maya or Studio connection does not come up
+# When the context fills up again right after each summary, the task goes on with this much
+# more room, each time it happens. The next task starts from the setting again.
+MORE_ROOM = 100_000
+MORE_ROOM_TRIES = 5
+MORE_ROOM_EVENT = "context.more_room"
+MORE_ROOM_PROMPT = (
+    "Your context filled up again right after each summary, so you were interrupted. You have "
+    "more room now. Look at what is already done, then go on with the request from there and "
+    "finish it. Do not start over. Read large files in parts and only the lines you need, ask "
+    "tools for less at once, and let a helper read what is long and tell you the result."
+)
 UNDONE_NOTE = (
     "Note from DevFlow: since your last answer the user undid changes you had made. Read a "
     "file again before you rely on what you remember of it."
@@ -1516,7 +1527,7 @@ class ExecutionRunner:
         ready = self._with_programs(adapter, run, task_id, session_id, cancel, tell)
         if ready is None:
             return _stopped(adapter, cancel)
-        result = self._run_connected(adapter, ready, task_id, session_id, on_event, cancel)
+        result = self._with_room(adapter, ready, task_id, session_id, on_event, cancel)
         while (limit := self.limits.ended(result)) is not None:
             why = self.limits.go_on(task_id, limit, cancel, tell)
             if cancel.cancelled:
@@ -1538,7 +1549,7 @@ class ExecutionRunner:
             ready = self._with_programs(adapter, again, task_id, session_id, cancel, tell)
             if ready is None:
                 return _stopped(adapter, cancel)
-            result = self._run_connected(adapter, ready, task_id, session_id, on_event, cancel)
+            result = self._with_room(adapter, ready, task_id, session_id, on_event, cancel)
             if result.error_type == "session_gone" and again is not run:
                 self._skills_for(self.tasks.get(task_id), adapter)
                 result = self._run_adapter(adapter, run, task_id, session_id, on_event, cancel)
@@ -1564,6 +1575,43 @@ class ExecutionRunner:
                 break
             self._skills_for(self.tasks.get(task_id), adapter)
         return result
+
+    def _with_room(
+        self,
+        adapter: RuntimeAdapter,
+        run: ValidatedRun,
+        task_id: str,
+        session_id: str,
+        on_event: EventCallback | None,
+        cancel: CancelToken,
+    ) -> RunResult:
+        """Run one session, and go on with it with more room when its context filled up again
+        right after each summary."""
+        more = self._more_room(task_id)
+        while True:
+            request = run.request.model_copy(update={"more_context": more})
+            wide = run.model_copy(update={"request": request})
+            result = self._run_connected(adapter, wide, task_id, session_id, on_event, cancel)
+            handle = result.external_session_id or run.request.resume_session_id
+            if (
+                result.error_type != "context_full"
+                or more >= MORE_ROOM * MORE_ROOM_TRIES
+                or not handle
+                or cancel.cancelled
+                or not adapter.capabilities().resume
+            ):
+                return result
+            more += MORE_ROOM
+            log.warning("task %s: the context is full; going on with %s more", task_id, more)
+            self.tasks.add_event(task_id, MORE_ROOM_EVENT, {"more": more}, session_id=session_id)
+            going_on = {"prompt": MORE_ROOM_PROMPT, "resume_session_id": handle}
+            run = run.model_copy(update={"request": run.request.model_copy(update=going_on)})
+            self._skills_for(self.tasks.get(task_id), adapter)  # the last run took its copy away
+
+    def _more_room(self, task_id: str) -> int:
+        """What the task was given so far, also before DevFlow was closed in between."""
+        given = [e.payload for e in self.tasks.events(task_id) if e.kind == MORE_ROOM_EVENT]
+        return int(given[-1].get("more") or 0) if given else 0
 
     def _with_programs(
         self,

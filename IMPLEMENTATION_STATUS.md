@@ -237,7 +237,8 @@ untrusted, capped context section.
 | Recording a window on Windows | done with a stand-in window, not with the real programs | `test_media.py` (Windows CI) |
 | FFmpeg fetched on demand, checked by SHA-256 | done | `test_media.py`; CI fetches it the same way |
 | Made pictures, videos and sounds in the conversation | done | `test_best_result.py`, Playwright |
-| Connection opened at Maya's start (opt-in) | done against stand-ins | `test_maya_startup.py` |
+| Connection opened at Maya's start (opt-in) | done; confirmed by the user with Maya 2027 on Windows 11 | `test_maya_startup.py` |
+| More working memory for a task whose context keeps filling up | done | `test_more_room.py`; live: Claude Code 2.1.358 ended with the error, DevFlow resumed the session with 100,000 tokens more and it finished |
 | Approvals answered while the run waits | done | `test_inline_approvals.py`, live: one command allowed, one refused, same session |
 | `devflow doctor` | done | `test_doctor_and_start.py`, Windows CI |
 | Desktop program with its own window | done | `test_desktop.py`, CI job `windows-setup` |

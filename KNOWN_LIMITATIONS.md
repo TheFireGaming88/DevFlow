@@ -167,6 +167,10 @@
   closed may sleep all the same and goes on when it wakes. Only the five-hour limit is waited for, not
   the weekly one. It was tried once with a real limit: the work waited and went on after the
   reset. DevFlow had to be opened again there, because the test computer had been restarted meanwhile.
+- **A context that keeps filling up costs tokens.** When large files or answers fill Claude's working memory again right
+  after each summary, DevFlow enlarges it by 100,000 tokens for that task and goes on, five times at most. A larger
+  memory makes each step dearer, up to the size the model has. If it still fills up, the task ends and asks for
+  smaller parts.
 - **No time limit means no end by itself.** A command that never finishes (a server Claude left
   running) keeps the task at work until you stop it; the activity says what it waits for.
 - **How much is handed to helpers is the model's decision.** On small tasks it works alone, which

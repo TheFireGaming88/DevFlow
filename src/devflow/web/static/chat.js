@@ -458,8 +458,11 @@ function describeEvent(event) {
     case "runtime.tool_result": return p.images?.length ? tn("event.shots", p.images.length) : null;
     case "task.continues_session": return t("event.continues");
     case "run.finishes_points": return t("event.finishes", { what: list(p.points) });
+    case "context.more_room": return t("event.more_room", { more: count(p.more) });
     case "media.made": return t("event.made", { name: p.file });
-    case "runtime.error": return bad(t("event.error", { text: p.message || p.error }));
+    case "runtime.error":
+      if (/^Autocompact is thrashing/.test(p.message || "")) return null; // context.more_room says what DevFlow does
+      return bad(t("event.error", { text: p.message || p.error }));
     case "runtime.api_retry": return t("event.retry", { n: p.attempt });
     case "runtime.dispatched": return t("event.dispatched", { where: p.url || p.external_session_id });
     case "result.collected": return t("event.collected", { branch: p.branch, n: p.commit_count });

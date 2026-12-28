@@ -122,6 +122,8 @@ class RunRequest(_Model):
     append_system_prompt: str | None = None
     # Instructions instead of the runtime's own: for DevFlow's small calls without tools.
     system_prompt: str | None = None
+    # Tokens the context may grow beyond the runtime's setting before it is summarized.
+    more_context: int = Field(default=0, ge=0)
     # None: the runtime's setting; 0: no limit.
     timeout_seconds: int | None = Field(default=None, ge=0)
     # How far the runtime may go without asking; None: the runtime's setting.

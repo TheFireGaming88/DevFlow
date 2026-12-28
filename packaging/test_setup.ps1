@@ -253,7 +253,19 @@ Write-Host $said
 Assert (($failed.ExitCode -eq 2) -and ($said -match "config.toml")) "a start that fails says why"
 
 # --- update ------------------------------------------------------------------------------
+# Another build of the same version is replaced too: its files go, those of this setup come.
+$page = Get-ChildItem (Join-Path $app "_internal") -Recurse -Filter "i18n.js" | Select-Object -First 1 -ExpandProperty FullName
+$pageHash = (Get-FileHash $page).Hash
+Set-Content $page "an earlier build"
+(Get-Item $page).LastWriteTime = (Get-Date).AddDays(2)
+$leftover = Join-Path $app "_internal\earlier-build.txt"
+Set-Content $leftover "an earlier build"
+$settingsFile = Join-Path $userData "config.toml"
+$settingsHash = (Get-FileHash $settingsFile).Hash
 Assert ((Invoke-Setup $Setup "update") -eq 0) "the setup program updates an installation"
+Assert ([bool](Select-String -Path (Join-Path $work "update.log") -Pattern "Installed: $([regex]::Escape($version)) in ")) "it saw that the same version was there"
+Assert (((Get-FileHash $page).Hash -eq $pageHash) -and -not (Test-Path $leftover)) "an earlier build of the same version is replaced"
+Assert ((Get-FileHash $settingsFile).Hash -eq $settingsHash) "the settings stay"
 Assert ((Invoke-Cli @("--version")) -match "^devflow \d") "the updated program answers"
 $pathNow = [Environment]::GetEnvironmentVariable("Path", "User")
 Assert (@(($pathNow -split ";") | Where-Object { $_ -eq $bin }).Count -eq 1) "PATH has the folder once"

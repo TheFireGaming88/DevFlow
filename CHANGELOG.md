@@ -9,6 +9,11 @@
 - **The green dot means that Maya answers.** It was green as soon as any program accepted a connection. DevFlow now runs a
   tiny script in Maya and looks again every minute.
 - **Clearer advice**: when Maya does not answer, restarting it once is all there is to do.
+- **Long work no longer ends with "Autocompact is thrashing".** Claude Code gives up when its working memory is full again
+  right after each summary, which a few large files or tool answers can cause. DevFlow now makes the memory 100,000 tokens larger
+  for that task, goes on in the same session, and does it again if needed, up to five times. The next task starts with the
+  usual size, which keeps the tokens low.
+- **Setup** replaces an installed 1.3.2 with a newer build of 1.3.2 and says so. Chats, projects, skills and settings stay.
 - The phone shows the model and effort of a request from its first second, not only once Claude has started.
 
 ## 1.3.1 (2026-12-28)
