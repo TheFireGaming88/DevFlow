@@ -150,6 +150,8 @@ local function signal()
 	return s
 end
 local parents = { Part = "BasePart", WedgePart = "BasePart", MeshPart = "BasePart", CornerWedgePart = "BasePart", Folder = "Instance", TextLabel = "GuiObject", ImageLabel = "GuiObject", ModuleScript = "LuaSourceContainer", Script = "LuaSourceContainer", LocalScript = "LuaSourceContainer" }
+for _, class in { "BloomEffect", "ColorCorrectionEffect", "SunRaysEffect", "DepthOfFieldEffect", "BlurEffect" } do parents[class] = parents[class] or "PostEffect" end
+for _, class in { "PointLight", "SpotLight", "SurfaceLight" } do parents[class] = parents[class] or "Light" end
 local I = {}
 local made = { count = 0 }
 local function instance(class)
@@ -230,6 +232,10 @@ rawset(run, "IsRunning", function() return false end)
 rawset(run, "IsClient", function() return true end)
 rawset(run, "IsServer", function() return true end)
 G.workspace = G.game:GetService("Workspace")
+-- A tween is at its end as soon as it plays.
+rawset(G.game:GetService("TweenService"), "Create", function(_, thing, _, goal)
+	return { Cancel = function() end, Play = function() for key, value in goal do thing[key] = value end end }
+end)
 G.game.GetDescendants = function() local out = {} for _, s in services do table.insert(out, s) for _, d in s:GetDescendants() do table.insert(out, d) end end return out end
 G.OverlapParams = { new = function() return {} end }
 local CELL = 12

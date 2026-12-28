@@ -25,6 +25,8 @@ needs_luau = pytest.mark.skipif(
 SCRIPT = """
 local Light, Lighting = need("Light"), game:GetService("Lighting")
 local HttpService = game:GetService("HttpService")
+TweenInfo = { new = function() return {} end }
+workspace.CurrentCamera = { CFrame = CFrame.new(0, 0, 0) }
 local out = { moods = Light.moods, set = {} }
 for name in Light.moods do
 	Light.set(name)
@@ -40,6 +42,52 @@ out.changed = { changed.exposure, air.haze, air.density, Light.moods.storm.air.h
 local part = Instance.new("Part")
 local lamp = Light.lamp(part, "torch", { colour = "#ff0000" })
 out.lamp = { lamp.ClassName, lamp.Range, lamp.Shadows }
+
+-- In play: time passes only when the test says so.
+local beat = game:GetService("RunService").Heartbeat
+local function after(seconds) beat:Fire(seconds) end
+Light.set("clear-day")
+Light.blend("dread", 2)
+local shade, wanted = Lighting.OutdoorAmbient, Color3.fromHex(Light.moods.dread.outdoor)
+out.blended = shade.R == wanted.R and shade.G == wanted.G and shade.B == wanted.B
+local cave = Instance.new("Part")
+cave.Size, cave.CFrame = Vector3.new(20, 20, 20), CFrame.new(100, 0, 0)
+local air = Lighting:FindFirstChildOfClass("Atmosphere")
+local stop = Light.zones({ { box = cave, mood = "torchlight" } }, "clear-day", 1)
+out.zones = {}
+for i, x in { 0, 95, 0 } do
+	workspace.CurrentCamera.CFrame = CFrame.new(x, 0, 0)
+	after(0.3)
+	out.zones[i] = air.Density
+end
+stop()
+workspace.CurrentCamera.CFrame = CFrame.new(95, 0, 0)
+after(0.3)
+out.zones[4] = air.Density
+local ended = Light.day(12)
+out.day = {}
+for i, hour in { 0, 6, 12, 17.2, 23 } do
+	rawset(workspace, "GetServerTimeNow", function() return hour / 24 * 720 end)
+	after(0.2)
+	out.day[i] = { Lighting.ClockTime, Lighting.Brightness }
+end
+ended()
+part.CFrame, part.Parent = CFrame.new(95, 0, 0), workspace
+local still = Light.live(workspace)
+after(0.1)
+out.flicker = lamp.Brightness
+still()
+out.rested = lamp.Brightness
+Light.flash("#ffffff", 5, 0.2)
+out.flashes = Lighting:FindFirstChild("LightKitFlash") == nil
+Light.set("clear-day")
+for _, thing in Lighting:GetChildren() do
+	thing.Enabled = true -- Roblox's own start value
+end
+out.clean = Light.check()
+local second = Instance.new("BloomEffect")
+second.Enabled, second.Parent = true, Lighting
+out.doubled = Light.check()
 return HttpService:JSONEncode(out)
 """
 
@@ -78,6 +126,28 @@ def test_single_values_change_without_touching_the_mood(ran: Any) -> None:
     storm = ran["moods"]["storm"]["air"]
     assert ran["changed"] == [0.5, 1, storm["density"], storm["haze"]]
     assert ran["lamp"] == ["PointLight", 22, True]
+
+
+@needs_luau
+def test_light_changes_in_play(ran: Any) -> None:
+    moods = ran["moods"]
+    day, cave = moods["clear-day"]["air"]["density"], moods["torchlight"]["air"]["density"]
+    assert ran["blended"]
+    # In the cave its light, outside the other, and nothing any more after the end.
+    assert ran["zones"] == [day, cave, day, day]
+    hours = [round(hour, 3) for hour, _ in ran["day"]]
+    assert hours == [0, 6, 12, 17.2, 23]
+    night, dawn, noon, gold, late = (brightness for _, brightness in ran["day"])
+    assert night == late == moods["moonlight"]["brightness"]
+    assert noon == moods["clear-day"]["brightness"]
+    assert abs(gold - moods["golden-hour"]["brightness"]) < 0.001 and night != dawn
+
+
+@needs_luau
+def test_lamps_live_and_the_check_finds_doubled_effects(ran: Any) -> None:
+    assert ran["rested"] == 2.2 and 0 <= ran["flicker"] < 4 and ran["flashes"]
+    assert not ran["clean"]
+    assert len(ran["doubled"]) == 1 and "BloomEffect" in ran["doubled"][0]
 
 
 @needs_luau
