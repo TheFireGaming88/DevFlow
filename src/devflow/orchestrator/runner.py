@@ -168,7 +168,9 @@ WORKER_NOTE = (
     "never the same thing twice. Run independent tool calls together. Every step is paid for "
     "with everything before it, so make each one count: collect the changes and look once at "
     "the finished piece, not after every change; test what could be wrong, not what you know; "
-    "make nothing extra that was not asked for; cut long output before it reaches you. What "
+    "make nothing extra that was not asked for; cut long output before it reaches you. Check "
+    "with the tools this computer and the project have: never download, install or compile one "
+    "just to check, unless the user asked for it; say what was not run instead. What "
     "you save goes into the quality of the work itself. Stop servers and "
     "watchers you started before you finish."
 )
@@ -208,7 +210,8 @@ LIBRARY_NOTE = (
     "a map kit), search it once, and take and adapt what fits. When you have made and checked "
     "something like that which other projects could use too, make it general (no names of this "
     "project, the settings at the top, a short description in it) and keep it with library_save. "
-    "Nothing trivial and nothing that only this project needs."
+    "Nothing trivial and nothing that only this project needs. What comes from the library is "
+    "tested: use it by its description, do not read or test its source."
 )
 STUDIO_SERVER = "devflow_studio"
 STUDIO_NOTE = (

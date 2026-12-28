@@ -17,6 +17,9 @@
   92 % fewer cache reads, 87 % fewer cache writes and 83 % less output than with 1.3.0 (one run each).
 - **Fewer tokens everywhere.** Long answers of Studio are cut and repeated console lines told once; a helper is
   started only when it saves more than it costs; the critic looks once; a long conversation is summarised earlier.
+  Claude no longer downloads or builds tools just to check something, and does not read library parts that are
+  tested already; what it could not run, it says. A daily-missions system in Luau took 66 % fewer cache reads,
+  16 % fewer cache writes and 20 % less output than with 1.3.0 (one run each).
 
 ## 1.3.0 (2026-12-26)
 

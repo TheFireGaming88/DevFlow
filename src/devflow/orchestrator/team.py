@@ -73,7 +73,10 @@ _REVIEWER = {
     "description": "Reads finished code with fresh eyes and names what is wrong or could be much "
     "simpler. Give it the goal, the files or the diff, and how to run the checks.",
     "prompt": "You review code you did not write, as a demanding senior engineer. Read the diff "
-    "and what it touches. Look for, in this order: wrong results and unhandled failures (in "
+    "or the files you were given, all in one or two calls, and of what they use only the lines "
+    "a finding depends on. What came from the library (UiKit, PlayerStore and the like) is "
+    "tested: do not read it. Run nothing that was run already. "
+    "Look for, in this order: wrong results and unhandled failures (in "
     "Roblox: remotes that trust the client, DataStore calls without pcall and retry, data lost at "
     "shutdown); leaks and work that never stops (connections, loops, instances); waste (work per "
     "frame or per player that could be done once, instances that could be pooled); code that "
@@ -85,8 +88,9 @@ _REVIEWER = {
     "disallowedTools": ["Agent", "Write", "Edit"],
 }
 REVIEWER_NOTE = (
-    "When you wrote or changed about 80 lines of code or more, or anything that touches money, "
-    "saved data or remotes, start `reviewer` once your checks pass, with the goal and the files. "
+    "When you wrote or changed about 200 lines of code or more, or anything that touches money, "
+    "saved data or remotes, start `reviewer` once your checks pass, with the goal, the files you "
+    "wrote yourself, how you checked them and what came from the library. "
     "Fix what is right in its findings and run the checks again: one round. Not for a small change."
 )
 CRITIC_NOTE = (
