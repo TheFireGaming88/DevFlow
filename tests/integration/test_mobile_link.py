@@ -714,6 +714,14 @@ def test_the_details_of_the_work_come_while_it_happens(
     assert phone.ask("work", task_id="task_x")["code"] == "not_found"
 
 
+def test_the_choice_is_shown_before_claude_starts(start: Start) -> None:
+    ctx = start().ctx
+    task = ctx.tasks.submit("build a door", model="opus", effort="low")
+    with ctx.db.read() as conn:
+        shown = work.head(ctx, conn, task.id)
+    assert (shown["model"], shown["effort"]) == ("opus", "low")
+
+
 def test_a_step_written_while_the_details_are_read_is_not_lost(
     start: Start, ntfy: FakeNtfy, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -9,6 +9,7 @@
 - **The green dot means that Maya answers.** It was green as soon as any program accepted a connection. DevFlow now runs a
   tiny script in Maya and looks again every minute.
 - **Clearer advice**: when Maya does not answer, restarting it once is all there is to do.
+- The phone shows the model and effort of a request from its first second, not only once Claude has started.
 
 ## 1.3.1 (2026-12-28)
 

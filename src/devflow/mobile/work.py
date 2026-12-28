@@ -132,8 +132,9 @@ def head(ctx: AppContext, conn: sqlite3.Connection, task_id: str) -> dict[str, A
         "done": is_terminal(task.state),
         "since": task.created_at,
         "until": ended,
-        "model": session["model"] if session else None,
-        "effort": session["effort"] if session else None,
+        # Until Claude starts (the files are copied first) what was asked for is what counts.
+        "model": session["model"] if session else task.requested_model,
+        "effort": session["effort"] if session else task.requested_effort,
         "actions": count("runtime.tool_use"),
         "areas": [{"en": a.title, "it": a.title_it} for a in areas],
         "asked": [_short(point, MAX_DETAIL) for point in (asked.get("asked") or [])[:20]],
