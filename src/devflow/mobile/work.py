@@ -143,8 +143,10 @@ def head(ctx: AppContext, conn: sqlite3.Connection, task_id: str) -> dict[str, A
 
 def opened(ctx: AppContext, task_id: str, after: int = 0) -> dict[str, Any]:
     with ctx.db.read() as conn:
-        found = steps(conn, task_id, after)
+        # Read first: a step written meanwhile is after it and comes with the next question. The
+        # phone leaves out what it has already.
         last = conn.execute(
             "SELECT COALESCE(MAX(id), 0) AS id FROM events WHERE task_id = ?", (task_id,)
         ).fetchone()
+        found = steps(conn, task_id, after)
         return {"task": head(ctx, conn, task_id), "steps": found, "last": int(last["id"])}

@@ -20,7 +20,7 @@ from devflow.app_context import AppContext
 from devflow.core.logging_setup import get_logger
 from devflow.domain.enums import ActionCategory, TaskState
 from devflow.errors import NotFoundError
-from devflow.mobile import actions, relay, service
+from devflow.mobile import actions, relay, service, work
 from devflow.mobile.service import MobileService
 from devflow.web import phone as phone_api
 from devflow.web.app import create_app
@@ -709,8 +709,31 @@ def test_the_details_of_the_work_come_while_it_happens(
     assert phone.got("work") == []
     # Later the same details can be read again, from where the phone stopped.
     after = phone.data("work", task_id=sent["task_id"], after=told["last"])
-    assert after["steps"][0]["text"] == "Half of it stands." and after["task"]["done"]
+    assert "Half of it stands." in [s.get("text") for s in after["steps"]]
+    assert after["task"]["done"]
     assert phone.ask("work", task_id="task_x")["code"] == "not_found"
+
+
+def test_a_step_written_while_the_details_are_read_is_not_lost(
+    start: Start, ntfy: FakeNtfy, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    devflow = start()
+    phone = _paired(devflow, ntfy)
+    task_id = phone.data("send", text="build a door")["task_id"]
+    _wait_state(ntfy, devflow.ctx, task_id, TaskState.COMPLETED)
+    read = work.steps
+
+    def slow(*given: Any) -> Any:
+        found = read(*given)
+        monkeypatch.setattr(work, "steps", read)
+        devflow.ctx.tasks.add_event(task_id, "runtime.text", {"text": "In between."})
+        return found
+
+    monkeypatch.setattr(work, "steps", slow)
+    first = work.opened(devflow.ctx, task_id)
+    then = work.opened(devflow.ctx, task_id, first["last"])
+    told = [s.get("text") for s in (*first["steps"], *then["steps"])]
+    assert "In between." in told
 
 
 def test_the_link_comes_back_with_the_relay(start: Start, ntfy: FakeNtfy) -> None:
